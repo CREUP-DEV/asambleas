@@ -54,6 +54,7 @@ import {
 } from "./amendments";
 import { loadAgendaItems, visibleDocumentsCondition } from "./assemblies";
 import { loadExecutiveMemberIds } from "./executiveMembers";
+import { loadWorkSigning } from "./workSigning";
 import {
   buildDocumentSummaries,
   loadMilestones,
@@ -810,20 +811,29 @@ async function loadWorkAcceptances(
 export async function loadMeWork(actor: Actor): Promise<MeWorkDto> {
   const assemblyRows = await loadWorkAssemblies(actor);
   const now = new Date();
-  const [workDocuments, workAmendments, review, proponent, acceptances] =
-    await Promise.all([
-      loadWorkDocuments(actor, assemblyRows, now),
-      loadWorkAmendments(actor, assemblyRows),
-      loadWorkReview(actor, assemblyRows, now),
-      loadWorkProponent(actor, assemblyRows),
-      loadWorkAcceptances(actor, assemblyRows),
-    ]);
+  const [
+    workDocuments,
+    workAmendments,
+    review,
+    proponent,
+    acceptances,
+    signing,
+  ] = await Promise.all([
+    loadWorkDocuments(actor, assemblyRows, now),
+    loadWorkAmendments(actor, assemblyRows),
+    loadWorkReview(actor, assemblyRows, now),
+    loadWorkProponent(actor, assemblyRows),
+    loadWorkAcceptances(actor, assemblyRows),
+    // Its own assemblies: closed ones too (loadWorkSigning).
+    loadWorkSigning(actor),
+  ]);
   return {
     documents: workDocuments,
     amendments: workAmendments,
     review,
     proponent,
     acceptances,
+    signing,
     // Pages of the previous release still read it (MeWorkDto.news).
     news: [],
   };

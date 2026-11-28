@@ -1889,10 +1889,23 @@ managers and the Mesa), soonest first:
   open, the document published and not voted), in assembly and document
   order, each with `replaces`: the member's amendments it would replace,
   and `proposedBy`: its main author (null when the Mesa presented it on
-  nobody's behalf).
+  nobody's behalf);
+- `signing`: the signed documents (`DocumentDto.signed`) whose text is in
+  force and not signed for it yet, which whoever signs them is to sign
+  (user's decision of 2026-11-28, `loadWorkSigning`): an acta for an account
+  with `document:manage` (while the roster names whoever holds the
+  Secretaría Ejecutiva), any other for its main presenter's member; a voted
+  one once its final vote approved it with no passage pending
+  conciliation, one nothing votes (a report) once published. Unlike the
+  rest, over every assembly the actor sees, closed ones too: a text is
+  often signed after its assembly ends, and it waits until it is. A
+  signature taken away puts it back. `place` says where it is signed
+  (`consolidated` once voted, else `document`); the home task
+  (`document_sign`, «Firmar») leads there.
 
 An account without a member gets empty `documents`, `amendments`,
-`proponent` and `acceptances`. What others decided about the member's work
+`proponent` and `acceptances`, and `signing` holds only the actas it signs
+as a document manager. What others decided about the member's work
 is not here: it is in the notices (`GET /api/me/notices`, below). `news` is
 always empty, kept for one release so that pages loaded before the notices
 keep working; it goes in the release after.

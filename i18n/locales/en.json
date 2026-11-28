@@ -3222,6 +3222,10 @@
           "due": "Before the assembly starts, on {date},",
           "action": "Review amendments"
         },
+        "document_sign": {
+          "text": "Its text is in force: sign it so that it is published signed.",
+          "action": "Sign"
+        },
         "transactional_answer": {
           "text": "It would replace your amendment {codes}. Say whether you accept it: if you reject it, your amendment stays as it is. | It would replace your amendments {codes}. Say whether you accept it: if you reject it, your amendments stay as they are.",
           "textNoCode": "It would replace one of your amendments. Say whether you accept it: if you reject it, your amendment stays as it is.",

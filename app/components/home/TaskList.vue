@@ -18,6 +18,8 @@ export function homeTaskPath(task: HomeWorkTask): string {
       return `${base}/editar`;
     case "review":
       return `${base}/revisar`;
+    case "consolidated":
+      return `${base}/consolidado`;
     default:
       return `${base}${homeWorkAmendmentQuery(task.amendment)}`;
   }
@@ -28,6 +30,7 @@ const TASK_ICONS: Record<HomeWorkTaskKind, string> = {
   amendment_correction: "i-lucide-pencil-line",
   transactional_answer: "i-lucide-handshake",
   proponent_review: "i-lucide-message-square-reply",
+  document_sign: "i-lucide-signature",
   document_prepare: "i-lucide-file-plus",
   document_send: "i-lucide-send",
   amendment_draft: "i-lucide-file-pen-line",

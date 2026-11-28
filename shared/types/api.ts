@@ -269,6 +269,12 @@ export interface MeWorkDto {
   /** Transactionals waiting for the user's member's answer. */
   acceptances: MeWorkAcceptanceDto[];
   /**
+   * Signed documents to sign (loadWorkSigning): an acta for an account
+   * that manages documents, any other for its main presenter, once its
+   * text is in force and until it is signed for it; closed assemblies too.
+   */
+  signing: MeWorkSigningDto[];
+  /**
    * Always empty: kept one release so that pages loaded before «Avisos»
    * keep working; the news are in GET /api/me/notices (MeNoticesDto).
    * Remove it in the release after.
@@ -324,6 +330,14 @@ export interface MeWorkProponentDto {
    * is in session, when that moment has passed whatever the date says.
    */
   answerBy: IsoDate | null;
+}
+
+/** A signed document waiting for the user to sign it (MeWorkDto.signing). */
+export interface MeWorkSigningDto {
+  assembly: MeWorkAssemblyRef;
+  document: { id: string; slug: string; title: string };
+  /** Where it is signed: its «Consolidado» once voted, else its own page. */
+  place: "consolidated" | "document";
 }
 
 /** A transactional waiting for the user's member to accept or reject it. */

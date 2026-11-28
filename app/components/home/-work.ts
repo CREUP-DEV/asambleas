@@ -30,6 +30,11 @@ import { assemblyPath } from "~/composables/assembly/-sections";
 export type HomeWorkTaskKind =
   /** The Secretaría sent the document back with a note. */
   | "document_correction"
+  /**
+   * A signed document whose text is in force and not signed yet: the
+   * acta for the Secretaría, anything else for its main presenter.
+   */
+  | "document_sign"
   /** An expected (or new) document with no text or PDF yet. */
   | "document_prepare"
   /** A draft with content that was never sent to the Secretaría. */
@@ -117,9 +122,10 @@ export interface HomeWorkTask {
   overdue: boolean;
   /**
    * Where it is done: the document editor, the document workspace (with
-   * the amendment open), or the presenter's review of the amendments.
+   * the amendment open), the presenter's review of the amendments, or the
+   * consolidated text (a voted document to sign).
    */
-  target: "edit" | "document" | "review";
+  target: "edit" | "document" | "review" | "consolidated";
 }
 
 export interface HomeWorkUpdate {
@@ -199,6 +205,7 @@ const TASK_RANK: Record<HomeWorkTaskKind, number> = {
   amendment_correction: 0,
   transactional_answer: 1,
   proponent_review: 2,
+  document_sign: 2,
   document_prepare: 3,
   document_send: 3,
   amendment_draft: 4,
@@ -268,6 +275,21 @@ export function homeWorkTasks(work: MeWorkDto, now: number): HomeWorkTask[] {
       dueAt: homeWorkProponentDueAt(entry, now),
       overdue: false,
       target: "review",
+    });
+  }
+  for (const entry of work.signing ?? []) {
+    tasks.push({
+      key: `sign-${entry.document.id}`,
+      kind: "document_sign",
+      assembly: entry.assembly,
+      document: { ...entry.document },
+      amendment: null,
+      replaces: [],
+      counts: null,
+      note: null,
+      dueAt: null,
+      overdue: false,
+      target: entry.place === "consolidated" ? "consolidated" : "document",
     });
   }
   for (const entry of work.amendments) {
@@ -987,6 +1009,7 @@ export function homeWorkForAssembly(
     review: work.review.filter(here),
     proponent: work.proponent.filter(here),
     acceptances: work.acceptances.filter(here),
+    signing: (work.signing ?? []).filter(here),
     news: [],
   };
 }

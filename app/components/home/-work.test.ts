@@ -162,8 +162,20 @@ const empty = (over: Partial<MeWorkDto> = {}): MeWorkDto => ({
   review: [],
   proponent: [],
   acceptances: [],
+  signing: [],
   news: [],
   ...over,
+});
+
+/** A signed document waiting for the user's signature. */
+const toSign = (
+  id: string,
+  place: "consolidated" | "document" = "consolidated",
+  assembly = ago,
+) => ({
+  assembly,
+  document: { id, slug: id, title: `Documento ${id}` },
+  place,
 });
 
 describe("home work", () => {
@@ -420,6 +432,23 @@ describe("home work", () => {
     ]);
   });
 
+  it("asks to sign a document where it is signed", () => {
+    const tasks = homeWorkTasks(
+      empty({
+        signing: [toSign("budget"), toSign("report", "document")],
+        amendments: [amend("e", { status: "draft", reviewState: null })],
+      }),
+      NOW,
+    );
+    const signs = tasks.filter((task) => task.kind === "document_sign");
+    expect(signs.map((task) => [task.document.id, task.target])).toEqual([
+      ["budget", "consolidated"],
+      ["report", "document"],
+    ]);
+    // Before an amendment draft: it holds nothing up, but it is due now.
+    expect(tasks.at(-1)?.kind).toBe("amendment_draft");
+  });
+
   it("summarises the Secretaría's pending review", () => {
     const busy = review({ documentsToValidate: 2, documentsOverdue: 1 });
     const quiet = review({ assembly: age });
@@ -438,9 +467,11 @@ describe("home work", () => {
         presents("p2", { positionsPending: 1 }, age),
       ],
       acceptances: [answer("t1", ["CEUM 1"]), answer("t9", ["CEUM 9"], age)],
+      signing: [toSign("s-a"), toSign("s-b", "document", age)],
       news: [],
     };
     const ours = homeWorkForAssembly(work, "s1");
+    expect(ours.signing.map((entry) => entry.document.id)).toEqual(["s-a"]);
     expect(ours.documents.map((entry) => entry.document.id)).toEqual(["a"]);
     expect(ours.amendments).toEqual([]);
     expect(ours.review.map((entry) => entry.assembly.id)).toEqual(["s1"]);

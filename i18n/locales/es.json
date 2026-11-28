@@ -3222,6 +3222,10 @@
           "due": "Antes de que empiece la asamblea, el {date},",
           "action": "Revisar enmiendas"
         },
+        "document_sign": {
+          "text": "Su texto ya está en vigor: fírmalo para que se publique firmado.",
+          "action": "Firmar"
+        },
         "transactional_answer": {
           "text": "Sustituiría a tu enmienda {codes}. Di si la aceptas: si la rechazas, tu enmienda sigue como está. | Sustituiría a tus enmiendas {codes}. Di si la aceptas: si la rechazas, tus enmiendas siguen como están.",
           "textNoCode": "Sustituiría a una de tus enmiendas. Di si la aceptas: si la rechazas, tu enmienda sigue como está.",
