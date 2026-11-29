@@ -269,9 +269,10 @@ export interface MeWorkDto {
   /** Transactionals waiting for the user's member's answer. */
   acceptances: MeWorkAcceptanceDto[];
   /**
-   * Signed documents to sign (loadWorkSigning): an acta for an account
-   * that manages documents, any other for its main presenter, once its
-   * text is in force and until it is signed for it; closed assemblies too.
+   * Signed documents to sign (loadWorkSigning): an acta for the
+   * Secretaría Ejecutiva's accounts, any other for its main presenter's,
+   * once its text is in force and until it is signed for it; closed
+   * assemblies too.
    */
   signing: MeWorkSigningDto[];
   /**
@@ -300,9 +301,8 @@ export interface MeNoticesDto {
   unread: number;
   /**
    * The documents a notice may come from (presented by the member, or with
-   * amendments it wrote, and, for an account with document:manage, every
-   * document with a signing): inside an assembly, a live event about one of
-   * them reads the notices again.
+   * amendments it wrote, and the documents the member signs): inside an
+   * assembly, a live event about one of them reads the notices again.
    */
   watchDocumentIds: string[];
   /**
@@ -411,8 +411,8 @@ export interface MeWorkNewsDto {
    */
   asMesa?: boolean;
   /**
-   * On a `document_signature_voided` row (for an account with
-   * document:manage: an acta lost its signed PDF and must be signed again,
+   * On a `document_signature_voided` row (for the Secretaría Ejecutiva's
+   * accounts: an acta lost its signed PDF and must be signed again,
    * `value` saying why: form_correction, final_vote_annulled or
    * unanimity_changed): the document is the acta de acuerdos, signed on its
    * own page rather than on the consolidated text's. Absent otherwise.

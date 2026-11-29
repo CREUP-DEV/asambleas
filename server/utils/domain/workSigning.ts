@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { MeWorkSigningDto } from "~~/shared/types/api";
 import { db } from "../../db";
 import {
@@ -9,17 +9,19 @@ import {
   members,
   votes,
 } from "../../db/schema";
-import { canManageDocuments, type Actor } from "./actor";
+import type { Actor } from "./actor";
 import { assemblyRef } from "./review";
 import { signedTextVersionId } from "./signedText";
+import { signedByMember } from "./signerScope";
 import { canSeeAssembly } from "./visibility";
 
 /**
  * For whoever signs them (user's decision of 2026-11-28): the signed
  * documents whose text is in force and not signed for it yet, a pending
- * task on the home page until they are. An acta for an account that
- * manages documents (it signs for the Secretaría Ejecutiva, which must be
- * in the roster); any other for its main presenter's accounts: a voted one
+ * task on the home page until they are (signedByMember). An acta for the
+ * Secretaría Ejecutiva's accounts (whose holder the roster must name; an
+ * account that only manages documents may sign it but is not asked to);
+ * any other for its main presenter's accounts: a voted one
  * once its final vote approved it with no passage pending conciliation, one
  * nothing votes (a report) once published, so it waits from then on. In
  * every assembly the actor sees, closed ones too: a text is often signed
@@ -29,19 +31,7 @@ import { canSeeAssembly } from "./visibility";
 export async function loadWorkSigning(
   actor: Actor,
 ): Promise<MeWorkSigningDto[]> {
-  const manager = canManageDocuments(actor);
-  if (!manager && !actor.memberId) return [];
-  const whose = [
-    ...(manager ? [eq(documents.kind, "minutes")] : []),
-    ...(actor.memberId
-      ? [
-          and(
-            ne(documents.kind, "minutes"),
-            eq(documents.proponentMemberId, actor.memberId),
-          )!,
-        ]
-      : []),
-  ];
+  if (!actor.memberId) return [];
   const rows = await db
     .select({
       id: documents.id,
@@ -58,11 +48,11 @@ export async function loadWorkSigning(
     .innerJoin(assemblies, eq(assemblies.id, documents.assemblyId))
     .where(
       and(
+        signedByMember(actor.memberId),
         eq(documents.signed, true),
         eq(documents.format, "structured"),
         isNull(documents.generated),
         eq(documents.status, "published"),
-        or(...whose),
       ),
     )
     .orderBy(documents.createdAt, documents.id);

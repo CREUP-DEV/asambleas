@@ -73,7 +73,6 @@ const {
   loadWorkNews,
   newsValue,
   signatureVoidStands,
-  signingNewsScope,
   signingRowsOnce,
   isSigningNews,
   NEWS_SIGNATURE_VOIDED,
@@ -140,8 +139,13 @@ function voided(
   };
 }
 
+/** An account of the Secretaría Ejecutiva, which signs the actas. */
 const signer = (over: Parameters<typeof testActor>[0] = {}) =>
-  testActor({ permissions: [PERMISSION_KEYS.DOCUMENT_MANAGE], ...over });
+  testActor({
+    memberId: "m-se",
+    permissions: [PERMISSION_KEYS.DOCUMENT_MANAGE],
+    ...over,
+  });
 
 beforeEach(() => {
   reads.queue = [];
@@ -152,13 +156,7 @@ beforeEach(() => {
 });
 
 describe("the signers' rules", () => {
-  it("is the scope of whoever manages documents", () => {
-    expect(signingNewsScope(signer())).toBe(true);
-    expect(
-      signingNewsScope(
-        testActor({ permissions: [PERMISSION_KEYS.SESSION_MODERATE] }),
-      ),
-    ).toBe(false);
+  it("keeps the signature notices of the documents signed", () => {
     expect(isSigningNews(voided("e", 1), true)).toBe(true);
     expect(isSigningNews(voided("e", 1), false)).toBe(false);
     expect(
@@ -251,9 +249,14 @@ describe("the signers' rules", () => {
 });
 
 describe("loadWorkNews, the signers' scope", () => {
-  it("tells a manager without a member the latest per document, while it stands, and watches its signings", async () => {
+  it("tells the Secretaría the latest per document, while it stands, and watches what it signs", async () => {
     reads.queue = [
-      // The documents with a signing.
+      // The member's scope: presented, answered, authored, over its own.
+      [],
+      [],
+      [],
+      [],
+      // The documents it signs.
       [{ id: "d1" }, { id: "d2" }],
       // The signers' query, newest first.
       [
@@ -292,6 +295,11 @@ describe("loadWorkNews, the signers' scope", () => {
 
   it("reads the account's own acts, and tells them", async () => {
     reads.queue = [
+      // The member's scope: presented, answered, authored, over its own.
+      [],
+      [],
+      [],
+      [],
       [{ id: "d1" }],
       [voided("mine", 2, { actorUserId: TEST_ACTOR_ID })],
       [],
@@ -309,6 +317,11 @@ describe("loadWorkNews, the signers' scope", () => {
 
   it("marks the acta de acuerdos, which is signed on its own page", async () => {
     reads.queue = [
+      // The member's scope: presented, answered, authored, over its own.
+      [],
+      [],
+      [],
+      [],
       [{ id: "d1" }],
       [voided("record", 2, { payload: { reason: "final_vote_annulled" } })],
       [],
@@ -321,15 +334,13 @@ describe("loadWorkNews, the signers' scope", () => {
     });
   });
 
-  it("tells a manager nothing of a document its presenter signs", async () => {
-    reads.queue = [
-      [{ id: "d3" }],
-      [voided("budget", 2, { entityId: "d3" })],
-      [],
-      [budget],
-    ];
-    const result = await loadWorkNews(signer(), [assembly], NOW);
-    expect(result.news).toEqual([]);
+  it("reads the actas for the Secretaría Ejecutiva only", async () => {
+    reads.queue = [...Array.from({ length: 4 }, () => []), [{ id: "d1" }]];
+    await loadWorkNews(signer(), [assembly], NOW);
+    // The fifth read is the documents the member signs.
+    const signed = render(reads.wheres[4]);
+    expect(signed.sql).toContain("exists (select 1 from");
+    expect(signed.params).toEqual(expect.arrayContaining(["m-se", "minutes"]));
   });
 
   it("tells the main presenter to sign its own document again", async () => {
@@ -362,9 +373,10 @@ describe("loadWorkNews, the signers' scope", () => {
     expect(query!.params).toContain("d3");
   });
 
-  it("reads nothing of it for an account that does not manage documents", async () => {
+  it("reads nothing of it for an account that only manages documents", async () => {
+    // An Admin or the Presidencia may sign an acta, but it is not their task.
     const result = await loadWorkNews(
-      testActor({ permissions: [PERMISSION_KEYS.DOCUMENT_CORRECT_FORM] }),
+      testActor({ permissions: [PERMISSION_KEYS.DOCUMENT_MANAGE] }),
       [assembly],
       NOW,
     );

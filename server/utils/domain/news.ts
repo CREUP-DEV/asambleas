@@ -34,7 +34,6 @@ import type {
   AmendmentStatus,
   ProponentPosition,
 } from "~~/shared/constants/domain";
-import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { MeWorkAssemblyRef, MeWorkNewsDto } from "~~/shared/types/api";
 import { compareAmendmentCodes } from "~~/shared/utils/amendmentOrder";
 import { moderates, reviewsAmendments } from "~~/shared/utils/permissionRules";
@@ -47,6 +46,7 @@ import type { Actor } from "./actor";
 import { canSeeLoadedAmendment, findAmendmentsByIds } from "./amendments";
 import type { SIGNATURE_VOIDED_EVENT } from "./agreementsSignedFile";
 import { signedTextVersionId } from "./signedText";
+import { signedByMember } from "./signerScope";
 import {
   impersonatedByFor,
   loadImpersonators,
@@ -129,11 +129,10 @@ import {
  *   from the others, newsRunKey). An event the member's
  *   scopes tell is told that way, and a validation the member is told as a
  *   presenter or an author is not told again (mesaRowRepeatsMember).
- * - For whoever signs a document (documentSigning.ts): an account that
- *   manages documents (document:manage, signingNewsScope: the Secretaría
- *   and the Presidencia by default), with or without a member, for the
- *   actas; the main presenter's accounts for any other signed document
- *   (user's decisions of 2026-11-28). A document whose signed PDF was taken
+ * - For whoever signs a document (signedByMember): the Secretaría
+ *   Ejecutiva's accounts for the actas and the acta de acuerdos, the main
+ *   presenter's accounts for any other signed document (user's decisions
+ *   of 2026-11-28; an account that only manages documents is not told). A document whose signed PDF was taken
  *   away (document_signature_voided: a correction of form, its final vote
  *   annulled or that vote's unanimity changed) must be signed again. Read
  *   apart (NEWS_SIGNING_CANDIDATES), once per document (signingRowsOnce),
@@ -910,17 +909,6 @@ export const NEWS_SIGNATURE_VOIDED: typeof SIGNATURE_VOIDED_EVENT =
  */
 export const NEWS_SIGNING_CANDIDATES = NEWS_LIMIT * 2;
 
-/**
- * The signers' scope: an account that manages documents (document:manage,
- * which the Secretaría and the Presidencia hold; canManageDocuments, read
- * off the keys so the notices never load the auth modules) signs the
- * approved actas, so it is told, with or without a member, when one lost
- * its signed PDF and must be signed again.
- */
-export function signingNewsScope(actor: Pick<Actor, "can">): boolean {
-  return actor.can(PERMISSION_KEYS.DOCUMENT_MANAGE);
-}
-
 /** Whether an event is a signers' notice for an account with that scope. */
 export function isSigningNews(
   event: { entityType: string; type: string },
@@ -933,32 +921,13 @@ export function isSigningNews(
   );
 }
 
-/**
- * The events isSigningNews keeps: on any document for an account with the
- * signers' scope (signingNewsScope; the actas are told apart later,
- * signsDocument), on these only for a member that signs its own.
- */
-function signingCandidatesWhere(all: boolean, documentIds: string[]): SQL {
+/** The events isSigningNews keeps: on the documents the member signs. */
+function signingCandidatesWhere(documentIds: string[]): SQL {
   return and(
     eq(events.entityType, "document"),
     eq(events.type, NEWS_SIGNATURE_VOIDED),
-    all ? undefined : inArray(events.entityId, documentIds),
+    inArray(events.entityId, documentIds),
   )!;
-}
-
-/**
- * Whether the reader signs this document, as canSignDocument
- * (agreementsSignedFile.ts) decides: an acta, an account with the signers'
- * scope; anything else, its main presenter's.
- */
-export function signsDocument(
-  document: { kind: string; proponentMemberId: string | null },
-  reader: { manager: boolean; memberId: string | null },
-): boolean {
-  return document.kind === "minutes"
-    ? reader.manager
-    : reader.memberId !== null &&
-        document.proponentMemberId === reader.memberId;
 }
 
 /**
@@ -1325,10 +1294,8 @@ export interface WorkNews {
    * The documents a notice may come from: the ones the member presents
    * (main or co-presenter) and those of the amendments it wrote. The
    * amendments it answers as a presenter, and the transactionals over its
-   * own, are on those same documents. For an account with the signers'
-   * scope (signingNewsScope), also every document with a signing: the
-   * only ones whose signature can be taken away, and where the new
-   * signature that ends the notice comes from.
+   * own, are on those same documents. Also the documents the member
+   * signs (signedByMember): a new signature ends their notice.
    */
   watchDocumentIds: string[];
   /**
@@ -1398,25 +1365,7 @@ async function readMemberScope(memberId: string, inAssemblies: SQL) {
   return { presented, answered, authored, overOwn };
 }
 
-/**
- * The documents of these assemblies with a signing (agreement_record_signings):
- * the only ones whose signature can be taken away. Its row stays, emptied,
- * once that happens (clearSigning), so the document stays watched until it
- * is signed again.
- */
-async function readSigningDocumentIds(inAssemblies: SQL): Promise<string[]> {
-  const rows = await db
-    .select({ id: agreementRecordSignings.documentId })
-    .from(agreementRecordSignings)
-    .innerJoin(documents, eq(documents.id, agreementRecordSignings.documentId))
-    .where(inAssemblies);
-  return rows.map((row) => row.id);
-}
-
-/**
- * The signed documents of these assemblies the member presents as main
- * presenter, an acta aside (its managers sign it): those it signs.
- */
+/** The documents of these assemblies the member signs (signedByMember). */
 async function readOwnSignedDocumentIds(
   memberId: string,
   inAssemblies: SQL,
@@ -1424,14 +1373,7 @@ async function readOwnSignedDocumentIds(
   const rows = await db
     .select({ id: documents.id })
     .from(documents)
-    .where(
-      and(
-        inAssemblies,
-        eq(documents.proponentMemberId, memberId),
-        eq(documents.signed, true),
-        ne(documents.kind, "minutes"),
-      ),
-    );
+    .where(and(inAssemblies, signedByMember(memberId)));
   return rows.map((row) => row.id);
 }
 
@@ -1461,8 +1403,7 @@ export async function loadWorkNews(
 ): Promise<WorkNews> {
   const memberId = actor.memberId;
   const mesa = mesaNewsScope(actor);
-  const manager = signingNewsScope(actor);
-  if ((!memberId && !mesa && !manager) || newsAssemblies.length === 0) {
+  if ((!memberId && !mesa) || newsAssemblies.length === 0) {
     return { news: [], watchDocumentIds: [], watchAssemblyIds: [] };
   }
   const assemblyIds = newsAssemblies.map((assembly) => assembly.ref.id);
@@ -1472,18 +1413,14 @@ export async function loadWorkNews(
   const inAssemblies = inArray(documents.assemblyId, assemblyIds);
   const watchAssemblyIds = mesa ? assemblyIds : [];
 
-  const [
-    { presented, answered, authored, overOwn },
-    signingDocumentIds,
-    ownSignedIds,
-  ] = await Promise.all([
-    memberId ? readMemberScope(memberId, inAssemblies) : NO_MEMBER_SCOPE,
-    manager ? readSigningDocumentIds(inAssemblies) : [],
-    memberId ? readOwnSignedDocumentIds(memberId, inAssemblies) : [],
-  ]);
-  // The signers' scope: the actas for a manager, its own signed documents
-  // for a main presenter.
-  const signing = manager || ownSignedIds.length > 0;
+  const [{ presented, answered, authored, overOwn }, ownSignedIds] =
+    await Promise.all([
+      memberId ? readMemberScope(memberId, inAssemblies) : NO_MEMBER_SCOPE,
+      memberId ? readOwnSignedDocumentIds(memberId, inAssemblies) : [],
+    ]);
+  // The signers' scope: the documents the member signs.
+  const signedIds = new Set(ownSignedIds);
+  const signing = signedIds.size > 0;
   const presentedIds = new Set(presented.map((row) => row.id));
   const answeredIds = new Set(answered.map((row) => row.id));
   const authoredIds = new Set(authored.map((row) => row.id));
@@ -1492,7 +1429,6 @@ export async function loadWorkNews(
     ...new Set([
       ...presentedIds,
       ...authored.map((row) => row.documentId),
-      ...signingDocumentIds,
       ...ownSignedIds,
     ]),
   ];
@@ -1623,7 +1559,7 @@ export async function loadWorkNews(
     mesa ? readEvents(mesaCandidatesWhere(mesa), NEWS_MESA_CANDIDATES) : [],
     signing
       ? readEvents(
-          signingCandidatesWhere(manager, ownSignedIds),
+          signingCandidatesWhere(ownSignedIds),
           NEWS_SIGNING_CANDIDATES,
           true,
         )
@@ -1759,7 +1695,7 @@ export async function loadWorkNews(
       // vote change), until the acta is signed for its text in force.
       return (
         assemblyById.has(row.assemblyId) &&
-        signsDocument(document, { manager, memberId: memberId ?? null }) &&
+        signedIds.has(document.id) &&
         signatureVoidStands(document, signedById.get(row.entityId))
       );
     }

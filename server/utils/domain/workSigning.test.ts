@@ -68,6 +68,12 @@ beforeEach(() => {
 describe("loadWorkSigning", () => {
   it("reads nothing for an account that signs nothing", async () => {
     expect(await loadWorkSigning(testActor())).toEqual([]);
+    // An Admin or the Presidencia may sign an acta, but it is not their task.
+    expect(
+      await loadWorkSigning(
+        testActor({ permissions: [PERMISSION_KEYS.DOCUMENT_MANAGE] }),
+      ),
+    ).toEqual([]);
     expect(reads.count).toBe(0);
   });
 
@@ -125,7 +131,9 @@ describe("loadWorkSigning", () => {
 
   it("leaves an acta to sign until the roster names the Secretaría", async () => {
     const acta = doc("acta", { kind: "minutes" });
+    // The Secretaría Ejecutiva's account (signedByMember says so in SQL).
     const manager = testActor({
+      memberId: "m-se",
       permissions: [PERMISSION_KEYS.DOCUMENT_MANAGE],
     });
     reads.queue = [[acta], [], [{ id: "v-acta", result: "approved" }], [], []];

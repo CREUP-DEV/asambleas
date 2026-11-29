@@ -1892,9 +1892,10 @@ managers and the Mesa), soonest first:
   nobody's behalf);
 - `signing`: the signed documents (`DocumentDto.signed`) whose text is in
   force and not signed for it yet, which whoever signs them is to sign
-  (user's decision of 2026-11-28, `loadWorkSigning`): an acta for an account
-  with `document:manage` (while the roster names whoever holds the
-  Secretaría Ejecutiva), any other for its main presenter's member; a voted
+  (user's decision of 2026-11-28, `loadWorkSigning`, `signedByMember`): an
+  acta for the Secretaría Ejecutiva's member (while the roster names whoever
+  holds it; an account that only manages documents may sign it but is not
+  asked to), any other for its main presenter's member; a voted
   one once its final vote approved it with no passage pending
   conciliation, one nothing votes (a report) once published. Unlike the
   rest, over every assembly the actor sees, closed ones too: a text is
@@ -1904,8 +1905,7 @@ managers and the Mesa), soonest first:
   (`document_sign`, «Firmar») leads there.
 
 An account without a member gets empty `documents`, `amendments`,
-`proponent` and `acceptances`, and `signing` holds only the actas it signs
-as a document manager. What others decided about the member's work
+`proponent`, `acceptances` and `signing`. What others decided about the member's work
 is not here: it is in the notices (`GET /api/me/notices`, below). `news` is
 always empty, kept for one release so that pages loaded before the notices
 keep working; it goes in the release after.
@@ -2081,12 +2081,11 @@ What the items carry, by whom (the Mesa's scope is the last one):
   group apart and say the assembly still has to decide; a rejection
   names its party and stays alone. None of this reaches anyone by email:
   the email rules are unchanged;
-- for whoever signs a document (`signsDocument`): an account that manages
-  documents (`document:manage`, `signingNewsScope`: the Secretaría and the
-  Presidencia by default), with or without a member, for the actas; the
-  main presenter's accounts for any other signed document (user's
-  decisions of 2026-11-28; `signedDocument: true`, so the notice names a
-  document, not an acta): a `document_signature_voided` (a signed
+- for whoever signs a document (`signedByMember`): the Secretaría
+  Ejecutiva's accounts for the actas and the acta de acuerdos, the main
+  presenter's accounts for any other signed document (user's decisions of
+  2026-11-28; `signedDocument: true`, so the notice names a document, not
+  an acta; an account that only manages documents is not told): a `document_signature_voided` (a signed
   document whose signed PDF a correction of form, the annulment of its
   final vote or a change of that vote's unanimity took away; `value` is the
   reason, `form_correction`, `final_vote_annulled` or `unanimity_changed`),
@@ -2098,9 +2097,8 @@ What the items carry, by whom (the Mesa's scope is the last one):
   the account's own correction or vote change brings it too. The client
   leads it to the consolidated text, where the acta is signed, or to the
   acta de acuerdos' page (`agreementsRecord: true`). Read apart, up to 60
-  candidates (`NEWS_SIGNING_CANDIDATES`), cutting only themselves; every
-  document of these assemblies with a signing joins a manager's
-  `watchDocumentIds`, and its own signed documents a main presenter's.
+  candidates (`NEWS_SIGNING_CANDIDATES`), cutting only themselves; the
+  documents the member signs join its `watchDocumentIds`.
   Never by email.
 
 `by` is the member that decided: null for a transactional that closed by
