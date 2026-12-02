@@ -155,6 +155,8 @@ watch(() => filters.value.tab, revealActiveTab);
  * whenever its size changes.
  */
 const tabList = computed<HTMLElement | null>(() => {
+  // useScroll reads it on the server too, where there is no Element.
+  if (import.meta.server) return null;
   const root = activityTabs.value?.$el;
   if (!(root instanceof Element)) return null;
   return root.querySelector<HTMLElement>('[role="tablist"]');
