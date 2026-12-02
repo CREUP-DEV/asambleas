@@ -37,6 +37,7 @@ export type ActivityMemberName = (id: string) => string | null;
  */
 export function useActivityText() {
   const { t, te, locale } = useI18n();
+  const assemblyLabel = useAssemblyLabel();
 
   function actionLabel(action: string): string {
     return t(activityActionKey(action));
@@ -348,17 +349,17 @@ export function useActivityText() {
       case "headcount":
         return (
           target.document?.title ??
-          target.assembly?.label ??
-          t("activity.target.session")
+          (assemblyLabel(target.assembly) || t("activity.target.session"))
         );
       case "assembly":
+        // A deleted assembly has no ref: its Spanish label from the audit
+        // payload stands in.
         return (
-          target.assembly?.label ??
-          target.label ??
-          t("activity.target.assembly")
+          assemblyLabel(target.assembly) ||
+          (target.label ?? t("activity.target.assembly"))
         );
       default:
-        return target.label ?? target.assembly?.label ?? "";
+        return target.label ?? assemblyLabel(target.assembly);
     }
   }
 
@@ -374,9 +375,8 @@ export function useActivityText() {
     if (target.available && target.document && target.document.title !== main) {
       parts.push(target.document.title);
     }
-    if (target.assembly && target.assembly.label !== main) {
-      parts.push(target.assembly.label);
-    }
+    const assembly = assemblyLabel(target.assembly);
+    if (assembly && assembly !== main) parts.push(assembly);
     return parts.join(" · ");
   }
 

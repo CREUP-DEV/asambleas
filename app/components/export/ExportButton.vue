@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { toLocaleCode } from "~~/shared/constants/locales";
 import type { ExportVariant } from "~~/shared/utils/schemas/export";
 
 /**
@@ -210,7 +211,7 @@ async function start(): Promise<void> {
   jobId.value = null;
   try {
     const body: Record<string, string | boolean> = {
-      locale: locale.value === "en" ? "en" : "es",
+      locale: toLocaleCode(locale.value),
       justified: justifiedText.value,
     };
     if (props.document && props.variant) body.variant = props.variant;

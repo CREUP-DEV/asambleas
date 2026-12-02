@@ -8,7 +8,7 @@ import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { previewAmendment } from "~~/shared/utils/content/consolidate";
 import { BRAND_FILES, type ExportBrand } from "../brand";
 import { buildDocumentDocx } from "../docxWriter";
-import { createTranslator } from "../labels";
+import { createTranslator, EXPORT_LOCALES } from "../labels";
 import {
   amendmentLocations,
   amendmentTypology,
@@ -41,6 +41,7 @@ import {
   type PackageDocument,
   type PackageSource,
 } from "./plan";
+import { PACKAGE_VARIANTS, PACKAGE_ZIP_PATTERN, zipFileName } from "./storage";
 
 const FONTS_DIR = resolve(__dirname, "../../../assets/fonts");
 const ASSETS_DIR = resolve(__dirname, "../../../assets");
@@ -192,6 +193,23 @@ function source(overrides: Partial<PackageSource> = {}): PackageSource {
     ...overrides,
   };
 }
+
+describe("package ZIP names", () => {
+  it("a state accepts the ZIP of every language and variant", () => {
+    // "val" has three letters, and the ragged variants a hyphen: a state
+    // rejecting its ZIP reads as missing and the sweep deletes the ZIP.
+    for (const locale of EXPORT_LOCALES) {
+      for (const variant of PACKAGE_VARIANTS) {
+        expect(zipFileName(locale, variant, "a".repeat(32))).toMatch(
+          PACKAGE_ZIP_PATTERN,
+        );
+      }
+    }
+    expect("xx-pdf-" + "a".repeat(32) + ".zip").not.toMatch(
+      PACKAGE_ZIP_PATTERN,
+    );
+  });
+});
 
 describe("planPackage", () => {
   it("lays out the convocatoria, the agenda and a folder per item with documents", () => {
@@ -373,7 +391,20 @@ describe("planPackage", () => {
     expect(
       new Set([es.fingerprint, en.fingerprint, editable.fingerprint]).size,
     ).toBe(3);
-    expect(en.root).toBe("Documentation 80.ª AGO");
+    // The ordinal follows the package's language; the acronym stays.
+    expect(en.root).toBe("80th AGO documents");
+  });
+
+  it("keys a piece by the assembly name it prints, not the stored label", () => {
+    const keys = (label: string) =>
+      planPackage(
+        source({ assembly: { ...source().assembly, label } }),
+        { locale: "en", editable: false, justified: true },
+        createTranslator("en"),
+      ).entries.map((entry) => entry.key);
+    // The label is the Spanish form; an English piece prints «80th AGO»
+    // whatever it holds, so it must not split the pieces.
+    expect(keys("anything else")).toEqual(keys("80.ª AGO"));
   });
 });
 
@@ -732,7 +763,9 @@ describe("package PDFs", () => {
     // pdfmake writes its layout into the nodes: read them first.
     const text = JSON.stringify(definition.content);
     await render(definition);
-    expect(text).toContain("Notice of the 80th Ordinary General Assembly");
+    expect(text).toContain(
+      "Notice of meeting for the 80th Ordinary General Assembly",
+    );
     // The milestones in date order: the convocation first.
     expect(text.indexOf("Notice of meeting")).toBeLessThan(
       text.indexOf("Document submissions close"),

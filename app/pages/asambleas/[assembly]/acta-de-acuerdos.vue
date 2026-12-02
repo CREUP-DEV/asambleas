@@ -26,6 +26,8 @@ import {
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const { can } = useMe();
 const api = useApi();
 const toast = useToast();
@@ -34,7 +36,7 @@ const { assembly, apiBase, sectionPath, onLive } = current;
 
 useHead({
   title: () =>
-    [t("agreementsRecord.title"), assembly.value?.label]
+    [t("agreementsRecord.title"), assemblyLabel(assembly.value)]
       .filter(Boolean)
       .join(" · "),
 });

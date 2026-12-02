@@ -23,6 +23,7 @@ import {
   type HeadcountFormState,
 } from "~/composables/session/headcountForm";
 import { useApi } from "~/composables/api/useApi";
+import { intlLocale } from "~/utils/format";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 
 /**
@@ -273,7 +274,7 @@ const rebased = ref<string[] | null>(null);
 const rebasedClashes = computed(() =>
   rebased.value && rebased.value.length > 0
     ? t("session.headcount.rebasedClashes", {
-        members: new Intl.ListFormat(locale.value, {
+        members: new Intl.ListFormat(intlLocale(locale.value), {
           type: "conjunction",
         }).format(rebased.value),
       })

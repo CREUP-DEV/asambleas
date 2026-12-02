@@ -36,6 +36,8 @@ import { useAgendaItemBreadcrumb } from "~/composables/shell/useBreadcrumbs";
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const route = useRoute();
 const me = useMe();
 const { assembly, apiBase, sectionPath } = useCurrentAssembly();
@@ -78,7 +80,7 @@ useHead({
       node.value
         ? numbered(node.value.number, node.value.item.title)
         : t("agenda.title"),
-      assembly.value?.label,
+      assemblyLabel(assembly.value),
     ]
       .filter(Boolean)
       .join(" · "),

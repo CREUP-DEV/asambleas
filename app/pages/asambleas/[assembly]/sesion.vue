@@ -30,6 +30,7 @@ import {
  */
 const route = useRoute();
 const { t } = useI18n();
+const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
 const localePath = useLocalePath();
 
@@ -55,7 +56,7 @@ const assembly = computed(() => session.assembly.value);
 
 useHead(() => ({
   title: assembly.value
-    ? t("session.pageTitle", { label: assembly.value.label })
+    ? t("session.pageTitle", { label: assemblyLabel(assembly.value) })
     : t("session.title"),
 }));
 

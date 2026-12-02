@@ -7,6 +7,20 @@ const { eventMayNotify } = await import("./triggers");
 const { renderDigestEmail, renderNoticeEmail } = await import("./template");
 const { readSmtpConfig, describeSmtpError } = await import("./mailer");
 const { inadmissibleWording } = await import("./wording");
+const {
+  emailAssemblyTag,
+  emailHtmlLang,
+  emailLocale,
+  emailRoleName,
+  emailTranslator,
+  localizedOrigin,
+} = await import("./locale");
+const { default: esMessages } = await import("../../../i18n/locales/es.json");
+const { default: enMessages } = await import("../../../i18n/locales/en.json");
+const { default: caMessages } = await import("../../../i18n/locales/ca.json");
+const { default: euMessages } = await import("../../../i18n/locales/eu.json");
+const { default: glMessages } = await import("../../../i18n/locales/gl.json");
+const { default: valMessages } = await import("../../../i18n/locales/val.json");
 const { readNotificationSettings } =
   await import("~~/shared/utils/schemas/notifications");
 const { DEFAULT_NOTIFICATION_SETTINGS } =
@@ -352,12 +366,14 @@ describe("noticesForEvent", () => {
 });
 
 describe("inadmissibleWording", () => {
-  const amendment = "ABC 4 al documento «Ley»";
+  const amendment = { code: "ABC 4", title: "Ley" };
+  const t = emailTranslator("es");
 
   it("says the Secretaría's no cannot be corrected, with its note", () => {
     const wording = inadmissibleWording(
       { method: "secretaria", onReview: true, note: "Fuera del objeto." },
       amendment,
+      t,
     );
     expect(wording.lead).toContain("La Secretaría no ha admitido");
     expect(wording.lead).toContain("No se puede corregir");
@@ -371,12 +387,101 @@ describe("inadmissibleWording", () => {
     const mesa = inadmissibleWording(
       { method: "mesa", note: "Motivo." },
       amendment,
+      t,
     );
     expect(mesa.lead).toBe(
       "Tu enmienda ABC 4 al documento «Ley» no ha sido admitida.",
     );
     expect(mesa.note).toEqual({ label: "Nota", text: "Motivo." });
-    expect(inadmissibleWording({ method: "vote" }, amendment).note).toBeNull();
+    expect(
+      inadmissibleWording({ method: "vote" }, amendment, t).note,
+    ).toBeNull();
+  });
+
+  it("speaks the account's language", () => {
+    const wording = inadmissibleWording(
+      { method: "mesa", note: "Reason." },
+      amendment,
+      emailTranslator("en"),
+    );
+    expect(wording.lead).toBe(
+      "Your amendment ABC 4 to the document “Ley” has not been admitted.",
+    );
+    expect(wording.note).toEqual({ label: "Note", text: "Reason." });
+  });
+});
+
+describe("email language", () => {
+  type Tree = { [key: string]: string | Tree };
+  const leaves = (node: Tree, prefix = ""): [string, string][] =>
+    Object.entries(node).flatMap(([key, value]) =>
+      typeof value === "string"
+        ? [[`${prefix}${key}`, value] as [string, string]]
+        : leaves(value, `${prefix}${key}.`),
+    );
+  const placeholders = (value: string) =>
+    [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+
+  it("has every email text in every language, with the same placeholders", () => {
+    const es = new Map(leaves((esMessages as { email: Tree }).email));
+    const others = {
+      en: enMessages,
+      ca: caMessages,
+      eu: euMessages,
+      gl: glMessages,
+      val: valMessages,
+    };
+    for (const [code, messages] of Object.entries(others)) {
+      const target = new Map(leaves((messages as { email: Tree }).email));
+      expect([...target.keys()].sort(), code).toEqual([...es.keys()].sort());
+      for (const [key, value] of es) {
+        expect(placeholders(target.get(key)!), `${code} ${key}`).toEqual(
+          placeholders(value),
+        );
+      }
+    }
+  });
+
+  it("reads an account without a language, or with an unknown one, as Spanish", () => {
+    expect(emailLocale(null)).toBe("es");
+    expect(emailLocale("fr")).toBe("es");
+    expect(emailLocale("val")).toBe("val");
+  });
+
+  it("prefixes the pages but Spanish's, as the router does", () => {
+    expect(localizedOrigin("https://asambleas.example", "es")).toBe(
+      "https://asambleas.example",
+    );
+    expect(localizedOrigin("https://asambleas.example", "en")).toBe(
+      "https://asambleas.example/en",
+    );
+    expect(localizedOrigin("https://asambleas.example", "val")).toBe(
+      "https://asambleas.example/val",
+    );
+  });
+
+  it("tags the html with the language's BCP 47 tag", () => {
+    expect(emailHtmlLang("es")).toBe("es-ES");
+    expect(emailHtmlLang("en")).toBe("en-GB");
+    expect(emailHtmlLang("val")).toBe("ca-ES-valencia");
+  });
+
+  it("names the assembly with the language's ordinal", () => {
+    const assembly = { number: 80, type: "AGO" };
+    expect(emailAssemblyTag(assembly, "es")).toBe("80.ª AGO");
+    expect(emailAssemblyTag(assembly, "en")).toBe("80th AGO");
+    expect(emailAssemblyTag(assembly, "val")).toBe("80a AGO");
+    expect(emailAssemblyTag(assembly, "eu")).toBe("80. AGO");
+  });
+
+  it("names a system role as the UI does and keeps a custom one", () => {
+    expect(emailRoleName("Secretaría", emailTranslator("en"))).toBe(
+      "Secretariat",
+    );
+    expect(emailRoleName("Secretaría", emailTranslator("es"))).toBe(
+      "Secretaría",
+    );
+    expect(emailRoleName("Tesorería", emailTranslator("en"))).toBe("Tesorería");
   });
 });
 
@@ -433,7 +538,11 @@ describe("templates", () => {
     note: { label: "Nota", text: "Línea 1\nLínea <2>" },
     action: { label: "Revisar", url: "https://asambleas.example/a?b=1&c=2" },
   };
-  const frame = { origin: "https://asambleas.example", reason: "Por tu rol." };
+  const frame = {
+    origin: "https://asambleas.example",
+    reason: "Por tu rol.",
+    locale: "es" as const,
+  };
 
   it("escapes every value and keeps a plain text part", () => {
     const email = renderNoticeEmail(notice, frame);
@@ -451,6 +560,79 @@ describe("templates", () => {
       "Revisar: https://asambleas.example/a?b=1&c=2",
     );
     expect(email.text).toContain("Asamblea: 80.ª AGO");
+    expect(email.html).toContain('<html lang="es-ES">');
+    expect(email.html).toContain(
+      '<a href="https://asambleas.example" style="color:',
+    );
+    expect(email.text).toContain(
+      "configura la Secretaría en la plataforma de asambleas de CREUP: https://asambleas.example\n",
+    );
+  });
+
+  it("writes the fixed texts in the account's language", () => {
+    const email = renderNoticeEmail(notice, { ...frame, locale: "en" });
+    expect(email.html).toContain('<html lang="en-GB">');
+    expect(email.html).toContain("Email notices are set up");
+    expect(email.html).not.toContain("los configura la Secretaría");
+    // Pages open in the account's language; the logo and fonts do not move.
+    expect(email.html).toContain('<a href="https://asambleas.example/en"');
+    expect(email.html).toContain(
+      "https://asambleas.example/marca/correo-cabecera.png",
+    );
+    expect(email.html).toContain(
+      "https://asambleas.example/fonts/raleway/Raleway-Regular.woff",
+    );
+    expect(email.text).toContain("Assembly: 80.ª AGO");
+    expect(email.text).toContain(
+      "assemblies platform: https://asambleas.example/en\n",
+    );
+    const digest = renderDigestEmail([notice, notice], {
+      ...frame,
+      locale: "en",
+    });
+    expect(digest.subject).toBe(
+      "[80.ª AGO] Notice summary: 2 updates on the assemblies platform",
+    );
+    expect(digest.text.startsWith("Notice summary\n")).toBe(true);
+  });
+
+  it("writes the fixed texts in Catalan, Basque, Galician and Valencian", () => {
+    const spanish = renderDigestEmail([notice, notice], frame);
+    const tags = {
+      ca: "ca-ES",
+      eu: "eu-ES",
+      gl: "gl-ES",
+      val: "ca-ES-valencia",
+    };
+    for (const [locale, tag] of Object.entries(tags) as [
+      keyof typeof tags,
+      string,
+    ][]) {
+      const email = renderNoticeEmail(notice, { ...frame, locale });
+      expect(email.html, locale).toContain(`<html lang="${tag}">`);
+      expect(email.html, locale).toContain(
+        `<a href="https://asambleas.example/${locale}"`,
+      );
+      expect(email.html, locale).not.toContain("email.");
+      expect(email.text, locale).not.toContain("email.");
+      expect(email.text, locale).not.toContain("los configura la Secretaría");
+      const digest = renderDigestEmail([notice, notice], { ...frame, locale });
+      expect(digest.subject, locale).not.toBe(spanish.subject);
+      expect(digest.subject.startsWith("[80.ª AGO] "), locale).toBe(true);
+    }
+    // A Catalan apostrophe reaches the plain text as written and the html
+    // escaped, never as a vue-i18n escape or a missing key.
+    const digest = renderDigestEmail([notice, notice], {
+      ...frame,
+      locale: "val",
+    });
+    expect(digest.subject).toBe(
+      "[80.ª AGO] Resum d'avisos: 2 novetats en la plataforma d'assemblees",
+    );
+    expect(digest.text).toContain(
+      "plataforma d'assemblees de la CREUP: https://asambleas.example/val",
+    );
+    expect(digest.html).toContain("plataforma d&#39;assemblees");
   });
 
   it("puts the assembly in brackets before the subject", () => {

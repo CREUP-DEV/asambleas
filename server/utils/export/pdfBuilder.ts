@@ -32,6 +32,7 @@ import {
   RECORD_SIGNATURE_SPACER,
 } from "../../../shared/utils/agreementsRecord";
 import { annexStart } from "../../../shared/utils/content/writtenClosing";
+import { formatAssemblyOrdinal } from "../../../shared/utils/slug";
 import { thirdCount, voteTextKey } from "../../../shared/utils/votes";
 import {
   BRAND_RED,
@@ -87,7 +88,10 @@ export type { ExportBrand } from "./brand";
 // Data ------------------------------------------------------------------
 
 export interface ExportAssembly {
-  /** formatAssemblyLabel, e.g. "80.ª AGO". */
+  /**
+   * formatAssemblyLabel, the Spanish «80.ª AGO». What the export prints is
+   * formatAssemblyOrdinal in the export's language («80th AGO»).
+   */
   label: string;
   number: number;
   type: AssemblyType;
@@ -397,12 +401,14 @@ export function frame(input: {
     defaultStyle: { font: "Raleway", fontSize: 11, fontFeatures: NO_LIGATURES },
     pageSize: "A4",
     pageMargins: PAGE_MARGINS,
-    language: EXPORT_INTL_LOCALES[locale],
+    // The document's language is its text's, which is always Spanish; the
+    // export locale only translates the labels around it.
+    language: EXPORT_INTL_LOCALES.es,
     displayTitle: true,
     info: {
       title: input.title,
       author: "CREUP",
-      subject: assembly.label,
+      subject: formatAssemblyOrdinal(assembly, locale),
       creator: "CREUP",
     },
     ...(brand
@@ -581,7 +587,7 @@ function finalVoteLine(
   const vote = meta.finalVote;
   if (!vote) return null;
   const params = {
-    assembly: assembly.label,
+    assembly: formatAssemblyOrdinal(assembly, locale),
     date: formatExportDate(vote.recordedAt, locale),
     majority: t(`majorities.${vote.majority}`),
     counts: voteCounts(vote, t),
@@ -1276,9 +1282,10 @@ export function buildAssemblyPdf(
   const t = createTranslator(locale);
   const { assembly } = data;
   const typeName = t(`assemblyTypes.${assembly.type}`);
+  const label = formatAssemblyOrdinal(assembly, locale);
 
   const content: Content[] = [
-    { text: assembly.label, style: "coverLabel" },
+    { text: label, style: "coverLabel" },
     { text: typeName, style: "coverType" },
     {
       text: formatExportDateRange(
@@ -1367,7 +1374,7 @@ export function buildAssemblyPdf(
       locale,
       t,
       assembly,
-      title: `${assembly.label} · ${typeName}`,
+      title: `${label} · ${typeName}`,
       content,
       brand,
       bandLabel: t("band.internalDocument"),

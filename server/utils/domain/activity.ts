@@ -62,6 +62,7 @@ import {
   type AmendmentStatus,
 } from "~~/shared/constants/domain";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
+import type { AssemblyType } from "~~/shared/constants/assemblyTypes";
 import type {
   ActivityActorDto,
   ActivityCursor,
@@ -71,6 +72,7 @@ import type {
   AdminImpersonationDto,
   AdminImpersonationPageDto,
   AdminImpersonationQuery,
+  AssemblyRef,
   DecisionDto,
   ImpersonationDto,
   MeActivityPageDto,
@@ -1316,7 +1318,7 @@ function adminAuditPayload(
 export interface AssemblyInfo {
   id: string;
   number: number;
-  type: string;
+  type: AssemblyType;
   status: AssemblyStatus;
   settings: AssemblySettings;
 }
@@ -1874,11 +1876,13 @@ function autoItemDocumentId(payload: Record<string, unknown>): string | null {
   return text(payload.documentId);
 }
 
-function assemblyRef(assembly: AssemblyInfo) {
+function assemblyRef(assembly: AssemblyInfo): AssemblyRef {
   return {
     id: assembly.id,
     slug: buildAssemblySlug(assembly),
     label: formatAssemblyLabel(assembly),
+    number: assembly.number,
+    type: assembly.type,
   };
 }
 

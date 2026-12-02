@@ -112,6 +112,7 @@ import {
   type SheetReturnTab,
 } from "~/components/control-sheet/-return";
 import { scrollParentOf } from "~/utils/scrollAnchor";
+import { intlLocale } from "~/utils/format";
 import { holdEarlyLive } from "~/composables/assembly/-liveWiring";
 import { followLiveState } from "~/composables/live/-liveState";
 
@@ -141,6 +142,8 @@ import { followLiveState } from "~/composables/live/-liveState";
  */
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const api = useApi();
 const toast = useToast();
 const route = useRoute();
@@ -157,7 +160,7 @@ const {
 
 useHead({
   title: () =>
-    [t("controlSheet.title"), assembly.value?.label]
+    [t("controlSheet.title"), assemblyLabel(assembly.value)]
       .filter(Boolean)
       .join(" · "),
 });
@@ -630,7 +633,7 @@ async function exportExcel(): Promise<void> {
       });
     }
     const input = {
-      assemblyLabel: assembly.value.label,
+      assemblyLabel: assemblyLabel(assembly.value),
       exportedAt: new Date(),
       internal: internal.value,
       general: generalRows.value,
@@ -767,7 +770,7 @@ function memberItems(
   for (const member of members) byId.set(member.id, member.acronym);
   return [...byId]
     .map(([value, label]) => ({ value, label }))
-    .sort((a, b) => a.label.localeCompare(b.label, locale.value));
+    .sort((a, b) => a.label.localeCompare(b.label, intlLocale(locale.value)));
 }
 
 const voteItems = computed(() =>

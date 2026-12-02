@@ -92,6 +92,8 @@ import {
  */
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const api = useApi();
 const {
   assembly,
@@ -105,7 +107,9 @@ const {
 
 useHead({
   title: () =>
-    [t("liveView.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("liveView.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 const status = computed(() => assembly.value?.status ?? null);

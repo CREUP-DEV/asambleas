@@ -1,8 +1,9 @@
 import { z } from "zod/v4";
+import { LOCALE_CODES, type LocaleCode } from "../../constants/locales";
 
-/** Locales a PDF export can be rendered in. */
-export const EXPORT_LOCALES = ["es", "en"] as const;
-export type ExportLocale = (typeof EXPORT_LOCALES)[number];
+/** Locales an export can be rendered in: every app locale. */
+export const EXPORT_LOCALES = LOCALE_CODES;
+export type ExportLocale = LocaleCode;
 
 /**
  * - `clean`: the consolidated text if stored, else the published base, else

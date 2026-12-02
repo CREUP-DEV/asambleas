@@ -26,7 +26,9 @@ describe("isLoginPath", () => {
   it("matches the login page in every language", () => {
     expect(isLoginPath("/login")).toBe(true);
     expect(isLoginPath("/en/login")).toBe(true);
+    expect(isLoginPath("/val/login")).toBe(true);
     expect(isLoginPath("/login/")).toBe(true);
+    expect(isLoginPath("/xx/login")).toBe(false);
     expect(isLoginPath("/asambleas/login")).toBe(false);
     expect(isLoginPath("/loginx")).toBe(false);
   });

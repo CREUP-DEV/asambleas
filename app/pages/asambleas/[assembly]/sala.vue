@@ -78,6 +78,8 @@ import {
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
@@ -88,7 +90,9 @@ const words = useSeatingWords();
 
 useHead({
   title: () =>
-    [t("seating.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("seating.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 const hasRoom = computed(() =>
@@ -1374,7 +1378,7 @@ async function chooseSource(sourceAssemblyId: string | null): Promise<void> {
 
 /** The label of the assembly the attendees are read from, when not its own. */
 const sourceId = computed(() => plan.value?.sourceAssemblyId ?? null);
-const sourceFetch = useAsyncData<string | null>(
+const sourceFetch = useAsyncData<Pick<AssemblyDto, "number" | "type"> | null>(
   computed(() => `seating-source-${sourceId.value ?? "none"}`),
   async () => {
     if (!sourceId.value) return null;
@@ -1382,7 +1386,7 @@ const sourceFetch = useAsyncData<string | null>(
       const source = await api.get<AssemblyDto>(
         `/api/assemblies/${encodeURIComponent(sourceId.value)}`,
       );
-      return source.label;
+      return { number: source.number, type: source.type };
     } catch {
       return null;
     }
@@ -1390,7 +1394,11 @@ const sourceFetch = useAsyncData<string | null>(
   { server: false, lazy: true, default: () => null },
 );
 const sourceLabel = computed(() =>
-  sourceId.value ? (sourceFetch.data.value ?? t("seating.source.other")) : null,
+  sourceId.value
+    ? sourceFetch.data.value
+      ? assemblyLabel(sourceFetch.data.value)
+      : t("seating.source.other")
+    : null,
 );
 
 // «Más» --------------------------------------------------------------------------------------------

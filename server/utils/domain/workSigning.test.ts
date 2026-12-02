@@ -38,6 +38,8 @@ vi.mock("./review", () => ({
     id: assembly.id,
     slug: "80-ago",
     label: "80.ª AGO",
+    number: 80,
+    type: "AGO",
   }),
 }));
 vi.mock("./visibility", () => ({ canSeeAssembly: () => true }));

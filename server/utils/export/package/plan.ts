@@ -11,6 +11,7 @@ import type {
 import type { ExportLocale, Translate } from "../labels";
 import type { ExportVote } from "../pdfBuilder";
 import { NameRegistry, safeName, sortableNumbering } from "./names";
+import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 
 /**
  * What goes into the documentation package of an assembly, and under which
@@ -216,9 +217,14 @@ function pieceKey(layout: string, kind: string, inputs: unknown): string {
   return hash([PACKAGE_RENDERER_VERSION, layout, kind, inputs]).slice(0, 40);
 }
 
-function assemblyInputs(assembly: PackageAssembly) {
+/**
+ * What a piece shows of the assembly. The label is the one it prints, in the
+ * package's language: Spanish keys stay as they were, and a language whose
+ * ordinal differs («80th AGO») gets pieces of its own.
+ */
+function assemblyInputs(assembly: PackageAssembly, locale: ExportLocale) {
   return {
-    label: assembly.label,
+    label: formatAssemblyOrdinal(assembly, locale),
     number: assembly.number,
     type: assembly.type,
     startDate: assembly.startDate.toISOString(),
@@ -250,7 +256,10 @@ export function planPackage(
   const { assembly } = source;
   const { locale } = options;
   const pdfLayout = options.justified ? locale : `${locale}:ragged`;
-  const root = safeName(t("package.root", { assembly: assembly.label }), 80);
+  const root = safeName(
+    t("package.root", { assembly: formatAssemblyOrdinal(assembly, locale) }),
+    80,
+  );
   const entries: PackageEntry[] = [];
   const add = (
     path: string,
@@ -277,7 +286,7 @@ export function planPackage(
       `${root}/${rootNames.claim(`00 ${t("package.convocation")}`, ".pdf")}`,
       { kind: "convocation" },
       pieceKey(pdfLayout, "convocation", {
-        assembly: assemblyInputs(assembly),
+        assembly: assemblyInputs(assembly, locale),
         intro: assembly.convocationIntro,
         milestones: assembly.milestones.map((milestone) => ({
           ...milestone,
@@ -291,7 +300,7 @@ export function planPackage(
     `${root}/${rootNames.claim(`00 ${t("package.agenda")}`, ".pdf")}`,
     { kind: "agenda" },
     pieceKey(pdfLayout, "agenda", {
-      assembly: assemblyInputs(assembly),
+      assembly: assemblyInputs(assembly, locale),
       rows: rows.map(({ documents: _, ...row }) => row),
     }),
   );
@@ -372,7 +381,7 @@ export function planPackage(
         reference: document.reference,
         kind: document.kind,
         proponent: document.proponent,
-        assembly: assemblyInputs(assembly),
+        assembly: assemblyInputs(assembly, locale),
       };
       const versions: {
         version: "base" | "consolidated";

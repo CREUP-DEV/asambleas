@@ -1,15 +1,15 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
-
-type SupportedLocale = "es" | "en";
+import {
+  isLocaleCode,
+  LOCALE_DEFINITIONS,
+  type LocaleCode,
+} from "~~/shared/constants/locales";
 
 type LocaleItem = {
-  value: SupportedLocale;
+  value: LocaleCode;
   label: string;
   icon: string;
 };
-
-const isSupportedLocale = (value: string): value is SupportedLocale =>
-  value === "es" || value === "en";
 
 /**
  * A language's name in that language ("Español", "English"), as nuxt.config
@@ -17,7 +17,7 @@ const isSupportedLocale = (value: string): value is SupportedLocale =>
  */
 export function nativeLocaleName(
   locales: readonly { code: string; name?: string }[],
-  code: SupportedLocale,
+  code: LocaleCode,
 ): string {
   return locales.find((entry) => entry.code === code)?.name ?? code;
 }
@@ -27,23 +27,19 @@ export const useLocaleSwitcher = () => {
   const switchLocalePath = useSwitchLocalePath();
   const route = useRoute();
 
-  const localeItems = computed<LocaleItem[]>(() => [
-    {
-      value: "es",
-      label: nativeLocaleName(locales.value, "es"),
-      icon: "i-local-flag-es",
-    },
-    {
-      value: "en",
-      label: nativeLocaleName(locales.value, "en"),
-      icon: "i-local-flag-gb",
-    },
-  ]);
+  const localeItems = computed<LocaleItem[]>(() =>
+    LOCALE_DEFINITIONS.map((entry) => ({
+      value: entry.code,
+      label: nativeLocaleName(locales.value, entry.code),
+      icon: entry.icon,
+    })),
+  );
 
   const switchToLocale = (newLocale: string) => {
-    if (!isSupportedLocale(newLocale) || newLocale === locale.value) return;
+    if (!isLocaleCode(newLocale) || newLocale === locale.value) return;
 
     setLocaleCookie(newLocale);
+    rememberAccountLocale(newLocale);
 
     const targetPath = switchLocalePath(newLocale);
     if (!targetPath || targetPath === route.fullPath) return;

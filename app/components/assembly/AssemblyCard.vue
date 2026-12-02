@@ -21,6 +21,8 @@ const props = withDefaults(
 );
 
 const { t, te, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 
 const to = computed(() => localePath(assemblyPath(props.assembly.slug)));
@@ -77,7 +79,7 @@ const headingTag = computed(() => `h${props.headingLevel}`);
             :to="to"
             class="after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none"
           >
-            {{ assembly.label }}
+            {{ assemblyLabel(assembly) }}
           </NuxtLink>
         </component>
         <p class="text-muted mt-0.5 truncate text-sm">{{ typeName }}</p>

@@ -27,6 +27,8 @@ const props = withDefaults(
 );
 
 const { t, te, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 
 const UPDATE_ICONS: Record<HomeWorkUpdateKind, { icon: string; tone: string }> =
@@ -67,7 +69,7 @@ function context(update: HomeWorkUpdate): string {
   if (update.amendment) {
     parts.push(t("home.work.amendmentTo", { document: update.document.title }));
   }
-  if (props.showAssembly) parts.push(update.assembly.label);
+  if (props.showAssembly) parts.push(assemblyLabel(update.assembly));
   return parts.join(" · ");
 }
 

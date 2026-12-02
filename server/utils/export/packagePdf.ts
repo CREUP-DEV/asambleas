@@ -17,7 +17,10 @@ import type {
   ConsolidatedBlock,
 } from "../../../shared/types/content";
 import { changeKinds } from "../../../shared/utils/content/ops";
-import { assemblyOrdinal } from "../../../shared/utils/slug";
+import {
+  assemblyOrdinal,
+  formatAssemblyOrdinal,
+} from "../../../shared/utils/slug";
 import { PAGE_WIDTH, TEMPLATE_MARGINS, type ExportBrand } from "./brand";
 import {
   CREUP_RED,
@@ -166,7 +169,7 @@ function assemblyFacts(
   app: Translate,
 ): (readonly [string, string])[][] {
   return [
-    [[t("package.session"), assembly.label]],
+    [[t("package.session"), formatAssemblyOrdinal(assembly, locale)]],
     [[app("convocation.place"), assembly.location]],
     [
       [
@@ -178,7 +181,7 @@ function assemblyFacts(
   ];
 }
 
-/** "80.ª Asamblea General Ordinaria" / "80th Ordinary General Assembly". */
+/** «80.ª Asamblea General Ordinaria», «80th Ordinary General Assembly». */
 function assemblyFullName(
   assembly: PackagePdfAssembly,
   locale: ExportLocale,

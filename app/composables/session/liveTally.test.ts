@@ -3,6 +3,7 @@ import type { LiveTally, VoteInput } from "~~/shared/types/api";
 import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
 import {
   latestTallySender,
+  liveTallyGroupVote,
   sessionElectionTally,
   sessionLiveTally,
   sessionPendingTallyVote,
@@ -211,6 +212,47 @@ describe("sessionLiveTally", () => {
         present: null,
       })?.question,
     ).toBeNull();
+  });
+});
+
+describe("a bloc or alternatives vote counted on screen", () => {
+  it("sends the amendments by id, with no sentence in the console's language", () => {
+    const tally = sessionLiveTally(vote(), {
+      counting: true,
+      reveal: "end",
+      announce: {
+        subject: { type: "decision", id: null },
+        group: { kind: "bloc", amendmentIds: ["a1", "a2"] },
+      },
+      present: null,
+    });
+    expect(tally).toMatchObject({
+      subject: { type: "decision", id: null },
+      question: null,
+      group: { kind: "bloc", amendmentIds: ["a1", "a2"] },
+    });
+  });
+
+  it("reads them as a recorded vote carries them", () => {
+    expect(
+      liveTallyGroupVote({ kind: "bloc", amendmentIds: ["a1", "a2"] }),
+    ).toEqual({ blocAmendmentIds: ["a1", "a2"], options: null });
+    expect(
+      liveTallyGroupVote({
+        kind: "alternatives",
+        options: [["a1"], ["b1", "b2"]],
+      }),
+    ).toEqual({
+      blocAmendmentIds: null,
+      options: [
+        { amendmentIds: ["a1"], count: 0 },
+        { amendmentIds: ["b1", "b2"], count: 0 },
+      ],
+    });
+    expect(liveTallyGroupVote(null)).toEqual({
+      blocAmendmentIds: null,
+      options: null,
+    });
   });
 });
 

@@ -29,6 +29,8 @@ const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ created: [assembly: AssemblyDto] }>();
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const toast = useToast();
 const api = useApi();
@@ -197,7 +199,9 @@ async function submit(): Promise<void> {
   try {
     const created = await api.send<AssemblyDto>("/api/assemblies", { body });
     toast.add({
-      title: t("assemblies.create.created", { assembly: created.label }),
+      title: t("assemblies.create.created", {
+        assembly: assemblyLabel(created),
+      }),
       color: "success",
       icon: "i-lucide-check",
     });

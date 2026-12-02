@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { intlLocale } from "~/utils/format";
 import { useAmendmentLinks } from "~/composables/amendment/amendmentLinks";
 
 /**
@@ -32,7 +33,7 @@ const parts = computed(() => {
   const labels = props.ids.map((id) => props.labelOf(id));
   let formatted: { type: string; value: string }[];
   try {
-    formatted = new Intl.ListFormat(locale.value, {
+    formatted = new Intl.ListFormat(intlLocale(locale.value), {
       style: "long",
       type: "conjunction",
     }).formatToParts(labels);

@@ -17,7 +17,9 @@ import {
   type NotificationKind,
   type NotificationSettings,
 } from "~~/shared/constants/notifications";
+import type { LocaleCode } from "~~/shared/constants/locales";
 import { composeNotice } from "./compose";
+import { emailLocale, emailTranslator, localizedOrigin } from "./locale";
 import {
   describeSmtpError,
   readSmtpConfig,
@@ -41,7 +43,8 @@ import {
  * 2. `sendImmediate` sends the `immediate` deliveries one by one, retrying
  *    a failed send with a growing pause up to EMAIL_MAX_ATTEMPTS.
  * 3. `sendDigests` sends the `daily` ones once a day, one email per account.
- * Each email is composed when it goes, as its account sees things then.
+ * Each email is composed when it goes, as its account sees things then,
+ * in its language (users.locale; Spanish while it has none).
  * Rows are claimed with SKIP LOCKED, so two processes never send one twice.
  * Logs never carry an address (`accountRef`).
  */
@@ -207,6 +210,7 @@ async function failed(rows: DeliveryRow[], error: unknown): Promise<void> {
 interface Recipient {
   email: string;
   actor: Actor;
+  locale: LocaleCode;
 }
 
 /** The account as it is now, or why nothing goes to it. */
@@ -214,7 +218,11 @@ async function loadRecipient(
   userId: string,
 ): Promise<Recipient | EmailSkipReason> {
   const [user] = await db
-    .select({ email: users.email, accessRevokedAt: users.accessRevokedAt })
+    .select({
+      email: users.email,
+      accessRevokedAt: users.accessRevokedAt,
+      locale: users.locale,
+    })
     .from(users)
     .where(eq(users.id, userId));
   if (!user || user.accessRevokedAt || !user.email.includes("@")) {
@@ -222,7 +230,7 @@ async function loadRecipient(
   }
   const actor = await loadActorForUser(userId);
   if (!actor) return "no_access";
-  return { email: user.email, actor };
+  return { email: user.email, actor, locale: emailLocale(user.locale) };
 }
 
 /** The notice of one delivery for its account, or why it does not go. */
@@ -242,6 +250,7 @@ async function noticeFor(
     event,
     actor: recipient.actor,
     origin,
+    locale: recipient.locale,
   });
   return "skip" in result ? result.skip : result;
 }
@@ -315,7 +324,11 @@ export async function sendImmediate(): Promise<number> {
         config,
         [row],
         recipient,
-        renderNoticeEmail(notice.notice, { origin, reason: notice.reason }),
+        renderNoticeEmail(notice.notice, {
+          origin,
+          reason: notice.reason,
+          locale: recipient.locale,
+        }),
       );
     } catch (error) {
       logError("email.compose", error, { deliveryId: row.id });
@@ -379,13 +392,14 @@ export async function sendDigests(): Promise<number> {
         reason ||= notice.reason;
       }
       if (going.length === 0) continue;
+      const { locale } = recipient;
       const email =
         notices.length === 1
-          ? renderNoticeEmail(notices[0]!, { origin, reason })
+          ? renderNoticeEmail(notices[0]!, { origin, reason, locale })
           : renderDigestEmail(notices, {
               origin,
-              reason:
-                "Recibes este resumen diario por los avisos que te corresponden en la plataforma.",
+              reason: emailTranslator(locale)("email.reasons.digest"),
+              locale,
             });
       if (await deliver(config, going, recipient, email)) sent += 1;
     } catch (error) {
@@ -408,7 +422,8 @@ export async function releaseStaleClaims(): Promise<void> {
 
 /**
  * A test email to the caller's own address (POST
- * /api/admin/notifications/test), sent now, with a delivery row in the log.
+ * /api/admin/notifications/test), sent now, with a delivery row in the log,
+ * in the caller's language like every email.
  */
 export async function sendTestEmail(actor: Actor): Promise<{
   status: "sent" | "failed" | "skipped";
@@ -430,23 +445,26 @@ export async function sendTestEmail(actor: Actor): Promise<{
     return { status: "skipped", reason: "unconfigured" };
   }
   const origin = siteOrigin();
+  const [account] = await db
+    .select({ locale: users.locale })
+    .from(users)
+    .where(eq(users.id, actor.user.id));
+  const locale = emailLocale(account?.locale);
+  const t = emailTranslator(locale);
   const email = renderNoticeEmail(
     {
       tag: null,
-      subject: "Prueba de los avisos por correo",
-      heading: "Los avisos por correo funcionan",
-      lead: "Este es un correo de prueba enviado desde la administración de la plataforma de asambleas. Si lo lees, el envío está bien configurado.",
-      details: [{ label: "Remitente", value: config.fromEmail }],
+      subject: t("email.test.subject"),
+      heading: t("email.test.heading"),
+      lead: t("email.test.lead"),
+      details: [{ label: t("email.details.sender"), value: config.fromEmail }],
       note: null,
       action: {
-        label: "Abrir los avisos por correo",
-        url: `${origin}/admin/notificaciones`,
+        label: t("email.actions.openSettings"),
+        url: `${localizedOrigin(origin, locale)}/admin/notificaciones`,
       },
     },
-    {
-      origin,
-      reason: "Recibes este correo porque has pedido una prueba.",
-    },
+    { origin, reason: t("email.reasons.test"), locale },
   );
   try {
     await sendEmail(config, {

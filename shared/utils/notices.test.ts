@@ -13,7 +13,13 @@ const news = (
   over: Partial<MeWorkNewsDto> = {},
 ): MeWorkNewsDto => ({
   id,
-  assembly: { id: "s1", slug: "80-ago", label: "80.ª AGO" },
+  assembly: {
+    id: "s1",
+    slug: "80-ago",
+    label: "80.ª AGO",
+    number: 80,
+    type: "AGO",
+  },
   document: { id: "d1", slug: "doc", title: "Doc" },
   amendment: { id: "t1", code: "T1", kind: "transactional" },
   ownAmendment: false,

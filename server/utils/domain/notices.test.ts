@@ -100,7 +100,13 @@ function news(
 ): MeWorkNewsDto {
   return {
     id,
-    assembly: { id: "s1", slug: "80-ago", label: "80.ª AGO" },
+    assembly: {
+      id: "s1",
+      slug: "80-ago",
+      label: "80.ª AGO",
+      number: 80,
+      type: "AGO",
+    },
     document: { id: "d1", slug: "doc", title: "Doc" },
     amendment: { id: "am1", code: "UPV1", kind: "partial" },
     ownAmendment: true,

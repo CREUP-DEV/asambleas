@@ -30,8 +30,20 @@ import {
 } from "./-work";
 import { dedupeNews } from "~~/shared/utils/notices";
 
-const ago: MeWorkAssemblyRef = { id: "s1", slug: "80-ago", label: "80.ª AGO" };
-const age: MeWorkAssemblyRef = { id: "s2", slug: "12-age", label: "12.ª AGE" };
+const ago: MeWorkAssemblyRef = {
+  id: "s1",
+  slug: "80-ago",
+  label: "80.ª AGO",
+  number: 80,
+  type: "AGO",
+};
+const age: MeWorkAssemblyRef = {
+  id: "s2",
+  slug: "12-age",
+  label: "12.ª AGE",
+  number: 12,
+  type: "AGE",
+};
 const NOW = new Date("2026-11-05T12:00:00Z").getTime();
 
 const doc = (

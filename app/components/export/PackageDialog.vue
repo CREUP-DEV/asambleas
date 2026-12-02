@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { toLocaleCode } from "~~/shared/constants/locales";
 import type { PackageOptionsDto } from "~~/shared/types/api";
-import { formatMoment } from "~/utils/format";
+import { formatMoment, intlLocale } from "~/utils/format";
 import { selectMenuLabel } from "~/utils/selectMenu";
 import {
   packageDownloadUrl,
@@ -292,7 +293,7 @@ onBeforeUnmount(() => clearTimeout(settle));
 
 const target = computed<PackageTarget>(() => ({
   apiBase: props.apiBase,
-  locale: locale.value === "en" ? "en" : "es",
+  locale: toLocaleCode(locale.value),
   editable: editable.value,
   justified: justifiedText.value,
   selection: asked.value,
@@ -382,7 +383,7 @@ const summaryText = computed(() => {
 });
 
 function size(bytes: number): string {
-  return new Intl.NumberFormat(locale.value, {
+  return new Intl.NumberFormat(intlLocale(locale.value), {
     style: "unit",
     unit: "megabyte",
     maximumFractionDigits: 1,

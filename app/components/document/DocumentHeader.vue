@@ -42,7 +42,7 @@ import { toDate } from "~/utils/format";
 const props = withDefaults(
   defineProps<{
     document: DocumentSummaryDto;
-    assembly: Pick<AssemblyDto, "slug" | "label">;
+    assembly: Pick<AssemblyDto, "slug" | "number" | "type">;
     /** Show the assembly label (linked to its page) before the kind. */
     showAssembly?: boolean;
     headingLevel?: 1 | 2;
@@ -97,6 +97,8 @@ defineSlots<{
 const slots = useSlots();
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 /** Shared client clock: SSR-consistent, ticks every minute. */
 const appNow = useAppNow();
 const localePath = useLocalePath();
@@ -250,7 +252,7 @@ const windowState = computed<"open" | "upcoming" | "closed" | null>(() => {
             :to="assemblyPath"
             class="hover:text-default focus-visible:outline-primary rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
           >
-            {{ assembly.label }}
+            {{ assemblyLabel(assembly) }}
           </NuxtLink>
           <span v-if="eyebrow.length > 1" aria-hidden="true">·</span>
         </template>

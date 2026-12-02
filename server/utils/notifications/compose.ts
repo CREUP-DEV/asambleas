@@ -1,5 +1,4 @@
 import { eq, inArray } from "drizzle-orm";
-import esMessages from "../../../i18n/locales/es.json";
 import { db } from "../../db";
 import { assemblies, documents, members } from "../../db/schema";
 import {
@@ -24,7 +23,15 @@ import type {
   EmailSkipReason,
   NotificationKind,
 } from "~~/shared/constants/notifications";
-import { buildAssemblySlug, formatAssemblyLabel } from "~~/shared/utils/slug";
+import type { LocaleCode } from "~~/shared/constants/locales";
+import { buildAssemblySlug } from "~~/shared/utils/slug";
+import {
+  emailAssemblyTag,
+  emailRoleName,
+  emailTranslator,
+  localizedOrigin,
+  type EmailTranslate,
+} from "./locale";
 import type { NotifyingEvent } from "./plan";
 import type { EmailDetail, EmailNotice } from "./template";
 import { inadmissibleWording } from "./wording";
@@ -36,15 +43,14 @@ import { inadmissibleWording } from "./wording";
  * (canSeeAssembly, canSeeDocument, canSeeLoadedAmendment) and the
  * executive offices as "CEA" for whoever may not see them
  * (visibleAcronym). Never the text of a document or an amendment: the code,
- * the title, who presents it and a link. Spanish only.
+ * the title, who presents it and a link. In the account's language
+ * (./locale.ts): every sentence is one key of `email.*` with the title, the
+ * code and the members as placeholders, never pieced together from
+ * fragments, since word order differs between languages.
  */
 
 export type ComposeResult =
   { notice: EmailNotice; reason: string } | { skip: EmailSkipReason };
-
-const AMENDMENT_KIND_LABELS = (
-  esMessages as { amendment: { kinds: Record<string, string> } }
-).amendment.kinds;
 
 interface MemberLite {
   id: string;
@@ -55,7 +61,10 @@ interface MemberLite {
 interface Context {
   actor: Actor;
   event: NotifyingEvent;
-  origin: string;
+  /** The platform's pages in the account's language (localizedOrigin). */
+  pages: string;
+  locale: LocaleCode;
+  t: EmailTranslate;
   assembly: {
     id: string;
     number: number;
@@ -75,10 +84,6 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-function quoted(title: string): string {
-  return `«${title}»`;
-}
-
 function acronyms(ctx: Context, ids: readonly string[]): string {
   const names = [
     ...new Set(
@@ -96,8 +101,8 @@ function acronyms(ctx: Context, ids: readonly string[]): string {
   return names.join(", ");
 }
 
-function code(amendment: { code: string | null }): string {
-  return amendment.code ?? "sin número";
+function code(amendment: { code: string | null }, t: EmailTranslate): string {
+  return amendment.code ?? t("email.details.noNumber");
 }
 
 function documentPresenterIds(ctx: Context): string[] {
@@ -118,58 +123,87 @@ function base(ctx: Context): {
   documentPath: string;
   details: EmailDetail[];
 } {
-  const assemblyPath = `${ctx.origin}/asambleas/${buildAssemblySlug(ctx.assembly)}`;
+  const assemblyPath = `${ctx.pages}/asambleas/${buildAssemblySlug(ctx.assembly)}`;
   return {
     assemblyPath,
     documentPath: `${assemblyPath}/documentos/${encodeURIComponent(ctx.document.slug)}`,
     // The assembly is the email's badge (EmailNotice.tag).
-    details: [{ label: "Documento", value: ctx.document.title }],
+    details: [
+      { label: ctx.t("email.details.document"), value: ctx.document.title },
+    ],
   };
 }
 
 /**
- * «, en una votación entre alternativas en la que ganó la opción A»: what a
- * vote between alternatives adds to the outcome (user's decisions of
- * 2026-11-20); nothing for any other vote.
+ * The key of an outcome a vote decided, by how it was voted: a plain vote,
+ * or one between alternatives with or without a winner (user's decisions
+ * of 2026-11-20). The winner goes in `option` ("A", "B"...).
  */
-function alternativesClause(payload: Record<string, unknown>): string {
-  if (payload.alternatives !== true) return "";
+function voteOutcome(
+  payload: Record<string, unknown>,
+  key: "approvedVote" | "rejectedVote",
+): { key: string; option: string } {
+  const prefix = `email.notices.presenterDecided.${key}`;
+  if (payload.alternatives !== true) return { key: prefix, option: "" };
   const winner = payload.winningOption;
-  if (typeof winner === "number") {
-    return `, en una votación entre alternativas en la que ganó la opción ${String.fromCharCode(65 + winner)}`;
-  }
-  return ", en una votación entre alternativas en la que ninguna opción ganó";
+  return typeof winner === "number"
+    ? {
+        key: `${prefix}Alternatives`,
+        option: String.fromCharCode(65 + winner),
+      }
+    : { key: `${prefix}NoWinner`, option: "" };
 }
 
 function amendmentLink(documentPath: string, amendment: { id: string }) {
   return `${documentPath}?enmienda=${encodeURIComponent(amendment.id)}`;
 }
 
+/** What a transactional groups, by code: none for any other amendment. */
+function groupsDetails(
+  ctx: Context,
+  amendment: LoadedAmendment,
+): EmailDetail[] {
+  if (amendment.kind !== "transactional" || amendment.sources.length === 0) {
+    return [];
+  }
+  return [
+    {
+      label: ctx.t("email.details.groups"),
+      value: amendment.sources
+        .map(
+          (source) =>
+            ctx.sourceCodes.get(source.sourceId) ??
+            ctx.t("email.details.noNumber"),
+        )
+        .join(", "),
+    },
+  ];
+}
+
 function amendmentDetails(
   ctx: Context,
   amendment: LoadedAmendment,
 ): EmailDetail[] {
+  const { t } = ctx;
   const details: EmailDetail[] = [
-    { label: "Enmienda", value: code(amendment) },
+    { label: t("email.details.amendment"), value: code(amendment, t) },
     {
-      label: amendment.authors.length > 1 ? "Presentan" : "Presenta",
+      label:
+        amendment.authors.length > 1
+          ? t("email.details.presentedByMany")
+          : t("email.details.presentedBy"),
       value: acronyms(ctx, amendmentAuthorIds(amendment)),
     },
   ];
   if (amendment.kind !== "transactional") {
+    const kindKey = `amendment.kinds.${amendment.kind}`;
+    const kind = t(kindKey);
     details.push({
-      label: "Tipo",
-      value: AMENDMENT_KIND_LABELS[amendment.kind] ?? amendment.kind,
-    });
-  } else if (amendment.sources.length > 0) {
-    details.push({
-      label: "Agrupa",
-      value: amendment.sources
-        .map((source) => ctx.sourceCodes.get(source.sourceId) ?? "sin número")
-        .join(", "),
+      label: t("email.details.kind"),
+      value: kind === kindKey ? amendment.kind : kind,
     });
   }
-  return details;
+  return [...details, ...groupsDetails(ctx, amendment)];
 }
 
 /** Where a notice about submissions points: the inbox, for who reviews. */
@@ -181,138 +215,155 @@ function reviewLink(ctx: Context, paths: ReturnType<typeof base>): string {
       : paths.documentPath;
 }
 
-function deadline(date: Date | null): string | null {
-  return date ? formatExportDateTime(date, "es") : null;
+function deadline(ctx: Context, date: Date | null): string | null {
+  return date ? formatExportDateTime(date, ctx.locale) : null;
+}
+
+/** The "after a correction" row of a submission sent again. */
+function afterCorrectionDetails(ctx: Context): EmailDetail[] {
+  return ctx.event.payload.afterCorrection === true
+    ? [
+        {
+          label: ctx.t("email.details.submission"),
+          value: ctx.t("email.details.afterCorrection"),
+        },
+      ]
+    : [];
 }
 
 type Composer = (ctx: Context) => Omit<EmailNotice, "tag"> | null;
 
 const COMPOSERS: Record<NotificationKind, Composer> = {
   document_submitted(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.documentSubmitted";
     const paths = base(ctx);
     const by = acronyms(ctx, documentPresenterIds(ctx));
+    const title = ctx.document.title;
     return {
-      subject: `Documento enviado a validar: ${quoted(ctx.document.title)}`,
-      heading: "Nuevo documento para validar",
-      lead: by
-        ? `${by} ha enviado el documento ${quoted(ctx.document.title)} a la Secretaría.`
-        : `Se ha enviado el documento ${quoted(ctx.document.title)} a la Secretaría.`,
+      subject: t(`${k}.subject`, { title }),
+      heading: t(`${k}.heading`),
+      lead: by ? t(`${k}.leadBy`, { by, title }) : t(`${k}.lead`, { title }),
       details: [
         ...paths.details,
-        ...(by ? [{ label: "Presenta", value: by }] : []),
-        ...(ctx.event.payload.afterCorrection === true
-          ? [{ label: "Envío", value: "Tras una corrección" }]
-          : []),
+        ...(by ? [{ label: t("email.details.presentedBy"), value: by }] : []),
+        ...afterCorrectionDetails(ctx),
       ],
       note: null,
-      action: {
-        label: "Revisar en la plataforma",
-        url: reviewLink(ctx, paths),
-      },
+      action: { label: t("email.actions.review"), url: reviewLink(ctx, paths) },
     };
   },
 
   amendment_submitted(ctx) {
     const amendment = ctx.amendment;
     if (!amendment) return null;
+    const { t } = ctx;
+    const k = "email.notices.amendmentSubmitted";
     const paths = base(ctx);
     const by = acronyms(ctx, amendmentAuthorIds(amendment));
+    const title = ctx.document.title;
     const details = [...paths.details, ...amendmentDetails(ctx, amendment)];
     if (amendment.late) {
       details.push({
-        label: "Plazo",
-        value:
-          "Fuera de plazo: tras validarla, la asamblea decide si la admite",
+        label: t("email.details.deadline"),
+        value: t("email.details.lateForReview"),
       });
     }
-    if (ctx.event.payload.afterCorrection === true) {
-      details.push({ label: "Envío", value: "Tras una corrección" });
-    }
+    details.push(...afterCorrectionDetails(ctx));
     return {
-      subject: `Enmienda presentada al documento ${quoted(ctx.document.title)}`,
-      heading: "Nueva enmienda para validar",
-      lead: `${by} ha presentado una enmienda al documento ${quoted(ctx.document.title)}.`,
+      subject: t(`${k}.subject`, { title }),
+      heading: t(`${k}.heading`),
+      lead: t(`${k}.lead`, { by, title }),
       details,
       note: null,
-      action: {
-        label: "Revisar en la plataforma",
-        url: reviewLink(ctx, paths),
-      },
+      action: { label: t("email.actions.review"), url: reviewLink(ctx, paths) },
     };
   },
 
   transactional_ready(ctx) {
     const amendment = ctx.amendment;
     if (!amendment) return null;
+    const { t } = ctx;
+    const k = "email.notices.transactionalReady";
     const paths = base(ctx);
     const by = acronyms(ctx, amendmentAuthorIds(amendment));
+    const title = ctx.document.title;
     // An inclusion every party accepted: validated on the transactional.
     if (ctx.event.type === "transactional_revision_ready") {
       return {
-        subject: `Inclusión en una transaccional lista para validar: ${quoted(ctx.document.title)}`,
-        heading: "Inclusión lista para validar",
-        lead: `Todas las partes han aceptado incluir enmiendas en la transaccional ${text(amendment.code) ?? ""} del documento ${quoted(ctx.document.title)}. Ya puede validarse.`,
+        subject: t(`${k}.revisionSubject`, { title }),
+        heading: t(`${k}.revisionHeading`),
+        lead: t(`${k}.revisionLead`, { code: code(amendment, t), title }),
         details: [...paths.details, ...amendmentDetails(ctx, amendment)],
         note: null,
         action: {
-          label: "Validar en la plataforma",
+          label: t("email.actions.validate"),
           url: amendmentLink(paths.documentPath, amendment),
         },
       };
     }
     return {
-      subject: `Transaccional lista para validar: ${quoted(ctx.document.title)}`,
-      heading: "Transaccional lista para validar",
-      lead: `Todas las partes han aceptado la transaccional que propone ${by} al documento ${quoted(ctx.document.title)}. Ya puede validarse.`,
+      subject: t(`${k}.subject`, { title }),
+      heading: t(`${k}.heading`),
+      lead: t(`${k}.lead`, { by, title }),
       details: [...paths.details, ...amendmentDetails(ctx, amendment)],
       note: null,
-      action: {
-        label: "Revisar en la plataforma",
-        url: reviewLink(ctx, paths),
-      },
+      action: { label: t("email.actions.review"), url: reviewLink(ctx, paths) },
     };
   },
 
   submission_validated(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.submissionValidated";
     const paths = base(ctx);
     const amendment = ctx.amendment;
+    const title = ctx.document.title;
     if (!amendment) {
       const by = acronyms(ctx, documentPresenterIds(ctx));
       return {
-        subject: `Documento publicado: ${quoted(ctx.document.title)}`,
-        heading: "Documento validado",
+        subject: t("email.subjects.documentPublished", { title }),
+        heading: t(`${k}.documentHeading`),
         lead: by
-          ? `La Secretaría ha validado y publicado el documento ${quoted(ctx.document.title)}, que presenta ${by}.`
-          : `La Secretaría ha validado y publicado el documento ${quoted(ctx.document.title)}.`,
+          ? t(`${k}.documentLeadBy`, { by, title })
+          : t(`${k}.documentLead`, { title }),
         details: [
           ...paths.details,
-          ...(by ? [{ label: "Presenta", value: by }] : []),
+          ...(by ? [{ label: t("email.details.presentedBy"), value: by }] : []),
         ],
         note: null,
-        action: { label: "Ver el documento", url: paths.documentPath },
+        action: {
+          label: t("email.actions.viewDocument"),
+          url: paths.documentPath,
+        },
       };
     }
     const details = [...paths.details, ...amendmentDetails(ctx, amendment)];
     if (amendment.late && amendment.admission === "pending") {
       details.push({
-        label: "Plazo",
-        value: "Fuera de plazo: la Mesa debe recoger si la asamblea la admite",
+        label: t("email.details.deadline"),
+        value: t("email.details.lateForMesa"),
       });
     }
     if (!amendment.publishedAt) {
-      details.push({ label: "Publicada", value: "Todavía no" });
+      details.push({
+        label: t("email.details.published"),
+        value: t("email.details.notYet"),
+      });
     }
+    const transactional = amendment.kind === "transactional";
     return {
-      subject: `Enmienda validada al documento ${quoted(ctx.document.title)}`,
-      heading:
-        amendment.kind === "transactional"
-          ? "Transaccional validada"
-          : "Enmienda validada",
-      lead: `La Secretaría ha validado la ${amendment.kind === "transactional" ? "transaccional" : "enmienda"} ${code(amendment)} al documento ${quoted(ctx.document.title)}.`,
+      subject: t("email.subjects.amendmentValidated", { title }),
+      heading: t(
+        transactional ? `${k}.transactionalHeading` : `${k}.amendmentHeading`,
+      ),
+      lead: t(transactional ? `${k}.transactionalLead` : `${k}.amendmentLead`, {
+        code: code(amendment, t),
+        title,
+      }),
       details,
       note: null,
       action: {
-        label: "Ver la enmienda",
+        label: t("email.actions.viewAmendment"),
         url: amendmentLink(paths.documentPath, amendment),
       },
     };
@@ -321,132 +372,152 @@ const COMPOSERS: Record<NotificationKind, Composer> = {
   transactional_acceptance_requested(ctx) {
     const amendment = ctx.amendment;
     if (!amendment) return null;
+    const { t } = ctx;
+    const k = "email.notices.acceptanceRequested";
     const paths = base(ctx);
     const by = acronyms(ctx, amendmentAuthorIds(amendment));
+    const title = ctx.document.title;
+    const action = {
+      label: t("email.actions.respond"),
+      url: amendmentLink(paths.documentPath, amendment),
+    };
     if (ctx.event.type === "transactional_revision_proposed") {
       return {
-        subject: `Inclusión en una transaccional pendiente de tu respuesta: ${quoted(ctx.document.title)}`,
-        heading: "Te piden aceptar una nueva versión de una transaccional",
-        lead: `Se propone incluir más enmiendas en la transaccional ${text(amendment.code) ?? ""} del documento ${quoted(ctx.document.title)}, con un texto nuevo. Solo se aplica si todas las partes lo aceptan; si alguna lo rechaza, la transaccional sigue como estaba.`,
+        subject: t(`${k}.revisionSubject`, { title }),
+        heading: t(`${k}.revisionHeading`),
+        lead: t(`${k}.revisionLead`, { code: code(amendment, t), title }),
         details: [...paths.details],
         note: null,
-        action: {
-          label: "Responder en la plataforma",
-          url: amendmentLink(paths.documentPath, amendment),
-        },
+        action,
       };
     }
     return {
-      subject: `Transaccional pendiente de tu respuesta: ${quoted(ctx.document.title)}`,
-      heading: "Te piden aceptar una transaccional",
-      lead: `${by} propone una transaccional al documento ${quoted(ctx.document.title)} que sustituiría a tu enmienda. Solo sigue adelante si todas las partes la aceptan.`,
+      subject: t(`${k}.subject`, { title }),
+      heading: t(`${k}.heading`),
+      lead: t(`${k}.lead`, { by, title }),
       details: [
         ...paths.details,
-        { label: "Propone", value: by },
-        ...amendmentDetails(ctx, amendment).filter(
-          (detail) => detail.label === "Agrupa",
-        ),
+        { label: t("email.details.proposedBy"), value: by },
+        ...groupsDetails(ctx, amendment),
       ],
       note: null,
-      action: {
-        label: "Responder en la plataforma",
-        url: amendmentLink(paths.documentPath, amendment),
-      },
+      action,
     };
   },
 
   presenter_assigned(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.presenterAssigned";
     const paths = base(ctx);
     const own = ctx.actor.memberId;
-    const member = own ? ctx.members.get(own) : undefined;
-    const name = member?.acronym ?? "tu miembro";
+    const member =
+      (own ? ctx.members.get(own)?.acronym : undefined) ?? t(`${k}.yourMember`);
     const main = own !== null && ctx.document.proponentMemberId === own;
-    const due = deadline(ctx.document.dueAt);
+    const due = deadline(ctx, ctx.document.dueAt);
+    const title = ctx.document.title;
     return {
-      subject: `Documento asignado: ${quoted(ctx.document.title)}`,
-      heading: "Te han asignado un documento",
-      lead: main
-        ? `Se ha asignado a ${name} el documento ${quoted(ctx.document.title)}.`
-        : `Se ha añadido a ${name} como copresentador del documento ${quoted(ctx.document.title)}.`,
+      subject: t(`${k}.subject`, { title }),
+      heading: t(`${k}.heading`),
+      lead: t(main ? `${k}.leadMain` : `${k}.leadCo`, { member, title }),
       details: [
         ...paths.details,
-        ...(due ? [{ label: "Plazo interno", value: due }] : []),
+        ...(due
+          ? [{ label: t("email.details.internalDeadline"), value: due }]
+          : []),
       ],
       note: null,
       action:
         ctx.document.status === "draft"
           ? {
-              label: "Preparar el documento",
+              label: t("email.actions.prepareDocument"),
               url: `${paths.documentPath}/editar`,
             }
-          : { label: "Ver el documento", url: paths.documentPath },
+          : { label: t("email.actions.viewDocument"), url: paths.documentPath },
     };
   },
 
   presenter_correction(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.presenterCorrection";
     const paths = base(ctx);
     const note = text(ctx.event.payload.note);
     const amendment = ctx.amendment;
+    const title = ctx.document.title;
     return {
       subject: amendment
-        ? `Corrección pedida en tu enmienda al documento ${quoted(ctx.document.title)}`
-        : `Corrección pedida: ${quoted(ctx.document.title)}`,
-      heading: "Te piden una corrección",
+        ? t(`${k}.amendmentSubject`, { title })
+        : t(`${k}.documentSubject`, { title }),
+      heading: t(`${k}.heading`),
       lead: amendment
-        ? `La Secretaría ha devuelto tu enmienda ${code(amendment)} al documento ${quoted(ctx.document.title)} para que la corrijas.`
-        : `La Secretaría ha devuelto el documento ${quoted(ctx.document.title)} para que lo corrijas.`,
+        ? t(`${k}.amendmentLead`, { code: code(amendment, t), title })
+        : t(`${k}.documentLead`, { title }),
       details: [
         ...paths.details,
         ...(amendment ? amendmentDetails(ctx, amendment) : []),
       ],
-      note: note ? { label: "Nota de la Secretaría", text: note } : null,
+      note: note
+        ? { label: t("email.details.secretariaNote"), text: note }
+        : null,
       action: amendment
         ? {
-            label: "Corregir la enmienda",
+            label: t("email.actions.correctAmendment"),
             url: amendmentLink(paths.documentPath, amendment),
           }
         : {
-            label: "Corregir el documento",
+            label: t("email.actions.correctDocument"),
             url: `${paths.documentPath}/editar`,
           },
     };
   },
 
   presenter_validated(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.presenterValidated";
     const paths = base(ctx);
     const amendment = ctx.amendment;
+    const title = ctx.document.title;
     if (!amendment) {
       return {
-        subject: `Documento publicado: ${quoted(ctx.document.title)}`,
-        heading: "Tu documento está publicado",
-        lead: `La Secretaría ha validado y publicado tu documento ${quoted(ctx.document.title)}.`,
+        subject: t("email.subjects.documentPublished", { title }),
+        heading: t(`${k}.documentHeading`),
+        lead: t(`${k}.documentLead`, { title }),
         details: paths.details,
         note: null,
-        action: { label: "Ver el documento", url: paths.documentPath },
+        action: {
+          label: t("email.actions.viewDocument"),
+          url: paths.documentPath,
+        },
       };
     }
+    const params = { code: code(amendment, t), title };
     let lead: string;
     if (ctx.event.type === "amendment_admitted") {
-      lead = `La asamblea ha admitido tu enmienda ${code(amendment)} al documento ${quoted(ctx.document.title)}, presentada fuera de plazo.`;
+      lead = t(`${k}.admittedLead`, params);
     } else {
-      lead = `La Secretaría ha validado tu ${amendment.kind === "transactional" ? "transaccional" : "enmienda"} ${code(amendment)} al documento ${quoted(ctx.document.title)}.`;
+      lead = t(
+        amendment.kind === "transactional"
+          ? `${k}.transactionalLead`
+          : `${k}.amendmentLead`,
+        params,
+      );
       if (amendment.late && amendment.admission === "pending") {
-        lead += " Al estar fuera de plazo, la asamblea decidirá si la admite.";
+        lead += ` ${t(`${k}.lateAddition`)}`;
       } else if (amendment.publishedAt) {
-        lead += " Ya es pública.";
+        lead += ` ${t(`${k}.publicAddition`)}`;
       }
     }
     return {
-      subject: `Enmienda validada al documento ${quoted(ctx.document.title)}`,
-      heading:
+      subject: t("email.subjects.amendmentValidated", { title }),
+      heading: t(
         ctx.event.type === "amendment_admitted"
-          ? "Tu enmienda está admitida"
-          : "Tu enmienda está validada",
+          ? `${k}.admittedHeading`
+          : `${k}.validatedHeading`,
+      ),
       lead,
       details: [...paths.details, ...amendmentDetails(ctx, amendment)],
       note: null,
       action: {
-        label: "Ver la enmienda",
+        label: t("email.actions.viewAmendment"),
         url: amendmentLink(paths.documentPath, amendment),
       },
     };
@@ -455,171 +526,204 @@ const COMPOSERS: Record<NotificationKind, Composer> = {
   presenter_transactional(ctx) {
     const amendment = ctx.amendment;
     if (!amendment) return null;
+    const { t } = ctx;
+    const k = "email.notices.presenterTransactional";
     const paths = base(ctx);
     const by = acronyms(ctx, amendmentAuthorIds(amendment));
+    const title = ctx.document.title;
     return {
-      subject: `Transaccional presentada a tu documento ${quoted(ctx.document.title)}`,
-      heading: "Hay una transaccional a tu documento",
-      lead: `${by} ha presentado la transaccional ${code(amendment)} al documento ${quoted(ctx.document.title)}. Falta tu respuesta como quien presenta el documento.`,
+      subject: t(`${k}.subject`, { title }),
+      heading: t(`${k}.heading`),
+      lead: t(`${k}.lead`, { by, code: code(amendment, t), title }),
       details: [
         ...paths.details,
-        { label: "Presenta", value: by },
-        ...amendmentDetails(ctx, amendment).filter(
-          (detail) => detail.label === "Agrupa",
-        ),
+        { label: t("email.details.presentedBy"), value: by },
+        ...groupsDetails(ctx, amendment),
       ],
       note: null,
       action: {
-        label: "Responder en la plataforma",
+        label: t("email.actions.respond"),
         url: amendmentLink(paths.documentPath, amendment),
       },
     };
   },
 
   presenter_decided(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.presenterDecided";
     const paths = base(ctx);
     const amendment = ctx.amendment;
     const payload = ctx.event.payload;
+    const title = ctx.document.title;
     if (!amendment) {
       const result = payload.result;
       const lead =
         result === "approved"
-          ? `La asamblea ha aprobado tu documento ${quoted(ctx.document.title)}.`
+          ? t(`${k}.documentApproved`, { title })
           : result === "rejected"
-            ? `La asamblea ha rechazado tu documento ${quoted(ctx.document.title)}.`
-            : `La asamblea ha votado tu documento ${quoted(ctx.document.title)}.`;
+            ? t(`${k}.documentRejected`, { title })
+            : t(`${k}.documentVoted`, { title });
       return {
-        subject: `Votación de tu documento: ${quoted(ctx.document.title)}`,
-        heading: "Tu documento se ha votado",
+        subject: t(`${k}.documentSubject`, { title }),
+        heading: t(`${k}.documentHeading`),
         lead,
         details: paths.details,
         note: null,
-        action: { label: "Ver el documento", url: paths.documentPath },
+        action: {
+          label: t("email.actions.viewDocument"),
+          url: paths.documentPath,
+        },
       };
     }
-    const c = code(amendment);
-    const of = `al documento ${quoted(ctx.document.title)}`;
-    let heading = "Tu enmienda se ha resuelto";
+    const params = { code: code(amendment, t), title };
+    let heading = t(`${k}.resolvedHeading`);
     let lead: string;
     // Why it was not admitted: the note the decision carries (the
     // Secretaría's when it reviewed it, the Mesa's otherwise).
-    let note: { label: string; text: string } | null = text(payload.outcomeNote)
-      ? { label: "Nota", text: text(payload.outcomeNote)! }
+    const outcomeNote = text(payload.outcomeNote);
+    let note: { label: string; text: string } | null = outcomeNote
+      ? { label: t("email.details.note"), text: outcomeNote }
       : null;
     switch (ctx.event.type) {
-      case "amendment_approved":
-        heading = "Tu enmienda está aprobada";
+      case "amendment_approved": {
+        heading = t(`${k}.approvedHeading`);
         // A formal amendment is accepted by itself, not by the presenter.
-        lead =
-          payload.method !== "proponent"
-            ? `La asamblea ha aprobado tu enmienda ${c} ${of}${alternativesClause(payload)}.`
-            : payload.reason === "formal"
-              ? `Tu enmienda de forma ${c} ${of} se ha aceptado automáticamente y queda incorporada al texto. Quien presenta el documento todavía puede cambiar esa respuesta.`
-              : `Quien presenta el documento ha aceptado tu enmienda ${c} ${of}, que queda incorporada al texto.`;
+        if (payload.method !== "proponent") {
+          const outcome = voteOutcome(payload, "approvedVote");
+          lead = t(outcome.key, { ...params, option: outcome.option });
+        } else {
+          lead = t(
+            payload.reason === "formal"
+              ? `${k}.approvedFormal`
+              : `${k}.approvedByPresenter`,
+            params,
+          );
+        }
         break;
-      case "amendment_rejected":
-        heading = "Tu enmienda está rechazada";
+      }
+      case "amendment_rejected": {
+        heading = t(`${k}.rejectedHeading`);
         // A formal one its main presenter rejected is not debated by
         // default (positionEffect "reject").
-        lead =
-          payload.reason === "formal_rejected"
-            ? `Quien presenta el documento ha rechazado tu enmienda de forma ${c} ${of}, así que queda rechazada sin debate. La Mesa puede reabrirla para debatirla y votarla.`
-            : `La asamblea ha rechazado tu enmienda ${c} ${of}${alternativesClause(payload)}.`;
+        if (payload.reason === "formal_rejected") {
+          lead = t(`${k}.rejectedFormal`, params);
+        } else {
+          const outcome = voteOutcome(payload, "rejectedVote");
+          lead = t(outcome.key, { ...params, option: outcome.option });
+        }
         break;
+      }
       case "amendment_inadmissible": {
-        heading = "Tu enmienda no se ha admitido";
-        const wording = inadmissibleWording(payload, `${c} ${of}`);
+        heading = t(`${k}.inadmissibleHeading`);
+        const wording = inadmissibleWording(payload, params, t);
         lead = wording.lead;
         note = wording.note ?? note;
         break;
       }
-      case "amendment_transacted":
-        heading = "Tu enmienda está transada";
-        lead = `Tu enmienda ${c} ${of} queda sustituida por la transaccional ${text(payload.code) ?? "aceptada"}.`;
+      case "amendment_transacted": {
+        heading = t(`${k}.transactedHeading`);
+        const by = text(payload.code);
+        lead = by
+          ? t(`${k}.transacted`, { ...params, transactional: by })
+          : t(`${k}.transactedUnnamed`, params);
         break;
+      }
       case "amendment_lapsed":
-        heading = "Tu enmienda ha decaído";
-        lead =
+        heading = t(`${k}.lapsedHeading`);
+        lead = t(
           payload.reason === "sources_transacted"
-            ? `Tu transaccional ${c} ${of} ha decaído: otra transaccional sustituye ya a las enmiendas que agrupaba.`
+            ? `${k}.lapsedSourcesTransacted`
             : payload.reason === "sources_inadmissible"
-              ? `Tu transaccional ${c} ${of} ha decaído: la asamblea no ha admitido la enmienda fuera de plazo que agrupaba.`
-              : `Tu enmienda ${c} ${of} ha decaído.`;
+              ? `${k}.lapsedSourcesInadmissible`
+              : `${k}.lapsed`,
+          params,
+        );
         break;
       case "amendment_withdrawn":
         if (payload.by === "sources_closed") {
-          heading = "Transaccional cerrada";
-          lead = `La transaccional ${c} ${of} se ha cerrado porque las enmiendas que agrupaba ya se han resuelto.`;
+          heading = t(`${k}.closedHeading`);
+          lead = t(`${k}.closedSourcesResolved`, params);
         } else if (payload.by === "author_rejection") {
-          heading = "Transaccional cerrada";
-          lead = `La transaccional ${c} ${of} se ha cerrado porque una de las partes la ha rechazado.`;
+          heading = t(`${k}.closedHeading`);
+          lead = t(`${k}.closedPartyRejected`, params);
         } else {
-          heading = "Tu enmienda se ha retirado";
-          lead = `Se ha retirado tu enmienda ${c} ${of}.`;
+          heading = t(`${k}.withdrawnHeading`);
+          lead = t(`${k}.withdrawn`, params);
         }
         break;
       default:
-        lead = `Tu enmienda ${c} ${of} se ha resuelto.`;
+        lead = t(`${k}.resolved`, params);
     }
     return {
-      subject: `${heading}: ${quoted(ctx.document.title)}`,
+      subject: t("email.subjects.headingAndTitle", { heading, title }),
       heading,
       lead,
       details: [...paths.details, ...amendmentDetails(ctx, amendment)],
       note,
       action: {
-        label: "Ver la enmienda",
+        label: t("email.actions.viewAmendment"),
         url: amendmentLink(paths.documentPath, amendment),
       },
     };
   },
 
   presenter_changed(ctx) {
+    const { t } = ctx;
+    const k = "email.notices.presenterChanged";
     const paths = base(ctx);
     const amendment = ctx.amendment;
     const payload = ctx.event.payload;
+    const title = ctx.document.title;
     if (!amendment) {
-      const due = deadline(ctx.document.dueAt);
+      const due = deadline(ctx, ctx.document.dueAt);
       return {
-        subject: `Nuevo plazo interno: ${quoted(ctx.document.title)}`,
-        heading: "Ha cambiado el plazo de tu documento",
+        subject: t(`${k}.deadlineSubject`, { title }),
+        heading: t(`${k}.deadlineHeading`),
         lead: due
-          ? `El plazo interno de tu documento ${quoted(ctx.document.title)} es ahora el ${due}.`
-          : `Tu documento ${quoted(ctx.document.title)} ya no tiene plazo interno.`,
+          ? t(`${k}.deadlineLead`, { date: due, title })
+          : t(`${k}.noDeadlineLead`, { title }),
         details: paths.details,
         note: null,
         action:
           ctx.document.status === "draft"
             ? {
-                label: "Preparar el documento",
+                label: t("email.actions.prepareDocument"),
                 url: `${paths.documentPath}/editar`,
               }
-            : { label: "Ver el documento", url: paths.documentPath },
+            : {
+                label: t("email.actions.viewDocument"),
+                url: paths.documentPath,
+              },
       };
     }
-    const c = code(amendment);
+    const params = { code: code(amendment, t), title };
     let heading: string;
     let lead: string;
     if (ctx.event.type === "amendment_reclassified") {
-      const from = AMENDMENT_KIND_LABELS[String(payload.from)] ?? "";
-      const to = AMENDMENT_KIND_LABELS[String(payload.to)] ?? "";
-      heading = "Ha cambiado el tipo de tu enmienda";
+      const kindLabel = (value: unknown): string => {
+        const key = `amendment.kinds.${String(value)}`;
+        const label = t(key);
+        return label === key ? "" : label;
+      };
+      const from = kindLabel(payload.from);
+      const to = kindLabel(payload.to);
+      heading = t(`${k}.reclassifiedHeading`);
       lead =
         from && to
-          ? `La Secretaría ha cambiado el tipo de tu enmienda ${c} al documento ${quoted(ctx.document.title)}: de «${from}» a «${to}».`
-          : `La Secretaría ha cambiado el tipo de tu enmienda ${c} al documento ${quoted(ctx.document.title)}.`;
+          ? t(`${k}.reclassifiedLeadFromTo`, { ...params, from, to })
+          : t(`${k}.reclassifiedLead`, params);
     } else {
-      heading = "Ha cambiado quién presenta tu enmienda";
-      lead = `La Secretaría ha corregido quién presenta la enmienda ${c} al documento ${quoted(ctx.document.title)}.`;
+      heading = t(`${k}.authorsHeading`);
+      lead = t(`${k}.authorsLead`, params);
     }
     return {
-      subject: `${heading}: ${quoted(ctx.document.title)}`,
+      subject: t("email.subjects.headingAndTitle", { heading, title }),
       heading,
       lead,
       details: [...paths.details, ...amendmentDetails(ctx, amendment)],
       note: null,
       action: {
-        label: "Ver la enmienda",
+        label: t("email.actions.viewAmendment"),
         url: amendmentLink(paths.documentPath, amendment),
       },
     };
@@ -628,6 +732,7 @@ const COMPOSERS: Record<NotificationKind, Composer> = {
 
 /** Why the account gets it: the footer's sentence. */
 function reasonFor(kind: NotificationKind, ctx: Context): string {
+  const { t } = ctx;
   if (
     kind === "document_submitted" ||
     kind === "amendment_submitted" ||
@@ -636,25 +741,26 @@ function reasonFor(kind: NotificationKind, ctx: Context): string {
   ) {
     const role = ctx.actor.user.role?.name;
     return role
-      ? `Recibes este correo por tu rol en la plataforma (${role}).`
-      : "Recibes este correo por tu rol en la plataforma.";
+      ? t("email.reasons.role", { role: emailRoleName(role, t) })
+      : t("email.reasons.roleUnnamed");
   }
   const own = ctx.actor.memberId ? ctx.members.get(ctx.actor.memberId) : null;
   return own
-    ? `Recibes este correo porque tu cuenta actúa por ${own.acronym}.`
-    : "Recibes este correo porque tu cuenta actúa por quien presenta.";
+    ? t("email.reasons.member", { member: own.acronym })
+    : t("email.reasons.memberUnnamed");
 }
 
 /**
- * The notice of one delivery for its account, or why it is not sent:
- * `gone` when what it was about no longer exists, `not_visible` when the
- * account may not see it now.
+ * The notice of one delivery for its account, in `locale` (the account's
+ * language), or why it is not sent: `gone` when what it was about no
+ * longer exists, `not_visible` when the account may not see it now.
  */
 export async function composeNotice(input: {
   kind: NotificationKind;
   event: NotifyingEvent;
   actor: Actor;
   origin: string;
+  locale: LocaleCode;
 }): Promise<ComposeResult> {
   const { event, actor } = input;
   let amendment: LoadedAmendment | null = null;
@@ -709,10 +815,13 @@ export async function composeNotice(input: {
     sourceIds.length > 0 ? findAmendmentsByIds(sourceIds) : [],
   ]);
 
+  const t = emailTranslator(input.locale);
   const ctx: Context = {
     actor,
     event,
-    origin: input.origin,
+    pages: localizedOrigin(input.origin, input.locale),
+    locale: input.locale,
+    t,
     assembly,
     document,
     amendment,
@@ -720,13 +829,13 @@ export async function composeNotice(input: {
     sourceCodes: new Map(
       sources
         .filter((source) => canSeeLoadedAmendment(actor, source, document))
-        .map((source) => [source.id, code(source)]),
+        .map((source) => [source.id, code(source, t)]),
     ),
   };
   const composed = COMPOSERS[input.kind](ctx);
   if (!composed) return { skip: "gone" };
   return {
-    notice: { ...composed, tag: formatAssemblyLabel(assembly) },
+    notice: { ...composed, tag: emailAssemblyTag(assembly, input.locale) },
     reason: reasonFor(input.kind, ctx),
   };
 }

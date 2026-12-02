@@ -2,6 +2,7 @@ import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import type { ExportBrand } from "../brand";
 import { loadExportImages, loadVersionBlocks } from "../buildData";
 import type { ExportLocale } from "../labels";
+import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 import { pageLayoutKey, type PageLayoutInputs } from "../pageMap";
 import {
   buildDocumentPdf,
@@ -92,7 +93,7 @@ export async function cleanDocumentDefinition(
 
 /** The key a map of this text's pages is valid for (pageLayoutKey). */
 export function cleanDocumentPageKey(
-  assembly: Pick<ExportAssembly, "label" | "number" | "type">,
+  assembly: Pick<ExportAssembly, "number" | "type">,
   document: CleanDocumentSource,
   version: "base" | "consolidated",
   locale: ExportLocale,
@@ -106,7 +107,8 @@ export function cleanDocumentPageKey(
     title: document.title,
     kind: document.kind,
     assembly: {
-      label: assembly.label,
+      // The label the PDF prints, so Spanish keys stay as they were.
+      label: formatAssemblyOrdinal(assembly, locale),
       number: assembly.number,
       type: assembly.type,
     },

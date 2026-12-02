@@ -55,6 +55,7 @@ import type { SeatAssignment } from "../utils/seating/groups";
 import type { SeatingLayout, SeatingTemplate } from "../utils/seating/layout";
 import type { SeatingAssignmentOp } from "../utils/seating/proposal";
 import type { PermissionKey } from "../constants/permissions";
+import type { ErrorReason } from "../constants/errorReasons";
 import type {
   EmailDeliveryStatus,
   EmailSkipReason,
@@ -450,11 +451,21 @@ export interface MeWorkNewsDto {
   visibleAt?: IsoDate;
 }
 
-export interface MeWorkAssemblyRef {
+/**
+ * An assembly named by another DTO (home work, activity, statistics): link,
+ * filter and short name. `label` is the Spanish «80.ª AGO», for stable
+ * sorting; screens name it from `number` and `type` in the UI language
+ * (useAssemblyLabel).
+ */
+export interface AssemblyRef {
   id: string;
   slug: string;
   label: string;
+  number: number;
+  type: AssemblyType;
 }
+
+export type MeWorkAssemblyRef = AssemblyRef;
 
 export interface MeWorkDocumentDto {
   assembly: MeWorkAssemblyRef;
@@ -556,7 +567,11 @@ export interface AssemblyCapabilities {
 export interface AssemblySummaryDto {
   id: string;
   slug: string;
-  /** "80.ª AGO" */
+  /**
+   * Spanish «80.ª AGO» (formatAssemblyLabel), for official text and stable
+   * sorting. Screens show `number` and `type` in the UI language through
+   * useAssemblyLabel («80th AGO»).
+   */
   label: string;
   number: number;
   type: AssemblyType;
@@ -1918,13 +1933,29 @@ export interface BulkAssentBody {
 }
 
 /**
+ * One amendment a bulk outcome left out, with why as the single outcome's
+ * refusal says it: its HTTP status and the catalog's `reason` or a
+ * `messageKey`, which the client words in its own language (as
+ * `useApi().notifyError` words a refusal). `message` is the server's
+ * Spanish diagnostic, never shown: kept one release for a console of the
+ * release before, which shows it; drop it in the release after.
+ */
+export interface BulkOutcomeFailure {
+  id: string;
+  status: number;
+  reason: ErrorReason | null;
+  messageKey: string | null;
+  message: string;
+}
+
+/**
  * Response of POST .../amendments/assent: what each approval returned, in
  * order, and those that could not be approved (decided meanwhile, changed,
  * gone), with the reason the single approval would have given.
  */
 export interface BulkAssentDto {
   results: AmendmentOutcomeDto[];
-  failed: { id: string; message: string }[];
+  failed: BulkOutcomeFailure[];
 }
 
 /**
@@ -3305,9 +3336,23 @@ export interface LiveTally {
    * ballots (in favour and against 0). Null or absent on any other vote.
    */
   election?: LiveTallyElection | null;
+  /**
+   * The amendments a vote on several puts to the room (user's decision of
+   * 2026-12-02): a bloc's, or each alternative's in order (A, B…), by id,
+   * as VoteDto's `blocAmendmentIds` and `options[].amendmentIds`. The
+   * projection names them with its own words and the codes it reads (only
+   * published amendments), never in the language of the Mesa's console.
+   * Null or absent on any other vote.
+   */
+  group?: LiveTallyGroup | null;
   present: number | null;
   majority: Majority;
 }
+
+/** The amendments a bloc or alternatives vote being counted puts to the room. */
+export type LiveTallyGroup =
+  | { kind: "bloc"; amendmentIds: string[] }
+  | { kind: "alternatives"; options: string[][] };
 
 /** An election being counted (LiveTally.election). */
 export interface LiveTallyElection {
@@ -3543,8 +3588,8 @@ export interface ActivityTargetDto {
    * unknown or not available.
    */
   label: string | null;
-  /** The assembly it belongs to, for links and filters (label "80.ª AGO"). */
-  assembly: { id: string; slug: string; label: string } | null;
+  /** The assembly it belongs to, for links and filters. */
+  assembly: AssemblyRef | null;
   /** The document it belongs to (documents and amendments), for links. */
   document: { id: string; slug: string; title: string } | null;
   /**
@@ -3805,7 +3850,7 @@ export interface StatsDocumentDto {
 
 /** GET /api/admin/stats?assembly= (stats:view). */
 export interface StatsDto {
-  assembly: { id: string; slug: string; label: string };
+  assembly: AssemblyRef;
   totals: {
     documents: number;
     amendments: number;

@@ -1,11 +1,30 @@
 <script setup lang="ts">
-import { en, es } from "@nuxt/ui/locale";
+import { ca, en, es, eu, gl } from "@nuxt/ui/locale";
+import {
+  LOCALE_DEFINITIONS,
+  toLocaleCode,
+  type LocaleCode,
+} from "~~/shared/constants/locales";
 
 const { t, locale } = useI18n();
 
-const uiLocales = { en, es };
-const currentUiLocale = computed(
-  () => uiLocales[locale.value as keyof typeof uiLocales] ?? uiLocales.es,
+// Nuxt UI has no Valencian: its Catalan texts serve it.
+const uiLocales: Record<LocaleCode, typeof es> = {
+  es,
+  en,
+  ca,
+  eu,
+  gl,
+  val: ca,
+};
+const currentUiLocale = computed(() => uiLocales[toLocaleCode(locale.value)]);
+
+// A BCP 47 tag ("ca-ES-valencia"), never the app code ("val"): screen
+// readers and hyphenation read it.
+const htmlLang = computed(
+  () =>
+    LOCALE_DEFINITIONS.find((entry) => entry.code === locale.value)?.language ??
+    "es-ES",
 );
 
 // reka-ui names the toast region "Notifications (F8)" and Nuxt UI does not
@@ -31,7 +50,7 @@ onMounted(() => {
 
 useHead({
   htmlAttrs: {
-    lang: locale,
+    lang: htmlLang,
     // The label of a block that starts a new page (main.css, cx-page-break).
     style: () =>
       `--cx-page-break-label: ${JSON.stringify(t("common.content.pageBreak"))}`,

@@ -4,7 +4,7 @@ import { requireCan } from "../../../utils/domain/actor";
 import { enqueueExport } from "../../../utils/export/enqueue";
 import { EXPORT_QUEUE_NAMES } from "../../../utils/export/queue";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
-import { formatAssemblyLabel } from "~~/shared/utils/slug";
+import { formatAssemblyOrdinal } from "~~/shared/utils/slug";
 import { assemblyExportSchema } from "~~/shared/utils/schemas/export";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
 
@@ -28,7 +28,8 @@ export default defineEventHandler(async (event): Promise<{ jobId: string }> => {
       locale: body.locale,
       justified: body.justified,
     },
-    filenameParts: [formatAssemblyLabel(assembly)],
+    // The file is named in the export's language, as its cover is.
+    filenameParts: [formatAssemblyOrdinal(assembly, body.locale)],
     event,
     actor,
   });

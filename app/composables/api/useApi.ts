@@ -37,7 +37,7 @@ type QueryValue = string | number | boolean | null | undefined;
  * neutrally; the optimistic lock's «Alguien ha modificado…» needs its
  * reason (`stale_write`, ERROR_REASONS in shared/constants/errorReasons.ts).
  */
-const STATUS_KEYS: Record<number, string> = {
+export const STATUS_KEYS: Readonly<Record<number, string>> = {
   400: "common.errors.validation",
   401: "common.errors.unauthorized",
   403: "common.errors.forbidden",

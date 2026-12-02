@@ -27,6 +27,8 @@ definePageMeta({
 type Tab = "members" | "accounts" | "documents";
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const UButton = resolveComponent("UButton");
 
@@ -41,7 +43,7 @@ const { data: assemblyList } = await useFetch<AssemblyListDto>(
 
 const assemblyItems = computed(() =>
   (assemblyList.value?.items ?? []).map((assembly) => ({
-    label: assembly.label,
+    label: assemblyLabel(assembly),
     value: assembly.slug,
   })),
 );

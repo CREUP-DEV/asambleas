@@ -136,6 +136,7 @@ import {
 import { useSessionTransactionalsOver } from "./useSessionTransactionalsOver";
 import { useProjectionControl } from "./useProjectionControl";
 import { latestTallySender } from "./liveTally";
+import { bulkFailureKey } from "./bulkFailures";
 import {
   sessionAdmissionProposal,
   sessionAdmissionTarget,
@@ -268,7 +269,7 @@ interface OutcomeOptions {
 export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   const api = useApi();
   const toast = useToast();
-  const { t } = useI18n();
+  const { t, te } = useI18n();
   const alternativesText = useAlternativesVoteText();
 
   // The console runs only inside the assembly hub
@@ -2513,12 +2514,16 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       // event reads the rest of the list again.
       refreshUnlessLive(refreshAmendments);
       // Each one that could not lapse (decided or changed meanwhile), with
-      // the reason the server gave, as the single lapse said it.
+      // the reason the server gave, worded here as the single lapse's
+      // refusal would be (never the server's Spanish message).
       if (response.failed.length > 0) {
         toast.add({
           title: t("session.errors.outcome"),
           description: response.failed
-            .map((entry) => `${label(entry.id)}: ${entry.message}`)
+            .map(
+              (entry) =>
+                `${label(entry.id)}: ${t(bulkFailureKey(entry, (key) => te(key)))}`,
+            )
             .join(" · "),
           color: "warning",
           icon: "i-lucide-triangle-alert",

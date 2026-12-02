@@ -52,10 +52,14 @@ const outcome = computed(() =>
 const blocked = computed(
   () => ids.value.length < 2 || !isSessionVoteReady(vote.value, outcome.value),
 );
-/** What a secret vote counted here announces on the projection. */
+/**
+ * What a secret vote counted here announces on the projection: the bloc's
+ * amendments by id, which the projection names in its own language (it may
+ * run in another one than this console).
+ */
 const announce = computed<LiveTallyAnnounce | null>(() => ({
   subject: { type: "decision", id: null },
-  question: t("session.blocVote.question", { codes: codes.value.join(", ") }),
+  group: { kind: "bloc", amendmentIds: [...ids.value] },
 }));
 const saving = computed(() => Boolean(session.busy.value["bloc-vote"]));
 // Counted votes or a roll call under way are not lost by a stray Escape or

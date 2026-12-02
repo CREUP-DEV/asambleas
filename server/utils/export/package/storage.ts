@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { z } from "zod/v4";
 import { ENTITY_ID_PATTERN } from "~~/shared/utils/schemas/primitives";
 import { logError } from "../../core/logger";
-import type { ExportLocale } from "../labels";
+import { EXPORT_LOCALES, type ExportLocale } from "../labels";
 import { getExportStorageDir } from "../storage";
 import type { PackageIncludes } from "./plan";
 
@@ -89,9 +89,19 @@ export function zipFileName(
   return `${stateName(locale, variant)}-${fingerprint}.zip`;
 }
 
+/**
+ * A ZIP name zipFileName writes, for any export language. Built from
+ * EXPORT_LOCALES because a code is not always two letters ("val"): a state
+ * whose ZIP it rejected would read as missing, and the sweep would delete
+ * that language's ZIP after every build.
+ */
+export const PACKAGE_ZIP_PATTERN = new RegExp(
+  `^(${EXPORT_LOCALES.join("|")})-(${PACKAGE_VARIANTS.join("|")})-[a-f0-9]{32}\\.zip$`,
+);
+
 const stateSchema = z.object({
   fingerprint: z.string().regex(/^[a-f0-9]{32}$/),
-  zipFile: z.string().regex(/^[a-z]{2}-(pdf|editable)-[a-f0-9]{32}\.zip$/),
+  zipFile: z.string().regex(PACKAGE_ZIP_PATTERN),
   /** The root folder, which names the download. */
   root: z.string().min(1).max(200),
   builtAt: z.string(),
@@ -181,7 +191,7 @@ export async function ensurePackageDirs(assemblyId: string): Promise<void> {
 export async function sweepPackageDir(assemblyId: string): Promise<void> {
   const dir = assemblyPackageDir(assemblyId);
   const states = await Promise.all(
-    (["es", "en"] as const).flatMap((locale) =>
+    EXPORT_LOCALES.flatMap((locale) =>
       PACKAGE_VARIANTS.map((variant) =>
         readPackageState(assemblyId, locale, variant),
       ),

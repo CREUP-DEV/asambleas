@@ -19,6 +19,8 @@ import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
 const api = useApi();
 const localePath = useLocalePath();
@@ -27,7 +29,7 @@ const { assembly, sectionPath } = current;
 
 useHead({
   title: () =>
-    [t("assembly.settingsPage.title"), assembly.value?.label]
+    [t("assembly.settingsPage.title"), assemblyLabel(assembly.value)]
       .filter(Boolean)
       .join(" · "),
 });
@@ -270,7 +272,7 @@ const deleteConfirmText = ref("");
 const deleteMatches = computed(
   () =>
     deleteConfirmText.value.trim().toLowerCase() ===
-    (assembly.value?.label ?? "").toLowerCase(),
+    assemblyLabel(assembly.value).toLowerCase(),
 );
 
 watch(deleteOpen, (open) => {
@@ -286,7 +288,7 @@ async function confirmDelete() {
     deleteOpen.value = false;
     toast.add({
       id: "assembly-deleted",
-      title: t("assembly.danger.deleted", { label: value.label }),
+      title: t("assembly.danger.deleted", { label: assemblyLabel(value) }),
       color: "success",
       icon: "i-lucide-trash-2",
     });
@@ -598,19 +600,25 @@ async function confirmDelete() {
 
       <UModal
         v-model:open="deleteOpen"
-        :title="t('assembly.danger.confirmTitle', { label: assembly.label })"
+        :title="
+          t('assembly.danger.confirmTitle', { label: assemblyLabel(assembly) })
+        "
         :description="t('assembly.danger.confirmDescription')"
         :dismissible="!deleting"
       >
         <template #body>
           <form id="assembly-delete-form" @submit.prevent="confirmDelete">
             <UFormField
-              :label="t('assembly.danger.typeLabel', { label: assembly.label })"
+              :label="
+                t('assembly.danger.typeLabel', {
+                  label: assemblyLabel(assembly),
+                })
+              "
             >
               <UInput
                 v-model="deleteConfirmText"
                 autocomplete="off"
-                :placeholder="assembly.label"
+                :placeholder="assemblyLabel(assembly)"
                 class="w-full"
               />
             </UFormField>

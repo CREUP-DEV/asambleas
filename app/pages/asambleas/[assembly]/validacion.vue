@@ -59,6 +59,8 @@ import { sentAfterDeadline } from "~~/shared/utils/documentDeadline";
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const api = useApi();
 const toast = useToast();
 const { can } = useMe();
@@ -67,7 +69,9 @@ const { assembly, apiBase, sectionPath, onLive } = current;
 
 useHead({
   title: () =>
-    [t("review.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("review.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 const canDocuments = computed(() => validatesDocuments(can));

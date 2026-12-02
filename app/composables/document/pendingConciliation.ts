@@ -1,3 +1,4 @@
+import { toIntlLocale } from "~~/shared/utils/dates";
 import type {
   AmendmentDto,
   PendingPassageDto,
@@ -26,7 +27,7 @@ export function joinCodes(codes: readonly string[], locale: string): string {
     return codes.join(", ");
   }
   try {
-    return new Intl.ListFormat(locale, {
+    return new Intl.ListFormat(toIntlLocale(locale), {
       type: "conjunction",
       style: "long",
     }).format(codes);

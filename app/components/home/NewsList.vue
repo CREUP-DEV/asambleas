@@ -30,6 +30,8 @@ const props = withDefaults(
 );
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const now = useAppNow();
 
@@ -65,7 +67,7 @@ function context(item: HomeWorkNews): string {
       ? t("home.work.amendmentTo", { document: item.document.title })
       : item.document.title,
   ];
-  if (props.showAssembly) parts.push(item.assembly.label);
+  if (props.showAssembly) parts.push(assemblyLabel(item.assembly));
   // Done by an Admin while acting as this account: the user did not do it.
   if (item.impersonatedBy) {
     parts.push(t("activity.impersonatedBy", { admin: item.impersonatedBy }));

@@ -39,6 +39,8 @@ export {
 const props = defineProps<{ collapsed?: boolean }>();
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const route = useRoute();
 const { can, isAdmin } = useMe();
@@ -142,7 +144,7 @@ const assemblyItems = computed<NavigationMenuItem[]>(() => {
   const current = assembly.value;
   if (!current) return [];
   const items: NavigationMenuItem[] = [
-    { type: "label", label: current.label, class: "text-highlighted" },
+    { type: "label", label: assemblyLabel(current), class: "text-highlighted" },
   ];
   for (const group of sectionGroups.value) {
     if (group.label) items.push({ type: "label", label: group.label });
@@ -270,7 +272,7 @@ const menuUi = {
         tooltip
         :ui="menuUi"
         :aria-label="
-          t('shell.assembly.navLabel', { assembly: assembly?.label ?? '' })
+          t('shell.assembly.navLabel', { assembly: assemblyLabel(assembly) })
         "
       />
     </template>

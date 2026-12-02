@@ -142,9 +142,10 @@ export async function prepareDocumentForSigning(
 /** The document prepared to sign, for whoever signs it to download. */
 export async function preparedDocumentFile(
   ctx: DocumentRouteContext,
+  suffix: string,
 ): Promise<{ path: string; filename: string }> {
   requireDocumentSigner(ctx);
-  return preparedSigningFile(ctx.document);
+  return preparedSigningFile(ctx.document, suffix);
 }
 
 export async function attachSignedDocument(

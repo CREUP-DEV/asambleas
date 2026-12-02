@@ -50,6 +50,8 @@ import {
   type ExportBrand,
 } from "./brand";
 import { CREUP_RED, type ExportImage } from "./content";
+import { DEFAULT_LOCALE } from "../../../shared/constants/locales";
+import { toIntlLocale } from "../../../shared/utils/dates";
 
 /**
  * The editable version of a document's text, as a Word file: the same
@@ -546,7 +548,14 @@ export async function buildDocumentDocx(
     styles: {
       default: {
         document: {
-          run: { font: "Raleway", size: half(11) },
+          // The text is the document's own, always in Spanish whatever the
+          // export's language (documents are never translated): Word's
+          // proofing and screen readers read it as Spanish.
+          run: {
+            font: "Raleway",
+            size: half(11),
+            language: { value: toIntlLocale(DEFAULT_LOCALE) },
+          },
           paragraph: { spacing: { after: twips(12), line: 276 } },
         },
         heading1: {

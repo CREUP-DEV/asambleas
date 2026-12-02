@@ -55,6 +55,13 @@ import {
   GENERIC_EXECUTIVE_MEMBER_ID,
 } from "../../../shared/constants/domain";
 import { PERMISSION_KEYS } from "../../../shared/constants/permissions";
+import {
+  AMENDMENT_ADMISSION_PENDING_REASON,
+  AMENDMENT_DECIDED_REASON,
+  AMENDMENT_NOT_VALIDATED_REASON,
+  DOCUMENT_VOTED_REASON,
+  isErrorReason,
+} from "../../../shared/constants/errorReasons";
 import type {
   AcceptanceBody,
   AcceptanceDto,
@@ -76,6 +83,7 @@ import type {
   BulkAssentDto,
   BulkLapseBody,
   BulkLapseDto,
+  BulkOutcomeFailure,
   CorrectionBody,
   UndoValidationBody,
   DocumentAmendmentsDto,
@@ -1707,7 +1715,9 @@ function assertNotVoted(document: {
   consolidatedVersionId: string | null;
 }): void {
   if (documentVoted(document)) {
-    fail(409, "El documento ya se ha votado");
+    fail(409, "El documento ya se ha votado", {
+      reason: DOCUMENT_VOTED_REASON,
+    });
   }
 }
 
@@ -6002,7 +6012,13 @@ async function applyBulkOutcome(
         amendment.documentId !== ctx.document.id ||
         !isVisible(ctx, amendment)
       ) {
-        failed.push({ id: item.id, message: "Enmienda no encontrada" });
+        failed.push({
+          id: item.id,
+          status: 404,
+          reason: null,
+          messageKey: null,
+          message: "Enmienda no encontrada",
+        });
         continue;
       }
       const held: LiveMessage[] = [];
@@ -6021,7 +6037,7 @@ async function applyBulkOutcome(
         decided.push({ id: amendment.id, ...recorded });
       } catch (error) {
         if (!isError(error) || error.statusCode >= 500) throw error;
-        failed.push({ id: item.id, message: error.message });
+        failed.push(bulkFailure(item.id, error));
       }
     }
   } finally {
@@ -6045,6 +6061,32 @@ async function applyBulkOutcome(
         : [];
     }),
     failed,
+  };
+}
+
+/**
+ * One amendment a bulk outcome left out, as its refusal said why: the
+ * status and the catalog's `reason` or the `messageKey`, which the console
+ * words in its own language (never `message`, the Spanish diagnostic, kept
+ * one release for a console of the release before, which shows it).
+ */
+function bulkFailure(
+  id: string,
+  error: { statusCode: number; message: string; data?: unknown },
+): BulkOutcomeFailure {
+  const data =
+    error.data && typeof error.data === "object"
+      ? (error.data as Record<string, unknown>)
+      : {};
+  return {
+    id,
+    status: error.statusCode,
+    reason: isErrorReason(data.reason) ? data.reason : null,
+    messageKey:
+      typeof data.messageKey === "string" && data.messageKey.length > 0
+        ? data.messageKey
+        : null,
+    message: error.message,
   };
 }
 
@@ -6110,7 +6152,9 @@ async function recordAmendmentOutcome(
 
   if (body.action === "approve" || body.action === "vote") {
     if (amendment.status !== "submitted")
-      fail(409, "La enmienda ya está decidida");
+      fail(409, "La enmienda ya está decidida", {
+        reason: AMENDMENT_DECIDED_REASON,
+      });
     if (amendment.admission !== "admitted")
       fail(409, "La enmienda no está admitida");
     // Delegates cannot debate what they cannot read. Publication is never
@@ -6316,16 +6360,22 @@ async function recordAmendmentOutcome(
 
   if (body.action === "withdraw" || body.action === "lapse") {
     if (amendment.status !== "submitted")
-      fail(409, "La enmienda ya está decidida");
+      fail(409, "La enmienda ya está decidida", {
+        reason: AMENDMENT_DECIDED_REASON,
+      });
     // The Mesa settles only what is in the debate: validated by the
     // Secretaría and, if late, admitted by the assembly. An author can still
     // withdraw their own amendment through POST .../withdraw.
     if (amendment.admission !== "admitted") {
+      if (amendment.validatedAt === null) {
+        fail(409, "Secretaría aún no ha validado esta enmienda", {
+          reason: AMENDMENT_NOT_VALIDATED_REASON,
+        });
+      }
       fail(
         409,
-        amendment.validatedAt === null
-          ? "Secretaría aún no ha validado esta enmienda"
-          : "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata",
+        "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata",
+        { reason: AMENDMENT_ADMISSION_PENDING_REASON },
       );
     }
     const status = body.action === "withdraw" ? "withdrawn" : "lapsed";

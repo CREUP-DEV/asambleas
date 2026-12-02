@@ -6,8 +6,17 @@
  * rounded corners, and the assembly as a badge. Tables and inline styles,
  * because that is what mail clients read; the few rules in <style> only add
  * the font and the phone layout. Every value is escaped here: callers pass
- * plain text, never HTML. Spanish only, like the web's transactional emails.
+ * plain text, never HTML. The fixed texts (the footer, the summary's) are
+ * in the frame's language (./locale.ts), and so is `<html lang>`.
  */
+
+import type { LocaleCode } from "~~/shared/constants/locales";
+import {
+  emailHtmlLang,
+  emailTranslator,
+  localizedOrigin,
+  type EmailTranslate,
+} from "./locale";
 
 /** The platform's tokens (main.css, Nuxt UI's slate). */
 export const EMAIL_COLORS = {
@@ -89,6 +98,8 @@ export interface EmailFrame {
   origin: string;
   /** Why the recipient gets it, a full sentence. */
   reason: string;
+  /** The recipient account's language. */
+  locale: LocaleCode;
 }
 
 function uniqueTags(notices: EmailNotice[]): string[] {
@@ -180,11 +191,15 @@ function layout(input: {
   body: string;
   frame: EmailFrame;
 }): string {
-  const { origin, reason } = input.frame;
+  const { origin, reason, locale } = input.frame;
+  const t = emailTranslator(locale);
+  // Assets come from the bare origin; links open the pages in the
+  // recipient's language.
   const fonts = `${origin}/fonts/raleway`;
+  const home = localizedOrigin(origin, locale);
   const badges = input.tags.map(badge).join("&nbsp;");
   return `<!DOCTYPE html>
-<html lang="es-ES">
+<html lang="${emailHtmlLang(locale)}">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -218,7 +233,7 @@ function layout(input: {
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
                       <tr>
                         <td valign="middle">
-                          <a href="${escapeHtml(origin)}" style="text-decoration:none;"><img src="${escapeHtml(origin)}${EMAIL_LOGO_PATH}" alt="CREUP" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" style="display:block; width:${LOGO_WIDTH}px; height:auto; border:0;" /></a>
+                          <a href="${escapeHtml(home)}" style="text-decoration:none;"><img src="${escapeHtml(origin)}${EMAIL_LOGO_PATH}" alt="CREUP" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" style="display:block; width:${LOGO_WIDTH}px; height:auto; border:0;" /></a>
                         </td>
                         <td valign="middle" align="right">${badges}</td>
                       </tr>
@@ -232,7 +247,7 @@ function layout(input: {
           <tr>
             <td align="center" style="padding:20px 24px 0 24px; font-family:${FONT}; font-size:12px; line-height:18px; color:${EMAIL_COLORS.muted};">
               ${escapeHtml(reason)}<br />
-              Los avisos por correo los configura la Secretaría en la <a href="${escapeHtml(origin)}" style="color:${EMAIL_COLORS.primary}; text-decoration:underline;">plataforma de asambleas</a> de CREUP.
+              ${footerHtml(t, home)}
             </td>
           </tr>
         </table>
@@ -243,9 +258,25 @@ function layout(input: {
 </html>`;
 }
 
-function noticeText(notice: EmailNotice): string[] {
+/**
+ * "Los avisos por correo los configura la Secretaría en la plataforma de
+ * asambleas de CREUP.", with the platform's name as a link: the sentence is
+ * one key with a `{link}` placeholder, so each language places it.
+ */
+function footerHtml(t: EmailTranslate, home: string): string {
+  const marker = "\u0000";
+  const [before = "", after = ""] = t("email.footer.configured", {
+    link: marker,
+  }).split(marker);
+  const link = `<a href="${escapeHtml(home)}" style="color:${EMAIL_COLORS.primary}; text-decoration:underline;">${escapeHtml(t("email.footer.platform"))}</a>`;
+  return `${escapeHtml(before)}${link}${escapeHtml(after)}`;
+}
+
+function noticeText(notice: EmailNotice, t: EmailTranslate): string[] {
   const lines = [notice.lead, ""];
-  if (notice.tag) lines.push(`Asamblea: ${notice.tag}`);
+  if (notice.tag) {
+    lines.push(`${t("email.details.assembly")}: ${notice.tag}`);
+  }
   for (const detail of notice.details) {
     lines.push(`${detail.label}: ${detail.value}`);
   }
@@ -256,12 +287,14 @@ function noticeText(notice: EmailNotice): string[] {
   return lines;
 }
 
-function footerText(frame: EmailFrame): string[] {
+function footerText(frame: EmailFrame, t: EmailTranslate): string[] {
   return [
     "",
     "--",
     frame.reason,
-    `Los avisos por correo los configura la Secretaría en la plataforma de asambleas de CREUP: ${frame.origin}`,
+    t("email.footer.configuredText", {
+      url: localizedOrigin(frame.origin, frame.locale),
+    }),
   ];
 }
 
@@ -270,6 +303,7 @@ export function renderNoticeEmail(
   notice: EmailNotice,
   frame: EmailFrame,
 ): RenderedEmail {
+  const t = emailTranslator(frame.locale);
   const subject = tagged(notice.subject, [notice]);
   const body = `<tr>
                   <td class="cx-pad" style="padding:28px 32px 32px 32px;">
@@ -290,7 +324,12 @@ export function renderNoticeEmail(
       body,
       frame,
     }),
-    text: [notice.heading, "", ...noticeText(notice), ...footerText(frame)]
+    text: [
+      notice.heading,
+      "",
+      ...noticeText(notice, t),
+      ...footerText(frame, t),
+    ]
       .join("\n")
       .concat("\n"),
   };
@@ -305,11 +344,12 @@ export function renderDigestEmail(
   notices: EmailNotice[],
   frame: EmailFrame,
 ): RenderedEmail {
+  const t = emailTranslator(frame.locale);
   const count = notices.length;
   const subject = tagged(
     count === 1
-      ? `Resumen de avisos: ${notices[0]!.subject}`
-      : `Resumen de avisos: ${count} novedades en la plataforma de asambleas`,
+      ? t("email.digest.subjectOne", { subject: notices[0]!.subject })
+      : t("email.digest.subjectMany", { count }),
     notices,
   );
   const tags = uniqueTags(notices);
@@ -331,13 +371,13 @@ export function renderDigestEmail(
     .join("\n");
   const intro = `<tr>
                   <td class="cx-pad" style="padding:28px 32px 24px 32px;">
-                    ${heading("Resumen de avisos", "page")}
-                    ${lead(count === 1 ? "Esto es lo que ha pasado en la plataforma de asambleas desde el último resumen." : `Tienes ${count} avisos de la plataforma de asambleas desde el último resumen.`)}
+                    ${heading(t("email.digest.heading"), "page")}
+                    ${lead(count === 1 ? t("email.digest.leadOne") : t("email.digest.leadMany", { count }))}
                   </td>
                 </tr>`;
-  const text: string[] = ["Resumen de avisos"];
+  const text: string[] = [t("email.digest.heading")];
   for (const notice of notices) {
-    text.push("", "==========", notice.heading, "", ...noticeText(notice));
+    text.push("", "==========", notice.heading, "", ...noticeText(notice, t));
   }
   return {
     subject,
@@ -348,6 +388,6 @@ export function renderDigestEmail(
       body: `${intro}\n${items}`,
       frame,
     }),
-    text: [...text, ...footerText(frame)].join("\n").concat("\n"),
+    text: [...text, ...footerText(frame, t)].join("\n").concat("\n"),
   };
 }

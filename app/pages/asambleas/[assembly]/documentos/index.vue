@@ -36,6 +36,8 @@ import {
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const me = useMe();
 const now = useAppNow();
 const current = useCurrentAssembly();
@@ -45,7 +47,9 @@ const packageOpen = ref(false);
 
 useHead({
   title: () =>
-    [t("documents.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("documents.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 const { data: agenda, pending, error, refresh } = await useAssemblyAgenda();

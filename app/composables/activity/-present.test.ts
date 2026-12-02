@@ -18,7 +18,13 @@ import {
   userAgentSummary,
 } from "./-present";
 
-const ASSEMBLY = { id: "a1", slug: "80-ago", label: "80.ª AGO" };
+const ASSEMBLY = {
+  id: "a1",
+  slug: "80-ago",
+  label: "80.ª AGO",
+  number: 80,
+  type: "AGO" as const,
+};
 const DOCUMENT = { id: "d1", slug: "reglamento", title: "Reglamento" };
 
 function target(overrides: Partial<ActivityTargetDto> = {}): ActivityTargetDto {

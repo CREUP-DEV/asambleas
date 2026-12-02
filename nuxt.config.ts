@@ -7,6 +7,7 @@ import {
   UPLOAD_REQUEST_MARGIN_BYTES,
 } from "./shared/constants/uploads";
 import { getOptionalConfigUrl } from "./shared/utils/config";
+import { DEFAULT_LOCALE, LOCALE_DEFINITIONS } from "./shared/constants/locales";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -491,21 +492,13 @@ export default defineNuxtConfig({
 
   i18n: {
     vueI18n: "./i18n.config.ts",
-    locales: [
-      {
-        code: "es",
-        language: "es-ES",
-        file: "es.json",
-        name: "Español",
-      },
-      {
-        code: "en",
-        language: "en-GB",
-        file: "en.json",
-        name: "English",
-      },
-    ],
-    defaultLocale: "es",
+    locales: LOCALE_DEFINITIONS.map(({ code, language, file, name }) => ({
+      code,
+      language,
+      file,
+      name,
+    })),
+    defaultLocale: DEFAULT_LOCALE,
     baseUrl: canonicalSiteUrl,
     strategy: "prefix_except_default",
     detectBrowserLanguage: {

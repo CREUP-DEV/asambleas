@@ -21,6 +21,8 @@ const props = defineProps<{
 const filters = defineModel<MeActivityFilters>({ required: true });
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const { categoryLabel } = useActivityText();
 
 /** Sentinel for "every assembly / every kind" in the selects. */
@@ -39,7 +41,7 @@ const categories = computed(
 
 const assemblyItems = computed(() => {
   const items = props.assemblies.map((assembly) => ({
-    label: assembly.label,
+    label: assemblyLabel(assembly),
     value: assembly.slug,
   }));
   const current = filters.value.assembly;

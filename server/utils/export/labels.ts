@@ -1,5 +1,9 @@
 import esMessages from "../../../i18n/locales/es.json";
 import enMessages from "../../../i18n/locales/en.json";
+import caMessages from "../../../i18n/locales/ca.json";
+import euMessages from "../../../i18n/locales/eu.json";
+import glMessages from "../../../i18n/locales/gl.json";
+import valMessages from "../../../i18n/locales/val.json";
 import type { FormatChange } from "../../../shared/types/content";
 import {
   EXPORT_LOCALES,
@@ -29,6 +33,10 @@ type Messages = Record<string, unknown>;
 const MESSAGES: Record<ExportLocale, Messages> = {
   es: esMessages as Messages,
   en: enMessages as Messages,
+  ca: caMessages as Messages,
+  eu: euMessages as Messages,
+  gl: glMessages as Messages,
+  val: valMessages as Messages,
 };
 
 const NAMESPACE = "export.pdf";

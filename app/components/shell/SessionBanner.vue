@@ -40,6 +40,8 @@ export function useSessionPillHeight() {
 const REFRESH_THROTTLE_MS = 30_000;
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const route = useRoute();
 const { assembly: current } = useCurrentAssembly();
@@ -128,7 +130,7 @@ const target = computed(() =>
 
 const message = computed(() =>
   single.value
-    ? t("shell.live.single", { assembly: single.value.label })
+    ? t("shell.live.single", { assembly: assemblyLabel(single.value) })
     : t("shell.live.multiple", { count: visibleAssemblies.value.length }),
 );
 
@@ -201,7 +203,7 @@ watch(
     );
     if (started.length > 0) {
       announcement.value = t("shell.live.started", {
-        assembly: started.map((item) => item.label).join(", "),
+        assembly: started.map((item) => assemblyLabel(item)).join(", "),
       });
     }
   },

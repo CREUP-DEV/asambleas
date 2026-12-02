@@ -1290,8 +1290,12 @@ How it works:
    is everything while no SMTP server is configured, rather than kept to
    go out later.
 
-Emails are in Spanish only, drawn like the platform (Raleway, its neutrals
-and burgundy, the assembly as a badge), with a plain text
+Emails are in the language of the account they go to (`users.locale`, the
+language it uses the platform in: stored on each switch of language and,
+the first time it opens the platform, the one it reads it in; Spanish while
+it has none), and their links open the platform in that language; titles,
+codes and names stay as written. They are drawn like the platform (Raleway,
+its neutrals and burgundy, the assembly as a badge), with a plain text
 part and a link to the platform. Every subject starts with its assembly in
 brackets ("[80.ª AGO] Enmienda presentada al documento «…»"), and a daily
 summary names each of its assemblies once; never the text of a document or an
@@ -1532,7 +1536,8 @@ its mark, the administration labels and the account fit at 1024; folded, each
 link takes its label as its accessible name.
 
 Every page of the shell shows a breadcrumb row under its navbar
-(`ShellBreadcrumbs`): `Asambleas › 80.ª AGO › Documentos › Informe de gestión › Editar`.
+(`ShellBreadcrumbs`): `Asambleas › 80.ª AGO › Documentos › Informe de gestión › Editar`
+(the assembly's ordinal in the UI language, «80th AGO» in English, `useAssemblyLabel`).
 The administration pages have none: they hang straight from the sidebar,
 which names the section, and their navbar names the page. The last crumb is the page on show; below `lg` the
 row is a single link to the level above. The trail comes from the route

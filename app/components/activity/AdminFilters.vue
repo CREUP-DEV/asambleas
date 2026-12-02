@@ -33,6 +33,8 @@ const filters = defineModel<AdminActivityFilters>({ required: true });
 
 const { t } = useI18n();
 
+const assemblyLabel = useAssemblyLabel();
+
 // The account list loads only in the browser: show its spinner after
 // hydration, so the server and the first client render match.
 const mounted = ref(false);
@@ -102,7 +104,7 @@ const memberItems = computed(() => {
 
 const assemblyItems = computed(() => {
   const items = props.assemblies.map((assembly) => ({
-    label: assembly.label,
+    label: assemblyLabel(assembly),
     value: assembly.slug,
   }));
   const current = filters.value.assembly;

@@ -41,6 +41,8 @@ import type {
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const route = useRoute();
 const router = useRouter();
 const toast = useToast();
@@ -51,7 +53,9 @@ const { assembly, apiBase, sectionPath } = current;
 
 useHead({
   title: () =>
-    [t("agenda.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("agenda.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 const { data: agenda, pending, error, refresh } = await useAssemblyAgenda();

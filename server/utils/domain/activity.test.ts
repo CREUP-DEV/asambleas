@@ -965,7 +965,13 @@ describe("toMeActivityItem", () => {
       type: "amendment",
       id: "hidden",
       label: null,
-      assembly: { id: "asm", slug: "80-ago", label: "80.ª AGO" },
+      assembly: {
+        id: "asm",
+        slug: "80-ago",
+        label: "80.ª AGO",
+        number: 80,
+        type: "AGO",
+      },
       document: null,
       available: false,
     });

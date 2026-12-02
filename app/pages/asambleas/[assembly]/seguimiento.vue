@@ -19,13 +19,17 @@ import {
  */
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const { can } = useMe();
 const current = useCurrentAssembly();
 const { assembly, apiBase, sectionPath } = current;
 
 useHead({
   title: () =>
-    [t("tracking.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("tracking.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 const allowed = computed(() => can(PERMISSION_KEYS.DOCUMENT_MANAGE));

@@ -121,6 +121,11 @@ const NON_RECORDING_MUTATIONS: Readonly<Record<string, string>> = {
   // would fill the history and say nothing the row does not.
   "server/api/me/notices/seen.put.ts":
     "seen mark of the notices, the notice_seen row is the record",
+  // The language the account uses, which its emails follow: a preference
+  // of the person, sent on every switch of language. The users row is the
+  // record; an audit row per switch would say nothing more.
+  "server/api/me/locale.put.ts":
+    "account language preference, the users row is the record",
 };
 
 interface ModuleInfo {

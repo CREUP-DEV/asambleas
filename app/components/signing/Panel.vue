@@ -263,7 +263,7 @@ const moreItems = computed<DropdownMenuItem[]>(() => {
       {
         label: t(`${texts.value}.download`),
         icon: "i-lucide-download",
-        to: `${props.base}/prepared`,
+        to: `${props.base}/prepared?locale=${locale.value}`,
         external: true,
         download: "",
       },

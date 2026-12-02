@@ -219,20 +219,20 @@ function addBallot(index: number | "blank" | "invalid", step: 1 | -1): void {
     { name, count: next },
   );
 }
-/** What the projection shows while the secret vote is counted. */
+/**
+ * What the projection shows while the secret vote is counted: each
+ * option's amendments by id, which the projection names in its own
+ * language (it may run in another one than this console).
+ */
 const announcement = computed<LiveTally | null>(() => {
   if (!open.value || !revealOffered.value || !reveal.value) return null;
   return {
     subject: { type: "decision", id: null },
-    question: [
-      t("amendment.vote.alternatives.title"),
-      ...options.value.map(
-        (ids, index) =>
-          `${alternativesText.optionName(index)}: ${ids
-            .map((id) => session.label(id))
-            .join(", ")}`,
-      ),
-    ].join(" · "),
+    question: null,
+    group: {
+      kind: "alternatives",
+      options: options.value.map((ids) => [...ids]),
+    },
     method: "secret",
     reveal: reveal.value,
     counts:

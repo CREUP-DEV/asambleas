@@ -931,6 +931,8 @@ export async function loadStats(assembly: AssemblyRow): Promise<StatsDto> {
       id: assembly.id,
       slug: buildAssemblySlug(assembly),
       label: formatAssemblyLabel(assembly),
+      number: assembly.number,
+      type: assembly.type,
     },
     totals: {
       documents: published.documents.length,

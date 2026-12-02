@@ -12,6 +12,7 @@ import { amendments } from "../../../db/schema";
 import type { Block } from "../../../../shared/types/content";
 import { fillApprovalLines } from "../../../../shared/utils/content/approvalLine";
 import { previewAmendment } from "../../../../shared/utils/content/consolidate";
+import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 import { getUploadDir } from "../../core/uploadPaths";
 import { logInfo, logWarn } from "../../core/logger";
 import { loadBrand, loadPdfFonts } from "../assets";
@@ -482,7 +483,7 @@ class PieceRenderer {
     return buildDocumentDocx(
       {
         title: document.title || t("untitled"),
-        assemblyLabel: this.source.assembly.label,
+        assemblyLabel: formatAssemblyOrdinal(this.source.assembly, this.locale),
         pageCount: t("footer.page", { page: "{page}", total: "{total}" }),
         blocks,
         images: await loadExportImages([document.id], blocks),

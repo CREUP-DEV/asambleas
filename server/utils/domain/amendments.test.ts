@@ -17,6 +17,9 @@ vi.mock("h3", () => ({
     message: string;
     data?: unknown;
   }) => Object.assign(new Error(input.message), input),
+  isError: (value: unknown) =>
+    value instanceof Error &&
+    typeof (value as { statusCode?: unknown }).statusCode === "number",
   getRouterParam: vi.fn(),
   readBody: vi.fn(),
 }));
@@ -1931,6 +1934,51 @@ describe("the Mesa's lapse of a transactional in force (console and bulk)", () =
       replacedSources: true,
       replacedSourceIds: ["a"],
     });
+  });
+
+  it("leaves out what cannot lapse with the reason, never as text to show", async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          ...transactional,
+          status: "approved",
+          createdByUserId: "other",
+          authors: [],
+          acceptances: [],
+          sources: [],
+        },
+      ])
+      .mockResolvedValue([]);
+    Object.assign(stubDb, { query: { amendments: { findMany } } });
+    const visibilityStub = await import("./visibility");
+    vi.mocked(visibilityStub.canSeeAmendment).mockReturnValue(true);
+    vi.mocked(actorHelpers.actsFor).mockReturnValue(false);
+    const result = await applyBulkLapse(
+      ctx as never,
+      {
+        items: [
+          { id: "gone", updatedAt },
+          { id: "t1", updatedAt },
+        ],
+      } as never,
+    );
+    expect(result.results).toEqual([]);
+    expect(result.failed).toEqual([
+      expect.objectContaining({
+        id: "gone",
+        status: 404,
+        reason: null,
+        messageKey: null,
+      }),
+      expect.objectContaining({
+        id: "t1",
+        status: 409,
+        reason: "amendment_decided",
+        messageKey: null,
+      }),
+    ]);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   formatLongDate,
   toIntlLocale,
 } from "~~/shared/utils/dates";
+import { DEFAULT_LOCALE } from "~~/shared/constants/locales";
 
 export const APP_TIME_ZONE = ASSEMBLY_TIME_ZONE;
 
@@ -35,7 +36,7 @@ export function intlLocale(locale?: string): string {
 function activeLocale(): string {
   const i18n = tryUseNuxtApp()?.$i18n as
     { locale?: { value?: string } } | undefined;
-  return i18n?.locale?.value ?? "es";
+  return i18n?.locale?.value ?? DEFAULT_LOCALE;
 }
 
 export function toDate(value: DateInput): Date | null {

@@ -4,13 +4,20 @@
  * registering this file as a middleware.
  */
 import { errorStatus } from "~/composables/api/useApi";
+import { LOCALE_CODES } from "~~/shared/constants/locales";
 
 /** A verified session is checked again after this long. */
 export const SESSION_RECHECK_INTERVAL_MS = 2 * 60 * 1000;
 
-const LOGIN_ROUTE_PATTERN = /^(\/[a-z]{2})?\/login\/?$/;
+// Every locale prefix, including the three-letter Valencian one (`/val`).
+const LOGIN_ROUTE_PATTERN = new RegExp(
+  `^(/(${LOCALE_CODES.join("|")}))?/login/?$`,
+);
 
-/** The login page, with or without a locale prefix (`/login`, `/en/login`). */
+/**
+ * The login page, with or without a locale prefix (`/login`, `/en/login`,
+ * `/val/login`).
+ */
 export function isLoginPath(path: string): boolean {
   return LOGIN_ROUTE_PATTERN.test(path);
 }

@@ -18,6 +18,20 @@ const twoByTwo = (table: string): Block[] =>
   );
 
 describe("buildDocumentDocx", () => {
+  it("reads its text as Spanish, whatever the export's language", async () => {
+    const buffer = await buildDocumentDocx({
+      title: "Presupuesto",
+      assemblyLabel: "80.ª AGO",
+      pageCount: "{page} de {total}",
+      blocks: [
+        { id: "p", type: "paragraph", text: "Texto", marks: [] } as Block,
+      ],
+    });
+    const zip = await JSZip.loadAsync(buffer);
+    const styles = await zip.file("word/styles.xml")!.async("string");
+    expect(styles).toMatch(/<w:docDefaults>[^]*<w:lang w:val="es-ES"\/>/);
+  });
+
   it("keeps consecutive tables apart with a paragraph", async () => {
     const buffer = await buildDocumentDocx({
       title: "Presupuesto",

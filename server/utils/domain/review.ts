@@ -119,6 +119,8 @@ export function assemblyRef(assembly: AssemblyRow): MeWorkAssemblyRef {
     id: assembly.id,
     slug: buildAssemblySlug(assembly),
     label: formatAssemblyLabel(assembly),
+    number: assembly.number,
+    type: assembly.type,
   };
 }
 

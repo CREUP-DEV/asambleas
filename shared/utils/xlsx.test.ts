@@ -60,7 +60,7 @@ describe("xlsx", () => {
       "Posicionamiento sobre el Si (2)",
       "Resolución 1 2 borrador",
       "citada",
-      "Hoja 5",
+      "5",
     ]);
   });
 

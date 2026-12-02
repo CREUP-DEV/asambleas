@@ -10,6 +10,7 @@ import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
 import { FORMAT_CHANGE_CODES } from "../../../shared/types/content";
+import { EXPORT_LOCALES } from "../../../shared/utils/schemas/export";
 import { consolidate } from "../../../shared/utils/content/consolidate";
 import {
   BRAND_FILES,
@@ -931,8 +932,8 @@ describe("annotatedToPdf", () => {
     expect((outlined[3] as ContentText).outlineText).toBe("Primera fase");
   });
 
-  it("names every change of format in both languages", () => {
-    for (const locale of ["es", "en"] as const) {
+  it("names every change of format in every language", () => {
+    for (const locale of EXPORT_LOCALES) {
       const label = createFormatLabeller(locale);
       for (const code of FORMAT_CHANGE_CODES) {
         const text = label({ code, value: 3 });
@@ -1207,7 +1208,7 @@ describe("pdf rendering", () => {
       "Aprobado en la 80.ª AGO el 22 de noviembre de 2026 por unanimidad.",
     );
     expect(flatFor({ ...assent, unanimous: true }, "en")).toContain(
-      "Approved unanimously at the 80.ª AGO on 22 November 2026.",
+      "Approved unanimously at the 80th AGO on 22 November 2026.",
     );
     // A counted vote keeps its majority and counts, whatever `unanimous`.
     expect(flatFor({ ...meta.finalVote!, unanimous: true })).toContain(
@@ -1484,7 +1485,7 @@ describe("CREUP template", () => {
     expect(label("resolution")).toBe("resolution");
     expect(label("report")).toBe("internalDocument");
     expect(createTranslator("es")("band.internalMotion")).toBe(
-      "Moción Interna",
+      "Moción interna",
     );
   });
 

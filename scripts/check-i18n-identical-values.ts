@@ -2,11 +2,40 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_LOCALE,
+  LOCALE_DEFINITIONS,
+} from "../shared/constants/locales";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LOCALES_DIR = resolve(__dirname, "../i18n/locales");
-const BASE_LOCALE = "es.json";
-const TARGET_LOCALE = "en.json";
+const BASE_LOCALE = LOCALE_DEFINITIONS.find(
+  (entry) => entry.code === DEFAULT_LOCALE,
+)!.file;
+
+/**
+ * English shares almost no words with Spanish, so any message identical to
+ * the Spanish one is a candidate and fails the check. Galician, Catalan and
+ * Valencian share whole sentences with it («Iniciar sesión con Google» is
+ * Galician too), so for them only long messages are listed, for a reader to
+ * look at, and the check fails only when there are many of them: the sign of
+ * a block left untranslated, not of a language close to Spanish.
+ */
+const STRICT_LOCALES = new Set(["en"]);
+const MIN_WORDS = 8;
+const MAX_LOOSE_CANDIDATES = 20;
+
+/** Words of the longest plural form, placeholders left out. */
+const words = (value: string) =>
+  Math.max(
+    ...value.split(" | ").map(
+      (form) =>
+        form
+          .replace(/\{[^}]*\}/g, " ")
+          .split(/\s+/)
+          .filter(Boolean).length,
+    ),
+  );
 
 type JSONValue =
   string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue };
@@ -56,22 +85,18 @@ const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     pattern:
-      /^(amendment\.mesaWording|export\.pdf\.mesaCode|session\.wording\.code)$/,
+      /^(amendment\.mesaWording|export\.pdf\.mesaCode|session\.wording\.code)$|\.mesa(\.title)?$/,
     reason:
-      "The Mesa is the body's own name, kept untranslated in English too.",
+      "The Mesa is the body's own name, kept untranslated in English too (user's decision of 2026-12-02).",
   },
   {
-    pattern: /^workspace\.formCorrections\.madeAs\.(secretaria|mesa)$/,
+    pattern: /^shell\.(roles|memberKinds)\.sectorial$/,
     reason:
-      "The Secretaría and the Mesa are the association's own bodies, kept untranslated.",
+      "«Sectorial» is the word CREUP's website uses in English for its sectorial associations.",
   },
   {
     pattern: /^amendment\.vote\.alternatives\.optionCount$/,
     reason: "Placeholders and punctuation only: «{option}: {count}».",
-  },
-  {
-    pattern: /^admin\.roles\.title$/,
-    reason: "Role management label is identical in Spanish and English.",
   },
 ];
 
@@ -116,34 +141,44 @@ function isAllowed(key: string): AllowlistEntry | undefined {
 }
 
 const base = loadLocale(BASE_LOCALE);
-const target = loadLocale(TARGET_LOCALE);
-const matches = collectIdenticalStrings(base, target);
-const allowedMatches = matches.filter((match) => isAllowed(match.key));
-const reviewCandidates = matches.filter((match) => !isAllowed(match.key));
+let failed = false;
 
-console.log(`Locale identical-value audit: ${TARGET_LOCALE} vs ${BASE_LOCALE}`);
-console.log("");
+for (const entry of LOCALE_DEFINITIONS) {
+  if (entry.file === BASE_LOCALE) continue;
+  const target = loadLocale(entry.file);
+  const strict = STRICT_LOCALES.has(entry.code);
+  const matches = collectIdenticalStrings(base, target).filter(
+    (match) => strict || words(match.value) >= MIN_WORDS,
+  );
+  const allowedMatches = matches.filter((match) => isAllowed(match.key));
+  const reviewCandidates = matches.filter((match) => !isAllowed(match.key));
 
-if (allowedMatches.length > 0) {
-  console.log(`Allowed identical strings (${allowedMatches.length}):`);
-  for (const match of allowedMatches) {
-    const entry = isAllowed(match.key);
-    console.log(`  - ${match.key}: ${match.value}`);
-    if (entry) {
-      console.log(`    reason: ${entry.reason}`);
+  console.log(
+    `Locale identical-value audit: ${entry.file} vs ${BASE_LOCALE}${strict ? "" : ` (messages of ${MIN_WORDS}+ words)`}`,
+  );
+
+  if (allowedMatches.length > 0) {
+    console.log(`  Allowed identical strings (${allowedMatches.length}).`);
+  }
+
+  if (reviewCandidates.length > 0) {
+    if (strict || reviewCandidates.length > MAX_LOOSE_CANDIDATES) {
+      failed = true;
     }
+    console.log(`  Review candidates (${reviewCandidates.length}):`);
+    for (const match of reviewCandidates.slice(0, 100)) {
+      console.log(`    - ${match.key}: ${match.value}`);
+    }
+    if (reviewCandidates.length > 100) {
+      console.log(`    … and ${reviewCandidates.length - 100} more`);
+    }
+  } else {
+    console.log("  No review candidates found.");
   }
   console.log("");
 }
 
-if (reviewCandidates.length > 0) {
-  console.log(`Review candidates (${reviewCandidates.length}):`);
-  for (const match of reviewCandidates) {
-    console.log(`  - ${match.key}: ${match.value}`);
-  }
-  console.log("");
+if (failed) {
   console.log("One or more identical strings need translation review.");
   process.exit(1);
 }
-
-console.log("No review candidates found.");

@@ -9,7 +9,7 @@ import {
   EXPORT_REFUSAL_STATUS,
   exportRefusal,
 } from "../../../../../utils/export/rules";
-import { formatAssemblyLabel } from "~~/shared/utils/slug";
+import { formatAssemblyOrdinal } from "~~/shared/utils/slug";
 import { documentExportSchema } from "~~/shared/utils/schemas/export";
 
 /**
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event): Promise<{ jobId: string }> => {
       variant: body.variant,
     },
     filenameParts: [
-      formatAssemblyLabel(assembly),
+      formatAssemblyOrdinal(assembly, body.locale),
       document.reference ?? document.slug,
       body.variant === "annotated" ? t("filename.annotated") : "",
     ],

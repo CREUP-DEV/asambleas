@@ -1,5 +1,6 @@
 import { fromDate, toCalendarDateTime } from "@internationalized/date";
 import { ASSEMBLY_TIME_ZONE } from "./calendar";
+import { LOCALE_DEFINITIONS, type LocaleCode } from "../constants/locales";
 
 /**
  * Date formatting shared by the client, the server and `shared/`: always in
@@ -9,11 +10,14 @@ import { ASSEMBLY_TIME_ZONE } from "./calendar";
  * date with a loose `Intl.DateTimeFormat`.
  */
 
-/** The Intl locale of each app locale: Spain's Spanish, British English. */
-export const ASSEMBLY_INTL_LOCALES: Readonly<Record<"es" | "en", string>> = {
-  es: "es-ES",
-  en: "en-GB",
-};
+/**
+ * The Intl locale of each app locale (shared/constants/locales.ts): Spain's
+ * Spanish, British English, Catalan, Basque, Galician and Valencian.
+ */
+export const ASSEMBLY_INTL_LOCALES: Readonly<Record<LocaleCode, string>> =
+  Object.fromEntries(
+    LOCALE_DEFINITIONS.map((entry) => [entry.code, entry.language]),
+  ) as Record<LocaleCode, string>;
 
 /** The Intl locale for an app locale code ("es" -> "es-ES"), else the code. */
 export function toIntlLocale(code: string): string {

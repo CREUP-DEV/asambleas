@@ -1,3 +1,4 @@
+import { intlLocale } from "~/utils/format";
 import type { AmendmentStatus } from "~~/shared/constants/domain";
 import {
   transactionalAfterSecretaria,
@@ -23,7 +24,7 @@ export function useTransactionalProgressText() {
 
   function join(items: string[]): string {
     try {
-      return new Intl.ListFormat(locale.value, {
+      return new Intl.ListFormat(intlLocale(locale.value), {
         style: "long",
         type: "conjunction",
       }).format(items);

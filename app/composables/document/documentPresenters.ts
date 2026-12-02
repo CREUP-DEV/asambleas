@@ -1,3 +1,4 @@
+import { toIntlLocale } from "~~/shared/utils/dates";
 import type { DocumentSummaryDto, MemberRef } from "~~/shared/types/api";
 
 /**
@@ -319,7 +320,7 @@ export function listSegments(count: number, locale: string): ListSegment[] {
     ]);
   if (typeof Intl === "undefined" || !("ListFormat" in Intl)) return fallback();
   try {
-    const parts = new Intl.ListFormat(locale, {
+    const parts = new Intl.ListFormat(toIntlLocale(locale), {
       type: "conjunction",
       style: "long",
     }).formatToParts(placeholders);

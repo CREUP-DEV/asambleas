@@ -83,7 +83,9 @@ export function columnLetters(index: number): string {
 /**
  * Valid, unique sheet names: without the characters Excel refuses
  * (`[]:*?/\`), no apostrophe at either end, at most 31 characters, never
- * empty, and a « (2)» on a repeated one.
+ * empty, and a « (2)» on a repeated one. One left empty takes its
+ * position («5»): this module knows no language, and a number reads the
+ * same in all of them.
  */
 export function xlsxSheetNames(names: readonly string[]): string[] {
   const used = new Set<string>();
@@ -94,7 +96,7 @@ export function xlsxSheetNames(names: readonly string[]): string[] {
         .replace(/\s+/g, " ")
         .trim()
         .replace(/^'+|'+$/g, "")
-        .trim() || `Hoja ${index + 1}`;
+        .trim() || String(index + 1);
     let candidate = clean.slice(0, XLSX_SHEET_NAME_MAX).trim();
     for (let copy = 2; used.has(candidate.toLocaleLowerCase()); copy++) {
       const suffix = ` (${copy})`;

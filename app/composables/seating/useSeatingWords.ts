@@ -1,3 +1,4 @@
+import { intlLocale } from "~/utils/format";
 import type {
   SeatingGroupDto,
   SeatingPersonDto,
@@ -45,9 +46,9 @@ export function useSeatingWords() {
   /** «a, b y c», in the viewer's language. */
   function listText(parts: readonly string[]): string {
     try {
-      return new Intl.ListFormat(locale.value, { type: "conjunction" }).format(
-        parts,
-      );
+      return new Intl.ListFormat(intlLocale(locale.value), {
+        type: "conjunction",
+      }).format(parts);
     } catch {
       return parts.join(", ");
     }

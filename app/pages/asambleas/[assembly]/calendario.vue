@@ -18,6 +18,8 @@ import { MILESTONE_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
  */
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
 const api = useApi();
 const current = useCurrentAssembly();
@@ -25,7 +27,9 @@ const { assembly, sectionPath } = current;
 
 useHead({
   title: () =>
-    [t("calendar.title"), assembly.value?.label].filter(Boolean).join(" · "),
+    [t("calendar.title"), assemblyLabel(assembly.value)]
+      .filter(Boolean)
+      .join(" · "),
 });
 
 interface MilestoneForm {

@@ -85,7 +85,13 @@ const render = (value: unknown) => dialect.sqlToQuery(value as SQL);
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 const assembly = {
-  ref: { id: "s1", slug: "80-ago", label: "80.ª AGO" },
+  ref: {
+    id: "s1",
+    slug: "80-ago",
+    label: "80.ª AGO",
+    number: 80,
+    type: "AGO" as const,
+  },
   settings: {} as never,
   status: "in_session" as const,
 };

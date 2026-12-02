@@ -20,6 +20,8 @@ const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ choose: [sourceAssemblyId: string | null] }>();
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const api = useApi();
 
 /** GET /api/assemblies pages by 20: a few pages reach years back. */
@@ -58,7 +60,7 @@ watch(open, (value) => {
 const items = computed(() =>
   (assemblies.value ?? [])
     .filter((entry) => entry.id !== props.assemblyId)
-    .map((entry) => ({ value: entry.id, label: entry.label })),
+    .map((entry) => ({ value: entry.id, label: assemblyLabel(entry) })),
 );
 </script>
 

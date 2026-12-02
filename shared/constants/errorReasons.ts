@@ -186,6 +186,29 @@ export const PRESENTER_KIND_REASON = "presenter_kind";
 /** A change of presenters only the main presenter may make (403). */
 export const PRESENTERS_MAIN_ONLY_REASON = "main_only";
 
+// Amendments in the room (server/utils/domain/amendments.ts) -------------------
+
+/**
+ * The 409 of a decision on an amendment the Mesa (or someone else) has
+ * already decided: approved, rejected, withdrawn or lapsed meanwhile.
+ */
+export const AMENDMENT_DECIDED_REASON = "amendment_decided";
+
+/** The 409 of settling an amendment the Secretaría has not validated yet. */
+export const AMENDMENT_NOT_VALIDATED_REASON = "amendment_not_validated";
+
+/**
+ * The 409 of settling a late amendment whose admission the assembly has
+ * not decided yet.
+ */
+export const AMENDMENT_ADMISSION_PENDING_REASON = "amendment_admission_pending";
+
+/**
+ * The 409 of a change to a document's amendments once its final vote is
+ * recorded: its text no longer changes.
+ */
+export const DOCUMENT_VOTED_REASON = "document_voted";
+
 // Members, the session -----------------------------------------------------------
 
 /**
@@ -246,6 +269,11 @@ export const ERROR_REASONS = {
   [WORDING_OUTSIDE_REASON]: null,
   [PRESENTER_KIND_REASON]: null,
   [PRESENTERS_MAIN_ONLY_REASON]: null,
+  [AMENDMENT_DECIDED_REASON]: "common.errors.amendmentDecided",
+  [AMENDMENT_NOT_VALIDATED_REASON]: "common.errors.amendmentNotValidated",
+  [AMENDMENT_ADMISSION_PENDING_REASON]:
+    "common.errors.amendmentAdmissionPending",
+  [DOCUMENT_VOTED_REASON]: "common.errors.documentVoted",
   [LARGE_DEACTIVATION_REASON]: null,
   [PROJECTION_CONTROL_REASON]: null,
   [ROLL_CALL_MISMATCH_REASON]: null,

@@ -4,6 +4,7 @@ import type { z } from "zod/v4";
 import {
   assemblyPackageQuerySchema,
   assemblyPackageRequestSchema,
+  type ExportLocale,
   type packageSelectionSchema,
 } from "~~/shared/utils/schemas/export";
 import { requireActor, type Actor } from "../../domain/actor";
@@ -15,7 +16,7 @@ import type { PackageFormat } from "./storage";
 export interface PackageRequest {
   actor: Actor;
   assemblyId: string;
-  locale: "es" | "en";
+  locale: ExportLocale;
   format: PackageFormat;
   /** A part of the package; null for the whole of it. */
   filter: PackageFilter | null;

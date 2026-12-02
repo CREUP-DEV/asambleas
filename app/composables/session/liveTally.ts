@@ -1,6 +1,8 @@
 import type {
   LiveTally,
+  LiveTallyGroup,
   LiveTallyReveal,
+  VoteDto,
   VoteInput,
 } from "~~/shared/types/api";
 import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
@@ -18,6 +20,30 @@ export interface LiveTallyAnnounce {
   subject: LiveTally["subject"];
   /** What the Mesa wrote is voted (an agenda item's vote), if anything. */
   question?: string | null;
+  /**
+   * The amendments a bloc or alternatives vote puts to the room, by id:
+   * the projection words them in its own language, so the console never
+   * sends a sentence written in the Mesa's.
+   */
+  group?: LiveTallyGroup | null;
+}
+
+/**
+ * A count's amendments (LiveTally.group) as a recorded vote carries them,
+ * for the projection to read their codes as it does a result's
+ * (liveVoteAmendments, liveVoteGroupSubject). An option's `count` is
+ * unused there: the running count goes in `options`.
+ */
+export function liveTallyGroupVote(
+  group: LiveTallyGroup | null | undefined,
+): Pick<VoteDto, "blocAmendmentIds" | "options"> {
+  return {
+    blocAmendmentIds: group?.kind === "bloc" ? [...group.amendmentIds] : null,
+    options:
+      group?.kind === "alternatives"
+        ? group.options.map((ids) => ({ amendmentIds: [...ids], count: 0 }))
+        : null,
+  };
 }
 
 /**
@@ -49,9 +75,11 @@ export function sessionLiveTally(
   const question =
     options.announce?.question?.trim().slice(0, VOTE_QUESTION_MAX_LENGTH) ||
     null;
+  const group = options.announce?.group ?? null;
   return {
     subject: options.announce?.subject ?? null,
     question,
+    ...(group ? { group } : {}),
     method: vote.method,
     reveal: options.reveal,
     counts:

@@ -39,6 +39,8 @@ interface TransitionAction {
 }
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const api = useApi();
 const toast = useToast();
 const { assembly, setAssembly, refresh } = useCurrentAssembly();
@@ -81,14 +83,14 @@ const adjournItems = computed(() => [
     value: "resume",
     label: t("assembly.adjourn.resume"),
     description: t(`assembly.transitions.${RESUME_KEY}.description`, {
-      label: assembly.value?.label ?? "",
+      label: assemblyLabel(assembly.value),
     }),
   },
   {
     value: "finish",
     label: t("assembly.adjourn.finish"),
     description: t(`assembly.transitions.${FINISH_KEY}.description`, {
-      label: assembly.value?.label ?? "",
+      label: assemblyLabel(assembly.value),
     }),
   },
 ]);
@@ -247,7 +249,7 @@ async function apply(transition: TransitionAction): Promise<boolean> {
       :description="
         pending && assembly
           ? t(`assembly.transitions.${pending.key}.description`, {
-              label: assembly.label,
+              label: assemblyLabel(assembly),
             })
           : ''
       "

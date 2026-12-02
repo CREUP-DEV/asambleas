@@ -368,6 +368,8 @@ export async function prepareRecordForSigning(
  */
 export async function preparedSigningFile(
   document: DocumentRow | null,
+  /** «para firmar», in the language of whoever downloads it. */
+  suffix: string,
 ): Promise<{ path: string; filename: string }> {
   const row = document ? await loadSigningRow(document.id) : null;
   if (
@@ -380,7 +382,7 @@ export async function preparedSigningFile(
   }
   return {
     path: join(getUploadDir(), row.preparedFile),
-    filename: `${document.title} (para firmar).pdf`,
+    filename: `${document.title} (${suffix}).pdf`,
   };
 }
 
@@ -388,9 +390,10 @@ export async function preparedSigningFile(
 export async function preparedRecordFile(
   actor: Actor,
   assembly: AssemblyRow,
+  suffix: string,
 ): Promise<{ path: string; filename: string }> {
   requireRecordManager(actor);
-  return preparedSigningFile(await findAgreementsRecord(assembly.id));
+  return preparedSigningFile(await findAgreementsRecord(assembly.id), suffix);
 }
 
 /** Whether a PDF carries a digital signature (a signature dictionary). */

@@ -23,7 +23,9 @@ import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
  *
  * Everyone who reads the live stream gets it, so the question of an agenda
  * item's vote goes only when the public reads that item's title, as the
- * recorded vote's question does (toItemVoteDto).
+ * recorded vote's question does (toItemVoteDto). A bloc's or alternatives'
+ * amendments go as ids (`group`), never as text: each screen names only
+ * those it reads, in its own language.
  *
  * Pushes publish in the order they arrive (a ticket taken before anything
  * is awaited): a count still checking its item's title never lands after

@@ -65,6 +65,7 @@ definePageMeta({
 const route = useRoute();
 const routeBaseName = useRouteBaseName();
 const { t } = useI18n();
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const toast = useToast();
 
@@ -253,7 +254,8 @@ onBeforeUnmount(() => {
 });
 
 useHead({
-  title: () => assembly.value?.label ?? t("assembly.hub.loading"),
+  title: () =>
+    assembly.value ? assemblyLabel(assembly.value) : t("assembly.hub.loading"),
 });
 
 // Sections ------------------------------------------------------------------
@@ -422,7 +424,7 @@ if (import.meta.client) {
           <UDashboardSidebarCollapse />
         </template>
         <template #title>
-          {{ assembly?.label ?? t("assembly.hub.loading") }}
+          {{ assembly ? assemblyLabel(assembly) : t("assembly.hub.loading") }}
         </template>
         <template #trailing>
           <div v-if="assembly" class="hidden min-w-0 flex-1 md:flex">

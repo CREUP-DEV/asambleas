@@ -21,12 +21,14 @@ const props = withDefaults(
 );
 
 const { t } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 
 const heading = computed(
   () =>
     props.title ??
-    t("home.review.title", { assembly: props.review.assembly.label }),
+    t("home.review.title", { assembly: assemblyLabel(props.review.assembly) }),
 );
 const headingTag = computed(() => `h${props.headingLevel}`);
 

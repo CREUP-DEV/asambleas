@@ -105,7 +105,11 @@
       "voteNotInForce": "Esta votación ya no está en vigor: se ha anulado.",
       "voteUnanimityRefused": "Solo se marca por unanimidad una votación por asentimiento de un punto o la votación final de un documento.",
       "itemIsContainer": "En este punto presentan documentos los miembros: cada uno se vota en su propio subpunto.",
-      "itemTakesNoVote": "Este punto no admite ahora una votación propia."
+      "itemTakesNoVote": "Este punto no admite ahora una votación propia.",
+      "amendmentDecided": "Esta enmienda ya está decidida.",
+      "amendmentNotValidated": "La Secretaría aún no ha validado esta enmienda.",
+      "amendmentAdmissionPending": "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata.",
+      "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian."
     },
     "content": {
       "empty": "No hay contenido que mostrar.",
@@ -676,7 +680,7 @@
           }
         }
       },
-      "acceptedPerDocument": "Si las enmiendas que acepta quien presenta el documento se votan o se incorporan sin votación lo decide cada documento, en sus «Opciones avanzadas»."
+      "acceptedPerDocument": "Si las enmiendas que acepta quien presenta el documento se votan o se incorporan sin votación lo decide cada documento, en sus «Más opciones»."
     },
     "danger": {
       "title": "Zona de peligro",
@@ -2207,7 +2211,7 @@
       "role": "Rol",
       "lastSync": "Última sincronización",
       "user": "Usuario",
-      "description": "Cuentas que han iniciado sesión, con su rol y el miembro en cuyo nombre actúan. Casi todo llega solo desde la intranet al iniciar sesión.",
+      "description": "Cuentas que han iniciado sesión, con su rol y el miembro en cuyo nombre actúan. Casi todo llega solo desde la Intranet al iniciar sesión.",
       "noRole": "Sin rol",
       "confirmRoleChange": "Confirmar cambio de rol",
       "confirmRoleChangeMessage": "¿Cambiar el rol de {user} a {role}?",
@@ -2222,14 +2226,14 @@
       "noMember": "Sin vincular",
       "inactiveMember": "{member} (inactivo)",
       "memberFor": "Miembro en cuyo nombre actúa {user}",
-      "intranetInfo": "En la intranet: {initials} · {role}",
+      "intranetInfo": "En la Intranet: {initials} · {role}",
       "confirmMemberLink": "Confirmar vinculación",
       "confirmMemberLinkMessage": "¿Vincular a {user} con {member}? Presentará documentos y enmiendas en su nombre.",
       "confirmMemberUnlinkMessage": "¿Desvincular a {user}? Dejará de presentar documentos y enmiendas en nombre de ningún miembro.",
       "memberLinked": "{user} actúa ahora en nombre de {member}",
       "memberUnlinked": "{user} ya no está vinculado a ningún miembro",
       "memberLinkFailed": "No se ha podido cambiar la vinculación",
-      "editingHelp": "Los roles Asociado, Sectorial, CEA e Invitado se vuelven a leer de la intranet en cada inicio de sesión; los demás roles se quedan como los dejes. Cada cambio se confirma antes de guardarse.",
+      "editingHelp": "Los roles Asociado, Sectorial, CEA e Invitado se vuelven a leer de la Intranet en cada inicio de sesión; los demás roles se quedan como los dejes. Cada cambio se confirma antes de guardarse.",
       "permissions": {
         "buttonFor": "Permisos extra de {user}",
         "extraCount": "{count} permiso extra | {count} permisos extra",
@@ -2288,11 +2292,11 @@
         "revokedOnly": "Solo cuentas sin acceso",
         "revoked": "Sin acceso",
         "reasons": {
-          "intranetDeleted": "Borrada en la intranet"
+          "intranetDeleted": "Borrada en la Intranet"
         },
         "revokedOn": "{reason} el {date}",
         "since": "Sin acceso desde el {date}",
-        "filterHelp": "Cuentas que la intranet ha borrado. No pueden entrar en la plataforma hasta que la intranet vuelva a tenerlas.",
+        "filterHelp": "Cuentas que la Intranet ha borrado. No pueden entrar en la plataforma hasta que la Intranet vuelva a tenerlas.",
         "noneRevoked": "Ninguna cuenta ha perdido el acceso",
         "showAll": "Ver todas las cuentas",
         "roleLocked": "Esta cuenta no tiene acceso, así que su rol no se puede cambiar."
@@ -2304,7 +2308,7 @@
         "showAll": "Ver todos los roles"
       },
       "errors": {
-        "targetRevoked": "Esta cuenta ya no tiene acceso porque la intranet la ha borrado, así que su rol no se puede cambiar."
+        "targetRevoked": "Esta cuenta ya no tiene acceso porque la Intranet la ha borrado, así que su rol no se puede cambiar."
       },
       "search": "Buscar por nombre, correo o siglas",
       "searching": "Buscando usuarios",
@@ -2339,7 +2343,7 @@
       "presidenciaMissing": "Se crea al actualizar los datos de la plataforma, con los mismos permisos que la Secretaría. Pide a quien la mantiene que ejecute pnpm db:seed.",
       "ownAccessLocked": "En tu propio rol no puedes quitar los permisos de gestionar usuarios y roles: te quedarías sin acceso. Solo puede hacerlo un Administrador.",
       "yourRole": "Tu rol",
-      "ownRoleLosesWarning": "Vas a quitar permisos a tu propio rol. Tú también los perderás y, para recuperarlos, normalmente tendrá que devolvérselos otra persona que gestione roles.",
+      "ownRoleLosesWarning": "Vas a quitar permisos a tu propio rol. Tú también los perderás y, para recuperarlos, normalmente tendrá que devolvértelos otra persona que gestione roles.",
       "notHeldLocked": "Las filas con candado son permisos que tú no tienes: solo puedes dar o quitar los permisos que tú también tienes.",
       "leadershipLocked": "Los permisos de Secretaría y Presidencia solo los cambia un Administrador.",
       "pickRole": "Rol",
@@ -2362,15 +2366,15 @@
     "save": "Guardar",
     "members": {
       "title": "Miembros",
-      "description": "Consejos asociados, sectoriales y cargos de la Comisión Ejecutiva Ampliada que presentan documentos y enmiendas. Se sincronizan con la intranet, que da de baja los que ya no figuran en ella; aquí puedes dar de alta otros miembros.",
-      "sync": "Sincronizar con la intranet",
-      "syncing": "Sincronizando con la intranet…",
+      "description": "Consejos asociados, sectoriales y cargos de la Comisión Ejecutiva Ampliada que presentan documentos y enmiendas. Se sincronizan con la Intranet, que da de baja los que ya no figuran en ella; aquí puedes dar de alta otros miembros.",
+      "sync": "Sincronizar con la Intranet",
+      "syncing": "Sincronizando con la Intranet…",
       "syncDoneTitle": "Sincronización completada",
       "syncDone": "{created} nuevos, {updated} actualizados y {deactivated} desactivados.",
-      "syncFailed": "No se ha podido sincronizar con la intranet",
+      "syncFailed": "No se ha podido sincronizar con la Intranet",
       "create": "Nuevo miembro",
       "createTitle": "Nuevo miembro",
-      "createDescription": "Para miembros que no vienen de la intranet. La sincronización no los toca.",
+      "createDescription": "Para miembros que no vienen de la Intranet. La sincronización no los toca.",
       "createAction": "Crear miembro",
       "created": "{acronym} creado",
       "updated": "{acronym} actualizado",
@@ -2393,7 +2397,7 @@
       "status": "Estado",
       "actions": "Acciones",
       "sources": {
-        "intranet": "De la intranet",
+        "intranet": "De la Intranet",
         "manual": "Alta manual"
       },
       "syncedAt": "Sincronizado el {date}",
@@ -2401,9 +2405,9 @@
       "inactive": "Inactivo",
       "activeLabel": "Miembro activo",
       "activeHelp": "Los miembros inactivos no pueden presentar documentos ni enmiendas.",
-      "acronymLocked": "Las siglas de un miembro sincronizado se cambian en la intranet.",
+      "acronymLocked": "Las siglas de un miembro sincronizado se cambian en la Intranet.",
       "empty": "Aún no hay miembros",
-      "emptyDescription": "Sincroniza con la intranet para importar los asociados y las sectoriales.",
+      "emptyDescription": "Sincroniza con la Intranet para importar los asociados y las sectoriales.",
       "noMatches": "Ningún miembro coincide con los filtros",
       "errors": {
         "acronymRequired": "Las siglas son obligatorias",
@@ -2417,10 +2421,10 @@
       },
       "largeDeactivation": {
         "title": "La sincronización desactivaría muchos miembros",
-        "intro": "La lista que ha enviado la intranet deja fuera a muchos miembros activos. Si sincronizas, se desactivarán:",
+        "intro": "La lista que ha enviado la Intranet deja fuera a muchos miembros activos. Si sincronizas, se desactivarán:",
         "some": "{kind}: {count} de los {active} activos",
         "all": "{kind}: el único que está activo | {kind}: los {count} que están activos, es decir, todos",
-        "warning": "Si la intranet ha enviado una lista incompleta por un error, cancela y revísala antes. Los miembros desactivados no pueden presentar documentos ni enmiendas.",
+        "warning": "Si la Intranet ha enviado una lista incompleta por un error, cancela y revísala antes. Los miembros desactivados no pueden presentar documentos ni enmiendas.",
         "confirm": "Sincronizar y desactivar",
         "kinds": {
           "asociado": "Asociados",
@@ -2561,7 +2565,7 @@
         "minutes": "{minutes} min",
         "seconds": "{seconds} s"
       },
-      "views": "Abierto {count} vez | Abiertos {count} veces",
+      "views": "Abierto {count} vez | Abierto {count} veces",
       "openedByAccounts": "Cuentas: {accounts} · Aperturas: {views}",
       "markedOn": "Marcado el {date}",
       "openedDetail": "Abierto {count} vez, {time} en total; la primera, el {date} | Abierto {count} veces, {time} en total; la primera, el {date}",
@@ -2713,7 +2717,7 @@
       "untitled": "Sin título",
       "band": {
         "internalDocument": "Documentación interna",
-        "internalMotion": "Moción Interna",
+        "internalMotion": "Moción interna",
         "ownRegulations": "Normativa propia",
         "positioning": "Posicionamiento",
         "resolution": "Resolución",
@@ -3557,7 +3561,7 @@
       "report": "Informe",
       "minutes": "Acta",
       "candidacy": "Candidatura",
-      "venue": "Candidatura de sede",
+      "venue": "Candidatura a sede",
       "other": "Otro"
     },
     "formats": {
@@ -5047,7 +5051,6 @@
       "title": "Votación del bloque ({count} enmienda) | Votación del bloque ({count} enmiendas)",
       "description": "Una sola votación: si sale, se aprueban todas; si no, se rechazan todas.",
       "submit": "Registrar la votación",
-      "question": "Votación en bloque: {codes}",
       "approved": "Bloque aprobado: {count} enmienda | Bloque aprobado: {count} enmiendas",
       "rejected": "Bloque rechazado: {count} enmienda | Bloque rechazado: {count} enmiendas",
       "errors": {
@@ -5076,7 +5079,7 @@
       "rule": "Cómo se elige",
       "rules": {
         "absolute_runoff": "Mayoría absoluta y segunda vuelta",
-        "absolute_runoffHint": "Sale quien supere la mitad de los votos emitidos; los puestos que queden van a una segunda vuelta por mayoría simple, como en la CAS y la CAI.",
+        "absolute_runoffHint": "Sale quien supere la mitad de los votos emitidos; los puestos que queden van a una segunda vuelta por mayoría simple, como en el CAS y el CAI.",
         "simple": "Mayoría simple",
         "simpleHint": "Salen las candidaturas más votadas, hasta cubrir los puestos.",
         "absolute_two_fifths": "Mayoría absoluta y segunda vuelta por 2/5",
@@ -7033,7 +7036,7 @@
       "access": "Accesos",
       "member": "Mi miembro ({member})",
       "byDescription": "Todo lo que has hecho tú: documentos, enmiendas, respuestas y cambios en las asambleas.",
-      "toDescription": "Cambios que otras personas, la intranet o la administración han hecho en tu cuenta: tu rol, tus permisos y el miembro en cuyo nombre actúas.",
+      "toDescription": "Cambios que otras personas, la Intranet o la administración han hecho en tu cuenta: tu rol, tus permisos y el miembro en cuyo nombre actúas.",
       "accessDescription": "Cuándo has entrado y salido, desde qué dispositivo, y cada vez que la administración ha actuado como tú.",
       "memberDescription": "Lo que otras cuentas han hecho en nombre de tu miembro."
     },
@@ -7113,7 +7116,7 @@
       "role": "Rol {role}",
       "roleNoName": "Un rol",
       "member": "Un miembro",
-      "members": "Lista de miembros de la intranet",
+      "members": "Lista de miembros de la Intranet",
       "session": "Sesión de la asamblea",
       "assembly": "Una asamblea",
       "users": "Cuentas de la plataforma",
@@ -7122,7 +7125,7 @@
       "notificationSettings": "Avisos por correo"
     },
     "actor": {
-      "intranet": "La intranet de CREUP",
+      "intranet": "La Intranet de CREUP",
       "system": "La plataforma",
       "anAdmin": "Un administrador"
     },
@@ -7132,7 +7135,7 @@
     },
     "timeline": {
       "by": "Lo hizo {actor}",
-      "byIntranet": "Lo hizo la intranet de CREUP",
+      "byIntranet": "Lo hizo la Intranet de CREUP",
       "bySystem": "Lo hizo la plataforma por sí sola",
       "actedAsYou": "{admin} actuó como tú"
     },
@@ -7164,16 +7167,16 @@
       "someMember": "un miembro",
       "intranetChange": "{field}: de {from} a {to}",
       "intranetFields": {
-        "externalRole": "Tipo de cuenta en la intranet",
-        "externalName": "Nombre en la intranet",
-        "externalInitials": "Siglas en la intranet",
+        "externalRole": "Tipo de cuenta en la Intranet",
+        "externalName": "Nombre en la Intranet",
+        "externalInitials": "Siglas en la Intranet",
         "university": "Universidad",
         "universityAcronym": "Siglas de la universidad"
       },
       "empty": "(vacío)",
       "note": "Nota: «{note}»",
       "reason": "Motivo: «{reason}»",
-      "roleSyncFailed": "No se pudo consultar la intranet: el rol no se actualizó",
+      "roleSyncFailed": "No se pudo consultar la Intranet: el rol no se actualizó",
       "sync": "{created} nuevos, {updated} cambiados y {deactivated} desactivados",
       "endedAt": "{reason} el {time}",
       "ongoing": "Sigue abierta hasta las {time}",
@@ -7374,11 +7377,11 @@
         "permissions_set": "Permisos extra de la cuenta cambiados",
         "member_link": "Miembro vinculado a la cuenta cambiado",
         "created": "Cuenta creada al entrar por primera vez",
-        "role_sync": "Datos de la cuenta actualizados desde la intranet",
+        "role_sync": "Datos de la cuenta actualizados desde la Intranet",
         "initial_admin": "Rol de administrador inicial asignado",
-        "access_revoked": "La cuenta perdió el acceso porque ya no existe en la intranet",
-        "access_restored": "La cuenta recuperó el acceso porque vuelve a existir en la intranet",
-        "intranet_missing": "La intranet ya no tiene la cuenta, pero conserva su rol",
+        "access_revoked": "La cuenta perdió el acceso porque ya no existe en la Intranet",
+        "access_restored": "La cuenta recuperó el acceso porque vuelve a existir en la Intranet",
+        "intranet_missing": "La Intranet ya no tiene la cuenta, pero conserva su rol",
         "onboarding_seen": "Bienvenida vista por primera vez"
       },
       "permissions": {
@@ -7387,12 +7390,12 @@
       "member": {
         "create": "Miembro creado",
         "update": "Datos del miembro cambiados",
-        "sync_create": "Miembro añadido desde la intranet",
-        "sync_update": "Miembro actualizado desde la intranet",
-        "sync_deactivate": "Miembro desactivado por la intranet"
+        "sync_create": "Miembro añadido desde la Intranet",
+        "sync_update": "Miembro actualizado desde la Intranet",
+        "sync_deactivate": "Miembro desactivado por la Intranet"
       },
       "members": {
-        "sync": "Miembros sincronizados con la intranet",
+        "sync": "Miembros sincronizados con la Intranet",
         "sync_blocked": "Sincronización de miembros detenida porque desactivaba demasiados"
       },
       "assembly": {
@@ -7427,7 +7430,7 @@
       },
       "other": "@:amendment.history.events.other",
       "users": {
-        "access_recheck_blocked": "Revisión de accesos detenida porque faltaban demasiadas cuentas en la intranet"
+        "access_recheck_blocked": "Revisión de accesos detenida porque faltaban demasiadas cuentas en la Intranet"
       },
       "calendar_rules": {
         "update": "Plazos del calendario de un tipo de asamblea cambiados",
@@ -7571,11 +7574,191 @@
       "remove": "No se pudo quitar la intervención"
     }
   },
+  "email": {
+    "subjects": {
+      "documentPublished": "Documento publicado: «{title}»",
+      "amendmentValidated": "Enmienda validada al documento «{title}»",
+      "headingAndTitle": "{heading}: «{title}»"
+    },
+    "details": {
+      "assembly": "Asamblea",
+      "document": "Documento",
+      "amendment": "Enmienda",
+      "presentedBy": "Presenta",
+      "presentedByMany": "Presentan",
+      "proposedBy": "Propone",
+      "kind": "Tipo",
+      "groups": "Agrupa",
+      "deadline": "Plazo",
+      "internalDeadline": "Plazo interno",
+      "submission": "Envío",
+      "afterCorrection": "Tras una corrección",
+      "lateForReview": "Fuera de plazo: tras validarla, la asamblea decide si la admite",
+      "lateForMesa": "Fuera de plazo: la Mesa debe recoger si la asamblea la admite",
+      "published": "Publicada",
+      "notYet": "Todavía no",
+      "noNumber": "sin número",
+      "note": "Nota",
+      "secretariaNote": "Nota de la Secretaría",
+      "sender": "Remitente"
+    },
+    "actions": {
+      "review": "Revisar en la plataforma",
+      "validate": "Validar en la plataforma",
+      "respond": "Responder en la plataforma",
+      "viewDocument": "Ver el documento",
+      "viewAmendment": "Ver la enmienda",
+      "prepareDocument": "Preparar el documento",
+      "correctDocument": "Corregir el documento",
+      "correctAmendment": "Corregir la enmienda",
+      "openSettings": "Abrir los avisos por correo"
+    },
+    "notices": {
+      "documentSubmitted": {
+        "subject": "Documento enviado a validar: «{title}»",
+        "heading": "Nuevo documento para validar",
+        "lead": "Se ha enviado el documento «{title}» a la Secretaría.",
+        "leadBy": "{by} ha enviado el documento «{title}» a la Secretaría."
+      },
+      "amendmentSubmitted": {
+        "subject": "Enmienda presentada al documento «{title}»",
+        "heading": "Nueva enmienda para validar",
+        "lead": "{by} ha presentado una enmienda al documento «{title}»."
+      },
+      "transactionalReady": {
+        "subject": "Transaccional lista para validar: «{title}»",
+        "heading": "Transaccional lista para validar",
+        "lead": "Todas las partes han aceptado la transaccional que propone {by} al documento «{title}». Ya puede validarse.",
+        "revisionSubject": "Inclusión en una transaccional lista para validar: «{title}»",
+        "revisionHeading": "Inclusión lista para validar",
+        "revisionLead": "Todas las partes han aceptado incluir enmiendas en la transaccional {code} del documento «{title}». Ya puede validarse."
+      },
+      "submissionValidated": {
+        "documentHeading": "Documento validado",
+        "documentLead": "La Secretaría ha validado y publicado el documento «{title}».",
+        "documentLeadBy": "La Secretaría ha validado y publicado el documento «{title}», que presenta {by}.",
+        "amendmentHeading": "Enmienda validada",
+        "amendmentLead": "La Secretaría ha validado la enmienda {code} al documento «{title}».",
+        "transactionalHeading": "Transaccional validada",
+        "transactionalLead": "La Secretaría ha validado la transaccional {code} al documento «{title}»."
+      },
+      "acceptanceRequested": {
+        "subject": "Transaccional pendiente de tu respuesta: «{title}»",
+        "heading": "Te piden aceptar una transaccional",
+        "lead": "{by} propone una transaccional al documento «{title}» que sustituiría a tu enmienda. Solo sigue adelante si todas las partes la aceptan.",
+        "revisionSubject": "Inclusión en una transaccional pendiente de tu respuesta: «{title}»",
+        "revisionHeading": "Te piden aceptar una nueva versión de una transaccional",
+        "revisionLead": "Se propone incluir más enmiendas en la transaccional {code} del documento «{title}», con un texto nuevo. Solo se aplica si todas las partes lo aceptan; si alguna lo rechaza, la transaccional sigue como estaba."
+      },
+      "presenterAssigned": {
+        "subject": "Documento asignado: «{title}»",
+        "heading": "Te han asignado un documento",
+        "leadMain": "Se ha asignado a {member} el documento «{title}».",
+        "leadCo": "Se ha añadido a {member} entre quienes presentan el documento «{title}».",
+        "yourMember": "tu miembro"
+      },
+      "presenterCorrection": {
+        "documentSubject": "Corrección pedida: «{title}»",
+        "amendmentSubject": "Corrección pedida en tu enmienda al documento «{title}»",
+        "heading": "Te piden una corrección",
+        "documentLead": "La Secretaría ha devuelto el documento «{title}» para que lo corrijas.",
+        "amendmentLead": "La Secretaría ha devuelto tu enmienda {code} al documento «{title}» para que la corrijas."
+      },
+      "presenterValidated": {
+        "documentHeading": "Tu documento está publicado",
+        "documentLead": "La Secretaría ha validado y publicado tu documento «{title}».",
+        "validatedHeading": "Tu enmienda está validada",
+        "admittedHeading": "Tu enmienda está admitida",
+        "admittedLead": "La asamblea ha admitido tu enmienda {code} al documento «{title}», presentada fuera de plazo.",
+        "amendmentLead": "La Secretaría ha validado tu enmienda {code} al documento «{title}».",
+        "transactionalLead": "La Secretaría ha validado tu transaccional {code} al documento «{title}».",
+        "lateAddition": "Al estar fuera de plazo, la asamblea decidirá si la admite.",
+        "publicAddition": "Ya es pública."
+      },
+      "presenterTransactional": {
+        "subject": "Transaccional presentada a tu documento «{title}»",
+        "heading": "Hay una transaccional a tu documento",
+        "lead": "{by} ha presentado la transaccional {code} al documento «{title}». Falta tu respuesta como quien presenta el documento."
+      },
+      "presenterDecided": {
+        "documentSubject": "Votación de tu documento: «{title}»",
+        "documentHeading": "Tu documento se ha votado",
+        "documentApproved": "La asamblea ha aprobado tu documento «{title}».",
+        "documentRejected": "La asamblea ha rechazado tu documento «{title}».",
+        "documentVoted": "La asamblea ha votado tu documento «{title}».",
+        "resolvedHeading": "Tu enmienda se ha resuelto",
+        "resolved": "Tu enmienda {code} al documento «{title}» se ha resuelto.",
+        "approvedHeading": "Tu enmienda está aprobada",
+        "approvedVote": "La asamblea ha aprobado tu enmienda {code} al documento «{title}».",
+        "approvedVoteAlternatives": "La asamblea ha aprobado tu enmienda {code} al documento «{title}», en una votación entre alternativas en la que ganó la opción {option}.",
+        "approvedVoteNoWinner": "La asamblea ha aprobado tu enmienda {code} al documento «{title}», en una votación entre alternativas en la que ninguna opción ganó.",
+        "approvedFormal": "Tu enmienda de forma {code} al documento «{title}» se ha aceptado automáticamente y queda incorporada al texto. Quien presenta el documento todavía puede cambiar esa respuesta.",
+        "approvedByPresenter": "Quien presenta el documento ha aceptado tu enmienda {code} al documento «{title}», que queda incorporada al texto.",
+        "rejectedHeading": "Tu enmienda está rechazada",
+        "rejectedVote": "La asamblea ha rechazado tu enmienda {code} al documento «{title}».",
+        "rejectedVoteAlternatives": "La asamblea ha rechazado tu enmienda {code} al documento «{title}», en una votación entre alternativas en la que ganó la opción {option}.",
+        "rejectedVoteNoWinner": "La asamblea ha rechazado tu enmienda {code} al documento «{title}», en una votación entre alternativas en la que ninguna opción ganó.",
+        "rejectedFormal": "Quien presenta el documento ha rechazado tu enmienda de forma {code} al documento «{title}», así que queda rechazada sin debate. La Mesa puede reabrirla para debatirla y votarla.",
+        "inadmissibleHeading": "Tu enmienda no se ha admitido",
+        "inadmissible": "Tu enmienda {code} al documento «{title}» no ha sido admitida.",
+        "inadmissibleOnReview": "La Secretaría no ha admitido tu enmienda {code} al documento «{title}». No se puede corregir ni volver a presentar.",
+        "transactedHeading": "Tu enmienda está transada",
+        "transacted": "Tu enmienda {code} al documento «{title}» queda sustituida por la transaccional {transactional}.",
+        "transactedUnnamed": "Tu enmienda {code} al documento «{title}» queda sustituida por la transaccional aceptada.",
+        "lapsedHeading": "Tu enmienda ha decaído",
+        "lapsed": "Tu enmienda {code} al documento «{title}» ha decaído.",
+        "lapsedSourcesTransacted": "Tu transaccional {code} al documento «{title}» ha decaído: otra transaccional sustituye ya a las enmiendas que agrupaba.",
+        "lapsedSourcesInadmissible": "Tu transaccional {code} al documento «{title}» ha decaído: la asamblea no ha admitido la enmienda fuera de plazo que agrupaba.",
+        "closedHeading": "Transaccional cerrada",
+        "closedSourcesResolved": "La transaccional {code} al documento «{title}» se ha cerrado porque las enmiendas que agrupaba ya se han resuelto.",
+        "closedPartyRejected": "La transaccional {code} al documento «{title}» se ha cerrado porque una de las partes la ha rechazado.",
+        "withdrawnHeading": "Tu enmienda se ha retirado",
+        "withdrawn": "Se ha retirado tu enmienda {code} al documento «{title}»."
+      },
+      "presenterChanged": {
+        "deadlineSubject": "Nuevo plazo interno: «{title}»",
+        "deadlineHeading": "Ha cambiado el plazo de tu documento",
+        "deadlineLead": "El plazo interno de tu documento «{title}» es ahora el {date}.",
+        "noDeadlineLead": "Tu documento «{title}» ya no tiene plazo interno.",
+        "reclassifiedHeading": "Ha cambiado el tipo de tu enmienda",
+        "reclassifiedLead": "La Secretaría ha cambiado el tipo de tu enmienda {code} al documento «{title}».",
+        "reclassifiedLeadFromTo": "La Secretaría ha cambiado el tipo de tu enmienda {code} al documento «{title}»: de «{from}» a «{to}».",
+        "authorsHeading": "Ha cambiado quién presenta tu enmienda",
+        "authorsLead": "La Secretaría ha corregido quién presenta la enmienda {code} al documento «{title}»."
+      }
+    },
+    "reasons": {
+      "role": "Recibes este correo por tu rol en la plataforma: {role}.",
+      "roleUnnamed": "Recibes este correo por tu rol en la plataforma.",
+      "member": "Recibes este correo porque tu cuenta actúa por {member}.",
+      "memberUnnamed": "Recibes este correo porque tu cuenta actúa por quien presenta.",
+      "digest": "Recibes este resumen diario por los avisos que te corresponden en la plataforma.",
+      "test": "Recibes este correo porque has pedido una prueba."
+    },
+    "digest": {
+      "heading": "Resumen de avisos",
+      "subjectOne": "Resumen de avisos: {subject}",
+      "subjectMany": "Resumen de avisos: {count} novedades en la plataforma de asambleas",
+      "leadOne": "Esto es lo que ha pasado en la plataforma de asambleas desde el último resumen.",
+      "leadMany": "Tienes {count} avisos de la plataforma de asambleas desde el último resumen."
+    },
+    "footer": {
+      "configured": "Los avisos por correo los configura la Secretaría en la {link} de CREUP.",
+      "configuredText": "Los avisos por correo los configura la Secretaría en la plataforma de asambleas de CREUP: {url}",
+      "platform": "plataforma de asambleas"
+    },
+    "test": {
+      "subject": "Prueba de los avisos por correo",
+      "heading": "Los avisos por correo funcionan",
+      "lead": "Este es un correo de prueba enviado desde la administración de la plataforma de asambleas. Si lo lees, el envío está bien configurado."
+    }
+  },
   "documentSigning": {
     "notYet": "Se firma cuando su votación final la aprueba y no le queda ningún pasaje por conciliar.",
     "intro": "Prepárala para firmar: el PDF acaba con la fórmula de cierre, la firma visual de la Secretaría Ejecutiva que hay en la Intranet y el nombre de {name}. Una vez firmada, se publica en lugar del PDF generado.",
     "noSigner": "El censo no tiene a nadie en la Secretaría Ejecutiva: sin su nombre no se puede preparar el acta para firmar.",
     "closingInText": "El texto ya acaba con su propia fórmula de firma. Quítala con una corrección de forma antes de prepararla: el PDF para firmar la añade con el nombre de quien firma.",
+    "preparedFileSuffix": "para firmar",
     "panel": {
       "title": "Firma del documento",
       "prepare": "Preparar para firmar",

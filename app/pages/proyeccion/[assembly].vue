@@ -40,7 +40,7 @@ import {
 } from "~/composables/session/sessionModel";
 import { agendaWithTitles } from "~/utils/agendaTitles";
 import { AMENDMENT_CHANGE_SELECTOR } from "~/utils/amendmentChange";
-import { formatMoment, formatTime } from "~/utils/format";
+import { formatMoment, formatTime, intlLocale } from "~/utils/format";
 import { applyScrollAnchor } from "~/utils/scrollAnchor";
 import { OUTCOME_TEXT } from "~/utils/statusTone";
 import {
@@ -63,12 +63,15 @@ import {
   liveTallyCast,
   liveTallyRows,
   liveTransactedCodes,
+  liveVoteAmendments,
   liveVoteCounts,
+  liveVoteGroupSubject,
   liveVoteQuestion,
   liveVoteSubject,
   liveVoteSubjectText,
   PROJECTION_SPEAKERS_MAX,
 } from "~/components/live-view/-model";
+import { liveTallyGroupVote } from "~/composables/session/liveTally";
 import {
   affectsHeadcounts,
   liveAttendance,
@@ -114,6 +117,7 @@ definePageMeta({ layout: false });
 
 const route = useRoute();
 const { t, locale } = useI18n();
+const assemblyLabel = useAssemblyLabel();
 const alternativesText = useAlternativesVoteText();
 const localePath = useLocalePath();
 const api = useApi();
@@ -952,17 +956,48 @@ const tallySubjectKind = computed(() => {
       )
     : null;
 });
-const tallySubject = computed(() =>
-  tallySubjectKind.value
-    ? liveVoteSubjectText(tallySubjectKind.value, t)
+/**
+ * The amendments a bloc or alternatives vote being counted puts to the
+ * room, with the codes this screen reads (only published ones): the
+ * console sends them by id (LiveTally.group), so they read in this
+ * screen's language, never in the console's.
+ */
+const tallyGroups = computed(() =>
+  tally.value?.group
+    ? liveVoteAmendments(
+        liveTallyGroupVote(tally.value.group),
+        amendments.value,
+      )
     : null,
 );
+const tallySubject = computed(() => {
+  const grouped = tallyGroups.value
+    ? liveVoteGroupSubject(tallyGroups.value, t)
+    : null;
+  if (grouped) return grouped;
+  return tallySubjectKind.value
+    ? liveVoteSubjectText(tallySubjectKind.value, t)
+    : null;
+});
 /**
  * Its question, unless the heading already says it or the room reads the
- * item without its title (the server drops it then too).
+ * item without its title (the server drops it then too). Between
+ * alternatives, each option with its amendments («Opción A: E1, E2 ·
+ * Opción B: E3»), as the console's form sets them.
  */
 const tallyQuestion = computed(() => {
   const value = tally.value;
+  const options = tallyGroups.value?.options;
+  if (options) {
+    return options
+      .map((codes, index) => {
+        const name = alternativesText.optionName(index);
+        return codes.length > 0
+          ? `${name}: ${codes.map((entry) => entry.code).join(", ")}`
+          : name;
+      })
+      .join(" · ");
+  }
   if (!value?.question) return null;
   const subject = value.subject;
   if (subject?.type === "agenda_item") {
@@ -1063,7 +1098,9 @@ onMounted(() => {
 /** "E3 y E5": the locale's own way of joining a list. */
 function joinCodes(codes: string[]): string {
   try {
-    return new Intl.ListFormat(locale.value, {
+    // The Intl locale, never the app's code: "val" alone is no language
+    // Intl knows, and would join in the runtime's default one.
+    return new Intl.ListFormat(intlLocale(locale.value), {
       style: "long",
       type: "conjunction",
     }).format(codes);
@@ -1304,7 +1341,7 @@ function onFullscreenClick(event: MouseEvent): void {
 }
 
 useHead(() => ({
-  title: t("projection.pageTitle", { label: assembly.value?.label ?? "" }),
+  title: t("projection.pageTitle", { label: assemblyLabel(assembly.value) }),
 }));
 </script>
 
@@ -1330,7 +1367,7 @@ useHead(() => ({
       />
       <div class="min-w-0 flex-1">
         <p class="text-[clamp(1.25rem,2vw,2.25rem)] leading-tight font-bold">
-          {{ assembly?.label }}
+          {{ assemblyLabel(assembly) }}
         </p>
         <!-- An amendment or a bloc on a narrow screen: otherwise the column
              beside it names the item. -->

@@ -62,6 +62,8 @@ const props = withDefaults(
 );
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 
 function title(task: HomeWorkTask): string {
@@ -88,7 +90,7 @@ function context(task: HomeWorkTask): string {
   if (task.amendment) {
     parts.push(t("home.work.amendmentTo", { document: task.document.title }));
   }
-  if (props.showAssembly) parts.push(task.assembly.label);
+  if (props.showAssembly) parts.push(assemblyLabel(task.assembly));
   return parts.join(" · ");
 }
 

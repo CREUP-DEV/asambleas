@@ -387,6 +387,21 @@ export const liveTallyBodySchema = z.object({
         })
         .nullable()
         .optional(),
+      group: z
+        .discriminatedUnion("kind", [
+          z.object({
+            kind: z.literal("bloc"),
+            amendmentIds: z.array(entityIdSchema).max(LIVE_BLOC_MAX_AMENDMENTS),
+          }),
+          z.object({
+            kind: z.literal("alternatives"),
+            options: z
+              .array(z.array(entityIdSchema).max(LIVE_BLOC_MAX_AMENDMENTS))
+              .max(10),
+          }),
+        ])
+        .nullable()
+        .optional(),
       present: ballotCount.nullable(),
       majority: z.enum(MAJORITIES),
     })

@@ -18,6 +18,7 @@
 import type { LocationQuery } from "vue-router";
 import { PROPONENT_POSITIONS } from "~~/shared/constants/domain";
 import type { ControlSheetResult } from "~~/shared/utils/controlSheet";
+import { toIntlLocale } from "~~/shared/utils/dates";
 import {
   LIVE_AMENDMENT_STATES,
   type LiveAmendmentState,
@@ -150,7 +151,8 @@ function sortBy<T>(
   /** The rows of the state chosen to go first (SheetSort.lead). */
   first?: (row: T) => boolean,
 ): T[] {
-  const collator = new Intl.Collator(locale, {
+  // The Intl locale, never the app's code ("val" is no tag Intl knows).
+  const collator = new Intl.Collator(toIntlLocale(locale), {
     numeric: true,
     sensitivity: "base",
   });

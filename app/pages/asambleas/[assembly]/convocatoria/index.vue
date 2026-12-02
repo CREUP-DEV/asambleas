@@ -19,6 +19,8 @@ import { assemblyOrdinal } from "~~/shared/utils/slug";
  */
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
 const api = useApi();
 const current = useCurrentAssembly();
@@ -41,7 +43,7 @@ const heading = computed(() =>
 
 useHead({
   title: () =>
-    [t("shell.assembly.convocation"), assembly.value?.label]
+    [t("shell.assembly.convocation"), assemblyLabel(assembly.value)]
       .filter(Boolean)
       .join(" · "),
 });

@@ -37,6 +37,29 @@ describe("liveTallyBodySchema", () => {
     expect(parsed.tally?.subject).toEqual({ type: "decision", id: null });
   });
 
+  it("keeps a bloc's or alternatives' amendments by id", () => {
+    const a = "a".padEnd(24, "0");
+    const b = "b".padEnd(24, "0");
+    for (const group of [
+      { kind: "bloc", amendmentIds: [a, b] },
+      { kind: "alternatives", options: [[a], [b]] },
+    ]) {
+      const parsed = liveTallyBodySchema.parse({
+        tally: { ...announcement, question: null, group },
+      });
+      expect(parsed.tally?.group).toEqual(group);
+    }
+    for (const group of [
+      { kind: "bloc", amendmentIds: ["x y"] },
+      { kind: "sentence", text: "Votación del bloque" },
+    ]) {
+      expect(
+        liveTallyBodySchema.safeParse({ tally: { ...announcement, group } })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it("takes null to end it", () => {
     expect(liveTallyBodySchema.parse({ tally: null })).toEqual({ tally: null });
   });

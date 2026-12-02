@@ -45,6 +45,8 @@ import { formatDateTime } from "~/utils/format";
  */
 
 const { t, locale } = useI18n();
+
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 /** The documentation package's dialog, from the agenda block's header. */
 const packageOpen = ref(false);
@@ -54,7 +56,7 @@ const { assembly, sectionPath } = current;
 
 useHead({
   title: () =>
-    [t("assembly.overview.title"), assembly.value?.label]
+    [t("assembly.overview.title"), assemblyLabel(assembly.value)]
       .filter(Boolean)
       .join(" · "),
 });

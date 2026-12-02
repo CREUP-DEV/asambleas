@@ -12,6 +12,7 @@ import {
   homeWorkTasks,
   homeWorkUpdates,
 } from "~/components/home/-work";
+import { assemblyWallClock } from "~~/shared/utils/dates";
 import { welcomeAudience } from "~/components/shell/-welcome";
 import {
   assemblyPath,
@@ -40,6 +41,7 @@ import {
  */
 
 const { t, locale } = useI18n();
+const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const { me, member, impersonation } = useMe();
 
@@ -178,14 +180,10 @@ const workIsPrimary = computed(() => inSession.value.length === 0);
 // first word alone says nothing.
 const displayName = computed(() => me.value?.name?.trim() ?? "");
 
+// The hour on the assemblies' clock (Europe/Madrid), whatever the device
+// or the UI's language says.
 const greetingKey = computed(() => {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      hourCycle: "h23",
-      timeZone: APP_TIME_ZONE,
-    }).format(new Date(now.value)),
-  );
+  const { hour } = assemblyWallClock(now.value);
   if (hour >= 6 && hour < 14) return "home.greeting.morning";
   if (hour >= 14 && hour < 21) return "home.greeting.afternoon";
   return "home.greeting.evening";
@@ -251,7 +249,7 @@ const today = computed(() => formatDate(now.value, { locale: locale.value }));
           >
             <div class="min-w-0">
               <p class="text-highlighted text-xl font-semibold">
-                {{ assembly.label }}
+                {{ assemblyLabel(assembly) }}
               </p>
               <p class="text-muted mt-0.5 text-sm">
                 {{ assembly.location }}
@@ -446,7 +444,7 @@ const today = computed(() => formatDate(now.value, { locale: locale.value }));
                   <span>
                     {{
                       t("home.next.when", {
-                        assembly: nextDeadline.label,
+                        assembly: assemblyLabel(nextDeadline),
                         date: formatDateTime(nextDeadline.nextMilestone.at, {
                           style: "long",
                           locale,
@@ -469,7 +467,9 @@ const today = computed(() => formatDate(now.value, { locale: locale.value }));
               trailing-icon="i-lucide-arrow-right"
               :label="t('home.next.calendar')"
               :aria-label="
-                t('home.next.calendarOf', { assembly: nextDeadline.label })
+                t('home.next.calendarOf', {
+                  assembly: assemblyLabel(nextDeadline),
+                })
               "
             />
           </div>

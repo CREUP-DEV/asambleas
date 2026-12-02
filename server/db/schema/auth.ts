@@ -12,6 +12,15 @@ import { relations, sql } from "drizzle-orm";
 import { roles } from "./rbac";
 import { members } from "./member";
 import type { AccessRevokedReason } from "../../../shared/constants/activity";
+import {
+  LOCALE_CODES,
+  type LocaleCode,
+} from "../../../shared/constants/locales";
+
+/** The supported codes as SQL literals, for the CHECK of `users.locale`. */
+const LOCALE_SQL_LIST = sql.raw(
+  LOCALE_CODES.map((code) => `'${code}'`).join(", "),
+);
 
 export const users = pgTable(
   "users",
@@ -70,6 +79,14 @@ export const users = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    /**
+     * The language the account uses the platform in (LOCALE_CODES), which
+     * its emails follow: set when it switches language, or the first time it
+     * opens the platform signed in. Null until then, read as Spanish
+     * (DEFAULT_LOCALE). A new language needs a migration of the CHECK
+     * users_locale_supported.
+     */
+    locale: text("locale").$type<LocaleCode>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),
@@ -82,6 +99,10 @@ export const users = pgTable(
     check(
       "users_access_revoked_consistent",
       sql`(${table.accessRevokedAt} is null) = (${table.accessRevokedReason} is null)`,
+    ),
+    check(
+      "users_locale_supported",
+      sql`${table.locale} is null or ${table.locale} in (${LOCALE_SQL_LIST})`,
     ),
   ],
 );

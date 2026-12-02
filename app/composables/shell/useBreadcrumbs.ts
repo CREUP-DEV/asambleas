@@ -304,6 +304,7 @@ export function useDocumentBreadcrumb(
 
 export function useBreadcrumbs() {
   const { t, locales } = useI18n();
+  const assemblyLabel = useAssemblyLabel();
   const localePath = useLocalePath();
   const route = useRoute();
   const labels = useBreadcrumbLabels();
@@ -328,7 +329,7 @@ export function useBreadcrumbs() {
         const stored = currentAssembly.value;
         return stored &&
           (stored.slug === step.param || stored.id === step.param)
-          ? stored.label
+          ? assemblyLabel(stored)
           : t("shell.breadcrumb.assembly");
       }
       case "section":
