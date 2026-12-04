@@ -245,15 +245,20 @@ async function loadBinding(assemblyId: string) {
 
 export type DriveSyncOutcome =
   | { status: "unconfigured" | "unbound" | "hidden" }
-  /** Pieces still to render: the package's build was asked for. */
-  | { status: "waiting" }
+  /**
+   * Pieces still to render: the package's build was asked for. The folder
+   * the assembly was bound to then, so the wait is counted for that binding.
+   */
+  | { status: "waiting"; rootFolderId: string }
   | { status: "done"; result: DriveSyncResult };
 
 /**
  * One sync of an assembly (or, with `dryRun`, what it would do). Writes
  * nothing to Drive unless this server is configured, the assembly bound and
  * public, and every rendered piece on disk: while one is missing it asks
- * the package's build for it and answers `waiting`.
+ * the package's build for it and answers `waiting`. A sync that fails
+ * records it against the binding it ran for (recordDriveFailure), never
+ * against one made since.
  */
 export async function runDriveSync(
   assemblyId: string,
@@ -273,6 +278,17 @@ export async function runDriveSync(
       const now = await loadBinding(assemblyId);
       if (now?.rootFolderId !== binding.rootFolderId) {
         throw new DriveSyncAborted();
+      }
+      if (error instanceof DriveError) {
+        // A refusal is not retried: if it cannot be recorded, the job fails
+        // and pg-boss tries again instead of losing it.
+        await recordDriveFailure(assemblyId, binding.rootFolderId, error.code);
+      } else {
+        await recordDriveFailure(
+          assemblyId,
+          binding.rootFolderId,
+          "error",
+        ).catch(() => undefined);
       }
     }
     throw error;
@@ -295,7 +311,7 @@ async function syncBound(
   const available = await availablePackageEntries(assemblyId, plan.entries);
   if (!available && !dryRun) {
     await requestPackage(assemblyId, "es", DRIVE_PACKAGE);
-    return { status: "waiting" };
+    return { status: "waiting", rootFolderId: binding.rootFolderId };
   }
 
   const api = apiFactory(config);
@@ -396,9 +412,14 @@ function bindingGuard(
   };
 }
 
-/** A sync that failed: its code and one more failure in a row. */
+/**
+ * A sync that failed: its code and one more failure in a row, on the
+ * binding to `rootFolderId` only (bound elsewhere since, the new binding
+ * starts clean).
+ */
 export async function recordDriveFailure(
   assemblyId: string,
+  rootFolderId: string,
   code: DriveErrorCode | "error",
 ): Promise<void> {
   await db
@@ -408,7 +429,12 @@ export async function recordDriveFailure(
       lastError: code,
       failures: sql`${driveAssemblies.failures} + 1`,
     })
-    .where(eq(driveAssemblies.assemblyId, assemblyId));
+    .where(
+      and(
+        eq(driveAssemblies.assemblyId, assemblyId),
+        eq(driveAssemblies.rootFolderId, rootFolderId),
+      ),
+    );
 }
 
 // Endpoints ---------------------------------------------------------------------

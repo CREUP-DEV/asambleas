@@ -47,6 +47,8 @@ const driveSyncJobSchema = z.object({
   assemblyId: z.string().min(1),
   /** Times it came back waiting for the package. */
   waits: z.number().int().min(0).default(0),
+  /** The folder bound when those waits began: another binding counts anew. */
+  rootFolderId: z.string().min(1).optional(),
 });
 type DriveSyncJobData = z.infer<typeof driveSyncJobSchema>;
 
@@ -56,14 +58,23 @@ type DriveSyncJobData = z.infer<typeof driveSyncJobSchema>;
  */
 export async function enqueueDriveSync(
   assemblyId: string,
-  options: { delaySeconds?: number; waits?: number; boss?: PgBoss } = {},
+  options: {
+    delaySeconds?: number;
+    waits?: number;
+    rootFolderId?: string;
+    boss?: PgBoss;
+  } = {},
 ): Promise<void> {
   if (!readDriveConfig()) return;
   try {
     const boss = options.boss ?? (await getExportQueue());
     await boss.send(
       DRIVE_SYNC_QUEUE,
-      { assemblyId, waits: options.waits ?? 0 } satisfies DriveSyncJobData,
+      {
+        assemblyId,
+        waits: options.waits ?? 0,
+        ...(options.rootFolderId ? { rootFolderId: options.rootFolderId } : {}),
+      } satisfies DriveSyncJobData,
       {
         singletonKey: assemblyId,
         startAfter: options.delaySeconds ?? 0,
@@ -154,7 +165,8 @@ export async function assembliesBehind(): Promise<string[]> {
 
 // Worker ----------------------------------------------------------------------------
 
-async function processDriveSyncJob(
+/** Exported for tests. */
+export async function processDriveSyncJob(
   boss: PgBoss,
   data: DriveSyncJobData,
 ): Promise<void> {
@@ -168,8 +180,8 @@ async function processDriveSyncJob(
       logInfo("drive.sync", { assemblyId: data.assemblyId, aborted: true });
       return;
     }
+    // runDriveSync recorded the failure on the binding it ran for.
     if (error instanceof DriveError) {
-      await recordDriveFailure(data.assemblyId, error.code);
       logWarn("drive.sync", {
         assemblyId: data.assemblyId,
         code: error.code,
@@ -180,7 +192,6 @@ async function processDriveSyncJob(
       if (error.transient) throw error;
       return;
     }
-    await recordDriveFailure(data.assemblyId, "error").catch(() => undefined);
     throw error;
   }
   if (outcome.status === "done" && outcome.result.deferred.length > 0) {
@@ -197,8 +208,14 @@ async function processDriveSyncJob(
     return;
   }
   if (outcome.status === "waiting") {
-    if (data.waits >= PACKAGE_WAITS_MAX) {
-      await recordDriveFailure(data.assemblyId, "unavailable");
+    // Bound elsewhere since the waits began: the new binding counts anew.
+    const waits = data.rootFolderId === outcome.rootFolderId ? data.waits : 0;
+    if (waits >= PACKAGE_WAITS_MAX) {
+      await recordDriveFailure(
+        data.assemblyId,
+        outcome.rootFolderId,
+        "unavailable",
+      );
       logWarn("drive.sync", {
         assemblyId: data.assemblyId,
         reason: "package never ready",
@@ -208,7 +225,8 @@ async function processDriveSyncJob(
     await enqueueDriveSync(data.assemblyId, {
       boss,
       delaySeconds: PACKAGE_WAIT_SECONDS,
-      waits: data.waits + 1,
+      waits: waits + 1,
+      rootFolderId: outcome.rootFolderId,
     });
   }
 }
