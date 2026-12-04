@@ -368,12 +368,20 @@ export function useDocumentAmendments(options: UseDocumentAmendmentsOptions) {
           data.value = dto;
         },
         refreshAll,
-        readSome: (ids) =>
-          url.value
+        // Pushed by the stream when it can (readPushedAmendments), read
+        // otherwise.
+        readSome: async (ids) => {
+          const documentId = toValue(options.documentId);
+          const pushed = documentId
+            ? await hub.readPushedAmendments(documentId, ids)
+            : null;
+          if (pushed) return pushed;
+          return url.value
             ? api.get<PartialDocumentAmendmentsDto>(url.value, {
                 ids: ids.join(","),
               })
-            : Promise.reject(new Error("No document")),
+            : Promise.reject(new Error("No document"));
+        },
         readingAll: () => status.value === "pending",
       })
     : null;

@@ -5,6 +5,7 @@ import type {
   LiveEventDto,
   LiveScrollDto,
   LiveStateDto,
+  PartialDocumentAmendmentsDto,
 } from "~~/shared/types/api";
 import { agendaWithTitles } from "~/utils/agendaTitles";
 import { APP_TIME_ZONE, intlLocale, toDate } from "~/utils/format";
@@ -12,12 +13,21 @@ import type { DateInput } from "~/utils/format";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { shouldRefetchAgenda, shouldRefetchAssembly } from "./-liveFilters";
 import { keyedTrailingRefresh, type LiveRefresh } from "./-liveWiring";
+import { amendmentPushTracker } from "../live/-amendmentPushes";
 
 /**
  * Up to how long a reader's page waits before refetching after a live
  * change (useAssemblyLive's spreadMs; user's decision of 2026-11-20).
  */
 const LIVE_SPREAD_MS = 1_200;
+
+/**
+ * How long a room's copy of a list waits for the amendments a batch
+ * changed to come pushed (readPushedAmendments) before reading them
+ * itself: the server loads them once the change is committed, while this
+ * page waits out its batch (300 ms) and its spread.
+ */
+const AMENDMENT_PUSH_WAIT_MS = 2_500;
 
 /**
  * The assembly shown by the hub page (app/pages/asambleas/[assembly].vue)
@@ -92,6 +102,17 @@ export interface CurrentAssemblyContext {
    * any read of the key in flight: `refresh({ dedupe: "cancel" })`.
    */
   liveRefresh: LiveRefresh;
+  /**
+   * What GET .../amendments?ids= would answer for these amendments of a
+   * document, from what the stream pushed after their last change
+   * (`amendments`, ../live/-amendmentPushes.ts), waiting a little for
+   * it; null when the stream is not connected or nothing covers them,
+   * and the page reads them itself.
+   */
+  readPushedAmendments: (
+    documentId: string,
+    ids: readonly string[],
+  ) => Promise<PartialDocumentAmendmentsDto | null>;
   /** State of the live stream. */
   live: {
     connected: Readonly<Ref<boolean>>;
@@ -183,6 +204,7 @@ export function provideCurrentAssembly(
   const stateHandlers = new Set<AssemblyStateHandler>();
   /** The last live state pushed, for a handler registered after it. */
   let lastState: LiveStateDto | null = null;
+  const amendmentPushes = amendmentPushTracker();
 
   // Keyed on the kept assembly, so a failed refresh never closes the stream.
   const live = useAssemblyLive(
@@ -220,6 +242,7 @@ export function provideCurrentAssembly(
       },
       // The room spreads its refetches over a second; the Mesa, whose
       // console must follow at once, never waits.
+      amendmentPushes,
       spreadMs: () => (assembly.value?.can.moderate ? 0 : LIVE_SPREAD_MS),
     },
   );
@@ -269,6 +292,10 @@ export function provideCurrentAssembly(
     onLiveState,
     // One per hub, never per module: nothing outlives the page it serves.
     liveRefresh: keyedTrailingRefresh(),
+    readPushedAmendments: (documentId, ids) =>
+      live.connected.value
+        ? amendmentPushes.read(documentId, ids, AMENDMENT_PUSH_WAIT_MS)
+        : Promise.resolve(null),
     live,
   };
   provide(CURRENT_ASSEMBLY_KEY, context);
@@ -318,6 +345,7 @@ export function useCurrentAssembly(): CurrentAssemblyContext {
         () => undefined,
         () => undefined,
       ),
+    readPushedAmendments: () => Promise.resolve(null),
     live: {
       connected: readonly(ref(false)),
       polling: readonly(ref(false)),

@@ -4,6 +4,29 @@
  * Shared so the client never asks for more than the server answers.
  */
 
+/**
+ * The amendment events whose change stays within that amendment and the
+ * ones whose DTO reads it (the amendments a transactional groups, the
+ * transactionals over one), each of the others it changes coming with its
+ * own event in the same batch: a decision (the vote's `vote_recorded`
+ * comes with it), what an approved transactional replaces
+ * (`amendment_transacted`) and what it lapses (`amendment_lapsed`), an
+ * answer and a party's acceptance. None of them changes who sees what. A
+ * transactional the decision closes comes as `amendment_withdrawn`, a
+ * listing type. An allow-list: a type not checked here reads the whole
+ * list. The server pushes those amendments to the streams that follow
+ * `amendments` (server/utils/live/amendmentsPush.ts), so the room's copies
+ * read them without a request (app/composables/live/-amendmentPushes.ts).
+ */
+export const PARTIAL_AMENDMENT_TYPES: ReadonlySet<string> = new Set([
+  "amendment_approved",
+  "amendment_rejected",
+  "amendment_lapsed",
+  "amendment_transacted",
+  "position_changed",
+  "acceptance_recorded",
+]);
+
 /** At most this many ids per request; a reader with more reads the list. */
 export const PARTIAL_AMENDMENTS_MAX = 20;
 

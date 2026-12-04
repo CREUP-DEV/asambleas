@@ -37,19 +37,21 @@ export function serializeOnce<T extends object>(
 }
 
 /** The pushes a live stream may leave out (LIVE_PUSH_CHANNELS). */
-export type LivePushChannel = "scroll" | "pointer" | "tally" | "state";
+export type LivePushChannel =
+  "scroll" | "pointer" | "tally" | "state" | "amendments";
 
 export const LIVE_PUSH_CHANNELS: readonly LivePushChannel[] = [
   "scroll",
   "pointer",
   "tally",
   "state",
+  "amendments",
 ];
 
 /**
  * What a page that names no channel gets: the pushes there were before
- * `?channels=` existed. Never `state`, which such a page has no handler
- * for: each one would only make the server load the live state for it.
+ * `?channels=` existed. Never `state` nor `amendments`, which such a page
+ * has no handler for: each one would only make the server load them for it.
  */
 export const LEGACY_PUSH_CHANNELS: readonly LivePushChannel[] = [
   "scroll",
@@ -62,7 +64,9 @@ export const LEGACY_PUSH_CHANNELS: readonly LivePushChannel[] = [
  * projection follows the Mesa's pointer and the count of a secret vote,
  * and the live view its scroll, so every other page leaves them out
  * (useAssemblyLive asks for those it has a handler for); `state` is the
- * live state itself after each change (./statePush.ts). Without the
+ * live state itself after each change (./statePush.ts), `amendments` the
+ * amendments a change touched, as the stream's reader reads them
+ * (./amendmentsPush.ts). Without the
  * parameter (a page still on code from before it existed), scroll, pointer
  * and tally. Unknown names are ignored; `change`, `ready` and `ping`
  * always come.

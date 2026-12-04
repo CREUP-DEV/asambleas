@@ -1742,6 +1742,19 @@ export interface PartialDocumentAmendmentsDto {
   baseVersionId: string | null;
 }
 
+/**
+ * GET .../live's `amendments` push: what GET .../amendments?ids= would
+ * answer this stream's reader for the amendments a committed change
+ * touched (`ids`: those of PARTIAL_AMENDMENT_TYPES events it was told of),
+ * sent after their `change` events, so the room's copies of the list read
+ * them without a request (server/utils/live/amendmentsPush.ts).
+ */
+export interface LiveAmendmentsPushDto extends PartialDocumentAmendmentsDto {
+  documentId: string;
+  /** The asked ids this push answers; `gone` holds those not sent. */
+  ids: string[];
+}
+
 export interface AmendmentDraftBody {
   kind: Exclude<AmendmentKind, "transactional">;
   ops: AmendmentOp[];

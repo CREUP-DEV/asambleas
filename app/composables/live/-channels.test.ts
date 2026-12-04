@@ -13,5 +13,8 @@ describe("liveChannels", () => {
     expect(liveChannels({ onScroll: handler, onState: handler })).toBe(
       "scroll,state",
     );
+    expect(
+      liveChannels({ onState: handler, amendmentPushes: { read: handler } }),
+    ).toBe("state,amendments");
   });
 });

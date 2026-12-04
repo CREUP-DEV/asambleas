@@ -16,6 +16,7 @@ import {
 } from "./-watchdog";
 import { liveChannels } from "./-channels";
 import { liveStatePushTracker } from "./-liveState";
+import type { AmendmentPushTracker } from "./-amendmentPushes";
 import { checkForNewVersion } from "~/composables/shell/newVersion";
 import { sessionFailureAction } from "~/middleware/-session";
 
@@ -123,6 +124,12 @@ export function useAssemblyLive(
      * the state for its reader, as before (`statePushed`).
      */
     onState?: (state: LiveStateDto) => void;
+    /**
+     * Keeps the amendments the stream pushes (`amendments` events) and the
+     * changes they answer, for the room's copies of a document's list
+     * (./-amendmentPushes.ts): the stream asks for them only when given.
+     */
+    amendmentPushes?: AmendmentPushTracker;
     /**
      * Up to how long this client waits before handing a batch to
      * `onChange` (user's decision of 2026-11-20): a delay drawn once per
@@ -343,6 +350,7 @@ export function useAssemblyLive(
     // Nothing this stream pushed yet: a page reads the live state until it
     // does.
     statePushes.reset();
+    options.amendmentPushes?.reset();
 
     stream.addEventListener("ready", () => {
       if (gen !== generation || source !== stream) return;
@@ -366,8 +374,17 @@ export function useAssemblyLive(
       const change = parseChange((event as MessageEvent).data);
       if (change) {
         statePushes.change(change);
+        options.amendmentPushes?.change(change);
         enqueue(change);
       }
+    });
+
+    // The amendments some changes touched, as this reader reads them
+    // (server/utils/live/amendmentsPush.ts): after those changes.
+    stream.addEventListener("amendments", (event) => {
+      if (gen !== generation || source !== stream) return;
+      lastMessageAt = Date.now();
+      options.amendmentPushes?.push((event as MessageEvent).data);
     });
 
     // The live state after a `live_changed` (server/utils/live/statePush.ts),

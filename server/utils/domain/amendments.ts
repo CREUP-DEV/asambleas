@@ -100,6 +100,7 @@ import type {
   TransactionalRevisionBody,
   TransactionalRevisionDto,
   ValidateAmendmentsBody,
+  VoteDto,
   VoteInput,
 } from "../../../shared/types/api";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
@@ -236,6 +237,7 @@ import {
 } from "./transactionalClosure";
 import {
   canSeeAmendment,
+  canSeeExecutiveMembers,
   canSeePositions,
   isDocumentPresenter,
   isDocumentProponent,
@@ -1790,11 +1792,39 @@ async function resolveDraftAuthors(
 
 // DTOs -----------------------------------------------------------------------
 
-export async function buildAmendmentDtos(
-  ctx: DocumentAmendmentContext,
+/**
+ * What the DTOs of some amendments read from the database besides their
+ * rows, the same whoever reads them: projectAmendmentDtos turns it into
+ * one reader's DTOs without a query, so the live push of the amendments a
+ * change touched (server/utils/live/amendmentsPush.ts) reads it once for
+ * every stream of the room. Loaded for more rows than a reader gets, it
+ * holds the same for the ones it does (everything is keyed by amendment,
+ * vote, user or transactional).
+ */
+export interface AmendmentDtoData {
+  voteById: Map<string, VoteDto>;
+  sourceStates: Map<string, SourceState>;
+  /** Without `mask`, which is the reader's (projectAmendmentDtos). */
+  recorders: PositionRecorders;
+  acceptanceRecorders: Map<string, string | null>;
+  openRevisions: OpenRevisionRows;
+  /**
+   * The executive offices, read only when some row has an answer and
+   * `executiveIds` asked for them; the mask of a reader who may not see
+   * the offices (loadExecutiveMask).
+   */
+  executiveMemberIds: ReadonlySet<string> | null;
+}
+
+/**
+ * Reads AmendmentDtoData for `rows`: `positions` reads who recorded each
+ * answer (only a reader with `positionsVisible` gets them), and
+ * `executiveIds` the offices a masked reader's answers hide.
+ */
+export async function loadAmendmentDtoData(
   rows: LoadedAmendment[],
-  visibleIds?: Set<string>,
-): Promise<AmendmentDto[]> {
+  options: { positions: boolean; executiveIds: boolean },
+): Promise<AmendmentDtoData> {
   const voteIds = unique(
     rows
       .map((row) => row.outcomeVoteId)
@@ -1804,18 +1834,59 @@ export async function buildAmendmentDtos(
     voteIds.length > 0
       ? await db.select().from(votes).where(inArray(votes.id, voteIds))
       : [];
-  const voteById = new Map(voteRows.map((row) => [row.id, toVoteDto(row)]));
-  const sourceStates = await loadSourceStates(rows);
-  const recorders = await loadPositionRecorders(
-    ctx.positionsVisible ? rows : [],
-    ctx.actor,
-  );
-  const acceptanceRecorders = await loadAcceptanceRecorders(rows);
+  const answered = options.positions && rows.some((row) => row.position);
+  return {
+    voteById: new Map(voteRows.map((row) => [row.id, toVoteDto(row)])),
+    sourceStates: await loadSourceStates(rows),
+    recorders: await loadPositionRecorders(options.positions ? rows : []),
+    acceptanceRecorders: await loadAcceptanceRecorders(rows),
+    openRevisions: await loadOpenRevisionRows(rows),
+    executiveMemberIds:
+      answered && options.executiveIds ? await loadExecutiveMemberIds() : null,
+  };
+}
+
+export async function buildAmendmentDtos(
+  ctx: DocumentAmendmentContext,
+  rows: LoadedAmendment[],
+  visibleIds?: Set<string>,
+): Promise<AmendmentDto[]> {
+  if (rows.length === 0) return [];
+  const data = await loadAmendmentDtoData(rows, {
+    positions: ctx.positionsVisible,
+    executiveIds: !canSeeExecutiveMembers(ctx.actor),
+  });
+  return projectAmendmentDtos(ctx, rows, data, visibleIds);
+}
+
+/**
+ * The DTOs of `rows` as the reader of `ctx` gets them, from what
+ * loadAmendmentDtoData read (for these rows or more), without a query.
+ * `visibleIds` are the amendments the reader sees that the DTOs may name
+ * (their links, an open inclusion's additions); every one when absent.
+ */
+export function projectAmendmentDtos(
+  ctx: DocumentAmendmentContext,
+  rows: LoadedAmendment[],
+  data: AmendmentDtoData,
+  visibleIds?: Set<string>,
+): AmendmentDto[] {
+  const { voteById, sourceStates, acceptanceRecorders } = data;
+  // The reader's mask only matters for an answer it reads.
+  const answered = ctx.positionsVisible && rows.some((row) => row.position);
+  let mask: ExecutiveMask = null;
+  if (answered && !canSeeExecutiveMembers(ctx.actor)) {
+    if (!data.executiveMemberIds) {
+      throw new Error("Executive offices not loaded for a masked reader");
+    }
+    mask = data.executiveMemberIds;
+  }
+  const recorders: PositionRecorders = { ...data.recorders, mask };
   const moderate = canModerate(ctx.actor);
   const review = canReviewAmendments(ctx.actor);
   const voted = documentVoted(ctx.document);
   const keep = (id: string) => !visibleIds || visibleIds.has(id);
-  const openRevisions = await loadOpenRevisions(ctx, rows, keep);
+  const openRevisions = projectOpenRevisions(ctx, data.openRevisions, keep);
 
   return rows.map((row) => {
     const meta = readMeta(row);
@@ -2290,34 +2361,70 @@ export async function listDocumentAmendmentsByIds(
   ctx: DocumentAmendmentContext,
   ids: string[],
 ): Promise<PartialDocumentAmendmentsDto> {
-  const inDocument = (list: string[]) =>
-    list.length > 0
-      ? findAmendments(
-          db,
-          and(
-            eq(amendments.documentId, ctx.document.id),
-            inArray(amendments.id, list),
-          ),
-        )
-      : Promise.resolve([] as LoadedAmendment[]);
+  const data = await loadAmendmentsByIds(ctx.document.id, ids, {
+    positions: ctx.positionsVisible,
+    executiveIds: !canSeeExecutiveMembers(ctx.actor),
+  });
+  return projectAmendmentsByIds(ctx, data, ids);
+}
 
-  // Only from what the reader sees: an amendment hidden from it tells it
-  // nothing, not even what it is linked to.
-  const asked = (await inDocument(ids)).filter((row) => isVisible(ctx, row));
-  const added = (await inDocument(linkedAmendmentIds(asked))).filter((row) =>
-    isVisible(ctx, row),
-  );
-  const visible = [...asked, ...added].sort(byTextOrder);
+/**
+ * What listDocumentAmendmentsByIds reads of the database for some ids of a
+ * document, the same for every reader: the asked amendments, every one
+ * they link to, every one those and an open inclusion over them name, and
+ * what their DTOs read (AmendmentDtoData). A reader sees only some of
+ * them; projectAmendmentsByIds picks those without a query, so the live
+ * push reads this once for the whole room (amendmentsPush.ts).
+ */
+export interface AmendmentsByIdsData {
+  /** The asked amendments of the document, in text order. */
+  asked: LoadedAmendment[];
+  /** The ones they link to (linkedAmendmentIds), in text order. */
+  linked: LoadedAmendment[];
+  /** Every amendment read, asked, linked or named, by id. */
+  byId: Map<string, LoadedAmendment>;
+  /** The additions of each open revision, by transactional id. */
+  addedSourceIds: Map<string, string[]>;
+  /** For the asked and the linked ones. */
+  dto: AmendmentDtoData;
+}
 
-  // What the DTOs name, kept only when the reader sees it (`keep` in
-  // buildAmendmentDtos): their links and an open inclusion's additions.
-  const openTransactionalIds = visible
+export async function loadAmendmentsByIds(
+  documentId: string,
+  ids: string[],
+  options: { positions: boolean; executiveIds: boolean },
+): Promise<AmendmentsByIdsData> {
+  const byId = new Map<string, LoadedAmendment>();
+  const inDocument = async (list: string[]) => {
+    const missing = list.filter((id) => !byId.has(id));
+    const rows =
+      missing.length > 0
+        ? await findAmendments(
+            db,
+            and(
+              eq(amendments.documentId, documentId),
+              inArray(amendments.id, missing),
+            ),
+          )
+        : [];
+    for (const row of rows) byId.set(row.id, row);
+    return rows;
+  };
+  // Every reader's asked ones link to some of these: linkedAmendmentIds of
+  // a part of the rows is within those of all of them and the rows.
+  const asked = await inDocument(ids);
+  const linked = await inDocument(linkedAmendmentIds(asked));
+  const pool = [...asked, ...linked];
+  const openTransactionalIds = pool
     .filter((row) => row.kind === "transactional" && row.status === "submitted")
     .map((row) => row.id);
   const revisions =
     openTransactionalIds.length > 0
       ? await db
-          .select({ addedSourceIds: transactionalRevisions.addedSourceIds })
+          .select({
+            transactionalId: transactionalRevisions.transactionalId,
+            addedSourceIds: transactionalRevisions.addedSourceIds,
+          })
           .from(transactionalRevisions)
           .where(
             and(
@@ -2331,19 +2438,64 @@ export async function listDocumentAmendmentsByIds(
             ),
           )
       : [];
-  const named = await inDocument(
+  const addedSourceIds = new Map<string, string[]>();
+  for (const revision of revisions) {
+    addedSourceIds.set(revision.transactionalId, [
+      ...(addedSourceIds.get(revision.transactionalId) ?? []),
+      ...revision.addedSourceIds,
+    ]);
+  }
+  await inDocument(
     linkedAmendmentIds(
-      visible,
+      pool,
       revisions.flatMap((revision) => revision.addedSourceIds),
     ),
   );
+  return {
+    asked,
+    linked,
+    byId,
+    addedSourceIds,
+    dto: await loadAmendmentDtoData(pool, options),
+  };
+}
+
+/**
+ * listDocumentAmendmentsByIds' answer for the reader of `ctx`, from what
+ * loadAmendmentsByIds read for these ids (or more), without a query.
+ */
+export function projectAmendmentsByIds(
+  ctx: DocumentAmendmentContext,
+  data: AmendmentsByIdsData,
+  ids: string[],
+): PartialDocumentAmendmentsDto {
+  const wanted = new Set(ids);
+  // Only from what the reader sees: an amendment hidden from it tells it
+  // nothing, not even what it is linked to.
+  const asked = data.asked.filter(
+    (row) => wanted.has(row.id) && isVisible(ctx, row),
+  );
+  const links = new Set(linkedAmendmentIds(asked));
+  const added = data.linked.filter(
+    (row) => links.has(row.id) && isVisible(ctx, row),
+  );
+  const visible = [...asked, ...added].sort(byTextOrder);
+
+  // What the DTOs name, kept only when the reader sees it (`keep` in
+  // projectAmendmentDtos): their links and an open inclusion's additions.
+  const additions = visible
+    .filter((row) => row.kind === "transactional" && row.status === "submitted")
+    .flatMap((row) => data.addedSourceIds.get(row.id) ?? []);
+  const named = linkedAmendmentIds(visible, additions)
+    .map((id) => data.byId.get(id))
+    .filter((row): row is LoadedAmendment => row !== undefined);
 
   const visibleIds = new Set(
     [...visible, ...named.filter((row) => isVisible(ctx, row))].map(
       (row) => row.id,
     ),
   );
-  const dtos = await buildAmendmentDtos(ctx, visible, visibleIds);
+  const dtos = projectAmendmentDtos(ctx, visible, data.dto, visibleIds);
   return {
     amendments: dtos,
     gone: goneAmendmentIds(
@@ -8482,16 +8634,23 @@ export async function cancelTransactionalRevision(
  * it (TransactionalRevisionDto): its parents only when the reader sees
  * them, its parties with offices redacted.
  */
-async function loadOpenRevisions(
-  ctx: DocumentAmendmentContext,
+/**
+ * The open revisions (inclusions) of the submitted transactionals among
+ * `rows`, with their parties, as stored: projectOpenRevisions makes each
+ * reader's TransactionalRevisionDto of them.
+ */
+interface OpenRevisionRows {
+  revisions: (typeof transactionalRevisions.$inferSelect)[];
+  parties: Awaited<ReturnType<typeof selectRevisionParties>>;
+}
+
+async function loadOpenRevisionRows(
   rows: LoadedAmendment[],
-  keep: (id: string) => boolean,
-): Promise<Map<string, TransactionalRevisionDto>> {
+): Promise<OpenRevisionRows> {
   const ids = rows
     .filter((row) => row.kind === "transactional" && row.status === "submitted")
     .map((row) => row.id);
-  const result = new Map<string, TransactionalRevisionDto>();
-  if (ids.length === 0) return result;
+  if (ids.length === 0) return { revisions: [], parties: [] };
   const revisions = await db
     .select()
     .from(transactionalRevisions)
@@ -8501,8 +8660,17 @@ async function loadOpenRevisions(
         inArray(transactionalRevisions.status, [...OPEN_REVISION_STATUSES]),
       ),
     );
-  if (revisions.length === 0) return result;
-  const parties = await db
+  if (revisions.length === 0) return { revisions, parties: [] };
+  return {
+    revisions,
+    parties: await selectRevisionParties(
+      revisions.map((revision) => revision.id),
+    ),
+  };
+}
+
+function selectRevisionParties(revisionIds: string[]) {
+  return db
     .select({
       revisionId: transactionalRevisionAcceptances.revisionId,
       decision: transactionalRevisionAcceptances.decision,
@@ -8519,13 +8687,21 @@ async function loadOpenRevisions(
       members,
       eq(members.id, transactionalRevisionAcceptances.memberId),
     )
-    .where(
-      inArray(
-        transactionalRevisionAcceptances.revisionId,
-        revisions.map((revision) => revision.id),
-      ),
-    )
+    .where(inArray(transactionalRevisionAcceptances.revisionId, revisionIds))
     .orderBy(asc(members.acronym));
+}
+
+/**
+ * The open revision of each submitted transactional, by its id, as the
+ * reader of `ctx` gets it: the additions it sees (`keep`), the parties'
+ * answers redacted for it and what it may do.
+ */
+function projectOpenRevisions(
+  ctx: DocumentAmendmentContext,
+  { revisions, parties }: OpenRevisionRows,
+  keep: (id: string) => boolean,
+): Map<string, TransactionalRevisionDto> {
+  const result = new Map<string, TransactionalRevisionDto>();
   const moderate = canModerate(ctx.actor);
   const review = canReviewAmendments(ctx.actor);
   for (const revision of revisions) {

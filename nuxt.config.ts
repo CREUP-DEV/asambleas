@@ -286,6 +286,12 @@ const protectedHandler = "./server/handlers/protected.ts";
 export default defineNuxtConfig({
   compatibilityDate: "2026-04-09",
   devtools: { enabled: isDev },
+  // A single-page app: every page sits behind the Google sign-in, so
+  // rendering it on the server bought no indexing and cost the VPS a Vue
+  // render (and its memory) on every load. Nitro still serves the shell, so
+  // server/middleware/csrfCookie.ts still issues the CSRF cookie on it and
+  // nuxt-security still puts its nonce in it.
+  ssr: false,
   future: { compatibilityVersion: 4 },
   // Server sourcemaps only in development: production never starts Node with
   // --enable-source-maps, so nothing read them, and writing them slowed the
@@ -539,9 +545,6 @@ export default defineNuxtConfig({
     // request) and says so (app/plugins/new-version.client.ts); the live
     // stream also looks at once when it reconnects after a restart.
     checkOutdatedBuildInterval: 60_000,
-    payloadExtraction: true,
-    renderJsonPayloads: true,
-    componentIslands: true,
   },
 
   fonts: {

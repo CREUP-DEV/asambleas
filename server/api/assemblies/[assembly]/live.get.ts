@@ -15,6 +15,7 @@ import {
 } from "../../../utils/live/scroll";
 import { markSeen } from "../../../utils/live/online";
 import { subscribeToLiveState } from "../../../utils/live/statePush";
+import { subscribeToAmendmentPushes } from "../../../utils/live/amendmentsPush";
 import {
   LIVE_HEARTBEAT_INTERVAL_MS,
   liveHeartbeat,
@@ -43,12 +44,18 @@ const RETRY_MS = 5_000;
  *   (server/utils/live/statePush.ts), with a point vote's question taken
  *   out unless its item's title is public (`voteQuestionRedacted`). It
  *   always follows the `change` it answers;
+ * - `amendments` with a LiveAmendmentsPushDto after the events of
+ *   PARTIAL_AMENDMENT_TYPES this stream was told of: the amendments they
+ *   touched as this stream's actor reads them, what GET .../amendments?ids=
+ *   would answer it, loaded once for every stream
+ *   (server/utils/live/amendmentsPush.ts). Always after those `change`s;
  * - a `ping` heartbeat every 25 s (liveHeartbeat), which clients use to
  *   tell a live stream from one that died in silence, and which keeps the
  *   viewer online (server/utils/live/online.ts) while the page stays open.
- * `?channels=` lists which of `scroll`, `pointer`, `tally` and `state` the
- * page follows (livePushChannels); without it, the first three. Each
- * message is serialized once for every stream (serializeOnce).
+ * `?channels=` lists which of `scroll`, `pointer`, `tally`, `state` and
+ * `amendments` the page follows (livePushChannels); without it, the first
+ * three. Each message is serialized once for every stream (serializeOnce),
+ * but `amendments`, which is each stream's own.
  */
 export default defineEventHandler(async (event) => {
   // Resolve first, so a 401 or 404 still answers as plain JSON.
@@ -72,6 +79,14 @@ export default defineEventHandler(async (event) => {
     unsubscribes.push(
       subscribeToLiveState(assembly.id, (state) => {
         push({ event: "state", data: serializeOnce(state) });
+      }),
+    );
+  }
+  if (channels.has("amendments")) {
+    unsubscribes.push(
+      subscribeToAmendmentPushes(assembly.id, actor, (amendments) => {
+        // Each stream's own answer: serialized once, for it.
+        push({ event: "amendments", data: JSON.stringify(amendments) });
       }),
     );
   }

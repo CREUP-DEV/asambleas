@@ -12,6 +12,9 @@
  * (`ignorePrefix`); import it explicitly.
  */
 import type { LiveEventDto } from "~~/shared/types/api";
+import { PARTIAL_AMENDMENT_TYPES } from "~~/shared/utils/partialAmendments";
+
+export { PARTIAL_AMENDMENT_TYPES };
 
 type LiveEventLike = Pick<LiveEventDto, "type" | "entityType">;
 type ScopedLiveEvent = Pick<
@@ -274,27 +277,6 @@ export function shouldRefetchAgenda(events: readonly LiveEventLike[]): boolean {
             AMENDMENT_LISTING_TYPES.has(event.type)))),
   );
 }
-
-/**
- * The amendment events whose change stays within that amendment and the
- * ones whose DTO reads it (the amendments a transactional groups, the
- * transactionals over one), each of the others it changes coming with its
- * own event in the same batch: a decision (the vote's `vote_recorded`
- * comes with it), what an approved transactional replaces
- * (`amendment_transacted`) and what it lapses (`amendment_lapsed`), an
- * answer and a party's acceptance. None of them changes who sees what. A
- * transactional the decision closes comes as `amendment_withdrawn`, a
- * listing type. An allow-list: a type not checked here reads the whole
- * list.
- */
-export const PARTIAL_AMENDMENT_TYPES: ReadonlySet<string> = new Set([
-  "amendment_approved",
-  "amendment_rejected",
-  "amendment_lapsed",
-  "amendment_transacted",
-  "position_changed",
-  "acceptance_recorded",
-]);
 
 /** A decision whose `vote_recorded` the amendment's own event covers. */
 const VOTED_AMENDMENT_TYPES: ReadonlySet<string> = new Set([

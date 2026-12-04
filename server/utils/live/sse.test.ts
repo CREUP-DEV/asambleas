@@ -40,6 +40,14 @@ describe("livePushChannels", () => {
     expect([...livePushChannels("scroll,state")]).toEqual(["scroll", "state"]);
   });
 
+  it("sends the amendments a change touched only to a page that asks for them", () => {
+    expect(livePushChannels(undefined).has("amendments")).toBe(false);
+    expect([...livePushChannels("state,amendments")]).toEqual([
+      "state",
+      "amendments",
+    ]);
+  });
+
   it("sends only what the page asked for", () => {
     expect([...livePushChannels("")]).toEqual([]);
     expect([...livePushChannels("scroll")]).toEqual(["scroll"]);

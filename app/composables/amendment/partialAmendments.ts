@@ -71,7 +71,12 @@ export interface PartialAmendmentsRefetchOptions {
    * (`refresh({ dedupe: "cancel" })`).
    */
   refreshAll: () => Promise<unknown>;
-  /** Reads these amendments (GET .../amendments?ids=, same query else). */
+  /**
+   * Reads these amendments: as the live stream pushed them when it did
+   * (the hub's readPushedAmendments), else GET .../amendments?ids= (same
+   * query else). Either is the same answer, so the rules here hold for
+   * both.
+   */
   readSome: (ids: string[]) => Promise<PartialDocumentAmendmentsDto>;
   /** A read of the whole list is on its way (the fetch is pending). */
   readingAll: () => boolean;

@@ -102,6 +102,7 @@ const {
   onLive,
   onLiveScroll,
   onLiveState,
+  readPushedAmendments,
   live: stream,
 } = useCurrentAssembly();
 
@@ -318,13 +319,20 @@ const amendmentsLive = partialAmendmentsRefetch({
     amendmentsData.value = dto;
   },
   refreshAll: () => amendmentsFetch.refresh({ dedupe: "cancel" }),
-  readSome: (ids) =>
-    documentUrl.value
+  // Pushed by the stream when it can (readPushedAmendments), read
+  // otherwise.
+  readSome: async (ids) => {
+    const pushed = documentId.value
+      ? await readPushedAmendments(documentId.value, ids)
+      : null;
+    if (pushed) return pushed;
+    return documentUrl.value
       ? api.get<PartialDocumentAmendmentsDto>(
           `${documentUrl.value}/amendments`,
           { ids: ids.join(",") },
         )
-      : Promise.reject(new Error("No document in debate")),
+      : Promise.reject(new Error("No document in debate"));
+  },
   readingAll: () => amendmentsFetch.status.value === "pending",
 });
 watch(
