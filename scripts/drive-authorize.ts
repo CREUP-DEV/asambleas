@@ -83,6 +83,36 @@ function receiveCode(
   });
 }
 
+/**
+ * Why Drive refused a call, from Google's own answer: the API off in the
+ * Cloud project, a shared drive the account is not a member of (Drive
+ * answers 404 then, not 403) or something else, with Google's message.
+ */
+async function refusal(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: {
+      message?: string;
+      errors?: { reason?: string }[];
+      details?: { reason?: string }[];
+    };
+  } | null;
+  const reasons = [
+    ...(body?.error?.errors ?? []),
+    ...(body?.error?.details ?? []),
+  ].map((entry) => entry.reason);
+  const message = body?.error?.message ?? "";
+  if (
+    reasons.includes("accessNotConfigured") ||
+    reasons.includes("SERVICE_DISABLED")
+  ) {
+    return `la API de Google Drive no está activada en el proyecto de Google Cloud del cliente (APIs y servicios → Biblioteca → Google Drive API → Habilitar; tarda unos minutos en valer). ${message}`;
+  }
+  if (response.status === 404) {
+    return `Drive no la encuentra (HTTP 404): revisa el id, y que la cuenta sea miembro de la unidad como «Gestor de contenido». ${message}`;
+  }
+  return `HTTP ${response.status} ${reasons.filter(Boolean).join(", ")}. ${message}`;
+}
+
 async function main(): Promise<void> {
   const clientId = required("NUXT_DRIVE_CLIENT_ID");
   const clientSecret = required("NUXT_DRIVE_CLIENT_SECRET");
@@ -148,11 +178,14 @@ async function main(): Promise<void> {
   const about = await fetch(`${DRIVE_API}/about?fields=user(emailAddress)`, {
     headers,
   });
-  const email = about.ok
-    ? ((await about.json()) as { user?: { emailAddress?: string } }).user
-        ?.emailAddress
-    : null;
-  console.log(`Cuenta autorizada: ${email ?? "(no se ha podido leer)"}`);
+  if (about.ok) {
+    const { user } = (await about.json()) as {
+      user?: { emailAddress?: string };
+    };
+    console.log(`Cuenta autorizada: ${user?.emailAddress ?? "(sin correo)"}`);
+  } else {
+    console.warn(`Drive no responde a la cuenta: ${await refusal(about)}`);
+  }
 
   if (sharedDriveId) {
     const drive = await fetch(
@@ -164,7 +197,7 @@ async function main(): Promise<void> {
       console.log(`La cuenta ve la unidad compartida «${name}».`);
     } else {
       console.warn(
-        `La cuenta no ve la unidad compartida (HTTP ${drive.status}): añádela como «Gestor de contenido».`,
+        `La cuenta no ve la unidad compartida: ${await refusal(drive)}`,
       );
     }
   }
