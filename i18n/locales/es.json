@@ -7447,6 +7447,12 @@
       "amendments": {
         "recode": "Códigos de las enmiendas recalculados"
       },
+      "drive": {
+        "bind": "Asamblea vinculada a su carpeta de Drive",
+        "unbind": "Asamblea desvinculada de su carpeta de Drive",
+        "sync": "Copia en Drive actualizada",
+        "sync_request": "Copia en Drive pedida ahora"
+      },
       "document_note": {
         "created": "Nota privada escrita",
         "updated": "Nota privada cambiada",

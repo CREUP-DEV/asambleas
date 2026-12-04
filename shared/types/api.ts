@@ -3980,6 +3980,66 @@ export interface AssemblyPackageStatusDto {
 }
 
 /**
+ * GET .../drive: the copy of the assembly's documentation in Google Drive
+ * (server/utils/drive/*), for whoever manages assemblies.
+ *
+ * - `configured`: this server has the account it writes with; without it
+ *   nothing is copied, whatever is bound.
+ * - `folderUrl`: the assembly's folder in the shared drive, once bound.
+ * - `lastError`: the code of the last failure (a DriveErrorCode), null
+ *   after a sync that finished; `failures` counts them in a row.
+ */
+export interface AssemblyDriveDto {
+  configured: boolean;
+  bound: boolean;
+  folderUrl: string | null;
+  boundAt: IsoDate | null;
+  syncedAt: IsoDate | null;
+  lastAttemptAt: IsoDate | null;
+  lastError: string | null;
+  failures: number;
+  summary: {
+    files: number;
+    created: number;
+    updated: number;
+    renamed: number;
+    moved: number;
+    retired: number;
+    covered: number;
+    foldersCreated: number;
+    foldersUpdated: number;
+    foldersRetired: number;
+  } | null;
+}
+
+/**
+ * GET .../drive/preview: what a sync would do now, without doing it. Each
+ * operation names the slot it is about and the name it would have.
+ */
+export interface AssemblyDrivePreviewDto {
+  status: "ready" | "unbound" | "hidden";
+  operations: {
+    kind:
+      | "folder_create"
+      | "folder_adopt"
+      | "folder_rename"
+      | "folder_move"
+      | "folder_retire"
+      | "upload"
+      | "update"
+      | "rename"
+      | "move"
+      | "retire"
+      | "covered"
+      | "missing";
+    slot: string;
+    name: string;
+    /** For `folder_adopt`: the name of the folder a person had made. */
+    folderName?: string;
+  }[];
+}
+
+/**
  * GET .../package/options: what the download's filters offer, as anyone
  * who sees only what is public reads it (every office as the generic
  * "CEA"). The documents come under the agenda items that gather them (an

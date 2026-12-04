@@ -149,6 +149,8 @@ export async function loadPackageSource(
       fileUrl: document.format === "file" ? document.fileUrl : null,
       storedFile:
         document.format === "file" ? storedPdfName(document.fileUrl) : null,
+      fileName: document.format === "file" ? document.fileName : null,
+      generated: document.generated ?? null,
       signedFileUrl: signedRecords.get(document.id) ?? null,
       signedStoredFile: signedRecordStoredName(signedRecords.get(document.id)),
       amendments:
@@ -176,6 +178,9 @@ export async function loadPackageSource(
         ? assembly.convocationFileUrl
         : null,
       convocationStoredFile,
+      convocationFileName: convocationStoredFile
+        ? assembly.convocationFileName
+        : null,
       milestones,
     },
     items,

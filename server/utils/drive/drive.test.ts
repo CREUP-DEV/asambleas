@@ -1,0 +1,1417 @@
+import { describe, expect, it } from "vitest";
+import { createTranslator } from "../export/labels";
+import {
+  planPackage,
+  type PackageAmendment,
+  type PackageDocument,
+  type PackageSource,
+} from "../export/package/plan";
+import {
+  DRIVE_FOLDER_MIME,
+  DriveError,
+  DriveRestClient,
+  driveQueryString,
+  type DriveApi,
+  type DriveFile,
+  type DriveUpload,
+} from "./client";
+import { readDriveConfig } from "./config";
+import { driveFolderUrl, parseDriveFolderId } from "./link";
+import {
+  CONVOCATION_FOLDER,
+  DOCUMENTATION_FOLDER,
+  DOCX_MIME,
+  PDF_MIME,
+  amendmentCodeWords,
+  amendmentFileName,
+  assemblyMonth,
+  convocationFolderName,
+  documentStem,
+  fileWords,
+  folderTitleKey,
+  isConvocationFolderName,
+  isDocumentationFolderName,
+  itemFolderName,
+  matchFolders,
+  planDrive,
+  referenceCode,
+  type DriveFileSpec,
+  type DrivePlan,
+} from "./plan";
+import {
+  PROPERTY_ASSEMBLY,
+  PROPERTY_KEY,
+  PROPERTY_SLOT,
+  RETIRED_FOLDER_NAME,
+  RETIRED_ITEM_FOLDER_NAME,
+  DriveSyncAborted,
+  assertBoundFolders,
+  syncDrive,
+  type DriveFolderStore,
+  type FolderBinding,
+} from "./sync";
+
+const t = createTranslator("es");
+
+// Configuration ------------------------------------------------------------------
+
+describe("readDriveConfig", () => {
+  const full = {
+    NUXT_DRIVE_CLIENT_ID: "client",
+    NUXT_DRIVE_CLIENT_SECRET: "secret",
+    NUXT_DRIVE_REFRESH_TOKEN: "refresh",
+    NUXT_DRIVE_SHARED_DRIVE_ID: "drive",
+  };
+
+  it("needs every value", () => {
+    expect(readDriveConfig(full)).toEqual({
+      clientId: "client",
+      clientSecret: "secret",
+      refreshToken: "refresh",
+      sharedDriveId: "drive",
+    });
+    for (const key of Object.keys(full)) {
+      expect(readDriveConfig({ ...full, [key]: " " })).toBeNull();
+    }
+  });
+
+  it("is paused only by the word false", () => {
+    expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "FALSE" })).toBeNull();
+    expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "0" })).not.toBeNull();
+    expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "" })).not.toBeNull();
+  });
+});
+
+describe("parseDriveFolderId", () => {
+  const id = "1AbCdEfGhIjKlMnOpQrStUvWxYz_-0123";
+
+  it("reads a folder's link in its usual forms, or the bare id", () => {
+    for (const input of [
+      id,
+      ` ${id} `,
+      `https://drive.google.com/drive/folders/${id}`,
+      `https://drive.google.com/drive/u/0/folders/${id}?usp=sharing`,
+      `https://drive.google.com/open?id=${id}`,
+      driveFolderUrl(id),
+    ]) {
+      expect(parseDriveFolderId(input)).toBe(id);
+    }
+  });
+
+  it("refuses anything else", () => {
+    for (const input of [
+      "",
+      "short",
+      `http://drive.google.com/drive/folders/${id}`,
+      `https://evil.example/drive/folders/${id}`,
+      `https://drive.google.com.evil.example/drive/folders/${id}`,
+      "https://drive.google.com/drive/my-drive",
+      `${id}/../x`,
+    ]) {
+      expect(parseDriveFolderId(input)).toBeNull();
+    }
+  });
+});
+
+// Names --------------------------------------------------------------------------
+
+describe("drive names", () => {
+  it("writes references, codes and titles as the drive's files do", () => {
+    expect(referenceCode("RES 012/2026")).toBe("RES_012");
+    expect(referenceCode("PRE 3")).toBe("PRE_3");
+    expect(referenceCode(null)).toBeNull();
+    expect(amendmentCodeWords("UGR1")).toBe("UGR_1");
+    expect(amendmentCodeWords("T3")).toBe("T_3");
+    expect(amendmentCodeWords("UGR_2")).toBe("UGR_2");
+    expect(fileWords('Becas: "ayudas"/comedor?')).toBe("Becas_ayudas_comedor");
+    expect(fileWords("uno dos tres", 8)).toBe("uno_dos");
+  });
+
+  it("names the item folders «N. Título.» with the item's own number", () => {
+    expect(
+      itemFolderName({ numbering: "3.2", title: "Informe de gestión" }, "x"),
+    ).toBe("2. Informe de gestión.");
+    expect(itemFolderName({ numbering: "4", title: "¿Ruegos?" }, "x")).toBe(
+      "4. ¿Ruegos?",
+    );
+  });
+
+  it("names documents and amendments", () => {
+    expect(
+      documentStem("80AGO", {
+        title: "Resolución sobre becas",
+        reference: "RES 12/2026",
+      }),
+    ).toBe("80AGO_RES_12_Resolución_sobre_becas");
+    expect(
+      documentStem("80AGO", {
+        title: "Acta",
+        reference: null,
+        generated: "agreements_record",
+      }),
+    ).toBe("80AGO_Acta_Acuerdos");
+    expect(
+      amendmentFileName(
+        "80AGO",
+        { title: "Resolución", reference: "RES 12" },
+        { id: "a", number: 7, code: "UGR1" },
+      ),
+    ).toBe("7. 80AGO_Enmienda_RES_12_UGR_1.pdf");
+  });
+
+  it("dates by the month the session opens in Madrid", () => {
+    expect(assemblyMonth(new Date("2026-11-30T23:30:00Z"))).toBe("202612");
+  });
+
+  it("knows the drive's two top folders", () => {
+    expect(convocationFolderName("AGO")).toBe("01. Convocatorias");
+    expect(convocationFolderName("AGE")).toBe("01. Convocatoria");
+    expect(isConvocationFolderName("01. Convocatorias")).toBe(true);
+    expect(isConvocationFolderName("1 convocatoria")).toBe(true);
+    expect(isConvocationFolderName("01. Convocatorias viejas")).toBe(false);
+    expect(isDocumentationFolderName("02. Documentación")).toBe(true);
+    expect(isDocumentationFolderName("02 documentacion")).toBe(true);
+  });
+
+  it("finds the folders a person made, all siblings at once", () => {
+    expect(folderTitleKey("3. Aprobación de Resoluciones.")).toBe(
+      "aprobacion de resoluciones",
+    );
+    const ids = (map: Map<string, { id: string }>) =>
+      Object.fromEntries([...map].map(([slot, c]) => [slot, c.id]));
+    // By title first, whatever the number; by a unique number otherwise.
+    expect(
+      ids(
+        matchFolders(
+          [
+            { slot: "a", name: "3. Aprobación de Resoluciones.", number: "3" },
+            { slot: "b", name: "5. Informe.", number: "5" },
+            { slot: "c", name: "6. Ruegos.", number: "6" },
+            { slot: "d", name: "9. Nada.", number: "9" },
+          ],
+          [
+            { id: "A", name: "3. Aprobacion de resoluciones" },
+            { id: "B", name: "5. Otra cosa" },
+            { id: "C", name: "6 - Elecciones" },
+            { id: "D", name: "6. Elecciones (viejo)" },
+          ],
+        ),
+      ),
+    ).toEqual({ a: "A", b: "B" });
+    // An item inserted before: the budget keeps its folder, renumbered, and
+    // the new item does not take it by number.
+    expect(
+      ids(
+        matchFolders(
+          [
+            { slot: "new", name: "4. Informe de la Presidencia.", number: "4" },
+            { slot: "budget", name: "5. Presupuesto.", number: "5" },
+            { slot: "questions", name: "6. Ruegos y preguntas.", number: "6" },
+          ],
+          [
+            { id: "P", name: "4. Presupuesto" },
+            { id: "R", name: "5. Ruegos y preguntas" },
+          ],
+        ),
+      ),
+    ).toEqual({ budget: "P", questions: "R" });
+    // The same title twice: each with its own number, in any order.
+    expect(
+      ids(
+        matchFolders(
+          [
+            { slot: "second", name: "2. Elecciones.", number: "2" },
+            { slot: "first", name: "1. Elecciones.", number: "1" },
+          ],
+          [
+            { id: "E1", name: "1. Elecciones" },
+            { id: "E2", name: "2. Elecciones" },
+          ],
+        ),
+      ),
+    ).toEqual({ first: "E1", second: "E2" });
+  });
+});
+
+// Plan -----------------------------------------------------------------------------
+
+function amendment(
+  overrides: Partial<PackageAmendment> = {},
+): PackageAmendment {
+  return {
+    id: "am1",
+    number: 1,
+    code: "UGR1",
+    kind: "partial",
+    status: "submitted",
+    approvalMethod: null,
+    updatedAt: new Date("2026-11-10T10:00:00Z"),
+    authors: ["UGR"],
+    authorIds: ["m-ugr"],
+    sourceCodes: [],
+    transactedInto: [],
+    ...overrides,
+  };
+}
+
+function document(overrides: Partial<PackageDocument> = {}): PackageDocument {
+  return {
+    id: "doc1",
+    agendaItemId: "item-1-1",
+    title: "Resolución sobre becas",
+    reference: "RES 4",
+    kind: "resolution",
+    format: "structured",
+    proponent: "UGR",
+    finalVote: null,
+    baseVersionId: "v-base",
+    consolidatedVersionId: null,
+    fileUrl: null,
+    storedFile: null,
+    amendments: [amendment()],
+    ...overrides,
+  };
+}
+
+function source(overrides: Partial<PackageSource> = {}): PackageSource {
+  return {
+    assembly: {
+      id: "assembly1",
+      label: "80.ª AGO",
+      number: 80,
+      type: "AGO",
+      startDate: new Date("2026-11-18T09:00:00Z"),
+      endDate: new Date("2026-11-22T14:00:00Z"),
+      location: "Universidad de León",
+      agendaFinal: true,
+      convocationIntro: null,
+      convocationFileUrl: null,
+      convocationStoredFile: null,
+      milestones: [],
+    },
+    items: [
+      {
+        id: "item-1",
+        parentId: null,
+        numbering: "1",
+        title: "Aprobación de Resoluciones",
+        depth: 0,
+        automaticFor: null,
+        documents: [],
+      },
+      {
+        id: "item-1-1",
+        parentId: "item-1",
+        numbering: "1.1",
+        title: "Resolución sobre becas",
+        depth: 1,
+        automaticFor: "doc1",
+        documents: [{ title: "Resolución sobre becas", reference: "RES 4" }],
+      },
+      {
+        id: "item-2",
+        parentId: null,
+        numbering: "2",
+        title: "Ruegos y preguntas",
+        depth: 0,
+        automaticFor: null,
+        documents: [],
+      },
+    ],
+    documents: [document()],
+    ...overrides,
+  };
+}
+
+function drivePlan(input: PackageSource = source()): DrivePlan {
+  return planDrive(
+    input,
+    planPackage(input, { locale: "es", editable: true, justified: true }, t),
+    t,
+  );
+}
+
+describe("planDrive", () => {
+  it("puts the convocatoria and the agenda in «01» and a folder per item in «02»", () => {
+    const plan = drivePlan();
+    expect(plan.folders).toEqual([
+      {
+        slot: "item:item-1",
+        parent: DOCUMENTATION_FOLDER,
+        name: "1. Aprobación de Resoluciones.",
+        number: "1",
+      },
+      {
+        slot: "item:item-1-1",
+        parent: "item:item-1",
+        name: "1. Resolución sobre becas.",
+        number: "1",
+      },
+      {
+        slot: "item:item-2",
+        parent: DOCUMENTATION_FOLDER,
+        name: "2. Ruegos y preguntas.",
+        number: "2",
+      },
+      { slot: "amendments:doc1", parent: "item:item-1-1", name: "Enmiendas" },
+    ]);
+    expect(
+      plan.files.map(({ slot, folder, name, mimeType }) => ({
+        slot,
+        folder,
+        name,
+        mimeType,
+      })),
+    ).toEqual([
+      {
+        slot: "convocation",
+        folder: CONVOCATION_FOLDER,
+        name: "80AGO_Convocatoria_202611.pdf",
+        mimeType: PDF_MIME,
+      },
+      {
+        slot: "agenda",
+        folder: CONVOCATION_FOLDER,
+        name: "80AGO_ODD_202611.pdf",
+        mimeType: PDF_MIME,
+      },
+      {
+        slot: "document:doc1:base:pdf",
+        folder: "item:item-1-1",
+        name: "80AGO_RES_4_Resolución_sobre_becas.pdf",
+        mimeType: PDF_MIME,
+      },
+      {
+        slot: "document:doc1:base:docx",
+        folder: "item:item-1-1",
+        name: "80AGO_RES_4_Resolución_sobre_becas.docx",
+        mimeType: DOCX_MIME,
+      },
+      {
+        slot: "amendment:am1",
+        folder: "amendments:doc1",
+        name: "1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+        mimeType: PDF_MIME,
+      },
+    ]);
+  });
+
+  it("keeps uploaded PDFs' own names and files formal and transactional amendments apart", () => {
+    const base = source();
+    const plan = drivePlan({
+      ...base,
+      assembly: {
+        ...base.assembly,
+        convocationFileUrl: "/api/uploads/convocations/a.pdf",
+        convocationStoredFile: "a.pdf",
+        convocationFileName: "Convocatoria firmada",
+      },
+      documents: [
+        document({
+          amendments: [
+            amendment(),
+            amendment({ id: "am2", number: 2, code: "UGR2", kind: "formal" }),
+            amendment({
+              id: "am3",
+              number: 3,
+              code: "T1",
+              kind: "transactional",
+            }),
+          ],
+        }),
+        document({
+          id: "doc2",
+          title: "Informe",
+          reference: null,
+          format: "file",
+          storedFile: "b.pdf",
+          fileUrl: "/api/uploads/documents/b.pdf",
+          fileName: "Informe de la Tesorería.pdf",
+          baseVersionId: null,
+          amendments: [],
+        }),
+      ],
+    });
+    const byslot = new Map(plan.files.map((file) => [file.slot, file]));
+    expect(byslot.get("convocation")?.name).toBe("Convocatoria firmada.pdf");
+    expect(byslot.get("document:doc2:file")).toMatchObject({
+      folder: "item:item-1-1",
+      name: "Informe de la Tesorería.pdf",
+    });
+    expect(byslot.get("amendment:am2")?.folder).toBe("amendments:doc1:formal");
+    expect(byslot.get("amendment:am3")?.folder).toBe(
+      "amendments:doc1:transactional",
+    );
+    expect(
+      plan.folders
+        .filter((folder) => folder.slot.startsWith("amendments:"))
+        .map((folder) => folder.name),
+    ).toEqual(["Enmiendas", "Forma", "Transaccionales"]);
+  });
+});
+
+// Sync -----------------------------------------------------------------------------
+
+const DRIVE = "shared-drive";
+
+/** A shared drive in memory, with the calls made to it. */
+class FakeDrive implements DriveApi {
+  files = new Map<string, DriveFile>();
+  contents = new Map<string, string>();
+  calls: string[] = [];
+  /** Lists newest first, as Drive may: no order is promised. */
+  reversed = false;
+  /** The next folder is made but its answer lost (a 503 after the commit). */
+  loseNextFolderAnswer = false;
+  private next = 1;
+
+  private ordered(files: DriveFile[]) {
+    return this.reversed ? files.reverse() : files;
+  }
+
+  add(file: Partial<DriveFile> & { name: string; parents: string[] }) {
+    const id = file.id ?? `f${this.next++}`;
+    const full: DriveFile = {
+      id,
+      mimeType: PDF_MIME,
+      trashed: false,
+      driveId: DRIVE,
+      appProperties: {},
+      ...file,
+    };
+    this.files.set(id, full);
+    return full;
+  }
+
+  folder(
+    name: string,
+    parent: string,
+    appProperties: Record<string, string> = {},
+  ) {
+    return this.add({
+      name,
+      parents: [parent],
+      mimeType: DRIVE_FOLDER_MIME,
+      appProperties,
+    });
+  }
+
+  async getFile(fileId: string) {
+    return this.files.get(fileId) ?? null;
+  }
+
+  async listChildren(folderId: string) {
+    this.calls.push(`list:${folderId}`);
+    return this.ordered(
+      [...this.files.values()].filter(
+        (file) => !file.trashed && file.parents.includes(folderId),
+      ),
+    );
+  }
+
+  async listByAppProperty(key: string, value: string) {
+    return this.ordered(
+      [...this.files.values()].filter(
+        (file) => !file.trashed && file.appProperties[key] === value,
+      ),
+    );
+  }
+
+  async createFolder(input: {
+    name: string;
+    parentId: string;
+    appProperties: Record<string, string>;
+  }) {
+    this.calls.push(`mkdir:${input.name}`);
+    const made = this.folder(input.name, input.parentId, input.appProperties);
+    if (this.loseNextFolderAnswer) {
+      this.loseNextFolderAnswer = false;
+      throw new DriveError("unavailable", 503);
+    }
+    return made;
+  }
+
+  async uploadFile(input: DriveUpload) {
+    this.calls.push(`upload:${input.name}`);
+    const file = this.add({
+      name: input.name,
+      parents: [input.parentId],
+      mimeType: input.mimeType,
+      appProperties: input.appProperties,
+    });
+    this.contents.set(file.id, input.body.toString());
+    return file;
+  }
+
+  async updateContent(
+    fileId: string,
+    input: {
+      mimeType: string;
+      body: Buffer;
+      appProperties: Record<string, string>;
+    },
+  ) {
+    const file = this.files.get(fileId)!;
+    this.calls.push(`update:${file.name}`);
+    file.appProperties = { ...file.appProperties, ...input.appProperties };
+    this.contents.set(fileId, input.body.toString());
+    return file;
+  }
+
+  async updateMetadata(
+    fileId: string,
+    input: { name?: string; addParents?: string[]; removeParents?: string[] },
+  ) {
+    const file = this.files.get(fileId)!;
+    this.calls.push(`meta:${file.name}->${input.name ?? file.name}`);
+    if (input.name !== undefined) file.name = input.name;
+    if (input.addParents || input.removeParents) {
+      file.parents = [
+        ...file.parents.filter((p) => !input.removeParents?.includes(p)),
+        ...(input.addParents ?? []),
+      ];
+    }
+    return file;
+  }
+
+  async getSharedDrive(driveId: string) {
+    return driveId === DRIVE ? { id: DRIVE, name: "Asamblea General" } : null;
+  }
+
+  /** The tree under a folder, as names, for assertions. */
+  tree(folderId: string, indent = ""): string[] {
+    return [...this.files.values()]
+      .filter((file) => !file.trashed && file.parents.includes(folderId))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .flatMap((file) =>
+        file.mimeType === DRIVE_FOLDER_MIME
+          ? [`${indent}${file.name}/`, ...this.tree(file.id, `${indent}  `)]
+          : [`${indent}${file.name}`],
+      );
+  }
+}
+
+class MemoryStore implements DriveFolderStore {
+  bindings = new Map<string, FolderBinding>();
+  async load() {
+    return new Map(this.bindings);
+  }
+  async save(binding: FolderBinding) {
+    this.bindings.set(binding.slot, binding);
+  }
+  async remove(slot: string) {
+    this.bindings.delete(slot);
+  }
+}
+
+function setup() {
+  const api = new FakeDrive();
+  const root = api.folder("80.ª AGO", "drive-root");
+  const convocation = api.folder("01. Convocatorias", root.id);
+  const documentation = api.folder("02. Documentación", root.id);
+  const store = new MemoryStore();
+  const run = (
+    plan: DrivePlan,
+    options: {
+      dryRun?: boolean;
+      missing?: string[];
+      guard?: () => Promise<void>;
+      convocationFolderId?: string;
+      documentationFolderId?: string;
+    } = {},
+  ) =>
+    syncDrive({
+      assemblyId: "assembly1",
+      convocationFolderId: options.convocationFolderId ?? convocation.id,
+      documentationFolderId: options.documentationFolderId ?? documentation.id,
+      plan,
+      api,
+      store,
+      dryRun: options.dryRun,
+      guard: options.guard,
+      readPiece: async (spec: DriveFileSpec) =>
+        options.missing?.includes(spec.slot) ? null : Buffer.from(spec.key),
+    });
+  return { api, root, convocation, documentation, store, run };
+}
+
+describe("syncDrive", () => {
+  it("makes the folders, uploads every file with its marks, then does nothing", async () => {
+    const { api, root, run } = setup();
+    const first = await run(drivePlan());
+    expect(first.summary).toMatchObject({
+      files: 5,
+      created: 5,
+      foldersCreated: 4,
+      updated: 0,
+      retired: 0,
+    });
+    expect(api.tree(root.id)).toEqual([
+      "01. Convocatorias/",
+      "  80AGO_Convocatoria_202611.pdf",
+      "  80AGO_ODD_202611.pdf",
+      "02. Documentación/",
+      "  1. Aprobación de Resoluciones./",
+      "    1. Resolución sobre becas./",
+      "      80AGO_RES_4_Resolución_sobre_becas.docx",
+      "      80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "      Enmiendas/",
+      "        1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+      "  2. Ruegos y preguntas./",
+    ]);
+    const amendmentFile = [...api.files.values()].find(
+      (file) => file.mimeType === PDF_MIME && file.name.includes("Enmienda"),
+    )!;
+    expect(amendmentFile.appProperties).toMatchObject({
+      [PROPERTY_ASSEMBLY]: "assembly1",
+      [PROPERTY_SLOT]: "amendment:am1",
+    });
+    expect(amendmentFile.appProperties[PROPERTY_KEY]).toBeTruthy();
+
+    api.calls = [];
+    const second = await run(drivePlan());
+    expect(second.operations).toEqual([]);
+    expect(api.calls.filter((call) => !call.startsWith("list:"))).toEqual([]);
+  });
+
+  it("uploads a new revision of the same file when its content changes, and renames it", async () => {
+    const { api, run } = setup();
+    await run(drivePlan());
+    const before = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "document:doc1:base:pdf",
+    )!;
+    const changed = source({
+      documents: [
+        document({
+          title: "Resolución sobre becas y ayudas",
+          baseVersionId: "v-2",
+        }),
+      ],
+    });
+    const result = await run(drivePlan(changed));
+    const after = api.files.get(before.id)!;
+    expect(after.name).toBe("80AGO_RES_4_Resolución_sobre_becas_y_ayudas.pdf");
+    expect(result.operations).toContainEqual({
+      kind: "update",
+      slot: "document:doc1:base:pdf",
+      name: after.name,
+    });
+    expect(result.operations).toContainEqual({
+      kind: "rename",
+      slot: "document:doc1:base:pdf",
+      name: after.name,
+    });
+    // Still one file for the slot.
+    expect(
+      [...api.files.values()].filter(
+        (file) =>
+          file.appProperties[PROPERTY_SLOT] === "document:doc1:base:pdf",
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("renames a renumbered item's folder it made", async () => {
+    const { api, run } = setup();
+    await run(drivePlan());
+    const renumbered = source();
+    renumbered.items[2] = { ...renumbered.items[2]!, numbering: "3" };
+    const result = await run(drivePlan(renumbered));
+    // The convocatoria and the agenda list the items: new revisions too.
+    expect(result.operations).toEqual([
+      {
+        kind: "folder_rename",
+        slot: "item:item-2",
+        name: "3. Ruegos y preguntas.",
+      },
+      {
+        kind: "update",
+        slot: "convocation",
+        name: "80AGO_Convocatoria_202611.pdf",
+      },
+      { kind: "update", slot: "agenda", name: "80AGO_ODD_202611.pdf" },
+    ]);
+    expect(result.summary).toMatchObject({ foldersUpdated: 1, updated: 2 });
+    expect(
+      [...api.files.values()].some(
+        (file) => file.name === "3. Ruegos y preguntas.",
+      ),
+    ).toBe(true);
+  });
+
+  it("retires a file whose slot left the plan into «Retirados», and brings it back", async () => {
+    const { api, run } = setup();
+    const both = source({
+      documents: [
+        document({
+          amendments: [
+            amendment(),
+            amendment({ id: "am2", number: 2, code: "UGR2" }),
+          ],
+        }),
+      ],
+    });
+    await run(drivePlan(both));
+    const withdrawn = source({
+      documents: [
+        document({
+          amendments: [amendment({ id: "am2", number: 2, code: "UGR2" })],
+        }),
+      ],
+    });
+    const result = await run(drivePlan(withdrawn));
+    expect(result.summary.retired).toBe(1);
+    const file = [...api.files.values()].find(
+      (f) => f.appProperties[PROPERTY_SLOT] === "amendment:am1",
+    )!;
+    const retired = api.files.get(file.parents[0]!)!;
+    expect(retired.name).toBe(RETIRED_FOLDER_NAME);
+    expect(retired.appProperties[PROPERTY_SLOT]).toMatch(/^retired:/);
+
+    // A second run leaves it where it is.
+    expect((await run(drivePlan(withdrawn))).summary.retired).toBe(0);
+
+    // Back in the plan: moved back to its folder.
+    const back = await run(drivePlan(both));
+    expect(back.operations).toContainEqual({
+      kind: "move",
+      slot: "amendment:am1",
+      name: "1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+    });
+    expect(api.files.get(file.parents[0]!)!.name).toBe("Enmiendas");
+  });
+
+  it("leaves a person's file of the same name alone and never touches their files", async () => {
+    const { api, convocation, run } = setup();
+    const human = api.add({
+      name: "80AGO_Convocatoria_202611.pdf",
+      parents: [convocation.id],
+    });
+    const other = api.add({ name: "Notas.pdf", parents: [convocation.id] });
+    const result = await run(drivePlan());
+    expect(result.operations).toContainEqual({
+      kind: "covered",
+      slot: "convocation",
+      name: "80AGO_Convocatoria_202611.pdf",
+    });
+    expect(result.summary.covered).toBe(1);
+    expect(api.calls).not.toContain("upload:80AGO_Convocatoria_202611.pdf");
+    expect(api.files.get(human.id)).toMatchObject({
+      parents: [convocation.id],
+      appProperties: {},
+    });
+    expect(api.files.get(other.id)!.parents).toEqual([convocation.id]);
+  });
+
+  it("adopts the folder a person made for an item, as it is, and finds another if it goes", async () => {
+    const { api, documentation, store, run } = setup();
+    const theirs = api.folder(
+      "1. Aprobacion de resoluciones",
+      documentation.id,
+    );
+    const result = await run(drivePlan());
+    expect(result.operations).toContainEqual({
+      kind: "folder_adopt",
+      slot: "item:item-1",
+      name: "1. Aprobación de Resoluciones.",
+      folderName: "1. Aprobacion de resoluciones",
+    });
+    expect(store.bindings.get("item:item-1")).toMatchObject({
+      folderId: theirs.id,
+      adopted: true,
+    });
+    // Never renamed.
+    expect(api.files.get(theirs.id)!.name).toBe(
+      "1. Aprobacion de resoluciones",
+    );
+
+    // Deleted by a person: made again by the platform.
+    api.files.get(theirs.id)!.trashed = true;
+    const again = await run(drivePlan());
+    expect(again.operations).toContainEqual({
+      kind: "folder_create",
+      slot: "item:item-1",
+      name: "1. Aprobación de Resoluciones.",
+    });
+    expect(store.bindings.get("item:item-1")?.adopted).toBe(false);
+  });
+
+  it("puts back a file a person moved or renamed, and uploads one deleted", async () => {
+    const { api, root, run } = setup();
+    await run(drivePlan());
+    const agenda = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "agenda",
+    )!;
+    agenda.name = "otro nombre.pdf";
+    agenda.parents = [root.id];
+    const docx = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "document:doc1:base:docx",
+    )!;
+    docx.trashed = true;
+    const result = await run(drivePlan());
+    expect(result.operations).toEqual(
+      expect.arrayContaining([
+        { kind: "move", slot: "agenda", name: "80AGO_ODD_202611.pdf" },
+        {
+          kind: "upload",
+          slot: "document:doc1:base:docx",
+          name: "80AGO_RES_4_Resolución_sobre_becas.docx",
+        },
+      ]),
+    );
+  });
+
+  it("retires a second copy of one slot", async () => {
+    const { api, convocation, run } = setup();
+    await run(drivePlan());
+    const original = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "agenda",
+    )!;
+    // Two copies alike: the one with the lower id stays.
+    api.add({
+      id: "zz-twin",
+      name: original.name,
+      parents: [convocation.id],
+      appProperties: { ...original.appProperties },
+    });
+    const result = await run(drivePlan());
+    expect(result.summary.retired).toBe(1);
+    expect(api.files.get(original.id)!.parents).toEqual([convocation.id]);
+  });
+
+  it("keeps the copy in place when a second one is listed first, run after run", async () => {
+    const { api, convocation, run } = setup();
+    await run(drivePlan());
+    const original = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "agenda",
+    )!;
+    // An older copy, listed first and with the lower id: the current one
+    // stays all the same.
+    const twin = api.add({
+      id: "aa-twin",
+      name: original.name,
+      parents: [convocation.id],
+      appProperties: { ...original.appProperties, [PROPERTY_KEY]: "old" },
+    });
+    api.reversed = true;
+    const first = await run(drivePlan());
+    expect(first.summary.retired).toBe(1);
+    expect(api.files.get(original.id)!.parents).toEqual([convocation.id]);
+    expect(api.files.get(twin.parents[0]!)!.name).toBe(RETIRED_FOLDER_NAME);
+    for (const reversed of [false, true]) {
+      api.reversed = reversed;
+      api.calls = [];
+      const again = await run(drivePlan());
+      expect(again.operations).toEqual([]);
+      expect(api.files.get(original.id)!.parents).toEqual([convocation.id]);
+    }
+  });
+
+  it("counts a file renamed where it is", async () => {
+    const { api, run } = setup();
+    await run(drivePlan());
+    const agenda = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "agenda",
+    )!;
+    agenda.name = "otro.pdf";
+    const result = await run(drivePlan());
+    expect(result.operations).toEqual([
+      { kind: "rename", slot: "agenda", name: "80AGO_ODD_202611.pdf" },
+    ]);
+    expect(result.summary).toMatchObject({ renamed: 1, moved: 0 });
+  });
+
+  it("retires a folder it made that no item uses, under a name with no title, and brings it back", async () => {
+    const { api, documentation, store, run } = setup();
+    await run(drivePlan());
+    const folder = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "item:item-2",
+    )!;
+    const without = source();
+    without.items = without.items.filter((item) => item.id !== "item-2");
+    const result = await run(drivePlan(without));
+    expect(result.operations).toContainEqual({
+      kind: "folder_retire",
+      slot: "item:item-2",
+      name: RETIRED_ITEM_FOLDER_NAME,
+    });
+    expect(result.summary.foldersRetired).toBe(1);
+    expect(api.files.get(folder.id)!.name).toBe(RETIRED_ITEM_FOLDER_NAME);
+    const retired = api.files.get(api.files.get(folder.id)!.parents[0]!)!;
+    expect(retired).toMatchObject({
+      name: RETIRED_FOLDER_NAME,
+      parents: [documentation.id],
+    });
+    expect(store.bindings.has("item:item-2")).toBe(false);
+    expect((await run(drivePlan(without))).summary.foldersRetired).toBe(0);
+
+    const back = await run(drivePlan());
+    expect(back.operations).toEqual(
+      expect.arrayContaining([
+        {
+          kind: "folder_rename",
+          slot: "item:item-2",
+          name: "2. Ruegos y preguntas.",
+        },
+        {
+          kind: "folder_move",
+          slot: "item:item-2",
+          name: "2. Ruegos y preguntas.",
+        },
+      ]),
+    );
+    expect(api.files.get(folder.id)!.parents).toEqual([documentation.id]);
+  });
+
+  it("lets an item made again find the person's folder another had taken", async () => {
+    const { api, documentation, store, run } = setup();
+    const theirs = api.folder("2. Ruegos y preguntas", documentation.id);
+    await run(drivePlan());
+    expect(store.bindings.get("item:item-2")?.folderId).toBe(theirs.id);
+    const remade = source();
+    remade.items[2] = { ...remade.items[2]!, id: "item-2b" };
+    const result = await run(drivePlan(remade));
+    expect(result.operations).toContainEqual({
+      kind: "folder_adopt",
+      slot: "item:item-2b",
+      name: "2. Ruegos y preguntas.",
+      folderName: "2. Ruegos y preguntas",
+    });
+    expect(store.bindings.has("item:item-2")).toBe(false);
+  });
+
+  it("bound to another folder, leaves the old one's folders where they are", async () => {
+    const { api, store, run } = setup();
+    await run(drivePlan());
+    const oldItem = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "item:item-1",
+    )!;
+    const oldParents = [...oldItem.parents];
+    // Rebound: the bindings are forgotten (bindAssemblyDrive).
+    store.bindings.clear();
+    const root = api.folder("80.ª AGO (buena)", "drive-root");
+    const convocation = api.folder("01. Convocatorias", root.id);
+    const documentation = api.folder("02. Documentación", root.id);
+    const theirs = api.folder(
+      "1. Aprobación de Resoluciones",
+      documentation.id,
+    );
+    const result = await run(drivePlan(), {
+      convocationFolderId: convocation.id,
+      documentationFolderId: documentation.id,
+    });
+    expect(result.operations).toContainEqual({
+      kind: "folder_adopt",
+      slot: "item:item-1",
+      name: "1. Aprobación de Resoluciones.",
+      folderName: "1. Aprobación de Resoluciones",
+    });
+    expect(api.files.get(oldItem.id)!.parents).toEqual(oldParents);
+    expect(
+      result.operations.filter((op) => op.kind.startsWith("folder_retire")),
+    ).toEqual([]);
+    // The files the slots still need are moved in, not uploaded twice.
+    expect(result.summary.created).toBe(0);
+    expect(api.tree(theirs.id)).toContain(
+      "  80AGO_RES_4_Resolución_sobre_becas.pdf",
+    );
+  });
+
+  it("lets a person's file of the same name stand for a slot the platform has a copy of elsewhere", async () => {
+    const { api, store, run } = setup();
+    await run(drivePlan());
+    const oldPdf = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "document:doc1:base:pdf",
+    )!;
+    const oldParents = [...oldPdf.parents];
+    store.bindings.clear();
+    const root = api.folder("80.ª AGO (buena)", "drive-root");
+    const convocation = api.folder("01. Convocatorias", root.id);
+    const documentation = api.folder("02. Documentación", root.id);
+    const item = api.folder("1. Aprobación de Resoluciones", documentation.id);
+    const sub = api.folder("1. Resolución sobre becas", item.id);
+    const theirs = api.add({
+      name: "80AGO_RES_4_Resolución_sobre_becas.pdf",
+      parents: [sub.id],
+    });
+    const result = await run(drivePlan(), {
+      convocationFolderId: convocation.id,
+      documentationFolderId: documentation.id,
+    });
+    expect(result.operations).toContainEqual({
+      kind: "covered",
+      slot: "document:doc1:base:pdf",
+      name: "80AGO_RES_4_Resolución_sobre_becas.pdf",
+    });
+    expect(
+      result.operations.filter((op) => op.slot === "document:doc1:base:pdf"),
+    ).toHaveLength(1);
+    expect(api.files.get(oldPdf.id)!.parents).toEqual(oldParents);
+    expect(api.files.get(theirs.id)!.parents).toEqual([sub.id]);
+  });
+
+  it("retires what it put in a person's folder once its item leaves, and leaves the folder", async () => {
+    const { api, documentation, run } = setup();
+    const theirs = api.folder("2. Ruegos y preguntas", documentation.id);
+    const extra = source();
+    extra.items[2] = { ...extra.items[2]!, automaticFor: "doc2" };
+    extra.documents = [
+      document(),
+      document({
+        id: "doc2",
+        agendaItemId: "item-2",
+        title: "Moción",
+        reference: "MOC 1",
+        amendments: [amendment({ id: "am9", number: 9, code: "UCO1" })],
+      }),
+    ];
+    await run(drivePlan(extra));
+    const inside = () =>
+      [...api.files.values()].filter((file) =>
+        file.parents.includes(theirs.id),
+      );
+    expect(
+      inside()
+        .map((file) => file.name)
+        .sort(),
+    ).toEqual([
+      "80AGO_MOC_1_Moción.docx",
+      "80AGO_MOC_1_Moción.pdf",
+      "Enmiendas",
+    ]);
+    // The item leaves the agenda with its document.
+    const result = await run(drivePlan());
+    expect(result.summary).toMatchObject({ retired: 2, foldersRetired: 1 });
+    expect(inside().map((file) => file.name)).toEqual([RETIRED_FOLDER_NAME]);
+    expect(api.files.get(theirs.id)).toMatchObject({
+      name: "2. Ruegos y preguntas",
+      parents: [documentation.id],
+    });
+    expect((await run(drivePlan())).operations).toEqual([]);
+  });
+
+  it("shows in a dry run the files it would move into a folder still to make", async () => {
+    const { api, run } = setup();
+    await run(drivePlan());
+    const before = api.files.size;
+    const moved = source();
+    moved.items.push({
+      id: "item-3",
+      parentId: null,
+      numbering: "3",
+      title: "Otro punto",
+      depth: 0,
+      automaticFor: null,
+      documents: [],
+    });
+    moved.documents = [document({ agendaItemId: "item-3" })];
+    const preview = await run(drivePlan(moved), { dryRun: true });
+    expect(preview.operations).toContainEqual({
+      kind: "move",
+      slot: "document:doc1:base:pdf",
+      name: "80AGO_RES_4_Resolución_sobre_becas.pdf",
+    });
+    // Nothing written: only reads.
+    expect(api.files.size).toBe(before);
+  });
+
+  it("never makes a second folder when the answer to the first was lost", async () => {
+    const { api, documentation, run } = setup();
+    api.loseNextFolderAnswer = true;
+    await run(drivePlan());
+    const made = [...api.files.values()].filter(
+      (file) => file.appProperties[PROPERTY_SLOT] === "item:item-1",
+    );
+    expect(made).toHaveLength(1);
+    expect(made[0]!.parents).toEqual([documentation.id]);
+  });
+
+  it("stops before writing once the assembly is no longer bound", async () => {
+    const { api, run } = setup();
+    const before = api.files.size;
+    await expect(
+      run(drivePlan(), {
+        guard: async () => {
+          throw new DriveSyncAborted();
+        },
+      }),
+    ).rejects.toBeInstanceOf(DriveSyncAborted);
+    expect(api.files.size).toBe(before);
+  });
+
+  it("reports a piece missing on disk and uploads nothing for it", async () => {
+    const { api, run } = setup();
+    const result = await run(drivePlan(), { missing: ["agenda"] });
+    expect(result.operations).toContainEqual({
+      kind: "missing",
+      slot: "agenda",
+      name: "80AGO_ODD_202611.pdf",
+    });
+    expect(api.calls).not.toContain("upload:80AGO_ODD_202611.pdf");
+  });
+
+  it("only reads in a dry run, and answers what it would do", async () => {
+    const { api, store, run } = setup();
+    const before = api.files.size;
+    const result = await run(drivePlan(), { dryRun: true });
+    expect(api.files.size).toBe(before);
+    expect(store.bindings.size).toBe(0);
+    expect(api.calls.filter((call) => !call.startsWith("list:"))).toEqual([]);
+    expect(result.summary).toMatchObject({ created: 5, foldersCreated: 4 });
+    expect(result.operations.filter((op) => op.kind === "upload")).toHaveLength(
+      5,
+    );
+  });
+});
+
+describe("assertBoundFolders", () => {
+  it("refuses a folder gone or outside the configured shared drive", async () => {
+    const api = new FakeDrive();
+    const inside = api.folder("a", "x");
+    const outside = api.add({
+      name: "b",
+      parents: ["y"],
+      mimeType: DRIVE_FOLDER_MIME,
+      driveId: "other",
+    });
+    const gone = api.folder("c", "x");
+    gone.trashed = true;
+    await expect(
+      assertBoundFolders(api, DRIVE, [inside.id]),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertBoundFolders(api, DRIVE, [outside.id]),
+    ).rejects.toMatchObject({
+      code: "outside_drive",
+    });
+    await expect(
+      assertBoundFolders(api, DRIVE, [gone.id]),
+    ).rejects.toMatchObject({
+      code: "folder_missing",
+    });
+    await expect(
+      assertBoundFolders(api, DRIVE, ["nope"]),
+    ).rejects.toBeInstanceOf(DriveError);
+  });
+});
+
+// Client ----------------------------------------------------------------------------
+
+const config = {
+  clientId: "client",
+  clientSecret: "secret",
+  refreshToken: "refresh",
+  sharedDriveId: DRIVE,
+};
+
+function json(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+}
+
+function fakeFetch(handler: (url: URL, init: RequestInit) => Response) {
+  const calls: { url: URL; init: RequestInit }[] = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    calls.push({ url, init: init ?? {} });
+    return handler(url, init ?? {});
+  }) as typeof globalThis.fetch;
+  return { fetch, calls };
+}
+
+describe("DriveRestClient", () => {
+  const sleep = async () => {};
+
+  it("asks for a token once and lists the shared drive, page by page", async () => {
+    const { fetch, calls } = fakeFetch((url) => {
+      if (url.hostname === "oauth2.googleapis.com") {
+        return json({ access_token: "tok", expires_in: 3600 });
+      }
+      return url.searchParams.get("pageToken")
+        ? json({ files: [{ id: "b", name: "B", parents: ["p"] }] })
+        : json({
+            files: [{ id: "a", name: "A", parents: ["p"] }],
+            nextPageToken: "n",
+          });
+    });
+    const client = new DriveRestClient(config, { fetch, sleep });
+    const files = await client.listChildren("p'1");
+    expect(files.map((file) => file.id)).toEqual(["a", "b"]);
+    await client.listChildren("p");
+    const tokenCalls = calls.filter(
+      (c) => c.url.hostname === "oauth2.googleapis.com",
+    );
+    expect(tokenCalls).toHaveLength(1);
+    const list = calls.find((c) => c.url.pathname.endsWith("/files"))!;
+    expect(list.url.searchParams.get("q")).toBe(
+      `${driveQueryString("p'1")} in parents and trashed = false`,
+    );
+    expect(list.url.searchParams.get("q")).toContain("'p\\'1'");
+    expect(list.url.searchParams.get("supportsAllDrives")).toBe("true");
+    expect(list.url.searchParams.get("corpora")).toBe("drive");
+    expect(list.url.searchParams.get("driveId")).toBe(DRIVE);
+    expect((list.init.headers as Record<string, string>).Authorization).toBe(
+      "Bearer tok",
+    );
+  });
+
+  it("retries Google's limits and outages, and gives up with a code", async () => {
+    let attempts = 0;
+    const { fetch } = fakeFetch((url) => {
+      if (url.hostname === "oauth2.googleapis.com")
+        return json({ access_token: "tok" });
+      attempts += 1;
+      if (attempts === 1) return json({}, 503);
+      if (attempts === 2) {
+        return json(
+          { error: { errors: [{ reason: "userRateLimitExceeded" }] } },
+          403,
+        );
+      }
+      return json({
+        id: "f",
+        name: "F",
+        mimeType: DRIVE_FOLDER_MIME,
+        driveId: DRIVE,
+      });
+    });
+    const client = new DriveRestClient(config, { fetch, sleep });
+    expect((await client.getFile("f"))?.driveId).toBe(DRIVE);
+    expect(attempts).toBe(3);
+
+    const down = new DriveRestClient(config, {
+      fetch: fakeFetch((url) =>
+        url.hostname === "oauth2.googleapis.com"
+          ? json({ access_token: "tok" })
+          : json({}, 500),
+      ).fetch,
+      sleep,
+    });
+    await expect(down.getFile("f")).rejects.toMatchObject({
+      code: "unavailable",
+      transient: true,
+    });
+  });
+
+  it("does not retry a refusal, and reads a missing file as null", async () => {
+    let attempts = 0;
+    const { fetch } = fakeFetch((url) => {
+      if (url.hostname === "oauth2.googleapis.com")
+        return json({ access_token: "tok" });
+      attempts += 1;
+      return url.pathname.endsWith("/gone")
+        ? json({}, 404)
+        : json(
+            { error: { errors: [{ reason: "insufficientFilePermissions" }] } },
+            403,
+          );
+    });
+    const client = new DriveRestClient(config, { fetch, sleep });
+    expect(await client.getFile("gone")).toBeNull();
+    await expect(
+      client.updateMetadata("x", { name: "y" }),
+    ).rejects.toMatchObject({ code: "forbidden", transient: false });
+    expect(attempts).toBe(2);
+  });
+
+  it("never sends a folder's creation twice, and asks by the client's own marks", async () => {
+    let posts = 0;
+    const { fetch, calls } = fakeFetch((url, init) => {
+      if (url.hostname === "oauth2.googleapis.com") {
+        return json({ access_token: "tok" });
+      }
+      if (init.method === "POST") {
+        posts += 1;
+        return json({}, 503);
+      }
+      return json({ files: [] });
+    });
+    const client = new DriveRestClient(config, { fetch, sleep });
+    await expect(
+      client.createFolder({ name: "x", parentId: "p", appProperties: {} }),
+    ).rejects.toMatchObject({ code: "unavailable", transient: true });
+    expect(posts).toBe(1);
+    await client.listByAppProperty("creupAssembly", "a1");
+    const list = calls.at(-1)!;
+    expect(list.url.searchParams.get("q")).toBe(
+      "appProperties has { key='creupAssembly' and value='a1' } and trashed = false",
+    );
+    expect(list.url.searchParams.get("fields")).toContain("appProperties");
+  });
+
+  it("reads a revoked refresh token as unauthorized", async () => {
+    const { fetch } = fakeFetch(() => json({ error: "invalid_grant" }, 400));
+    const client = new DriveRestClient(config, { fetch, sleep });
+    await expect(client.getFile("f")).rejects.toMatchObject({
+      code: "unauthorized",
+    });
+  });
+
+  it("uploads in two steps, sending the bytes only to Google's upload address", async () => {
+    const session =
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=xyz";
+    const { fetch, calls } = fakeFetch((url, init) => {
+      if (url.hostname === "oauth2.googleapis.com")
+        return json({ access_token: "tok" });
+      if (init.method === "POST")
+        return new Response(null, {
+          status: 200,
+          headers: { location: session },
+        });
+      return json({
+        id: "new",
+        name: "a.pdf",
+        parents: ["p"],
+        appProperties: { k: "v" },
+      });
+    });
+    const client = new DriveRestClient(config, { fetch, sleep });
+    const file = await client.uploadFile({
+      name: "a.pdf",
+      parentId: "p",
+      mimeType: PDF_MIME,
+      appProperties: { k: "v" },
+      body: Buffer.from("%PDF"),
+    });
+    expect(file.id).toBe("new");
+    const [start, put] = calls.filter(
+      (c) => c.url.hostname !== "oauth2.googleapis.com",
+    );
+    expect(start!.url.searchParams.get("uploadType")).toBe("resumable");
+    expect(JSON.parse(String(start!.init.body))).toEqual({
+      name: "a.pdf",
+      parents: ["p"],
+      mimeType: PDF_MIME,
+      appProperties: { k: "v" },
+    });
+    expect(put!.init.method).toBe("PUT");
+    expect(put!.url.searchParams.get("upload_id")).toBe("xyz");
+
+    const evil = new DriveRestClient(config, {
+      fetch: fakeFetch((url, init) =>
+        url.hostname === "oauth2.googleapis.com"
+          ? json({ access_token: "tok" })
+          : init.method === "POST"
+            ? new Response(null, {
+                headers: { location: "https://evil.example/upload" },
+              })
+            : json({}),
+      ).fetch,
+      sleep,
+    });
+    await expect(
+      evil.uploadFile({
+        name: "a.pdf",
+        parentId: "p",
+        mimeType: PDF_MIME,
+        appProperties: {},
+        body: Buffer.from("x"),
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
+});

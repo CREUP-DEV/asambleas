@@ -1,0 +1,254 @@
+import { sql } from "drizzle-orm";
+import type { Job, PgBoss } from "pg-boss";
+import { z } from "zod/v4";
+import { db } from "../../db";
+import { ASSEMBLY_TIME_ZONE } from "../../../shared/utils/calendar";
+import type { LiveMessage } from "../domain/events";
+import { logError, logInfo, logWarn } from "../core/logger";
+import { errorSummary } from "../errors";
+import { getExportQueue } from "../export/queue";
+import { readDriveConfig } from "./config";
+import { DriveError } from "./client";
+import { DriveSyncAborted } from "./sync";
+import {
+  DRIVE_IGNORED_ENTITIES,
+  recordDriveFailure,
+  runDriveSync,
+} from "./service";
+
+/**
+ * When the copy in Drive runs: one pg-boss job per assembly, on the export
+ * queue's instance.
+ *
+ * - A committed change of a bound assembly (the live hub) queues it a few
+ *   minutes later, so a burst of changes is one sync.
+ * - Every hour a check queues the assemblies whose copy may be behind: a
+ *   change since the last sync that finished (the events table, so a
+ *   restart or a lost notice loses nothing), a failure, the agenda turned
+ *   final by its date (no event says so), never synced.
+ * - While the package still renders pieces the job comes back by itself.
+ *
+ * `stately` with the assembly as singletonKey: one sync per assembly
+ * running and one waiting, which reads the latest state when it starts.
+ */
+
+export const DRIVE_SYNC_QUEUE = "drive-sync";
+export const DRIVE_RECONCILE_QUEUE = "drive-sync-reconcile";
+/** Every hour, at minute 17. */
+export const DRIVE_RECONCILE_CRON = "17 * * * *";
+/** The quiet spell after a change before the sync starts. */
+export const DRIVE_SYNC_DELAY_SECONDS = 180;
+/** How soon a job waiting for the package looks again, and how often. */
+const PACKAGE_WAIT_SECONDS = 90;
+const PACKAGE_WAITS_MAX = 40;
+
+const driveSyncJobSchema = z.object({
+  assemblyId: z.string().min(1),
+  /** Times it came back waiting for the package. */
+  waits: z.number().int().min(0).default(0),
+});
+type DriveSyncJobData = z.infer<typeof driveSyncJobSchema>;
+
+/**
+ * Queues a sync of the assembly. Never throws: a sync that could not be
+ * queued comes with the hourly check.
+ */
+export async function enqueueDriveSync(
+  assemblyId: string,
+  options: { delaySeconds?: number; waits?: number; boss?: PgBoss } = {},
+): Promise<void> {
+  if (!readDriveConfig()) return;
+  try {
+    const boss = options.boss ?? (await getExportQueue());
+    await boss.send(
+      DRIVE_SYNC_QUEUE,
+      { assemblyId, waits: options.waits ?? 0 } satisfies DriveSyncJobData,
+      {
+        singletonKey: assemblyId,
+        startAfter: options.delaySeconds ?? 0,
+      },
+    );
+  } catch (error) {
+    logError("drive.queue", errorSummary(error), { action: "enqueue" });
+  }
+}
+
+// Live trigger --------------------------------------------------------------------
+
+const ignored = new Set<string>(DRIVE_IGNORED_ENTITIES);
+const pending = new Map<string, ReturnType<typeof setTimeout>>();
+/** The in-process wait before queueing (one query per burst, not per event). */
+const KICK_DELAY_MS = 20_000;
+
+/**
+ * A committed change: the assembly's sync is queued once the burst it
+ * belongs to settles. The first event starts the wait and later ones join
+ * it, so a session's steady stream of changes still syncs.
+ */
+export function onDriveLiveMessage(message: LiveMessage): void {
+  if (ignored.has(message.entityType) || message.type === "live_changed") {
+    return;
+  }
+  if (pending.has(message.assemblyId)) return;
+  const timer = setTimeout(() => {
+    pending.delete(message.assemblyId);
+    void kick(message.assemblyId).catch((error) =>
+      logError("drive.queue", errorSummary(error), { action: "kick" }),
+    );
+  }, KICK_DELAY_MS);
+  timer.unref?.();
+  pending.set(message.assemblyId, timer);
+}
+
+async function kick(assemblyId: string): Promise<void> {
+  const rows = await db.execute<{ bound: boolean }>(
+    sql`select exists (select 1 from drive_assemblies where assembly_id = ${assemblyId}) as bound`,
+  );
+  if (!rows.rows[0]?.bound) return;
+  await enqueueDriveSync(assemblyId, {
+    delaySeconds: DRIVE_SYNC_DELAY_SECONDS,
+  });
+}
+
+export function stopDriveKicks(): void {
+  for (const timer of pending.values()) clearTimeout(timer);
+  pending.clear();
+}
+
+// Hourly check --------------------------------------------------------------------
+
+/** The bound assemblies whose copy may be behind. */
+export async function assembliesBehind(): Promise<string[]> {
+  const ignoredList = sql.join(
+    DRIVE_IGNORED_ENTITIES.map((entity) => sql`${entity}`),
+    sql`, `,
+  );
+  const rows = await db.execute<{ assembly_id: string }>(sql`
+    select d.assembly_id
+    from drive_assemblies d
+    where d.synced_at is null
+      or d.failures > 0
+      or exists (
+        select 1 from events e
+        where e.assembly_id = d.assembly_id
+          and e.entity_type not in (${ignoredList})
+          and e.created_at > coalesce(d.synced_through, '-infinity'::timestamptz)
+      )
+      or exists (
+        select 1 from assembly_milestones m
+        where m.assembly_id = d.assembly_id
+          and m.key = 'agenda_final'
+          and m.at <= now()
+          and m.at > d.synced_at
+      )
+  `);
+  return rows.rows.map((row) => row.assembly_id);
+}
+
+// Worker ----------------------------------------------------------------------------
+
+async function processDriveSyncJob(
+  boss: PgBoss,
+  data: DriveSyncJobData,
+): Promise<void> {
+  let outcome;
+  try {
+    outcome = await runDriveSync(data.assemblyId);
+  } catch (error) {
+    if (error instanceof DriveSyncAborted) {
+      // Unbound, or bound elsewhere, while it ran: the new binding queues
+      // its own sync.
+      logInfo("drive.sync", { assemblyId: data.assemblyId, aborted: true });
+      return;
+    }
+    if (error instanceof DriveError) {
+      await recordDriveFailure(data.assemblyId, error.code);
+      logWarn("drive.sync", {
+        assemblyId: data.assemblyId,
+        code: error.code,
+        status: error.status,
+      });
+      // Google's limits and outages are tried again by pg-boss; a refusal
+      // (credentials, a folder gone) waits for the hourly check.
+      if (error.transient) throw error;
+      return;
+    }
+    await recordDriveFailure(data.assemblyId, "error").catch(() => undefined);
+    throw error;
+  }
+  if (outcome.status === "waiting") {
+    if (data.waits >= PACKAGE_WAITS_MAX) {
+      await recordDriveFailure(data.assemblyId, "unavailable");
+      logWarn("drive.sync", {
+        assemblyId: data.assemblyId,
+        reason: "package never ready",
+      });
+      return;
+    }
+    await enqueueDriveSync(data.assemblyId, {
+      boss,
+      delaySeconds: PACKAGE_WAIT_SECONDS,
+      waits: data.waits + 1,
+    });
+  }
+}
+
+/**
+ * Creates the queues (idempotent), schedules the hourly check and starts
+ * both workers. Without the configuration nothing is scheduled, and a
+ * schedule left from before is taken away.
+ */
+export async function startDriveSync(boss: PgBoss): Promise<void> {
+  await boss.createQueue(DRIVE_SYNC_QUEUE, {
+    policy: "stately",
+    retryLimit: 3,
+    retryDelay: 120,
+    retryBackoff: true,
+    // The first copy of a large assembly uploads hundreds of files.
+    expireInSeconds: 3600,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  });
+  await boss.createQueue(DRIVE_RECONCILE_QUEUE, {
+    retryLimit: 1,
+    retryDelay: 300,
+    expireInSeconds: 600,
+    deleteAfterSeconds: 7 * 24 * 3600,
+  });
+  if (!readDriveConfig()) {
+    await boss.unschedule(DRIVE_RECONCILE_QUEUE);
+    logInfo("drive.queue", { message: "not configured" });
+    return;
+  }
+  await boss.schedule(DRIVE_RECONCILE_QUEUE, DRIVE_RECONCILE_CRON, null, {
+    tz: ASSEMBLY_TIME_ZONE,
+    missed: "once",
+  });
+  await boss.work<unknown>(
+    DRIVE_SYNC_QUEUE,
+    { batchSize: 1 },
+    async (jobs: Job<unknown>[]) => {
+      for (const job of jobs) {
+        const parsed = driveSyncJobSchema.safeParse(job.data);
+        if (!parsed.success) {
+          logWarn("drive.sync", { reason: "invalid job", jobId: job.id });
+          continue;
+        }
+        await processDriveSyncJob(boss, parsed.data);
+      }
+    },
+  );
+  await boss.work<unknown>(
+    DRIVE_RECONCILE_QUEUE,
+    { batchSize: 1, pollingIntervalSeconds: 60 },
+    async () => {
+      const behind = await assembliesBehind();
+      for (const assemblyId of behind) {
+        await enqueueDriveSync(assemblyId, { boss });
+      }
+      if (behind.length > 0) {
+        logInfo("drive.reconcile", { queued: behind.length });
+      }
+    },
+  );
+  logInfo("drive.queue", { message: "worker started" });
+}

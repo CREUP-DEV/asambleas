@@ -7447,6 +7447,12 @@
       "amendments": {
         "recode": "Codis de les esmenes recalculats"
       },
+      "drive": {
+        "bind": "Assemblea vinculada a la seua carpeta de Drive",
+        "unbind": "Assemblea desvinculada de la seua carpeta de Drive",
+        "sync": "Còpia en Drive actualitzada",
+        "sync_request": "Còpia en Drive demanada ara"
+      },
       "document_note": {
         "created": "Nota privada escrita",
         "updated": "Nota privada canviada",

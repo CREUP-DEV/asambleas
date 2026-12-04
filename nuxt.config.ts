@@ -102,6 +102,16 @@ const SEATING_SYNC_RATE_LIMIT = {
   interval: 300_000,
 };
 
+// The copy in Google Drive (bind, preview, sync, its status): each call but
+// the status reads or writes Google Drive with the server's account, whose
+// quota is shared by every assembly. Only those who manage assemblies call
+// them, a few at a time: a bucket of its own bounds the calls to Google
+// whatever the client does.
+const DRIVE_RATE_LIMIT = {
+  tokensPerInterval: 120,
+  interval: 300_000,
+};
+
 const routeRules = {
   "/admin/**": {
     headers: {
@@ -211,6 +221,21 @@ const routeRules = {
   "/api/assemblies/*/seating/sync": {
     security: {
       rateLimiter: SEATING_SYNC_RATE_LIMIT,
+    },
+  },
+  "/api/assemblies/*/drive": {
+    security: {
+      rateLimiter: DRIVE_RATE_LIMIT,
+    },
+  },
+  "/api/assemblies/*/drive/preview": {
+    security: {
+      rateLimiter: DRIVE_RATE_LIMIT,
+    },
+  },
+  "/api/assemblies/*/drive/sync": {
+    security: {
+      rateLimiter: DRIVE_RATE_LIMIT,
     },
   },
   "/api/uploads/avatars/*": {

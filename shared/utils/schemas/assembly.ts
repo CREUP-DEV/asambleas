@@ -168,6 +168,14 @@ export const agendaItemBodySchema = z.object({
 });
 
 /** DELETE of an item has no body: the confirmation travels in the query. */
+/**
+ * PUT .../drive: the assembly's folder in the shared drive, as its link
+ * («https://drive.google.com/drive/folders/<id>») or its bare id.
+ */
+export const driveBindSchema = z.object({
+  folder: z.string().trim().min(1).max(500),
+});
+
 /** DELETE of the signed convocatoria: `updatedAt` of the assembly, for the lock. */
 export const convocationDeleteQuerySchema = z.object({
   updatedAt: updatedAtSchema,

@@ -240,6 +240,13 @@ const SEATING_SYNC_RULES: Record<string, string> = {
     "/api/assemblies/*/seating/sync",
 };
 
+const DRIVE_RULES: Record<string, string> = {
+  "/api/assemblies/80-ago/drive": "/api/assemblies/*/drive",
+  "/api/assemblies/80-ago/drive/preview": "/api/assemblies/*/drive/preview",
+  "/api/assemblies/xk3j8q2m1n0p9o8i7u6y5t4r/drive/sync":
+    "/api/assemblies/*/drive/sync",
+};
+
 describe("rate limiter", () => {
   it.each(ROOM_PATHS)("is off for the room's API: %s", (path) => {
     const rules = resolveRules(path);
@@ -341,6 +348,18 @@ describe("rate limiter", () => {
       expect(resolveBucket(path)).toBe(rule);
     },
   );
+
+  it.each(Object.entries(DRIVE_RULES))(
+    "gives the copy in Drive, which calls Google, a bucket of its own: %s",
+    (path, rule) => {
+      expect(resolveRules(path).rateLimiter).toMatchObject({
+        tokensPerInterval: 120,
+        interval: 300_000,
+        driver: { name: "lruCache" },
+      });
+      expect(resolveBucket(path)).toBe(rule);
+    },
+  );
 });
 
 describe("request size limits", () => {
@@ -417,6 +436,7 @@ describe("xss validator", () => {
     ...Object.keys(SEATING_IMAGE_RULES),
     ...Object.keys(AVATAR_IMAGE_RULES),
     ...Object.keys(SEATING_SYNC_RULES),
+    ...Object.keys(DRIVE_RULES),
   ])("is off: %s", (path) => {
     expect(resolveRules(path).xssValidator).toBe(false);
   });

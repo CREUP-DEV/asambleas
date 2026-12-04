@@ -2868,6 +2868,31 @@ key, not retried; the process does not queue the same key again for 10
 minutes). It lays out the same definition (`package/documentPdf.ts`,
 `cleanDocumentDefinition`).
 
+### Copy in Google Drive
+
+The server keeps a copy of a bound assembly's documentation package
+(Spanish, editable, justified: only what is public) in the shared drive,
+with its own Google account (`DEPLOYMENT.md`, «Copia en Google Drive»;
+the rules are in AGENTS.md, «Copy in Google Drive»). All of these need
+`assembly:manage` and share a rate limiter bucket of their own
+(`DRIVE_RATE_LIMIT`, 120 per 5 minutes). Every answer is an
+`AssemblyDriveDto` (`configured`, `bound`, `folderUrl`, the times of the
+binding, the last sync and the last attempt, `lastError` and `failures`,
+and the last sync's counts in `summary`) except the preview's.
+
+| Method | Path                                       | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/assemblies/[assembly]/drive`         | The status.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| PUT    | `/api/assemblies/[assembly]/drive`         | `{ folder }` (`driveBindSchema`): the assembly's folder in the shared drive, as a link or an id. Its «01. Convocatoria(s)» and «02. Documentación» are found by name or made, then a sync is queued. 409 `drive_unconfigured` without the configuration; 422 `drive_folder_not_found` (not a folder link, or the account does not see it) or `drive_folder_outside` (another drive); 502 `drive_unavailable` (with Google's `code`). Binding another folder forgets the folders found under the old one. Records `drive.bind` `{ folderId }`. |
+| DELETE | `/api/assemblies/[assembly]/drive`         | Unbinds it: the copy stops, what it put in Drive stays. Records `drive.unbind`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| GET    | `/api/assemblies/[assembly]/drive/preview` | `AssemblyDrivePreviewDto`: what a sync would do now, without doing it (`status` `ready`, `unbound` or `hidden` for a draft), each operation with its `kind`, `slot` and `name`: folders made, adopted (`folderName`, a person's folder used as it is), renamed, moved or retired (`folder_retire`, renamed «Retirado»); files uploaded, updated (a new revision), renamed, moved, retired, `covered` (a person's file of the same name stands for it) or `missing` (its piece is not on disk). Reads Drive: 409 and 502 as the PUT.           |
+| POST   | `/api/assemblies/[assembly]/drive/sync`    | Queues a sync now. 409 `drive_unconfigured`; an assembly not bound answers its status with nothing queued. Records `drive.sync_request`.                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+Syncs also run by themselves: three minutes after a committed change of a
+bound assembly, and from an hourly check that queues every bound assembly
+whose copy may be behind. Each sync that changed something records
+`drive.sync` (source `system`) with its counts.
+
 ## Activity and impersonation
 
 Contract in `shared/types/api.ts`, schemas in `shared/utils/schemas/activity.ts`.

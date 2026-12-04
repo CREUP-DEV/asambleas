@@ -302,6 +302,45 @@ SELECT status, reason, count(*) FROM email_deliveries GROUP BY 1, 2;
 
 En los logs, `email.sent`, `email.send_failed` y `email.digest` (el resumen diario, cola `notifications-digest` a las 08:00, Europe/Madrid) identifican la cuenta por `accountRef`, nunca por la dirección.
 
+## Copia en Google Drive
+
+La plataforma copia la documentación pública de cada asamblea vinculada (convocatoria, orden del día, textos presentados y consolidados en PDF y Word, PDF subidos y enmiendas publicadas) en la unidad compartida «Asamblea General». Escribe con una cuenta propia del dominio, no con la de una persona: si esa persona deja la asociación o cambia la contraseña, la copia no se para, y una credencial suya no abre el resto de cuentas. Sin las cuatro variables `NUXT_DRIVE_*` no se copia nada; `NUXT_DRIVE_SYNC=false` la pausa aunque estén.
+
+Puesta en marcha (una vez):
+
+1. En la consola de administración de Google Workspace, crea la cuenta de la plataforma (por ejemplo `plataforma@<dominio>`), con contraseña larga del gestor de contraseñas y verificación en dos pasos. No le des ningún rol de administrador.
+2. En la unidad compartida «Asamblea General», añade esa cuenta como «Gestor de contenido» (no «Administrador»: no debe poder cambiar los miembros ni borrar la unidad). Solo esa unidad.
+3. En Google Cloud, con un proyecto de la organización: activa la API de Google Drive; en «Pantalla de consentimiento de OAuth» elige tipo **Interno** (solo cuentas del dominio pueden autorizar); crea un ID de cliente de OAuth de tipo **Aplicación de escritorio**. Guarda el ID y el secreto en el gestor de contraseñas.
+4. En tu máquina, con un navegador, pide el refresh token iniciando sesión con la cuenta de la plataforma (no con la tuya):
+
+   ```bash
+   NUXT_DRIVE_CLIENT_ID=<id> NUXT_DRIVE_CLIENT_SECRET=<secreto> \
+   NUXT_DRIVE_SHARED_DRIVE_ID=<id de la unidad> pnpm drive:authorize
+   ```
+
+   El script escucha en un puerto de `127.0.0.1`, imprime la dirección que hay que abrir y, al terminar, dice con qué cuenta se ha autorizado, si ve la unidad, y el refresh token. No guarda nada en disco. El id de la unidad es lo que sigue a `/drive/folders/` en su enlace.
+
+5. Pon en `~/asambleas/.env` del servidor (nunca en el repositorio ni en el `.env` local):
+
+   ```bash
+   NUXT_DRIVE_CLIENT_ID=<id>
+   NUXT_DRIVE_CLIENT_SECRET=<secreto>
+   NUXT_DRIVE_REFRESH_TOKEN=<refresh token>
+   NUXT_DRIVE_SHARED_DRIVE_ID=<id de la unidad>
+   ```
+
+   y recrea el contenedor (`cd ~ && docker compose up -d --no-deps asambleas-app`). El contenedor necesita salir por HTTPS a `oauth2.googleapis.com` y `www.googleapis.com`.
+
+6. Vincula cada asamblea con su carpeta de la unidad (`PUT /api/assemblies/<asamblea>/drive` con el enlace de la carpeta; la pantalla llega en una fase posterior). Antes de la primera copia de una asamblea que ya tiene cosas subidas a mano, mira lo que haría con `GET …/drive/preview`.
+
+El refresh token sirve mientras la cuenta exista y nadie lo revoque: deja de valer si se revoca el acceso de la aplicación en la cuenta, si se borra el cliente o, según las políticas del dominio, al cambiar la contraseña. Entonces cada copia falla con `unauthorized`: el estado de la asamblea muestra el error y los logs `drive.sync`; repite el paso 4 y cambia la variable.
+
+La versión que trae la copia añade la migración 0065 (`drive_assemblies` y `drive_folders`), que va después de la 0064 de los idiomas. Solo crea tablas: la versión anterior sigue funcionando sobre ellas. No añade permisos (usa `assembly:manage`). Desvincular una asamblea, o quitar las variables, para la copia; lo que ya está en Drive se queda.
+
+Qué hace con lo que hay en la carpeta: solo toca lo que ha subido ella. Lo reconoce por unas marcas (`appProperties` `creupAssembly`, `creupSlot` y `creupKey`) que solo puede poner y leer su cliente de OAuth: por eso **no se cambia nunca de cliente** (un refresh token nuevo se pide al mismo); con otro, no reconocería lo que ya subió. Usa la carpeta de un punto que alguien hizo a mano si se llama igual (o lleva el mismo número y ningún otro punto se llama como ella), sin renombrarla ni moverla; si encuentra un archivo de una persona con el mismo nombre que el que iba a subir, no sube el suyo. Lo que deja de publicarse va a una carpeta «Retirados» al lado, nunca a la papelera; una carpeta que hizo ella para un punto que ya no está va también allí, renombrada «Retirado». Si se vincula la asamblea a otra carpeta, lo que subió a la anterior se queda donde estaba, salvo los archivos que sigue necesitando, que se mueven a la nueva.
+
+En los logs, `drive.queue`, `drive.sync` y `drive.reconcile`; nunca el token ni el contenido de los archivos.
+
 ## Backups
 
 No hace falta nada propio: el volcado del VPS (`docs/private/vps.md`) guarda el clúster entero de PostgreSQL con `pg_dumpall` (incluida la base de datos `asambleas` y su rol) en `~/backups/`, y restic se lleva fuera esa carpeta y los ficheros del host, `~/asambleas/data/` incluido. Restic no entra en `/var/lib/docker`: los datos de la plataforma no pueden vivir en volúmenes de Docker.

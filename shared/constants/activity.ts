@@ -207,6 +207,31 @@ export const AUDIT_ACTIONS = {
    */
   AMENDMENTS_RECODE: "amendments.recode",
 
+  // Copy in Drive ---------------------------------------------------------
+  /**
+   * PUT /api/assemblies/[assembly]/drive: the assembly bound to its folder
+   * in the shared drive (server/utils/drive/service.ts). Target the
+   * assembly; before {folderId} (or null), after {folderId}.
+   */
+  DRIVE_BIND: "drive.bind",
+  /**
+   * DELETE /api/assemblies/[assembly]/drive: the copy stops; what it put in
+   * Drive stays. Target the assembly; before {folderId}.
+   */
+  DRIVE_UNBIND: "drive.unbind",
+  /**
+   * A sync that changed something in Drive (the queue's job, source
+   * system, actor null). Target the assembly; after DriveSyncSummary
+   * {files, created, updated, moved, retired, covered, foldersCreated}.
+   */
+  DRIVE_SYNC: "drive.sync",
+  /**
+   * POST /api/assemblies/[assembly]/drive/sync: a manager asked for a sync
+   * now (it runs in the queue, which records drive.sync if it changes
+   * anything). Target the assembly.
+   */
+  DRIVE_SYNC_REQUEST: "drive.sync_request",
+
   // Exports ---------------------------------------------------------------
   /**
    * POST .../export. Target document or assembly; assemblyId set; after
@@ -636,6 +661,10 @@ const AUDIT_CATEGORIES: Record<AuditAction, ActivityCategory> = {
   "document_images.cleanup": "document",
   "documents.reslug": "document",
   "amendments.recode": "document",
+  "drive.bind": "assembly",
+  "drive.unbind": "assembly",
+  "drive.sync": "assembly",
+  "drive.sync_request": "assembly",
   "calendar_rules.update": "assembly",
   "calendar_rules.seed": "assembly",
   "notifications.update": "notifications",

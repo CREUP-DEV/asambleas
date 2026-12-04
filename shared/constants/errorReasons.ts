@@ -228,6 +228,20 @@ export const PROJECTION_CONTROL_REASON = "projection_control";
  */
 export const ROLL_CALL_MISMATCH_REASON = "roll_call_mismatch";
 
+// Copy in Drive (server/utils/drive/service.ts) --------------------------------
+
+/** The copy in Drive is not configured on this server (no credentials). */
+export const DRIVE_UNCONFIGURED_REASON = "drive_unconfigured";
+
+/** The folder given is not one the platform's account can see in the drive. */
+export const DRIVE_FOLDER_NOT_FOUND_REASON = "drive_folder_not_found";
+
+/** The folder given is outside the configured shared drive. */
+export const DRIVE_FOLDER_OUTSIDE_REASON = "drive_folder_outside";
+
+/** Google refused or did not answer; `data.code` says which (DriveErrorCode). */
+export const DRIVE_UNAVAILABLE_REASON = "drive_unavailable";
+
 /**
  * Every code of `data.reason`, and the i18n key `notifyError` words it with.
  * `null`: the form that causes it words it itself (or the interface keeps it
@@ -277,6 +291,11 @@ export const ERROR_REASONS = {
   [LARGE_DEACTIVATION_REASON]: null,
   [PROJECTION_CONTROL_REASON]: null,
   [ROLL_CALL_MISMATCH_REASON]: null,
+  // Worded by the Drive panel of the assembly's settings.
+  [DRIVE_UNCONFIGURED_REASON]: null,
+  [DRIVE_FOLDER_NOT_FOUND_REASON]: null,
+  [DRIVE_FOLDER_OUTSIDE_REASON]: null,
+  [DRIVE_UNAVAILABLE_REASON]: null,
 } as const satisfies Record<string, string | null>;
 
 /** A code of `data.reason`. */

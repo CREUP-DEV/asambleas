@@ -1129,6 +1129,23 @@ export const AUDIT_PAYLOAD_KEYS: Record<AuditAction, readonly string[]> = {
   "documents.reslug": ["count"],
   // Codes of amendments not published yet: the list is for Admins only.
   "amendments.recode": ["count"],
+  // The folder's id in the shared drive and the sync's counts: nothing
+  // personal in them.
+  "drive.bind": ["folderId"],
+  "drive.unbind": ["folderId"],
+  "drive.sync": [
+    "files",
+    "created",
+    "updated",
+    "renamed",
+    "moved",
+    "retired",
+    "covered",
+    "foldersCreated",
+    "foldersUpdated",
+    "foldersRetired",
+  ],
+  "drive.sync_request": [],
   // The regulations' deadlines: nothing personal in them.
   "calendar_rules.update": ["rules"],
   "calendar_rules.seed": ["rules"],

@@ -7447,6 +7447,12 @@
       "amendments": {
         "recode": "Zuzenketen kodeak berriro kalkulatuta"
       },
+      "drive": {
+        "bind": "Batzarra bere Drive karpetarekin lotuta",
+        "unbind": "Batzarra bere Drive karpetatik askatuta",
+        "sync": "Driveko kopia eguneratuta",
+        "sync_request": "Driveko kopia orain eskatuta"
+      },
       "document_note": {
         "created": "Ohar pribatua idatzita",
         "updated": "Ohar pribatua aldatuta",

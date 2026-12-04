@@ -84,6 +84,13 @@ export interface PackageDocument {
   fileUrl: string | null;
   storedFile: string | null;
   /**
+   * The uploaded PDF's own name, as its presenter uploaded it: what its copy
+   * in Drive is called (server/utils/drive/plan.ts). Never part of a key.
+   */
+  fileName?: string | null;
+  /** A document the platform writes itself (`agreements_record`). */
+  generated?: string | null;
+  /**
    * The acta de acuerdos' signed PDF (URL and name on disk), signing its
    * consolidated text: it stands for that text's rendered PDF.
    */
@@ -122,6 +129,8 @@ export interface PackageAssembly {
   /** The signed convocatoria's URL and its name on disk. */
   convocationFileUrl: string | null;
   convocationStoredFile: string | null;
+  /** The signed convocatoria's own name, as uploaded (for its copy in Drive). */
+  convocationFileName?: string | null;
   milestones: { key: string; at: Date; note: string | null }[];
 }
 
@@ -161,6 +170,14 @@ export type PieceSpec =
 export interface PackageEntry {
   /** Path inside the ZIP, with "/" between folders. */
   path: string;
+  /**
+   * What the file stands for, the same whatever its path or content:
+   * `convocation`, `agenda`, `document:<id>:file`,
+   * `document:<id>:<base|consolidated>:<pdf|docx>` (a signed PDF takes the
+   * slot of the PDF it stands for) and `amendment:<id>`. The copy in Drive
+   * keeps one file per slot (server/utils/drive/plan.ts).
+   */
+  slot: string;
   piece: PieceSpec;
   /** The piece's key: file pieces by their name on disk, the others by a hash. */
   key: string;
@@ -263,10 +280,11 @@ export function planPackage(
   const entries: PackageEntry[] = [];
   const add = (
     path: string,
+    slot: string,
     piece: PieceSpec,
     key: string,
     scope: { documentId?: string; amendmentId?: string } = {},
-  ) => entries.push({ path, piece, key, ...scope });
+  ) => entries.push({ path, slot, piece, key, ...scope });
 
   const rootNames = new NameRegistry();
   const rows = source.items.map((item) => ({
@@ -278,12 +296,14 @@ export function planPackage(
   if (assembly.convocationStoredFile) {
     add(
       `${root}/${rootNames.claim(`00 ${t("package.convocation")}`, ".pdf")}`,
+      "convocation",
       { kind: "file", stored: assembly.convocationStoredFile },
       `file:${assembly.convocationStoredFile}`,
     );
   } else {
     add(
       `${root}/${rootNames.claim(`00 ${t("package.convocation")}`, ".pdf")}`,
+      "convocation",
       { kind: "convocation" },
       pieceKey(pdfLayout, "convocation", {
         assembly: assemblyInputs(assembly, locale),
@@ -298,6 +318,7 @@ export function planPackage(
   }
   add(
     `${root}/${rootNames.claim(`00 ${t("package.agenda")}`, ".pdf")}`,
+    "agenda",
     { kind: "agenda" },
     pieceKey(pdfLayout, "agenda", {
       assembly: assemblyInputs(assembly, locale),
@@ -363,6 +384,7 @@ export function planPackage(
         if (!document.storedFile) continue;
         add(
           `${folder}/${names.claim(name, ".pdf")}`,
+          `document:${document.id}:file`,
           { kind: "file", stored: document.storedFile },
           `file:${document.storedFile}`,
           { documentId: document.id },
@@ -421,6 +443,7 @@ export function planPackage(
           ) {
             add(
               `${folder}/${names.claim(entry.name, ".pdf")}`,
+              `document:${document.id}:${entry.version}:pdf`,
               { kind: "file", stored: document.signedStoredFile },
               `file:${document.signedStoredFile}`,
               { documentId: document.id },
@@ -429,6 +452,7 @@ export function planPackage(
           }
           add(
             `${folder}/${names.claim(entry.name, `.${format}`)}`,
+            `document:${document.id}:${entry.version}:${format}`,
             {
               kind: "document",
               documentId: document.id,
@@ -468,6 +492,7 @@ export function planPackage(
           (amendment.number !== null ? String(amendment.number) : amendment.id);
         add(
           `${amendmentsFolder}/${amendmentNames.claim(safeName(label), ".pdf")}`,
+          `amendment:${amendment.id}`,
           {
             kind: "amendment",
             documentId: document.id,

@@ -7447,6 +7447,12 @@
       "amendments": {
         "recode": "Amendment codes recalculated"
       },
+      "drive": {
+        "bind": "Assembly linked to its Drive folder",
+        "unbind": "Assembly unlinked from its Drive folder",
+        "sync": "Drive copy updated",
+        "sync_request": "Drive copy requested now"
+      },
       "document_note": {
         "created": "Private note written",
         "updated": "Private note changed",

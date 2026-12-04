@@ -97,8 +97,11 @@ function extensionOf(entry: PackageEntry): "pdf" | "docx" {
     : "pdf";
 }
 
-/** Where a piece's file is: an uploaded PDF, or a rendered piece. */
-function sourcePath(assemblyId: string, entry: PackageEntry): string {
+/**
+ * Where a piece's file is: an uploaded PDF, or a rendered piece. The copy in
+ * Drive reads its files from here too (server/utils/drive/service.ts).
+ */
+export function sourcePath(assemblyId: string, entry: PackageEntry): string {
   return entry.piece.kind === "file"
     ? join(getUploadDir(), entry.piece.stored)
     : piecePath(assemblyId, entry.key, extensionOf(entry));
