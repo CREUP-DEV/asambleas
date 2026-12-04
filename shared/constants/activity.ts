@@ -215,6 +215,12 @@ export const AUDIT_ACTIONS = {
    */
   DRIVE_BIND: "drive.bind",
   /**
+   * POST /api/assemblies/[assembly]/drive/folder: the platform made the
+   * assembly's own folder in the drive, inside its type's folder; drive.bind
+   * follows. Target the assembly; after {folderId, name}.
+   */
+  DRIVE_FOLDER_CREATE: "drive.folder_create",
+  /**
    * DELETE /api/assemblies/[assembly]/drive: the copy stops; what it put in
    * Drive stays. Target the assembly; before {folderId}.
    */
@@ -662,6 +668,7 @@ const AUDIT_CATEGORIES: Record<AuditAction, ActivityCategory> = {
   "documents.reslug": "document",
   "amendments.recode": "document",
   "drive.bind": "assembly",
+  "drive.folder_create": "assembly",
   "drive.unbind": "assembly",
   "drive.sync": "assembly",
   "drive.sync_request": "assembly",

@@ -151,6 +151,8 @@ export async function assembliesBehind(): Promise<string[]> {
         select 1 from drive_items i
         where i.assembly_id = d.assembly_id
           and i.file_id like 'intent:%'
+          -- The assembly's own folder is not the sync's (root.ts).
+          and i.slot <> 'root'
       )
       or exists (
         select 1 from assembly_milestones m

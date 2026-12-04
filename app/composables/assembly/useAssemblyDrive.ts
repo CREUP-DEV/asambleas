@@ -1,5 +1,6 @@
 import type {
   AssemblyDriveDto,
+  AssemblyDriveFolderResultDto,
   AssemblyDrivePreviewDto,
 } from "~~/shared/types/api";
 import { errorPayload } from "../api/useApi";
@@ -9,6 +10,95 @@ import { driveRequestErrorKey } from "./-drive";
 const SYNC_POLL_MS = 15_000;
 /** And for how long at most (20 × 15 s), within the endpoint's rate limit. */
 const SYNC_POLL_TIMES = 20;
+
+/**
+ * The two ways an assembly gets its folder in Drive, for any assembly (the
+ * one just created has no page yet): «Crear la carpeta» (POST
+ * …/drive/folder) and a pasted link (PUT …/drive). Each toasts how it went
+ * and gives the binding, or null when it was refused (toasted too), and
+ * whether the refusal was a conflict: the binding changed since it was read.
+ */
+export interface DriveFolderOutcome {
+  drive: AssemblyDriveDto | null;
+  conflict: boolean;
+}
+
+export function useDriveFolderRequests() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const api = useApi();
+
+  /** Toasts a refusal with the panel's own words, else notifyError's. */
+  function notify(failure: unknown, titleKey: string): void {
+    const key = driveRequestErrorKey(errorPayload(failure));
+    if (key) {
+      toast.add({
+        id: `assembly-drive-${key}`,
+        title: t(titleKey),
+        description: t(key),
+        color: "error",
+        icon: "i-lucide-circle-alert",
+      });
+      return;
+    }
+    api.notifyError(failure, titleKey);
+  }
+
+  async function createFolder(
+    apiBase: string,
+    name: string,
+    boundAt: string | null,
+    errorTitleKey = "assembly.drive.createError",
+  ): Promise<DriveFolderOutcome> {
+    try {
+      const result = await api.send<AssemblyDriveFolderResultDto>(
+        `${apiBase}/drive/folder`,
+        { body: { name, boundAt } },
+      );
+      toast.add({
+        id: "assembly-drive-bound",
+        title: t(
+          result.created
+            ? "assembly.drive.folderCreated"
+            : "assembly.drive.folderFound",
+          { name: result.drive.folderName ?? name },
+        ),
+        color: "success",
+        icon: "i-lucide-folder-check",
+      });
+      return { drive: result.drive, conflict: false };
+    } catch (failure) {
+      notify(failure, errorTitleKey);
+      return { drive: null, conflict: api.isConflict(failure) };
+    }
+  }
+
+  async function bindLink(
+    apiBase: string,
+    folder: string,
+    boundAt: string | null,
+    errorTitleKey = "assembly.drive.bindError",
+  ): Promise<DriveFolderOutcome> {
+    try {
+      const result = await api.send<AssemblyDriveDto>(`${apiBase}/drive`, {
+        method: "PUT",
+        body: { folder, boundAt },
+      });
+      toast.add({
+        id: "assembly-drive-bound",
+        title: t("assembly.drive.bound"),
+        color: "success",
+        icon: "i-lucide-folder-check",
+      });
+      return { drive: result, conflict: false };
+    } catch (failure) {
+      notify(failure, errorTitleKey);
+      return { drive: null, conflict: api.isConflict(failure) };
+    }
+  }
+
+  return { createFolder, bindLink, notify };
+}
 
 /**
  * The copy of the current assembly's documentation in Google Drive
@@ -47,21 +137,11 @@ export function useAssemblyDrive() {
   );
 
   const busy = ref<"bind" | "unbind" | "sync" | null>(null);
+  const requests = useDriveFolderRequests();
 
-  /** Toasts a refusal with the panel's own words, else notifyError's. */
+  /** Toasts a refusal; a conflict reads the binding again. */
   function notify(failure: unknown, fallbackKey: string): void {
-    const key = driveRequestErrorKey(errorPayload(failure));
-    if (key) {
-      toast.add({
-        id: `assembly-drive-${key}`,
-        title: t(fallbackKey),
-        description: t(key),
-        color: "error",
-        icon: "i-lucide-circle-alert",
-      });
-      return;
-    }
-    api.notifyError(failure, fallbackKey);
+    requests.notify(failure, fallbackKey);
     if (api.isConflict(failure)) void refresh();
   }
 
@@ -92,27 +172,47 @@ export function useAssemblyDrive() {
     }, SYNC_POLL_MS);
   }
 
+  /** After a bind: the binding shown, its first copy followed. */
+  function bound(outcome: DriveFolderOutcome): boolean {
+    const result = outcome.drive;
+    if (!result) {
+      // Someone bound or unbound since: show what is there now.
+      if (outcome.conflict) void refresh();
+      return false;
+    }
+    data.value = result;
+    // The first copy is queued by the bind: follow it.
+    pollUntilRan(result, SYNC_POLL_TIMES);
+    return true;
+  }
+
   /** Binds to the folder pasted (a URL or an id); true when it did. */
   async function bind(folder: string): Promise<boolean> {
     busy.value = "bind";
     try {
-      const result = await api.send<AssemblyDriveDto>(url.value, {
-        method: "PUT",
-        body: { folder, boundAt: data.value?.boundAt ?? null },
-      });
-      data.value = result;
-      toast.add({
-        id: "assembly-drive-bound",
-        title: t("assembly.drive.bound"),
-        color: "success",
-        icon: "i-lucide-folder-check",
-      });
-      // The first copy is queued by the bind: follow it.
-      pollUntilRan(result, SYNC_POLL_TIMES);
-      return true;
-    } catch (failure) {
-      notify(failure, "assembly.drive.bindError");
-      return false;
+      return bound(
+        await requests.bindLink(
+          apiBase.value,
+          folder,
+          data.value?.boundAt ?? null,
+        ),
+      );
+    } finally {
+      busy.value = null;
+    }
+  }
+
+  /** «Crear la carpeta»: found or made, then bound; true when it was. */
+  async function createFolder(name: string): Promise<boolean> {
+    busy.value = "bind";
+    try {
+      return bound(
+        await requests.createFolder(
+          apiBase.value,
+          name,
+          data.value?.boundAt ?? null,
+        ),
+      );
     } finally {
       busy.value = null;
     }
@@ -183,6 +283,7 @@ export function useAssemblyDrive() {
     manages,
     refresh,
     bind,
+    createFolder,
     unbind,
     syncNow,
     preview,

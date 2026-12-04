@@ -243,6 +243,28 @@ export const DRIVE_FOLDER_OUTSIDE_REASON = "drive_folder_outside";
 export const DRIVE_UNAVAILABLE_REASON = "drive_unavailable";
 
 /**
+ * The drive's top has no folder for the assembly's type («01. AGO»…), or
+ * more than one: the platform makes no type folder of its own.
+ */
+export const DRIVE_TYPE_FOLDER_MISSING_REASON = "drive_type_folder_missing";
+
+/**
+ * Two folders in the type's folder are this assembly's (same number and
+ * type): `data.names` lists them; a person pastes the link of the right one.
+ */
+export const DRIVE_FOLDER_AMBIGUOUS_REASON = "drive_folder_ambiguous";
+
+/**
+ * «Crear la carpeta» was asked for a moment ago and Google has not shown
+ * the folder yet (or another request is making it): try again in a few
+ * minutes, when it is used if it is there.
+ */
+export const DRIVE_FOLDER_PENDING_REASON = "drive_folder_pending";
+
+/** The name for a new folder does not start with a day (YYYYMMDD), the assembly's number and its type. */
+export const DRIVE_FOLDER_NAME_INVALID_REASON = "drive_folder_name_invalid";
+
+/**
  * Every code of `data.reason`, and the i18n key `notifyError` words it with.
  * `null`: the form that causes it words it itself (or the interface keeps it
  * from happening), and `notifyError` falls back to the status. Giving one a
@@ -296,6 +318,10 @@ export const ERROR_REASONS = {
   [DRIVE_FOLDER_NOT_FOUND_REASON]: null,
   [DRIVE_FOLDER_OUTSIDE_REASON]: null,
   [DRIVE_UNAVAILABLE_REASON]: null,
+  [DRIVE_TYPE_FOLDER_MISSING_REASON]: null,
+  [DRIVE_FOLDER_AMBIGUOUS_REASON]: null,
+  [DRIVE_FOLDER_NAME_INVALID_REASON]: null,
+  [DRIVE_FOLDER_PENDING_REASON]: null,
 } as const satisfies Record<string, string | null>;
 
 /** A code of `data.reason`. */

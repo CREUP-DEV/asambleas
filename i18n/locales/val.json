@@ -737,7 +737,12 @@
       "request": {
         "unconfigured": "Este servidor no té configurat el compte de Google Drive.",
         "folderNotFound": "El compte de la plataforma no troba eixa carpeta. Comprova l'enllaç i que la carpeta estiga en la unitat «Asamblea General».",
-        "folderOutside": "Eixa carpeta no està en la unitat compartida «Asamblea General»."
+        "folderOutside": "Eixa carpeta no està en la unitat compartida «Asamblea General».",
+        "typeFolderMissing": "En l'arrel de la unitat «Asamblea General» hi ha d'haver una sola carpeta per a este tipus d'assemblea («01. AGO», «02. AGE» o «03. AGET»).",
+        "folderAmbiguous": "Ja hi ha més d'una carpeta d'esta assemblea en Drive. Apega l'enllaç de la que s'utilitza.",
+        "folderNameInvalid": "El nom ha de començar per la data, el número i el tipus de l'assemblea.",
+        "folderPending": "Es va demanar crear esta carpeta fa un moment i Google encara no la mostra. Espera uns minuts i torna-ho a provar: si ja està feta, s'utilitzarà eixa.",
+        "retryLater": "Google Drive no ha respost com s'esperava. Torna-ho a provar d'ací a uns minuts."
       },
       "failure": {
         "unauthorized": "Google ha rebutjat el compte de la plataforma (el seu permís s'ha revocat o ha caducat). Cal tornar a autoritzar-lo en el servidor.",
@@ -771,7 +776,29 @@
           "covered": "Un fitxer que algú ja va pujar, que es respecta | {count} fitxers que algú ja va pujar, que es respecten",
           "missing": "Un fitxer encara sense generar | {count} fitxers encara sense generar"
         }
-      }
+      },
+      "choice": {
+        "legend": "Carpeta de l'assemblea",
+        "create": "Crear la carpeta",
+        "createHelp": "La plataforma la crea en «{folder}» amb el nom de davall. Si ja hi ha una carpeta d'esta assemblea, utilitza eixa.",
+        "link": "Utilitzar una carpeta que ja existix",
+        "linkHelp": "Apegues l'enllaç de la carpeta en la unitat «Asamblea General».",
+        "skip": "Ara no",
+        "skipHelp": "Es pot fer després en Configuració, «Còpia en Drive».",
+        "host": "Universitat amfitriona",
+        "hostHelp": "Les seues sigles van al final del nom de la carpeta.",
+        "hostSearch": "Buscar universitat",
+        "noHost": "Cap",
+        "noAcronym": "Sense sigles en la Intranet",
+        "name": "Nom de la carpeta",
+        "nameHelp": "Data d'inici, número, tipus i sigles, com les altres carpetes de la unitat.",
+        "nameInvalid": "Ha de començar per la data (AAAAMMDD) i «{start}».",
+        "useSuggestion": "Tornar a «{name}»",
+        "createSubmit": "Crear i copiar"
+      },
+      "createError": "No s'ha pogut crear la carpeta",
+      "folderCreated": "Carpeta «{name}» creada en Drive",
+      "folderFound": "S'utilitza la carpeta «{name}», que ja estava en Drive"
     },
     "package": {
       "button": "Descarrega la documentació",
@@ -3513,7 +3540,8 @@
         "tooLong": "És massa llarg",
         "duplicate": "Ja existix una {type} amb el número {number}",
         "failed": "No s'ha pogut crear l'assemblea"
-      }
+      },
+      "driveFailed": "L'assemblea s'ha creat sense carpeta de Drive: es pot posar en Configuració, «Còpia en Drive»"
     }
   },
   "agenda": {
@@ -7560,6 +7588,7 @@
       },
       "drive": {
         "bind": "Assemblea vinculada a la seua carpeta de Drive",
+        "folder_create": "Carpeta de l'assemblea creada en Drive",
         "unbind": "Assemblea desvinculada de la seua carpeta de Drive",
         "sync": "Còpia en Drive actualitzada",
         "sync_request": "Còpia en Drive demanada ara"

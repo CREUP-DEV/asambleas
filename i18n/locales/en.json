@@ -737,7 +737,12 @@
       "request": {
         "unconfigured": "This server has no Google Drive account configured.",
         "folderNotFound": "The platform's account cannot find that folder. Check the link and that the folder is in the “Asamblea General” drive.",
-        "folderOutside": "That folder is not in the “Asamblea General” shared drive."
+        "folderOutside": "That folder is not in the “Asamblea General” shared drive.",
+        "typeFolderMissing": "The top of the «Asamblea General» shared drive must hold exactly one folder for this type of assembly («01. AGO», «02. AGE» or «03. AGET»).",
+        "folderAmbiguous": "This assembly already has more than one folder in Drive. Paste the link of the one in use.",
+        "folderNameInvalid": "The name must start with the date, number and type of the assembly.",
+        "folderPending": "This folder was requested a moment ago and Google does not show it yet. Wait a few minutes and try again: if it was made, it will be used.",
+        "retryLater": "Google Drive did not answer as expected. Try again in a few minutes."
       },
       "failure": {
         "unauthorized": "Google refused the platform's account (its permission was revoked or expired). It has to be authorized again on the server.",
@@ -771,7 +776,29 @@
           "covered": "One file someone already uploaded, left as it is | {count} files someone already uploaded, left as they are",
           "missing": "One file not generated yet | {count} files not generated yet"
         }
-      }
+      },
+      "choice": {
+        "legend": "Assembly folder",
+        "create": "Create the folder",
+        "createHelp": "The platform creates it in «{folder}» with the name below. If this assembly already has a folder there, it uses that one.",
+        "link": "Use a folder that already exists",
+        "linkHelp": "Paste the link of the folder in the «Asamblea General» shared drive.",
+        "skip": "Not now",
+        "skipHelp": "You can do it later in Settings, «Copy in Drive».",
+        "host": "Host university",
+        "hostHelp": "Its acronym goes at the end of the folder name.",
+        "hostSearch": "Search university",
+        "noHost": "None",
+        "noAcronym": "No acronym in the Intranet",
+        "name": "Folder name",
+        "nameHelp": "Start date, number, type and acronym, like the other folders in the shared drive.",
+        "nameInvalid": "It must start with the date (YYYYMMDD) and «{start}».",
+        "useSuggestion": "Back to «{name}»",
+        "createSubmit": "Create and copy"
+      },
+      "createError": "The folder could not be created",
+      "folderCreated": "Folder «{name}» created in Drive",
+      "folderFound": "Using the folder «{name}», which was already in Drive"
     },
     "package": {
       "button": "Download documents",
@@ -3513,7 +3540,8 @@
         "tooLong": "It is too long",
         "duplicate": "There is already an {type} with number {number}",
         "failed": "The assembly could not be created"
-      }
+      },
+      "driveFailed": "The assembly was created without a Drive folder: you can set it in Settings, «Copy in Drive»"
     }
   },
   "agenda": {
@@ -7560,6 +7588,7 @@
       },
       "drive": {
         "bind": "Assembly linked to its Drive folder",
+        "folder_create": "Assembly folder created in Drive",
         "unbind": "Assembly unlinked from its Drive folder",
         "sync": "Drive copy updated",
         "sync_request": "Drive copy requested now"

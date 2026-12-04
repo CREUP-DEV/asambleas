@@ -228,6 +228,11 @@ const routeRules = {
       rateLimiter: DRIVE_RATE_LIMIT,
     },
   },
+  "/api/assemblies/*/drive/folder": {
+    security: {
+      rateLimiter: DRIVE_RATE_LIMIT,
+    },
+  },
   "/api/assemblies/*/drive/preview": {
     security: {
       rateLimiter: DRIVE_RATE_LIMIT,

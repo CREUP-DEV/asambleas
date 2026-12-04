@@ -737,7 +737,12 @@
       "request": {
         "unconfigured": "Este servidor no tiene configurada la cuenta de Google Drive.",
         "folderNotFound": "La cuenta de la plataforma no encuentra esa carpeta. Comprueba el enlace y que la carpeta esté en la unidad «Asamblea General».",
-        "folderOutside": "Esa carpeta no está en la unidad compartida «Asamblea General»."
+        "folderOutside": "Esa carpeta no está en la unidad compartida «Asamblea General».",
+        "typeFolderMissing": "En la raíz de la unidad «Asamblea General» tiene que haber una sola carpeta para este tipo de asamblea («01. AGO», «02. AGE» o «03. AGET»).",
+        "folderAmbiguous": "Ya hay más de una carpeta de esta asamblea en Drive. Pega el enlace de la que se usa.",
+        "folderNameInvalid": "El nombre tiene que empezar por la fecha, el número y el tipo de la asamblea.",
+        "folderPending": "Se pidió crear esta carpeta hace un momento y Google aún no la muestra. Espera unos minutos y vuelve a intentarlo: si ya está hecha, se usará esa.",
+        "retryLater": "Google Drive no ha respondido como se esperaba. Inténtalo de nuevo en unos minutos."
       },
       "failure": {
         "unauthorized": "Google ha rechazado la cuenta de la plataforma (su permiso se ha revocado o ha caducado). Hay que volver a autorizarla en el servidor.",
@@ -771,7 +776,29 @@
           "covered": "Un archivo que alguien ya subió, que se respeta | {count} archivos que alguien ya subió, que se respetan",
           "missing": "Un archivo aún sin generar | {count} archivos aún sin generar"
         }
-      }
+      },
+      "choice": {
+        "legend": "Carpeta de la asamblea",
+        "create": "Crear la carpeta",
+        "createHelp": "La plataforma la crea en «{folder}» con el nombre de abajo. Si ya hay una carpeta de esta asamblea, usa esa.",
+        "link": "Usar una carpeta que ya existe",
+        "linkHelp": "Pegas el enlace de la carpeta en la unidad «Asamblea General».",
+        "skip": "Ahora no",
+        "skipHelp": "Se puede hacer luego en Ajustes, «Copia en Drive».",
+        "host": "Universidad anfitriona",
+        "hostHelp": "Sus siglas van al final del nombre de la carpeta.",
+        "hostSearch": "Buscar universidad",
+        "noHost": "Ninguna",
+        "noAcronym": "Sin siglas en la Intranet",
+        "name": "Nombre de la carpeta",
+        "nameHelp": "Fecha de inicio, número, tipo y siglas, como las demás carpetas de la unidad.",
+        "nameInvalid": "Tiene que empezar por la fecha (AAAAMMDD) y «{start}».",
+        "useSuggestion": "Volver a «{name}»",
+        "createSubmit": "Crear y copiar"
+      },
+      "createError": "No se ha podido crear la carpeta",
+      "folderCreated": "Carpeta «{name}» creada en Drive",
+      "folderFound": "Se usa la carpeta «{name}», que ya estaba en Drive"
     },
     "package": {
       "button": "Descargar documentación",
@@ -3513,7 +3540,8 @@
         "tooLong": "Es demasiado largo",
         "duplicate": "Ya existe una {type} con el número {number}",
         "failed": "No se ha podido crear la asamblea"
-      }
+      },
+      "driveFailed": "La asamblea se ha creado sin carpeta de Drive: se puede poner en Ajustes, «Copia en Drive»"
     }
   },
   "agenda": {
@@ -7560,6 +7588,7 @@
       },
       "drive": {
         "bind": "Asamblea vinculada a su carpeta de Drive",
+        "folder_create": "Carpeta de la asamblea creada en Drive",
         "unbind": "Asamblea desvinculada de su carpeta de Drive",
         "sync": "Copia en Drive actualizada",
         "sync_request": "Copia en Drive pedida ahora"

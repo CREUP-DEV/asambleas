@@ -217,6 +217,7 @@ export const ACTIVITY_ACTION_ICONS = {
   "documents.reslug": "i-lucide-link",
   "amendments.recode": "i-lucide-hash",
   "drive.bind": "i-lucide-folder-symlink",
+  "drive.folder_create": "i-lucide-folder-plus",
   "drive.unbind": "i-lucide-folder-x",
   "drive.sync": "i-lucide-folder-sync",
   "drive.sync_request": "i-lucide-refresh-cw",

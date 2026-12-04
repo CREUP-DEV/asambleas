@@ -1132,6 +1132,8 @@ export const AUDIT_PAYLOAD_KEYS: Record<AuditAction, readonly string[]> = {
   // The folder's id in the shared drive and the sync's counts: nothing
   // personal in them.
   "drive.bind": ["folderId"],
+  // The folder's name says the assembly and its host university.
+  "drive.folder_create": ["folderId", "name"],
   "drive.unbind": ["folderId"],
   "drive.sync": [
     "files",

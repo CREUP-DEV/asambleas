@@ -4076,6 +4076,25 @@ export interface AssemblyDriveDto {
 }
 
 /**
+ * POST .../drive/folder: the binding after «Crear la carpeta». `created`:
+ * the platform made the folder; false when it found one of the assembly's
+ * already (number and type match), whose name `drive.folderName` gives.
+ */
+export interface AssemblyDriveFolderResultDto {
+  drive: AssemblyDriveDto;
+  created: boolean;
+}
+
+/**
+ * GET /api/drive: whether the server has its Drive account, for the form
+ * that creates an assembly (which offers its folder then). No call to
+ * Google.
+ */
+export interface DriveStatusDto {
+  configured: boolean;
+}
+
+/**
  * GET .../drive/preview: what a sync would do now, without doing it. Each
  * operation names the slot it is about and the name it would have.
  */

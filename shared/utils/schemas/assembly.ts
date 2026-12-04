@@ -23,6 +23,7 @@ import type {
   ProjectionControlBody,
   LiveStateBody,
 } from "../../types/api";
+import { DRIVE_ASSEMBLY_FOLDER_NAME_MAX_LENGTH } from "../driveFolderName";
 import { normalizeText } from "./content";
 import {
   ELECTION_CANDIDATE_MAX_LENGTH,
@@ -176,6 +177,16 @@ export const agendaItemBodySchema = z.object({
  */
 export const driveBindSchema = z.object({
   folder: z.string().trim().min(1).max(500),
+  boundAt: isoInstantSchema.nullable(),
+});
+
+/**
+ * POST .../drive/folder: the name for the assembly's own folder, if the
+ * platform has to make it («20261119 80 AGO ULE»: it must start with a
+ * day, the assembly's number and its type), and the binding the page read.
+ */
+export const driveFolderCreateSchema = z.object({
+  name: z.string().trim().min(1).max(DRIVE_ASSEMBLY_FOLDER_NAME_MAX_LENGTH),
   boundAt: isoInstantSchema.nullable(),
 });
 

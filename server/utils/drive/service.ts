@@ -1,5 +1,14 @@
 import { readFile } from "node:fs/promises";
-import { and, eq, inArray, like, notInArray, notLike, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  inArray,
+  like,
+  ne,
+  notInArray,
+  notLike,
+  sql,
+} from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "../../db";
 import {
@@ -9,8 +18,12 @@ import {
   events,
 } from "../../db/schema";
 import {
+  DRIVE_FOLDER_AMBIGUOUS_REASON,
+  DRIVE_FOLDER_NAME_INVALID_REASON,
   DRIVE_FOLDER_NOT_FOUND_REASON,
   DRIVE_FOLDER_OUTSIDE_REASON,
+  DRIVE_FOLDER_PENDING_REASON,
+  DRIVE_TYPE_FOLDER_MISSING_REASON,
   DRIVE_UNAVAILABLE_REASON,
   DRIVE_UNCONFIGURED_REASON,
 } from "../../../shared/constants/errorReasons";
@@ -32,7 +45,18 @@ import {
   sourcePath,
 } from "../export/package/build";
 import { requestPackage } from "../export/package/service";
+import {
+  cleanDriveFolderName,
+  DRIVE_TYPE_FOLDER_NAMES,
+  isDriveAssemblyFolderName,
+} from "../../../shared/utils/driveFolderName";
+import type { AssemblyType } from "../../../shared/constants/assemblyTypes";
 import { readDriveConfig, type DriveConfig } from "./config";
+import {
+  DRIVE_ROOT_SLOT,
+  findOrMakeAssemblyFolder,
+  type DriveRootResult,
+} from "./root";
 import { driveFolderUrl, parseDriveFolderId } from "./link";
 import {
   DRIVE_FOLDER_MIME,
@@ -189,14 +213,22 @@ function syncStore(assemblyId: string, rootFolderId: string): DriveSyncStore {
         );
     },
     async loadItems() {
-      // Measured by the database's clock, the one that stamped them.
+      // Measured by the database's clock, the one that stamped them. The
+      // assembly's own folder («Crear la carpeta») is not the sync's: it
+      // carries none of its marks, and its rows keep a retry from making
+      // it twice (createAssemblyDriveFolder).
       return db
         .select({
           fileId: driveItems.fileId,
           recent: sql<boolean>`${driveItems.touchedAt} > now() - make_interval(mins => ${DRIVE_ITEM_FRESH_MINUTES})`,
         })
         .from(driveItems)
-        .where(eq(driveItems.assemblyId, assemblyId));
+        .where(
+          and(
+            eq(driveItems.assemblyId, assemblyId),
+            ne(driveItems.slot, DRIVE_ROOT_SLOT),
+          ),
+        );
     },
     async touchItem(fileId, slot) {
       await recordDriveItem(assemblyId, fileId, slot);
@@ -550,12 +582,41 @@ export async function bindAssemblyDrive(
   }
   // Before Drive is touched; checked again under the row's lock.
   assertBindingRead(await loadBinding(assembly.id), input.boundAt);
-  const api = apiFactory(config);
+  return bindFolder(
+    actor,
+    assembly,
+    {
+      config,
+      api: apiFactory(config),
+      folderId: folderId!,
+      boundAt: input.boundAt,
+    },
+    event,
+  );
+}
+
+/**
+ * The bind itself, once the folder's id is known (pasted, or found or made
+ * by createAssemblyDriveFolder): the checks on the folder, «01»/«02», the
+ * binding and its audit.
+ */
+async function bindFolder(
+  actor: Actor,
+  assembly: { id: string; type: string },
+  input: {
+    config: DriveConfig;
+    api: DriveApi;
+    folderId: string;
+    boundAt: string | null;
+  },
+  event: H3Event,
+): Promise<AssemblyDriveDto> {
+  const { config, api, folderId } = input;
   let convocationFolderId: string;
   let documentationFolderId: string;
   let rootFolderName: string;
   try {
-    const root = await api.getFile(folderId!);
+    const root = await api.getFile(folderId);
     if (!root || root.trashed || root.mimeType !== DRIVE_FOLDER_MIME) {
       fail(422, "La carpeta no existe o la cuenta no la ve", {
         reason: DRIVE_FOLDER_NOT_FOUND_REASON,
@@ -567,7 +628,7 @@ export async function bindAssemblyDrive(
       });
     }
     rootFolderName = root!.name;
-    const children = (await api.listChildren(folderId!)).filter(
+    const children = (await api.listChildren(folderId)).filter(
       (file) => file.mimeType === DRIVE_FOLDER_MIME,
     );
     const previous = await loadBinding(assembly.id);
@@ -602,7 +663,7 @@ export async function bindAssemblyDrive(
           folder &&
           !folder.trashed &&
           folder.mimeType === DRIVE_FOLDER_MIME &&
-          folder.parents.includes(folderId!)
+          folder.parents.includes(folderId)
         ) {
           return folder.id;
         }
@@ -637,7 +698,7 @@ export async function bindAssemblyDrive(
       try {
         made = await api.createFolder({
           name,
-          parentId: folderId!,
+          parentId: folderId,
           appProperties: {
             [PROPERTY_ASSEMBLY]: assembly.id,
             [PROPERTY_SLOT]: slot,
@@ -681,7 +742,7 @@ export async function bindAssemblyDrive(
         .where(eq(driveFolders.assemblyId, assembly.id));
     }
     const values = {
-      rootFolderId: folderId!,
+      rootFolderId: folderId,
       rootFolderName: rootFolderName!,
       convocationFolderId: convocationFolderId!,
       documentationFolderId: documentationFolderId!,
@@ -723,6 +784,134 @@ export async function bindAssemblyDrive(
     });
   });
   return loadAssemblyDrive(assembly.id);
+}
+
+/**
+ * «Crear la carpeta»: the assembly's own folder in the drive, inside its
+ * type's folder at the top («01. AGO»…), is found (number and type match,
+ * whatever the day or the acronym a person wrote) or made under `name`,
+ * then bound as a pasted one would be. Refused: no type folder (422
+ * `drive_type_folder_missing`), two folders of the assembly (409
+ * `drive_folder_ambiguous`, `data.names`), a make asked for lately with no
+ * answer yet (409 `drive_folder_pending`), a name that does not say which
+ * assembly it is (422 `drive_folder_name_invalid`). Audit
+ * `drive.folder_create` when made, then `drive.bind`.
+ */
+export async function createAssemblyDriveFolder(
+  actor: Actor,
+  assembly: { id: string; type: string; number: number },
+  input: { name: string; boundAt: string | null },
+  event: H3Event,
+): Promise<{ drive: AssemblyDriveDto; created: boolean }> {
+  const config = requireConfig();
+  const name = cleanDriveFolderName(input.name);
+  if (!isDriveAssemblyFolderName(name, assembly)) {
+    fail(422, "El nombre no dice qué asamblea es", {
+      reason: DRIVE_FOLDER_NAME_INVALID_REASON,
+    });
+  }
+  assertBindingRead(await loadBinding(assembly.id), input.boundAt);
+  const api = apiFactory(config);
+  const intent = intentKey("folder", DRIVE_ROOT_SLOT);
+  // What is no longer read by id goes: the sync never reads these rows.
+  await db
+    .delete(driveItems)
+    .where(
+      and(
+        eq(driveItems.assemblyId, assembly.id),
+        eq(driveItems.slot, DRIVE_ROOT_SLOT),
+        sql`${driveItems.touchedAt} <= now() - make_interval(mins => ${DRIVE_ITEM_FRESH_MINUTES})`,
+      ),
+    );
+  let found: DriveRootResult;
+  try {
+    found = await findOrMakeAssemblyFolder({
+      api,
+      sharedDriveId: config.sharedDriveId,
+      assembly,
+      name,
+      store: {
+        madeIds: async () =>
+          (
+            await db
+              .select({ fileId: driveItems.fileId })
+              .from(driveItems)
+              .where(
+                and(
+                  eq(driveItems.assemblyId, assembly.id),
+                  eq(driveItems.slot, DRIVE_ROOT_SLOT),
+                  notLike(driveItems.fileId, `${DRIVE_INTENT_PREFIX}%`),
+                  sql`${driveItems.touchedAt} > now() - make_interval(mins => ${DRIVE_ITEM_FRESH_MINUTES})`,
+                ),
+              )
+          ).map((row) => row.fileId),
+        // One statement: a fresh intent (no answer yet, or another request
+        // making it now) is left alone, and nothing comes back.
+        claim: async () =>
+          (
+            await db
+              .insert(driveItems)
+              .values({
+                assemblyId: assembly.id,
+                fileId: intent,
+                slot: DRIVE_ROOT_SLOT,
+              })
+              .onConflictDoUpdate({
+                target: [driveItems.assemblyId, driveItems.fileId],
+                set: { slot: DRIVE_ROOT_SLOT, touchedAt: sql`now()` },
+                setWhere: sql`${driveItems.touchedAt} <= now() - make_interval(mins => ${DRIVE_ITEM_FRESH_MINUTES})`,
+              })
+              .returning({ fileId: driveItems.fileId })
+          ).length > 0,
+        made: (folderId) =>
+          recordDriveItem(assembly.id, folderId, DRIVE_ROOT_SLOT),
+        settle: () => forgetDriveItems(assembly.id, [intent]),
+      },
+    });
+  } catch (error) {
+    driveRefusal(error);
+  }
+  if (found!.kind === "no_type_folder") {
+    fail(
+      422,
+      `La unidad no tiene una carpeta «${DRIVE_TYPE_FOLDER_NAMES[assembly.type as AssemblyType] ?? assembly.type}»`,
+      { reason: DRIVE_TYPE_FOLDER_MISSING_REASON },
+    );
+  }
+  if (found!.kind === "pending") {
+    fail(409, "Se pidió crear la carpeta hace un momento y aún no consta", {
+      reason: DRIVE_FOLDER_PENDING_REASON,
+    });
+  }
+  if (found!.kind === "ambiguous") {
+    fail(409, "Hay más de una carpeta de esta asamblea en Drive", {
+      reason: DRIVE_FOLDER_AMBIGUOUS_REASON,
+      names: found!.names,
+    });
+  }
+  const folder = found! as Extract<
+    DriveRootResult,
+    { kind: "found" } | { kind: "made" }
+  >;
+  if (folder.kind === "made") {
+    await recordAudit(db, {
+      actor,
+      event,
+      action: AUDIT_ACTIONS.DRIVE_FOLDER_CREATE,
+      targetType: "assembly",
+      targetId: assembly.id,
+      assemblyId: assembly.id,
+      before: null,
+      after: { folderId: folder.folderId, name: folder.name },
+    });
+  }
+  const drive = await bindFolder(
+    actor,
+    assembly,
+    { config, api, folderId: folder.folderId, boundAt: input.boundAt },
+    event,
+  );
+  return { drive, created: folder.kind === "made" };
 }
 
 /**

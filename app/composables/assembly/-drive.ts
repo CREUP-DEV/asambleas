@@ -1,7 +1,8 @@
 /**
  * The words of the copy in Google Drive (AssemblyDriveDto): the one line
  * the overview and the settings' panel show, the failure codes and the
- * refusals of a bind, and the preview grouped by what would happen. Pure,
+ * refusals of a bind, the preview grouped by what would happen, and the
+ * host university the new assembly's folder is named after. Pure,
  * for the tests; the "-" prefix keeps Nuxt from registering it.
  */
 import type { AssemblyStatus } from "~~/shared/constants/domain";
@@ -10,14 +11,19 @@ import {
   type DriveFailureCode,
 } from "~~/shared/constants/drive";
 import {
+  DRIVE_FOLDER_AMBIGUOUS_REASON,
+  DRIVE_FOLDER_NAME_INVALID_REASON,
   DRIVE_FOLDER_NOT_FOUND_REASON,
   DRIVE_FOLDER_OUTSIDE_REASON,
+  DRIVE_FOLDER_PENDING_REASON,
+  DRIVE_TYPE_FOLDER_MISSING_REASON,
   DRIVE_UNAVAILABLE_REASON,
   DRIVE_UNCONFIGURED_REASON,
 } from "~~/shared/constants/errorReasons";
 import type {
   AssemblyDriveDto,
   AssemblyDrivePreviewDto,
+  MemberDto,
 } from "~~/shared/types/api";
 
 /**
@@ -86,6 +92,15 @@ export function driveFailureKey(code: string | null | undefined): string {
  * catalog leaves to this panel; null for any other, which `notifyError`
  * words.
  */
+/** Failures that trying again later does not mend. */
+const LASTING_FAILURES = new Set<string>([
+  "unauthorized",
+  "forbidden",
+  "invalid",
+  "outside_drive",
+  "folder_missing",
+]);
+
 export function driveRequestErrorKey(payload: {
   reason: string | null;
   data: unknown;
@@ -97,12 +112,24 @@ export function driveRequestErrorKey(payload: {
       return "assembly.drive.request.folderNotFound";
     case DRIVE_FOLDER_OUTSIDE_REASON:
       return "assembly.drive.request.folderOutside";
+    case DRIVE_TYPE_FOLDER_MISSING_REASON:
+      return "assembly.drive.request.typeFolderMissing";
+    case DRIVE_FOLDER_AMBIGUOUS_REASON:
+      return "assembly.drive.request.folderAmbiguous";
+    case DRIVE_FOLDER_NAME_INVALID_REASON:
+      return "assembly.drive.request.folderNameInvalid";
+    case DRIVE_FOLDER_PENDING_REASON:
+      return "assembly.drive.request.folderPending";
     case DRIVE_UNAVAILABLE_REASON: {
       const code =
         payload.data && typeof payload.data === "object"
           ? (payload.data as { code?: unknown }).code
           : null;
-      return driveFailureKey(typeof code === "string" ? code : null);
+      // A request is not retried by itself, as a sync is: what only waiting
+      // mends asks to try again; the account's or the folder's, as a sync.
+      return typeof code === "string" && LASTING_FAILURES.has(code)
+        ? driveFailureKey(code)
+        : "assembly.drive.request.retryLater";
     }
     default:
       return null;
@@ -147,4 +174,73 @@ export function drivePreviewGroups(
     kind,
     names: byKind.get(kind)!,
   }));
+}
+
+/** A university the new assembly's folder may be named after. */
+export interface DriveHostOption {
+  /** The council's member id. */
+  value: string;
+  /** The university, as the roster names it. */
+  label: string;
+  /** Its acronym (ULE, UVa), from the Intranet; null when it has none. */
+  acronym: string | null;
+}
+
+const UNIVERSITY_ORDER = new Intl.Collator("es", { sensitivity: "base" });
+
+/**
+ * The universities of the active councils (asociados), by name: who may
+ * host an assembly. The acronym is the university's, never the council's
+ * (ULE, not CEULe).
+ */
+export function driveHostOptions(
+  members: readonly Pick<
+    MemberDto,
+    "id" | "kind" | "active" | "university" | "universityAcronym"
+  >[],
+): DriveHostOption[] {
+  return members
+    .filter(
+      (member) =>
+        member.kind === "asociado" &&
+        member.active &&
+        (member.university?.trim() ?? "") !== "",
+    )
+    .map((member) => ({
+      value: member.id,
+      label: member.university!.trim(),
+      acronym: member.universityAcronym?.trim() || null,
+    }))
+    .sort((a, b) => UNIVERSITY_ORDER.compare(a.label, b.label));
+}
+
+/** Lower case, no accents, spaces collapsed: «Universidad de León» ≈ «universidad de leon». */
+function plain(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The university the location names in full («Universidad de León
+ * (León)»), the longest when several do («… Politécnica de Madrid» over
+ * «… de Madrid»): a first guess the form shows and a person may change.
+ * Null when none is named.
+ */
+export function driveHostFromLocation(
+  options: readonly DriveHostOption[],
+  location: string,
+): string | null {
+  const where = plain(location);
+  if (!where) return null;
+  let best: DriveHostOption | null = null;
+  for (const option of options) {
+    const name = plain(option.label);
+    if (!name || !where.includes(name)) continue;
+    if (!best || name.length > plain(best.label).length) best = option;
+  }
+  return best?.value ?? null;
 }

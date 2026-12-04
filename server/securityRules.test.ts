@@ -242,6 +242,7 @@ const SEATING_SYNC_RULES: Record<string, string> = {
 
 const DRIVE_RULES: Record<string, string> = {
   "/api/assemblies/80-ago/drive": "/api/assemblies/*/drive",
+  "/api/assemblies/80-ago/drive/folder": "/api/assemblies/*/drive/folder",
   "/api/assemblies/80-ago/drive/preview": "/api/assemblies/*/drive/preview",
   "/api/assemblies/xk3j8q2m1n0p9o8i7u6y5t4r/drive/sync":
     "/api/assemblies/*/drive/sync",

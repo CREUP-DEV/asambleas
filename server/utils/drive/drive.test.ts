@@ -16,6 +16,7 @@ import {
   type DriveUpload,
 } from "./client";
 import { readDriveConfig } from "./config";
+import { findOrMakeAssemblyFolder, type DriveRootStore } from "./root";
 import { driveFolderUrl, parseDriveFolderId } from "./link";
 import {
   CONVOCATION_FOLDER,
@@ -1956,5 +1957,329 @@ describe("DriveRestClient", () => {
         body: Buffer.from("x"),
       }),
     ).rejects.toMatchObject({ code: "invalid" });
+  });
+});
+
+// The assembly's own folder («Crear la carpeta») -----------------------------------
+
+/** drive_items in memory: what was made, and whether an intent is fresh. */
+function rootStore() {
+  const store = {
+    made: [] as string[],
+    intent: null as "fresh" | null,
+  };
+  const api: DriveRootStore = {
+    madeIds: async () => [...store.made],
+    claim: async () => {
+      if (store.intent === "fresh") return false;
+      store.intent = "fresh";
+      return true;
+    },
+    made: async (folderId) => {
+      store.made.push(folderId);
+    },
+    settle: async () => {
+      store.intent = null;
+    },
+  };
+  return { store, api };
+}
+
+describe("findOrMakeAssemblyFolder", () => {
+  const ago80 = { number: 80, type: "AGO" };
+  const name = "20261119 80 AGO ULE";
+
+  function drive() {
+    const fake = new FakeDrive();
+    const ago = fake.folder("01. AGO", DRIVE);
+    fake.folder("02. AGE", DRIVE);
+    fake.folder("03. AGET", DRIVE);
+    fake.folder("04. Grupos de trabajo y sesiones abiertas", DRIVE);
+    fake.folder("20260416 79 AGO UJI", ago.id);
+    return { fake, ago };
+  }
+
+  it("makes the folder inside the type's folder, without the copy's marks", async () => {
+    const { fake, ago } = drive();
+    const { store, api } = rootStore();
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(result.kind).toBe("made");
+    const made = fake.files.get((result as { folderId: string }).folderId)!;
+    expect(made.name).toBe(name);
+    expect(made.parents).toEqual([ago.id]);
+    expect(made.mimeType).toBe(DRIVE_FOLDER_MIME);
+    expect(made.appProperties).toEqual({});
+    expect(store.made).toEqual([made.id]);
+    expect(store.intent).toBe(null);
+  });
+
+  it("uses the assembly's folder a person made, whatever its day or acronym", async () => {
+    const { fake, ago } = drive();
+    const theirs = fake.folder("20261118 80 AGO León", ago.id);
+    const { api } = rootStore();
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(result).toEqual({
+      kind: "found",
+      folderId: theirs.id,
+      name: "20261118 80 AGO León",
+    });
+    expect(fake.calls.some((call) => call.startsWith("mkdir:"))).toBe(false);
+  });
+
+  it("refuses when two folders are the assembly's", async () => {
+    const { fake, ago } = drive();
+    fake.folder("20261119 80 AGO ULE", ago.id);
+    fake.folder("20261119 80 AGO ULE - copia", ago.id);
+    const { api } = rootStore();
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(result.kind).toBe("ambiguous");
+    expect((result as { names: string[] }).names).toHaveLength(2);
+  });
+
+  it("makes no type folder: without «01. AGO» it says so", async () => {
+    const fake = new FakeDrive();
+    fake.folder("02. AGE", DRIVE);
+    const { api } = rootStore();
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(result).toEqual({ kind: "no_type_folder" });
+    expect(fake.calls.some((call) => call.startsWith("mkdir:"))).toBe(false);
+  });
+
+  it("never takes «03. AGET» for the AGE's folder", async () => {
+    const fake = new FakeDrive();
+    const aget = fake.folder("03. AGET", DRIVE);
+    const age = fake.folder("02. AGE", DRIVE);
+    const { api } = rootStore();
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: { number: 34, type: "AGE" },
+      name: "20261119 34 AGE UAH",
+      store: api,
+    });
+    expect(result.kind).toBe("made");
+    const made = fake.files.get((result as { folderId: string }).folderId)!;
+    expect(made.parents).toEqual([age.id]);
+    expect(made.parents).not.toContain(aget.id);
+  });
+
+  it("finds by its id the folder it made a moment ago, which search does not show yet", async () => {
+    const { fake } = drive();
+    const { store, api } = rootStore();
+    // Search lags: listings show the drive as it was before the make.
+    fake.freezeSearch();
+    const first = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(first.kind).toBe("made");
+    const madeId = (first as { folderId: string }).folderId;
+    // The bind failed after the make (say, on «01»): asked again.
+    fake.calls = [];
+    const again = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(again).toMatchObject({ kind: "found", folderId: madeId });
+    expect(fake.calls).toContain(`get:${madeId}`);
+    expect(fake.calls.some((call) => call.startsWith("mkdir:"))).toBe(false);
+    expect(store.made).toEqual([madeId]);
+  });
+
+  it("asks to try again while a make with no answer may still show up", async () => {
+    const { fake } = drive();
+    const { store, api } = rootStore();
+    fake.freezeSearch();
+    fake.loseNextFolderAnswer = true;
+    await expect(
+      findOrMakeAssemblyFolder({
+        api: fake,
+        sharedDriveId: DRIVE,
+        assembly: ago80,
+        name,
+        store: api,
+      }),
+    ).rejects.toMatchObject({ code: "unavailable" });
+    // The intent stays: the folder may be there, search cannot tell yet.
+    expect(store.intent).toBe("fresh");
+    fake.calls = [];
+    expect(
+      await findOrMakeAssemblyFolder({
+        api: fake,
+        sharedDriveId: DRIVE,
+        assembly: ago80,
+        name,
+        store: api,
+      }),
+    ).toEqual({ kind: "pending" });
+    expect(fake.calls.some((call) => call.startsWith("mkdir:"))).toBe(false);
+    // Once search shows it, it is found, never made twice.
+    fake.thawSearch();
+    const found = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(found.kind).toBe("found");
+    expect(
+      [...fake.files.values()].filter((file) => file.name === name),
+    ).toHaveLength(1);
+  });
+
+  it("forgets the intent when Drive refuses the make", async () => {
+    const { fake } = drive();
+    const { store, api } = rootStore();
+    fake.refuseNextFolder = true;
+    await expect(
+      findOrMakeAssemblyFolder({
+        api: fake,
+        sharedDriveId: DRIVE,
+        assembly: ago80,
+        name,
+        store: api,
+      }),
+    ).rejects.toBeInstanceOf(DriveError);
+    expect(store.intent).toBe(null);
+    expect(store.made).toEqual([]);
+  });
+
+  it("makes nothing while another request holds the claim", async () => {
+    const { fake } = drive();
+    const { store, api } = rootStore();
+    store.intent = "fresh";
+    expect(
+      await findOrMakeAssemblyFolder({
+        api: fake,
+        sharedDriveId: DRIVE,
+        assembly: ago80,
+        name,
+        store: api,
+      }),
+    ).toEqual({ kind: "pending" });
+    expect(fake.calls.some((call) => call.startsWith("mkdir:"))).toBe(false);
+  });
+
+  it("never takes a folder it made lately whose name is another assembly's", async () => {
+    const { fake, ago } = drive();
+    const { store, api } = rootStore();
+    // Made for this assembly as the 80.ª, then renumbered the 81.ª.
+    const old = fake.folder("20261119 80 AGO ULE", ago.id);
+    store.made.push(old.id);
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: { number: 81, type: "AGO" },
+      name: "20261119 81 AGO ULE",
+      store: api,
+    });
+    expect(result.kind).toBe("made");
+    expect(
+      fake.files.get((result as { folderId: string }).folderId)!.name,
+    ).toBe("20261119 81 AGO ULE");
+  });
+
+  it("counts a folder it made lately and a person's together: two are refused", async () => {
+    const { fake, ago } = drive();
+    const { store, api } = rootStore();
+    fake.freezeSearch();
+    const made = fake.folder("20261119 80 AGO ULE", ago.id);
+    store.made.push(made.id);
+    fake.thawSearch();
+    fake.folder("20261118 80 AGO León", ago.id);
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(result.kind).toBe("ambiguous");
+  });
+
+  it("counts once a folder search shows and it made lately", async () => {
+    const { fake, ago } = drive();
+    const { store, api } = rootStore();
+    const made = fake.folder(name, ago.id);
+    store.made.push(made.id);
+    const result = await findOrMakeAssemblyFolder({
+      api: fake,
+      sharedDriveId: DRIVE,
+      assembly: ago80,
+      name,
+      store: api,
+    });
+    expect(result).toEqual({ kind: "found", folderId: made.id, name });
+  });
+});
+
+describe("syncDrive and a bind's «01»/«02» intents", () => {
+  it("never settles them, even when a folder of the slot is its own: they age out", async () => {
+    const api = new FakeDrive();
+    const root = api.folder("80.ª AGO", "drive-root");
+    // «01» the platform made under the folder bound now…
+    const convocation = api.folder("01. Convocatorias", root.id, {
+      [PROPERTY_ASSEMBLY]: "assembly1",
+      [PROPERTY_SLOT]: "convocation",
+    });
+    const documentation = api.folder("02. Documentación", root.id);
+    const store = new MemoryStore();
+    // …and a bind to another folder asking for its «01», with no answer.
+    await store.touchItem("intent:folder:convocation", "convocation");
+    await syncDrive({
+      assemblyId: "assembly1",
+      sharedDriveId: DRIVE,
+      convocationFolderId: convocation.id,
+      documentationFolderId: documentation.id,
+      plan: { folders: [], files: [] },
+      api,
+      store,
+      readPiece: async () => Buffer.from("x"),
+    });
+    expect(store.items.has("intent:folder:convocation")).toBe(true);
+    // Old, it goes like any other intent.
+    store.settle();
+    await syncDrive({
+      assemblyId: "assembly1",
+      sharedDriveId: DRIVE,
+      convocationFolderId: convocation.id,
+      documentationFolderId: documentation.id,
+      plan: { folders: [], files: [] },
+      api,
+      store,
+      readPiece: async () => Buffer.from("x"),
+    });
+    expect(store.items.has("intent:folder:convocation")).toBe(false);
   });
 });

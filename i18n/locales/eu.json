@@ -737,7 +737,12 @@
       "request": {
         "unconfigured": "Zerbitzari honek ez du Google Drive kontua konfiguratuta.",
         "folderNotFound": "Plataformaren kontuak ez du karpeta hori aurkitzen. Egiaztatu esteka eta karpeta «Asamblea General» unitatean dagoela.",
-        "folderOutside": "Karpeta hori ez dago «Asamblea General» unitate partekatuan."
+        "folderOutside": "Karpeta hori ez dago «Asamblea General» unitate partekatuan.",
+        "typeFolderMissing": "«Asamblea General» unitatearen erroan batzar mota honetarako karpeta bakarra egon behar da («01. AGO», «02. AGE» edo «03. AGET»).",
+        "folderAmbiguous": "Batzar honek karpeta bat baino gehiago ditu Driven. Itsatsi erabiltzen denaren esteka.",
+        "folderNameInvalid": "Izenak batzarraren data, zenbakia eta motarekin hasi behar du.",
+        "folderPending": "Karpeta hau sortzeko eskatu da duela une bat, eta Googlek ez du oraindik erakusten. Itxaron minutu batzuk eta saiatu berriro: eginda badago, hori erabiliko da.",
+        "retryLater": "Google Drivek ez du espero bezala erantzun. Saiatu berriro minutu batzuk barru."
       },
       "failure": {
         "unauthorized": "Google-k plataformaren kontua baztertu du (baimena baliogabetu da edo iraungi da). Zerbitzarian berriro baimendu behar da.",
@@ -771,7 +776,29 @@
           "covered": "Norbaitek jada igo zuen fitxategi bat, errespetatzen dena | Norbaitek jada igo zituen {count} fitxategi, errespetatzen direnak",
           "missing": "Oraindik sortu gabeko fitxategi bat | Oraindik sortu gabeko {count} fitxategi"
         }
-      }
+      },
+      "choice": {
+        "legend": "Batzarraren karpeta",
+        "create": "Karpeta sortu",
+        "createHelp": "Plataformak «{folder}» karpetan sortzen du, beheko izenarekin. Batzar honen karpeta bat badago jada, hori erabiltzen du.",
+        "link": "Lehendik dagoen karpeta bat erabili",
+        "linkHelp": "«Asamblea General» unitateko karpetaren esteka itsasten duzu.",
+        "skip": "Orain ez",
+        "skipHelp": "Geroago egin daiteke Ezarpenetan, «Drive-ko kopia».",
+        "host": "Unibertsitate antolatzailea",
+        "hostHelp": "Bere siglak karpetaren izenaren amaieran doaz.",
+        "hostSearch": "Unibertsitatea bilatu",
+        "noHost": "Bat ere ez",
+        "noAcronym": "Siglarik ez Intraneten",
+        "name": "Karpetaren izena",
+        "nameHelp": "Hasiera-data, zenbakia, mota eta siglak, unitateko beste karpetetan bezala.",
+        "nameInvalid": "Datarekin (UUUUHHEE) eta «{start}»-rekin hasi behar da.",
+        "useSuggestion": "«{name}»-ra itzuli",
+        "createSubmit": "Sortu eta kopiatu"
+      },
+      "createError": "Ezin izan da karpeta sortu",
+      "folderCreated": "«{name}» karpeta Driven sortuta",
+      "folderFound": "«{name}» karpeta erabiltzen da, Driven zegoen jada"
     },
     "package": {
       "button": "Deskargatu dokumentazioa",
@@ -3513,7 +3540,8 @@
         "tooLong": "Luzeegia da",
         "duplicate": "Badago jada {number} zenbakia duen {type} bat",
         "failed": "Ezin izan da batzarra sortu"
-      }
+      },
+      "driveFailed": "Batzarra Driveko karpetarik gabe sortu da: Ezarpenetan jar daiteke, «Drive-ko kopia»"
     }
   },
   "agenda": {
@@ -7560,6 +7588,7 @@
       },
       "drive": {
         "bind": "Batzarra bere Drive karpetarekin lotuta",
+        "folder_create": "Batzarraren karpeta Driven sortuta",
         "unbind": "Batzarra bere Drive karpetatik askatuta",
         "sync": "Driveko kopia eguneratuta",
         "sync_request": "Driveko kopia orain eskatuta"

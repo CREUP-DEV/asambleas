@@ -737,7 +737,12 @@
       "request": {
         "unconfigured": "Este servidor non ten configurada a conta de Google Drive.",
         "folderNotFound": "A conta da plataforma non atopa ese cartafol. Comproba a ligazón e que o cartafol estea na unidade «Asamblea General».",
-        "folderOutside": "Ese cartafol non está na unidade compartida «Asamblea General»."
+        "folderOutside": "Ese cartafol non está na unidade compartida «Asamblea General».",
+        "typeFolderMissing": "Na raíz da unidade «Asamblea General» ten que haber un só cartafol para este tipo de asemblea («01. AGO», «02. AGE» ou «03. AGET»).",
+        "folderAmbiguous": "Xa hai máis dun cartafol desta asemblea en Drive. Pega a ligazón do que se usa.",
+        "folderNameInvalid": "O nome ten que comezar pola data, o número e o tipo da asemblea.",
+        "folderPending": "Pediuse crear este cartafol hai un momento e Google aínda non o mostra. Agarda uns minutos e volve tentalo: se xa está feito, usarase ese.",
+        "retryLater": "Google Drive non respondeu como se esperaba. Téntao de novo nuns minutos."
       },
       "failure": {
         "unauthorized": "Google rexeitou a conta da plataforma (o seu permiso revogouse ou caducou). Hai que volver autorizala no servidor.",
@@ -771,7 +776,29 @@
           "covered": "Un ficheiro que alguén xa subiu, que se respecta | {count} ficheiros que alguén xa subiu, que se respectan",
           "missing": "Un ficheiro aínda sen xerar | {count} ficheiros aínda sen xerar"
         }
-      }
+      },
+      "choice": {
+        "legend": "Cartafol da asemblea",
+        "create": "Crear o cartafol",
+        "createHelp": "A plataforma créao en «{folder}» co nome de abaixo. Se xa hai un cartafol desta asemblea, usa ese.",
+        "link": "Usar un cartafol que xa existe",
+        "linkHelp": "Pegas a ligazón do cartafol na unidade «Asamblea General».",
+        "skip": "Agora non",
+        "skipHelp": "Pódese facer despois en Axustes, «Copia en Drive».",
+        "host": "Universidade anfitriona",
+        "hostHelp": "As súas siglas van ao final do nome do cartafol.",
+        "hostSearch": "Buscar universidade",
+        "noHost": "Ningunha",
+        "noAcronym": "Sen siglas na Intranet",
+        "name": "Nome do cartafol",
+        "nameHelp": "Data de inicio, número, tipo e siglas, como os demais cartafoles da unidade.",
+        "nameInvalid": "Ten que comezar pola data (AAAAMMDD) e «{start}».",
+        "useSuggestion": "Volver a «{name}»",
+        "createSubmit": "Crear e copiar"
+      },
+      "createError": "Non se puido crear o cartafol",
+      "folderCreated": "Cartafol «{name}» creado en Drive",
+      "folderFound": "Úsase o cartafol «{name}», que xa estaba en Drive"
     },
     "package": {
       "button": "Descargar documentación",
@@ -3513,7 +3540,8 @@
         "tooLong": "É demasiado longo",
         "duplicate": "Xa existe unha {type} co número {number}",
         "failed": "Non se puido crear a asemblea"
-      }
+      },
+      "driveFailed": "A asemblea creouse sen cartafol de Drive: pódese poñer en Axustes, «Copia en Drive»"
     }
   },
   "agenda": {
@@ -7560,6 +7588,7 @@
       },
       "drive": {
         "bind": "Asemblea vinculada ao seu cartafol de Drive",
+        "folder_create": "Cartafol da asemblea creado en Drive",
         "unbind": "Asemblea desvinculada do seu cartafol de Drive",
         "sync": "Copia en Drive actualizada",
         "sync_request": "Copia en Drive pedida agora"

@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  DRIVE_FOLDER_AMBIGUOUS_REASON,
+  DRIVE_FOLDER_NAME_INVALID_REASON,
   DRIVE_FOLDER_NOT_FOUND_REASON,
+  DRIVE_FOLDER_PENDING_REASON,
+  DRIVE_TYPE_FOLDER_MISSING_REASON,
   DRIVE_UNAVAILABLE_REASON,
   STALE_WRITE_REASON,
 } from "~~/shared/constants/errorReasons";
 import {
   driveFailureKey,
+  driveHostFromLocation,
+  driveHostOptions,
   driveLineMoment,
   driveLineOnOverview,
   driveLineState,
@@ -81,9 +87,50 @@ describe("driveRequestErrorKey", () => {
     expect(
       driveRequestErrorKey({
         reason: DRIVE_UNAVAILABLE_REASON,
-        data: { code: "rate_limited" },
+        data: { code: "unauthorized" },
       }),
-    ).toBe("assembly.drive.failure.rate_limited");
+    ).toBe("assembly.drive.failure.unauthorized");
+  });
+
+  it("asks to try again later, never says a request retries by itself", () => {
+    for (const code of [
+      "rate_limited",
+      "unavailable",
+      "not_found",
+      "x",
+      null,
+    ]) {
+      expect(
+        driveRequestErrorKey({
+          reason: DRIVE_UNAVAILABLE_REASON,
+          data: { code },
+        }),
+      ).toBe("assembly.drive.request.retryLater");
+    }
+    expect(
+      driveRequestErrorKey({ reason: DRIVE_FOLDER_PENDING_REASON, data: {} }),
+    ).toBe("assembly.drive.request.folderPending");
+  });
+
+  it("words the refusals of «Crear la carpeta»", () => {
+    expect(
+      driveRequestErrorKey({
+        reason: DRIVE_TYPE_FOLDER_MISSING_REASON,
+        data: {},
+      }),
+    ).toBe("assembly.drive.request.typeFolderMissing");
+    expect(
+      driveRequestErrorKey({
+        reason: DRIVE_FOLDER_AMBIGUOUS_REASON,
+        data: { names: ["a", "b"] },
+      }),
+    ).toBe("assembly.drive.request.folderAmbiguous");
+    expect(
+      driveRequestErrorKey({
+        reason: DRIVE_FOLDER_NAME_INVALID_REASON,
+        data: {},
+      }),
+    ).toBe("assembly.drive.request.folderNameInvalid");
   });
 
   it("leaves any other refusal to notifyError", () => {
@@ -113,5 +160,71 @@ describe("drivePreviewGroups", () => {
       { kind: "folder_adopt", names: ["2 Otro"] },
       { kind: "upload", names: ["A.pdf", "B.pdf"] },
     ]);
+  });
+});
+
+const council = (
+  id: string,
+  university: string | null,
+  universityAcronym: string | null,
+  extra: { kind?: "asociado" | "sectorial"; active?: boolean } = {},
+) => ({
+  id,
+  kind: extra.kind ?? ("asociado" as const),
+  active: extra.active ?? true,
+  university,
+  universityAcronym,
+});
+
+describe("driveHostOptions", () => {
+  it("lists the active councils' universities by name, with their own acronym", () => {
+    expect(
+      driveHostOptions([
+        council("leon", "Universidad de León", "ULE"),
+        council("alcala", "Universidad de Alcalá", "UAH"),
+        council("old", "Universidad Vieja", "UV", { active: false }),
+        council("sector", "Universidad Sectorial", "US", { kind: "sectorial" }),
+        council("none", null, null),
+        council("blank", "Universidad Nueva", "  "),
+      ]),
+    ).toEqual([
+      { value: "alcala", label: "Universidad de Alcalá", acronym: "UAH" },
+      { value: "leon", label: "Universidad de León", acronym: "ULE" },
+      { value: "blank", label: "Universidad Nueva", acronym: null },
+    ]);
+  });
+});
+
+describe("driveHostFromLocation", () => {
+  const options = driveHostOptions([
+    council("leon", "Universidad de León", "ULE"),
+    council("upm", "Universidad Politécnica de Madrid", "UPM"),
+    council("ucm", "Universidad Complutense de Madrid", "UCM"),
+    council("uv", "Universitat de València", "UV"),
+    council("upv", "Universitat Politècnica de València", "UPV"),
+  ]);
+
+  it("finds the university the location names, accents and case aside", () => {
+    expect(driveHostFromLocation(options, "Universidad de León (León)")).toBe(
+      "leon",
+    );
+    expect(driveHostFromLocation(options, "universidad de leon, León")).toBe(
+      "leon",
+    );
+  });
+
+  it("takes the longest name when one holds another", () => {
+    expect(
+      driveHostFromLocation(options, "Universitat Politècnica de València"),
+    ).toBe("upv");
+    expect(driveHostFromLocation(options, "Universitat de València")).toBe(
+      "uv",
+    );
+  });
+
+  it("guesses nothing from a city alone or an empty location", () => {
+    expect(driveHostFromLocation(options, "Madrid")).toBe(null);
+    expect(driveHostFromLocation(options, "León")).toBe(null);
+    expect(driveHostFromLocation(options, "")).toBe(null);
   });
 });

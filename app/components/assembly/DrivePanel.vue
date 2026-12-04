@@ -2,15 +2,17 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { DRIVE_SETTINGS_ANCHOR } from "~~/shared/constants/drive";
 import type { AssemblyDrivePreviewDto } from "~~/shared/types/api";
+import { isDriveAssemblyFolderName } from "~~/shared/utils/driveFolderName";
 import {
   driveFailureKey,
   drivePreviewGroups,
 } from "~/composables/assembly/-drive";
+import type { DriveFolderMode } from "./DriveFolderChoice.vue";
 
 /**
  * «Copia en Drive» in the assembly's settings: the folder of the shared
- * drive «Asamblea General» the public documentation is copied to, pasted
- * as a link; how the copy stands, why it fails, the item folders it uses;
+ * drive «Asamblea General» the public documentation is copied to, made by
+ * the platform («Crear la carpeta») or pasted as a link; how the copy stands, why it fails, the item folders it uses;
  * «Sincronizar ahora», and under «Más» what a copy would change, another
  * folder, or no copy at all (what is in Drive stays). The notice of a copy
  * failing for over an hour leads here (#copia-drive).
@@ -19,12 +21,31 @@ import {
 const { t } = useI18n();
 const route = useRoute();
 const { assembly } = useCurrentAssembly();
-const { drive, pending, error, busy, refresh, bind, unbind, syncNow, preview } =
-  useAssemblyDrive();
+const {
+  drive,
+  pending,
+  error,
+  busy,
+  refresh,
+  bind,
+  createFolder,
+  unbind,
+  syncNow,
+  preview,
+} = useAssemblyDrive();
 
 const changing = ref(false);
+const folderMode = ref<DriveFolderMode>("create");
+const folderName = ref("");
 const folderInput = ref("");
 const foldersOpen = ref(false);
+
+const choiceAssembly = computed(() => ({
+  type: assembly.value?.type ?? "AGO",
+  number: assembly.value?.number ?? null,
+  startDate: assembly.value ? new Date(assembly.value.startDate) : null,
+  location: assembly.value?.location ?? "",
+}));
 
 const showForm = computed(
   () =>
@@ -32,13 +53,28 @@ const showForm = computed(
 );
 
 watch(showForm, (shown) => {
-  if (shown) folderInput.value = "";
+  if (!shown) return;
+  folderInput.value = "";
+  folderMode.value = "create";
+});
+
+const canSubmitFolder = computed(() => {
+  if (folderMode.value === "link") return folderInput.value.trim() !== "";
+  const name = folderName.value.trim();
+  return (
+    name !== "" &&
+    !!assembly.value &&
+    isDriveAssemblyFolderName(name, assembly.value)
+  );
 });
 
 async function submitFolder() {
-  const folder = folderInput.value.trim();
-  if (!folder || busy.value) return;
-  if (await bind(folder)) changing.value = false;
+  if (!canSubmitFolder.value || busy.value) return;
+  const done =
+    folderMode.value === "link"
+      ? await bind(folderInput.value.trim())
+      : await createFolder(folderName.value.trim());
+  if (done) changing.value = false;
 }
 
 // Unbind ------------------------------------------------------------------------
@@ -161,20 +197,13 @@ watch(
       class="space-y-3"
       @submit.prevent="submitFolder"
     >
-      <UFormField
-        :label="t('assembly.drive.form.label')"
-        :help="t('assembly.drive.form.help')"
-        name="folder"
-      >
-        <UInput
-          v-model="folderInput"
-          type="text"
-          inputmode="url"
-          autocomplete="off"
-          :placeholder="t('assembly.drive.form.placeholder')"
-          class="w-full"
-        />
-      </UFormField>
+      <AssemblyDriveFolderChoice
+        v-model:mode="folderMode"
+        v-model:name="folderName"
+        v-model:link="folderInput"
+        :assembly="choiceAssembly"
+        :disabled="busy === 'bind'"
+      />
       <div class="flex flex-wrap justify-end gap-2">
         <UButton
           v-if="changing"
@@ -186,10 +215,20 @@ watch(
         />
         <UButton
           type="submit"
-          icon="i-lucide-folder-check"
-          :label="t('assembly.drive.form.submit')"
+          :icon="
+            folderMode === 'create'
+              ? 'i-lucide-folder-plus'
+              : 'i-lucide-folder-check'
+          "
+          :label="
+            t(
+              folderMode === 'create'
+                ? 'assembly.drive.choice.createSubmit'
+                : 'assembly.drive.form.submit',
+            )
+          "
           :loading="busy === 'bind'"
-          :disabled="folderInput.trim().length === 0"
+          :disabled="!canSubmitFolder"
         />
       </div>
     </form>

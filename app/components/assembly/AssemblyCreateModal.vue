@@ -4,20 +4,28 @@ import { toZoned } from "@internationalized/date";
 import type { CalendarDateTime } from "@internationalized/date";
 import { ALL_ASSEMBLY_TYPES } from "~~/shared/constants/assemblyTypes";
 import type { AssemblyType } from "~~/shared/constants/assemblyTypes";
+import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type {
   AssemblyCreateBody,
   AssemblyDto,
   AssemblyListDto,
   AssemblySummaryDto,
+  DriveStatusDto,
 } from "~~/shared/types/api";
+import { isDriveAssemblyFolderName } from "~~/shared/utils/driveFolderName";
 import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
+import type { DriveFolderMode } from "./DriveFolderChoice.vue";
 import { assemblyPath } from "~/components/shell/Navigation.vue";
 import { intlLocale } from "~/utils/format";
 
 /**
  * Creates an assembly (`assembly:create`). The type is chosen from cards
  * that are all in view, not a dropdown. Dates are typed as Madrid wall
- * time, whatever the device's time zone, and sent as ISO instants. On
+ * time, whatever the device's time zone, and sent as ISO instants. With
+ * the server's Drive account, and for whoever also manages assemblies, it
+ * offers the assembly's folder in the shared drive: made by the platform,
+ * a pasted link, or not now; asked for once the assembly exists, so a
+ * refusal there leaves the assembly made and says where to finish. On
  * success it emits `created` and, unless `navigate` is false, opens it.
  */
 const props = withDefaults(defineProps<{ navigate?: boolean }>(), {
@@ -34,6 +42,8 @@ const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
 const toast = useToast();
 const api = useApi();
+const { can } = useMe();
+const driveRequests = useDriveFolderRequests();
 
 interface FormState {
   type: AssemblyType;
@@ -54,7 +64,49 @@ const state = reactive<FormState>({
 const start = shallowRef<CalendarDateTime>();
 const end = shallowRef<CalendarDateTime>();
 
+// The folder in Drive: offered when the server has the account and the
+// user may bind it (`assembly:manage`, the Drive endpoints' permission).
+const driveConfigured = ref(false);
+const driveMode = ref<DriveFolderMode>("create");
+const driveName = ref("");
+const driveLink = ref("");
+const driveOffered = computed(
+  () => driveConfigured.value && can(PERMISSION_KEYS.ASSEMBLY_MANAGE),
+);
+
+async function loadDriveStatus(): Promise<void> {
+  if (!can(PERMISSION_KEYS.ASSEMBLY_MANAGE)) return;
+  try {
+    driveConfigured.value = (
+      await api.get<DriveStatusDto>("/api/drive")
+    ).configured;
+  } catch {
+    // Not offered: the folder can be set later in the assembly's settings.
+    driveConfigured.value = false;
+  }
+}
+
+const driveAssembly = computed(() => ({
+  type: state.type,
+  number: state.number,
+  startDate: start.value ? new Date(toIso(start.value)) : null,
+  location: state.location,
+}));
+
 const formRef = useTemplateRef("createForm");
+
+// The folder's fields change without a form event (the suggested name
+// follows the dates): an error shown on them is checked again.
+const DRIVE_FIELDS = ["driveName", "driveLink"];
+watch([driveName, driveLink, driveMode], () => {
+  const form = formRef.value;
+  if (
+    !form?.getErrors().some((error) => DRIVE_FIELDS.includes(error.name ?? ""))
+  ) {
+    return;
+  }
+  void form.validate({ name: DRIVE_FIELDS, silent: true });
+});
 const saving = ref(false);
 const numberTouched = ref(false);
 const suggesting = ref(false);
@@ -80,6 +132,9 @@ function reset(): void {
   start.value = undefined;
   end.value = undefined;
   numberTouched.value = false;
+  driveMode.value = "create";
+  driveName.value = "";
+  driveLink.value = "";
 }
 
 /** Proposes the next number of the type, unless the user typed one. */
@@ -109,6 +164,7 @@ watch(open, (isOpen) => {
   if (!isOpen) return;
   reset();
   void suggestNumber();
+  void loadDriveStatus();
 });
 
 watch(
@@ -181,7 +237,59 @@ function validate(value: Partial<FormState>): FormError[] {
       message: t("assemblies.create.errors.tooLong"),
     });
   }
+  if (driveOffered.value && driveMode.value === "create" && number) {
+    const name = driveName.value.trim();
+    if (!name) {
+      errors.push({
+        name: "driveName",
+        message: t("assemblies.create.errors.required"),
+      });
+    } else if (
+      !isDriveAssemblyFolderName(name, { number, type: value.type ?? "AGO" })
+    ) {
+      errors.push({
+        name: "driveName",
+        message: t("assembly.drive.choice.nameInvalid", {
+          start: `${String(number).padStart(2, "0")} ${value.type ?? "AGO"}`,
+        }),
+      });
+    }
+  }
+  if (
+    driveOffered.value &&
+    driveMode.value === "link" &&
+    !driveLink.value.trim()
+  ) {
+    errors.push({
+      name: "driveLink",
+      message: t("assemblies.create.errors.required"),
+    });
+  }
   return errors;
+}
+
+/**
+ * The new assembly's folder, as chosen. A refusal is toasted (the assembly
+ * stays made) and says the folder can be set in its settings.
+ */
+async function setUpDrive(created: AssemblyDto): Promise<void> {
+  if (!driveOffered.value || driveMode.value === "skip") return;
+  const apiBase = `/api/assemblies/${encodeURIComponent(created.id)}`;
+  if (driveMode.value === "create") {
+    await driveRequests.createFolder(
+      apiBase,
+      driveName.value.trim(),
+      null,
+      "assemblies.create.driveFailed",
+    );
+  } else {
+    await driveRequests.bindLink(
+      apiBase,
+      driveLink.value.trim(),
+      null,
+      "assemblies.create.driveFailed",
+    );
+  }
 }
 
 async function submit(): Promise<void> {
@@ -205,6 +313,7 @@ async function submit(): Promise<void> {
       color: "success",
       icon: "i-lucide-check",
     });
+    await setUpDrive(created);
     emit("created", created);
     open.value = false;
     if (props.navigate) {
@@ -334,6 +443,27 @@ async function submit(): Promise<void> {
             :description="t('assemblies.create.defaultCalendarHelp')"
           />
         </UFormField>
+
+        <section
+          v-if="driveOffered"
+          class="border-default space-y-3 border-t pt-4"
+          aria-labelledby="assembly-create-drive-title"
+        >
+          <h3
+            id="assembly-create-drive-title"
+            class="text-highlighted text-sm font-semibold"
+          >
+            {{ t("assembly.drive.title") }}
+          </h3>
+          <AssemblyDriveFolderChoice
+            v-model:mode="driveMode"
+            v-model:name="driveName"
+            v-model:link="driveLink"
+            :assembly="driveAssembly"
+            allow-skip
+            :disabled="saving"
+          />
+        </section>
       </UForm>
     </template>
 

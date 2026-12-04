@@ -822,10 +822,15 @@ export async function syncDrive(
   if (!dryRun) {
     for (const binding of pruned) await store.remove(binding.slot);
     // An intent whose item turned up; the others wait until they are old.
+    // «01»/«02» are made by a bind, under a folder that may not be this
+    // sync's (bound since, or about to be): theirs only age out.
     const settled = [...uncertain].filter((key) => {
       if (deferredKeys.has(key)) return false;
       const rest = key.slice(DRIVE_INTENT_PREFIX.length);
       const slot = rest.slice(rest.indexOf(":") + 1);
+      if (slot === CONVOCATION_FOLDER || slot === DOCUMENTATION_FOLDER) {
+        return false;
+      }
       return rest.startsWith("folder:")
         ? ourFolders.has(slot)
         : ourFiles.has(slot);
