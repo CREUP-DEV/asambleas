@@ -2982,6 +2982,7 @@
       "validation": "Validación",
       "tracking": "Seguimento",
       "agreements": "Acta de acordos",
+      "attendance": "Asistencia",
       "controlSheet": "Folla de control",
       "seating": "Sala",
       "validationPending": "Validación: {count} por validar | Validación: {count} por validar",
@@ -6328,6 +6329,33 @@
       "regenerated": "Acta rexenerada coas correccións",
       "regenerateFailed": "Non se puido rexenerar a acta"
     }
+  },
+  "attendance": {
+    "title": "Asistencia",
+    "intro": "Os membros que a Mesa contou en polo menos un reconto, na sala ou representados por delegación de voto, e os convidados que marcou na sala. Podes copiar a lista para pegala nunha folla de cálculo ou descargala en Excel.",
+    "summary": "{count} asistente en {headcounts} | {count} asistentes en {headcounts}",
+    "headcounts": "{count} reconto | {count} recontos",
+    "columns": {
+      "kind": "Tipo",
+      "acronym": "Siglas",
+      "name": "Denominación",
+      "university": "Universidade"
+    },
+    "copy": "Copiar",
+    "copied": "Lista copiada: pégala nunha folla de cálculo",
+    "copyFailed": "Non se puido copiar a lista",
+    "export": {
+      "action": "Descargar Excel",
+      "title": "Asistencia da {assembly}",
+      "filePrefix": "asistencia",
+      "failed": "Non se puido preparar o Excel da asistencia"
+    },
+    "loading": "Cargando a asistencia",
+    "loadError": "Non se puido cargar a asistencia",
+    "emptyTitle": "Aínda non hai asistentes",
+    "emptyDescription": "A lista énchese cos recontos que fai a Mesa durante a sesión.",
+    "forbiddenTitle": "Non tes acceso á asistencia",
+    "forbiddenDescription": "Só a Secretaría e a Mesa consultan a asistencia da asemblea."
   },
   "tracking": {
     "title": "Seguimento da documentación",

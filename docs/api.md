@@ -2280,12 +2280,26 @@ for its text in force in the package. Each route returns the `DocumentDto`.
 
 ## Headcounts
 
-| Method | Path                                                | Who                | Notes                                                                                                      |
-| ------ | --------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/assemblies/[assembly]/headcounts`             | visible            | `HeadcountsDto`: counts newest first (figures only but for the Mesa), `latest` whole, `members`, `quorum`. |
-| POST   | `/api/assemblies/[assembly]/headcounts`             | `session:moderate` | `HeadcountBody`. 201 with `HeadcountsDto`.                                                                 |
-| PUT    | `/api/assemblies/[assembly]/headcounts/[headcount]` | `session:moderate` | `HeadcountUpdateBody` (with `updatedAt`). Returns `HeadcountsDto`.                                         |
-| GET    | `/api/assemblies/[assembly]/headcounts/expected`    | `session:moderate` | `HeadcountExpectedDto`: who registered in the Intranet.                                                    |
+| Method | Path                                                | Who                                     | Notes                                                                                                         |
+| ------ | --------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/assemblies/[assembly]/headcounts`             | visible                                 | `HeadcountsDto`: counts newest first (figures only but for the Mesa), `latest` whole, `members`, `quorum`.    |
+| POST   | `/api/assemblies/[assembly]/headcounts`             | `session:moderate`                      | `HeadcountBody`. 201 with `HeadcountsDto`.                                                                    |
+| PUT    | `/api/assemblies/[assembly]/headcounts/[headcount]` | `session:moderate`                      | `HeadcountUpdateBody` (with `updatedAt`). Returns `HeadcountsDto`.                                            |
+| GET    | `/api/assemblies/[assembly]/headcounts/expected`    | `session:moderate`                      | `HeadcountExpectedDto`: who registered in the Intranet.                                                       |
+| GET    | `/api/assemblies/[assembly]/attendance`             | `document:manage` or `session:moderate` | `AttendanceDto`: every member any count found, in the room or delegated, in roll-call order, then the guests. |
+
+`attendance` is the Secretaría's list of who attended (user's decisions of
+2026-12-04, section «Asistencia»): every member counted in at least one
+headcount, a delegated one included, as each is named now, then every guest
+any count marked in the room (`guests`, once each, with the name of the latest
+count, the guest role its account holds now and its Intranet initials and
+university, which a council invited before it joins has), and how many counts
+were taken. It reads earlier counts' entries, which only the Mesa reads otherwise,
+so it is closed to the room. The page copies it as tab-separated text and
+exports it to Excel (`app/components/attendance/-export.ts`). An account the
+headcount form does not offer (a role other than Invitado, CAI or CdG) cannot
+be marked, so it never reaches the list: give it the role Invitado before the
+session.
 
 `expected` lists the members (`memberIds`, councils and sectorials) and the
 guest accounts (`guestIds`) whose Intranet account has somebody registered

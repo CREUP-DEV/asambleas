@@ -2982,6 +2982,7 @@
       "validation": "Validation",
       "tracking": "Tracking",
       "agreements": "Record of decisions",
+      "attendance": "Attendance",
       "controlSheet": "Control sheet",
       "seating": "Room",
       "validationPending": "Validation: {count} to validate | Validation: {count} to validate",
@@ -6328,6 +6329,33 @@
       "regenerated": "Minutes regenerated with the corrections",
       "regenerateFailed": "The minutes could not be regenerated"
     }
+  },
+  "attendance": {
+    "title": "Attendance",
+    "intro": "The members the Mesa counted in at least one headcount, in the room or represented through a vote delegation, and the guests it marked in the room. You can copy the list to paste it into a spreadsheet or download it as Excel.",
+    "summary": "{count} attendee across {headcounts} | {count} attendees across {headcounts}",
+    "headcounts": "{count} headcount | {count} headcounts",
+    "columns": {
+      "kind": "Kind",
+      "acronym": "Acronym",
+      "name": "Name",
+      "university": "University"
+    },
+    "copy": "Copy",
+    "copied": "List copied: paste it into a spreadsheet",
+    "copyFailed": "The list could not be copied",
+    "export": {
+      "action": "Download Excel",
+      "title": "Attendance at the {assembly}",
+      "filePrefix": "attendance",
+      "failed": "The attendance Excel file could not be prepared"
+    },
+    "loading": "Loading attendance",
+    "loadError": "Could not load attendance",
+    "emptyTitle": "No attendees yet",
+    "emptyDescription": "The list fills in with the headcounts the Mesa takes during the session.",
+    "forbiddenTitle": "You do not have access to attendance",
+    "forbiddenDescription": "Only the Secretariat and the Mesa read the assembly's attendance."
   },
   "tracking": {
     "title": "Document tracking",

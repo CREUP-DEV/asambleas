@@ -10,6 +10,8 @@ import {
   users,
 } from "../../db/schema";
 import type {
+  AttendanceDto,
+  AttendanceGuestDto,
   HeadcountBody,
   HeadcountDto,
   HeadcountGuestDto,
@@ -20,7 +22,7 @@ import type {
 } from "~~/shared/types/api";
 import type { AssemblySettings } from "~~/shared/constants/domain";
 import { quorumRulesOf } from "~~/shared/constants/calendarRules";
-import { HEADCOUNT_GUEST_ROLES } from "~~/shared/constants/roles";
+import { HEADCOUNT_GUEST_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
 import { ROLL_CALL_MISMATCH_REASON } from "~~/shared/constants/errorReasons";
 import {
   ROLL_CALL_KINDS,
@@ -41,7 +43,7 @@ import {
   type VoteBallotInput,
 } from "~~/shared/utils/rollCall";
 import { isStale, STALE_WRITE_DATA } from "../optimisticLock";
-import { canModerate, type Actor } from "./actor";
+import { canManageDocuments, canModerate, type Actor } from "./actor";
 import { lockAssembly } from "./agendaWrites";
 import type { AssemblyRow } from "./assemblies";
 import { loadCalendarRules } from "./calendarRules";
@@ -579,6 +581,121 @@ export async function updateHeadcount(
     });
   });
   return loadHeadcounts(actor, assembly);
+}
+
+/**
+ * The members a set of headcount entries counted: each one once, whether in
+ * the room or delegated (a delegated member attends through its delegate),
+ * and the delegates too.
+ */
+export function attendedMemberIds(
+  entries: readonly Pick<StoredEntry, "memberId" | "delegateMemberId">[],
+): string[] {
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    ids.add(entry.memberId);
+    if (entry.delegateMemberId) ids.add(entry.delegateMemberId);
+  }
+  return [...ids];
+}
+
+/** Who may read who attended: the Secretaría and the Mesa. */
+export function requireAttendanceReader(actor: Actor): void {
+  if (!canManageDocuments(actor) && !canModerate(actor)) {
+    fail(403, "No tienes permiso para ver la asistencia");
+  }
+}
+
+/** The guest role an account holds now, as AttendanceGuestDto names it. */
+function guestRole(roleName: string | null): AttendanceGuestDto["role"] {
+  if (roleName === SYSTEM_ROLES.CAI) return "cai";
+  if (roleName === SYSTEM_ROLES.CDG) return "cdg";
+  return "invitado";
+}
+
+/**
+ * The guests a set of counts marked, each once (by account, or by name once
+ * the account is deleted), named as the first row of it reads: pass them
+ * newest count first, with the account's Intranet initials and university.
+ * Reverse alphabetical, as the roll call lists them.
+ */
+export function attendedGuests(
+  rows: readonly {
+    userId: string | null;
+    name: string;
+    roleName: string | null;
+    initials: string | null;
+    university: string | null;
+  }[],
+): AttendanceGuestDto[] {
+  const byKey = new Map<string, AttendanceGuestDto>();
+  for (const row of rows) {
+    const key = row.userId ?? `name:${row.name}`;
+    if (byKey.has(key)) continue;
+    byKey.set(key, {
+      userId: row.userId,
+      name: row.name,
+      role: guestRole(row.roleName),
+      acronym: row.initials?.trim() || null,
+      university: row.university?.trim() || null,
+    });
+  }
+  return [...byKey.values()].sort(compareGuests);
+}
+
+/**
+ * GET .../attendance: every member any headcount of the assembly counted,
+ * in the room or through a delegation, as each is named now, in the order of
+ * the roll call, and every guest any of them marked in the room. Earlier
+ * counts' entries are read here, so only the readers of
+ * requireAttendanceReader (the Mesa reads them already).
+ */
+export async function loadAttendance(
+  assembly: Pick<AssemblyRow, "id">,
+): Promise<AttendanceDto> {
+  const rows = await db
+    .select({
+      headcountId: headcounts.id,
+      memberId: headcountEntries.memberId,
+      delegateMemberId: headcountEntries.delegateMemberId,
+    })
+    .from(headcounts)
+    .leftJoin(headcountEntries, eq(headcountEntries.headcountId, headcounts.id))
+    .where(eq(headcounts.assemblyId, assembly.id));
+  const taken = new Set(rows.map((row) => row.headcountId)).size;
+  const ids = attendedMemberIds(
+    rows.flatMap((row) =>
+      row.memberId
+        ? [{ memberId: row.memberId, delegateMemberId: row.delegateMemberId }]
+        : [],
+    ),
+  );
+  const attendees =
+    ids.length > 0
+      ? await db
+          .select(MEMBER_COLUMNS)
+          .from(members)
+          .where(inArray(members.id, ids))
+      : [];
+  const guestRows = await db
+    .select({
+      userId: headcountGuests.userId,
+      name: headcountGuests.name,
+      roleName: roles.name,
+      initials: users.externalInitials,
+      university: users.university,
+    })
+    .from(headcountGuests)
+    .innerJoin(headcounts, eq(headcounts.id, headcountGuests.headcountId))
+    .leftJoin(users, eq(users.id, headcountGuests.userId))
+    .leftJoin(roles, eq(roles.id, users.roleId))
+    .where(eq(headcounts.assemblyId, assembly.id))
+    .orderBy(desc(headcounts.takenAt), desc(headcounts.id));
+  return {
+    headcounts: taken,
+    attendees: rollCallOrder(attendees).map(toHeadcountMember),
+    guests: attendedGuests(guestRows),
+  };
 }
 
 /** The count in force: the latest one taken in the assembly. */

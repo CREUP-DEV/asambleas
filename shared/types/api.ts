@@ -2488,6 +2488,35 @@ export interface HeadcountsDto {
 }
 
 /**
+ * A guest some headcount marked in the room, once however many counts did:
+ * `name` as the latest of them wrote it; `role`, the guest role the account
+ * holds now (CAI, CdG), `invitado` for any other or once it is deleted;
+ * `acronym` and `university`, the account's Intranet initials and university
+ * now (a council invited before it joins, such as an Intranet «Invitado»),
+ * null when it has none or is deleted.
+ */
+export interface AttendanceGuestDto extends HeadcountGuestDto {
+  role: "invitado" | "cai" | "cdg";
+  acronym: string | null;
+  university: string | null;
+}
+
+/**
+ * GET /api/assemblies/[assembly]/attendance (document:manage or
+ * session:moderate): who attended the assembly, for the Secretaría to read,
+ * copy and export. A member attended when a headcount counted it, in the room
+ * or represented through a delegation; a guest, when one marked it in the
+ * room. `attendees` follow the roll-call order (asociados, then sectorials),
+ * `guests` after them (compareGuests); `headcounts` is how many counts were
+ * taken.
+ */
+export interface AttendanceDto {
+  headcounts: number;
+  attendees: HeadcountMemberDto[];
+  guests: AttendanceGuestDto[];
+}
+
+/**
  * How the Intranet answered which accounts registered somebody for the
  * assembly: `ok`; `not_found` (no Intranet event carries its type and
  * number); `unavailable` (the Intranet has no such route yet); `failed`;

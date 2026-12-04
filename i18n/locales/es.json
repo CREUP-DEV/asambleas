@@ -2982,6 +2982,7 @@
       "validation": "Validación",
       "tracking": "Seguimiento",
       "agreements": "Acta de acuerdos",
+      "attendance": "Asistencia",
       "controlSheet": "Hoja de control",
       "seating": "Sala",
       "validationPending": "Validación: {count} por validar | Validación: {count} por validar",
@@ -6328,6 +6329,33 @@
       "regenerated": "Acta regenerada con las correcciones",
       "regenerateFailed": "No se ha podido regenerar el acta"
     }
+  },
+  "attendance": {
+    "title": "Asistencia",
+    "intro": "Los miembros que la Mesa ha contado en al menos un recuento, en la sala o representados por delegación de voto, y los invitados que marcó en la sala. Puedes copiar la lista para pegarla en una hoja de cálculo o descargarla en Excel.",
+    "summary": "{count} asistente en {headcounts} | {count} asistentes en {headcounts}",
+    "headcounts": "{count} recuento | {count} recuentos",
+    "columns": {
+      "kind": "Tipo",
+      "acronym": "Siglas",
+      "name": "Denominación",
+      "university": "Universidad"
+    },
+    "copy": "Copiar",
+    "copied": "Lista copiada: pégala en una hoja de cálculo",
+    "copyFailed": "No se ha podido copiar la lista",
+    "export": {
+      "action": "Descargar Excel",
+      "title": "Asistencia de la {assembly}",
+      "filePrefix": "asistencia",
+      "failed": "No se ha podido preparar el Excel de la asistencia"
+    },
+    "loading": "Cargando la asistencia",
+    "loadError": "No se ha podido cargar la asistencia",
+    "emptyTitle": "Aún no hay asistentes",
+    "emptyDescription": "La lista se llena con los recuentos que toma la Mesa durante la sesión.",
+    "forbiddenTitle": "No tienes acceso a la asistencia",
+    "forbiddenDescription": "Solo la Secretaría y la Mesa consultan la asistencia de la asamblea."
   },
   "tracking": {
     "title": "Seguimiento de la documentación",

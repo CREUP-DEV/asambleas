@@ -2982,6 +2982,7 @@
       "validation": "Validació",
       "tracking": "Seguiment",
       "agreements": "Acta d'acords",
+      "attendance": "Assistència",
       "controlSheet": "Full de control",
       "seating": "Sala",
       "validationPending": "Validació: {count} per validar | Validació: {count} per validar",
@@ -6328,6 +6329,33 @@
       "regenerated": "Acta regenerada amb les correccions",
       "regenerateFailed": "No s'ha pogut regenerar l'acta"
     }
+  },
+  "attendance": {
+    "title": "Assistència",
+    "intro": "Els membres que la Mesa ha comptat en almenys un recompte, a la sala o representats per delegació de vot, i els convidats que hi ha marcat. Pots copiar la llista per enganxar-la en un full de càlcul o baixar-la en Excel.",
+    "summary": "{count} assistent en {headcounts} | {count} assistents en {headcounts}",
+    "headcounts": "{count} recompte | {count} recomptes",
+    "columns": {
+      "kind": "Tipus",
+      "acronym": "Sigles",
+      "name": "Denominació",
+      "university": "Universitat"
+    },
+    "copy": "Copia",
+    "copied": "Llista copiada: enganxa-la en un full de càlcul",
+    "copyFailed": "No s'ha pogut copiar la llista",
+    "export": {
+      "action": "Baixa l'Excel",
+      "title": "Assistència de la {assembly}",
+      "filePrefix": "assistencia",
+      "failed": "No s'ha pogut preparar l'Excel de l'assistència"
+    },
+    "loading": "S'està carregant l'assistència",
+    "loadError": "No s'ha pogut carregar l'assistència",
+    "emptyTitle": "Encara no hi ha assistents",
+    "emptyDescription": "La llista s'omple amb els recomptes que fa la Mesa durant la sessió.",
+    "forbiddenTitle": "No tens accés a l'assistència",
+    "forbiddenDescription": "Només la Secretaria i la Mesa consulten l'assistència de l'assemblea."
   },
   "tracking": {
     "title": "Seguiment de la documentació",

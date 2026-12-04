@@ -16,6 +16,7 @@ export const ASSEMBLY_SECTION_SEGMENTS = {
   validation: "validacion",
   tracking: "seguimiento",
   agreements: "acta-de-acuerdos",
+  attendance: "asistencia",
   calendar: "calendario",
   convocation: "convocatoria",
   session: "sesion",
@@ -53,6 +54,9 @@ export const ASSEMBLY_SECTION_DEFS: readonly AssemblySectionDef[] = [
   // The acta de acuerdos, worded from the votes (user's decision of
   // 2026-11-21): the Secretaría creates and corrects it.
   { key: "agreements", group: "secretariat", icon: "i-lucide-file-check-2" },
+  // Who attended: every member a headcount counted, delegated ones
+  // included (user's decision of 2026-12-04), to read, copy and export.
+  { key: "attendance", group: "secretariat", icon: "i-lucide-user-check" },
   { key: "settings", group: "secretariat", icon: "i-lucide-settings" },
   { key: "session", group: "mesa", icon: "i-lucide-gavel" },
   // Everyone reads it (user's decision of 2026-11-19): whoever has no
@@ -93,6 +97,7 @@ function isVisible(
       return access.validateDocuments || access.reviewAmendments;
     case "tracking":
     case "agreements":
+    case "attendance":
       return access.validateDocuments;
     case "settings":
       return access.manage;
@@ -119,6 +124,7 @@ const STAFF_SECTIONS: ReadonlySet<AssemblySectionKey> = new Set([
   "validation",
   "tracking",
   "agreements",
+  "attendance",
   "settings",
   "session",
 ]);

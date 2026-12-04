@@ -2982,6 +2982,7 @@
       "validation": "Balioztatzea",
       "tracking": "Jarraipena",
       "agreements": "Erabakien akta",
+      "attendance": "Asistentzia",
       "controlSheet": "Kontrol-orria",
       "seating": "Aretoa",
       "validationPending": "Balioztatzea: {count} balioztatzeko | Balioztatzea: {count} balioztatzeko",
@@ -6328,6 +6329,33 @@
       "regenerated": "Akta zuzentzeekin birsortuta",
       "regenerateFailed": "Ezin izan da akta birsortu"
     }
+  },
+  "attendance": {
+    "title": "Asistentzia",
+    "intro": "Mahaiak gutxienez zenbaketa batean kontatu dituen kideak, aretoan edo boto-ordezkaritzaren bidez ordezkatuta, eta aretoan markatu dituen gonbidatuak. Zerrenda kopiatu dezakezu kalkulu-orri batean itsasteko, edo Excelean deskargatu.",
+    "summary": "{count} asistente ({headcounts}) | {count} asistente ({headcounts})",
+    "headcounts": "{count} zenbaketa | {count} zenbaketa",
+    "columns": {
+      "kind": "Mota",
+      "acronym": "Siglak",
+      "name": "Izena",
+      "university": "Unibertsitatea"
+    },
+    "copy": "Kopiatu",
+    "copied": "Zerrenda kopiatu da: itsatsi kalkulu-orri batean",
+    "copyFailed": "Ezin izan da zerrenda kopiatu",
+    "export": {
+      "action": "Deskargatu Excela",
+      "title": "Asistentzia: {assembly}",
+      "filePrefix": "asistentzia",
+      "failed": "Ezin izan da asistentziaren Excela prestatu"
+    },
+    "loading": "Asistentzia kargatzen",
+    "loadError": "Ezin izan da asistentzia kargatu",
+    "emptyTitle": "Oraindik ez dago asistenterik",
+    "emptyDescription": "Zerrenda Mahaiak saioan egiten dituen zenbaketekin betetzen da.",
+    "forbiddenTitle": "Ez duzu asistentziarako sarbiderik",
+    "forbiddenDescription": "Idazkaritzak eta Mahaiak bakarrik kontsultatzen dute batzarraren asistentzia."
   },
   "tracking": {
     "title": "Dokumentazioaren jarraipena",

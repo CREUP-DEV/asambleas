@@ -38,8 +38,9 @@ describe("visibleAssemblySections", () => {
     expect(keys({ ...NONE, reviewAmendments: true })).toContain("validation");
     expect(keys({ ...NONE, reviewAmendments: true })).not.toContain("tracking");
     expect(keys({ ...NONE, validateDocuments: true })).toEqual(
-      expect.arrayContaining(["validation", "tracking"]),
+      expect.arrayContaining(["validation", "tracking", "attendance"]),
     );
+    expect(keys({ ...NONE, moderate: true })).not.toContain("attendance");
   });
 
   it("adds settings for managers and the session for the Mesa", () => {
@@ -68,6 +69,7 @@ describe("visibleAssemblySections", () => {
       "validation",
       "tracking",
       "agreements",
+      "attendance",
       "settings",
       "session",
       "controlSheet",
@@ -126,7 +128,10 @@ describe("groupAssemblySections", () => {
         "assembly",
         ["overview", "live", "agenda", "documents", "calendar", "convocation"],
       ],
-      ["secretariat", ["validation", "tracking", "agreements", "settings"]],
+      [
+        "secretariat",
+        ["validation", "tracking", "agreements", "attendance", "settings"],
+      ],
       ["mesa", ["session", "controlSheet", "seating", "projection"]],
     ]);
   });
