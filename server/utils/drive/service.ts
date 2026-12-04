@@ -1,8 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notInArray, notLike, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "../../db";
-import { driveAssemblies, driveFolders, events } from "../../db/schema";
+import {
+  driveAssemblies,
+  driveFolders,
+  driveItems,
+  events,
+} from "../../db/schema";
 import {
   DRIVE_FOLDER_NOT_FOUND_REASON,
   DRIVE_FOLDER_OUTSIDE_REASON,
@@ -45,10 +50,12 @@ import {
   assertBoundFolders,
   driveSummaryChanged,
   DriveSyncAborted,
+  DRIVE_INTENT_PREFIX,
+  intentKey,
   PROPERTY_ASSEMBLY,
   PROPERTY_SLOT,
   syncDrive,
-  type DriveFolderStore,
+  type DriveSyncStore,
   type DriveSyncResult,
 } from "./sync";
 
@@ -87,14 +94,47 @@ export function setDriveApiFactoryForTests(
 }
 
 /**
- * The folders found or made for an assembly bound to `rootFolderId`. A save
- * after the assembly was unbound, or bound elsewhere, stops the sync
- * instead of leaving rows behind.
+ * How long an item the copy wrote to is read by its id rather than trusted
+ * to Drive's search, which shows a change a minute or so late.
  */
-function folderStore(
+export const DRIVE_ITEM_FRESH_MINUTES = 15;
+
+async function forgetDriveItems(
   assemblyId: string,
-  rootFolderId: string,
-): DriveFolderStore {
+  fileIds: string[],
+): Promise<void> {
+  if (fileIds.length === 0) return;
+  await db
+    .delete(driveItems)
+    .where(
+      and(
+        eq(driveItems.assemblyId, assemblyId),
+        inArray(driveItems.fileId, fileIds),
+      ),
+    );
+}
+
+/** An item written to now (drive_items): read by its id for a while. */
+async function recordDriveItem(
+  assemblyId: string,
+  fileId: string,
+  slot: string,
+): Promise<void> {
+  await db
+    .insert(driveItems)
+    .values({ assemblyId, fileId, slot })
+    .onConflictDoUpdate({
+      target: [driveItems.assemblyId, driveItems.fileId],
+      set: { slot, touchedAt: sql`now()` },
+    });
+}
+
+/**
+ * The folders found or made for an assembly bound to `rootFolderId`, and the
+ * items it wrote to lately. A folder saved after the assembly was unbound,
+ * or bound elsewhere, stops the sync instead of leaving rows behind.
+ */
+function syncStore(assemblyId: string, rootFolderId: string): DriveSyncStore {
   return {
     async load() {
       const rows = await db
@@ -145,6 +185,22 @@ function folderStore(
             eq(driveFolders.slot, slot),
           ),
         );
+    },
+    async loadItems() {
+      // Measured by the database's clock, the one that stamped them.
+      return db
+        .select({
+          fileId: driveItems.fileId,
+          recent: sql<boolean>`${driveItems.touchedAt} > now() - make_interval(mins => ${DRIVE_ITEM_FRESH_MINUTES})`,
+        })
+        .from(driveItems)
+        .where(eq(driveItems.assemblyId, assemblyId));
+    },
+    async touchItem(fileId, slot) {
+      await recordDriveItem(assemblyId, fileId, slot);
+    },
+    async forgetItems(fileIds) {
+      await forgetDriveItems(assemblyId, fileIds);
     },
   };
 }
@@ -250,11 +306,12 @@ async function syncBound(
   ]);
   const result = await syncDrive({
     assemblyId,
+    sharedDriveId: config.sharedDriveId,
     convocationFolderId: binding.convocationFolderId,
     documentationFolderId: binding.documentationFolderId,
     plan: planDrive(source, plan, createTranslator("es")),
     api,
-    store: folderStore(assemblyId, binding.rootFolderId),
+    store: syncStore(assemblyId, binding.rootFolderId),
     guard: dryRun ? undefined : bindingGuard(assemblyId, binding.rootFolderId),
     readPiece: async (spec) => {
       try {
@@ -273,7 +330,9 @@ async function syncBound(
 
   // A file missing on disk leaves the copy behind: the hourly check comes
   // back to it (syncedThrough stays where it was).
-  const complete = !result.operations.some((op) => op.kind === "missing");
+  const complete =
+    result.deferred.length === 0 &&
+    !result.operations.some((op) => op.kind === "missing");
   await db.transaction(async (tx) => {
     const updated = await tx
       .update(driveAssemblies)
@@ -429,22 +488,90 @@ export async function bindAssemblyDrive(
     const children = (await api.listChildren(folderId!)).filter(
       (file) => file.mimeType === DRIVE_FOLDER_MIME,
     );
+    const previous = await loadBinding(assembly.id);
+    /**
+     * The «01»/«02» the platform made under this folder before (this
+     * binding's, or one a bind made lately), read by id: the listing above
+     * may not show a folder made a minute ago.
+     */
+    const madeBefore = async (slot: string): Promise<string | undefined> => {
+      const ids = new Set<string>();
+      if (previous?.rootFolderId === folderId) {
+        ids.add(
+          slot === "convocation"
+            ? previous.convocationFolderId
+            : previous.documentationFolderId,
+        );
+      }
+      const rows = await db
+        .select({ fileId: driveItems.fileId })
+        .from(driveItems)
+        .where(
+          and(
+            eq(driveItems.assemblyId, assembly.id),
+            eq(driveItems.slot, slot),
+            notLike(driveItems.fileId, `${DRIVE_INTENT_PREFIX}%`),
+          ),
+        );
+      for (const row of rows) ids.add(row.fileId);
+      for (const id of ids) {
+        const folder = await api.getFile(id);
+        if (
+          folder &&
+          !folder.trashed &&
+          folder.mimeType === DRIVE_FOLDER_MIME &&
+          folder.parents.includes(folderId!)
+        ) {
+          return folder.id;
+        }
+      }
+      // A bind a moment ago asked for it and got no answer: it may be there,
+      // and the listing cannot show it yet. Better to ask to try again.
+      const [pending] = await db
+        .select({ fileId: driveItems.fileId })
+        .from(driveItems)
+        .where(
+          and(
+            eq(driveItems.assemblyId, assembly.id),
+            eq(driveItems.fileId, intentKey("folder", slot)),
+            sql`${driveItems.touchedAt} > now() - make_interval(mins => ${DRIVE_ITEM_FRESH_MINUTES})`,
+          ),
+        );
+      if (pending) throw new DriveError("unavailable");
+      return undefined;
+    };
     const ensure = async (
       slot: string,
       name: string,
       matches: (name: string) => boolean,
-    ) =>
-      children.find((file) => matches(file.name))?.id ??
-      (
-        await api.createFolder({
+    ) => {
+      const found =
+        children.find((file) => matches(file.name))?.id ??
+        (await madeBefore(slot));
+      if (found) return found;
+      const intent = intentKey("folder", slot);
+      await recordDriveItem(assembly.id, intent, slot);
+      let made;
+      try {
+        made = await api.createFolder({
           name,
           parentId: folderId!,
           appProperties: {
             [PROPERTY_ASSEMBLY]: assembly.id,
             [PROPERTY_SLOT]: slot,
           },
-        })
-      ).id;
+        });
+      } catch (error) {
+        // Refused: certainly not made. Otherwise the intent stays.
+        if (error instanceof DriveError && !error.transient) {
+          await forgetDriveItems(assembly.id, [intent]);
+        }
+        throw error;
+      }
+      await recordDriveItem(assembly.id, made.id, slot);
+      await forgetDriveItems(assembly.id, [intent]);
+      return made.id;
+    };
     convocationFolderId = await ensure(
       "convocation",
       convocationFolderName(assembly.type),
@@ -530,6 +657,8 @@ export async function unbindAssemblyDrive(
     await tx
       .delete(driveFolders)
       .where(eq(driveFolders.assemblyId, assemblyId));
+    // drive_items stay: bound again at once, the next sync still reads by id
+    // what the last one wrote. They go by themselves (ourItems).
     if (!previous) return;
     await recordAudit(tx, {
       actor,

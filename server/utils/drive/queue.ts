@@ -12,6 +12,7 @@ import { DriveError } from "./client";
 import { DriveSyncAborted } from "./sync";
 import {
   DRIVE_IGNORED_ENTITIES,
+  DRIVE_ITEM_FRESH_MINUTES,
   recordDriveFailure,
   runDriveSync,
 } from "./service";
@@ -135,6 +136,12 @@ export async function assembliesBehind(): Promise<string[]> {
           and e.created_at > coalesce(d.synced_through, '-infinity'::timestamptz)
       )
       or exists (
+        -- Something asked of Drive without an answer: a sync deferred it.
+        select 1 from drive_items i
+        where i.assembly_id = d.assembly_id
+          and i.file_id like 'intent:%'
+      )
+      or exists (
         select 1 from assembly_milestones m
         where m.assembly_id = d.assembly_id
           and m.key = 'agenda_final'
@@ -175,6 +182,19 @@ async function processDriveSyncJob(
     }
     await recordDriveFailure(data.assemblyId, "error").catch(() => undefined);
     throw error;
+  }
+  if (outcome.status === "done" && outcome.result.deferred.length > 0) {
+    // Something a sync before may have made without an answer: once
+    // Drive's search can show it, this comes back for it.
+    logInfo("drive.sync", {
+      assemblyId: data.assemblyId,
+      deferred: outcome.result.deferred.length,
+    });
+    await enqueueDriveSync(data.assemblyId, {
+      boss,
+      delaySeconds: (DRIVE_ITEM_FRESH_MINUTES + 1) * 60,
+    });
+    return;
   }
   if (outcome.status === "waiting") {
     if (data.waits >= PACKAGE_WAITS_MAX) {

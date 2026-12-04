@@ -20,9 +20,10 @@ import {
  * touching only what the platform made:
  *
  * - everything it makes carries `appProperties` (creupAssembly, creupSlot,
- *   creupKey on files), which only its OAuth client can set or read, and one
- *   listing by them is the truth of what is there: a file someone deleted or
- *   trashed is uploaded again, one moved or renamed is put back;
+ *   creupKey on files), which only its OAuth client can set or read, and a
+ *   search by them, with what it wrote lately read by id (ourItems), is the
+ *   truth of what is there: a file someone deleted or trashed is uploaded
+ *   again, one moved or renamed is put back;
  * - a slot whose content changed gets a new revision of the same file (its
  *   link and history stay), a name or folder change renames or moves it;
  *   when one slot has two copies, the one in place is kept, never by the
@@ -73,11 +74,25 @@ export interface FolderBinding {
   adopted: boolean;
 }
 
-/** Where the bindings of an assembly's folders are kept (drive_folders). */
-export interface DriveFolderStore {
+/** An item the platform made or changed in Drive, as its database knows it. */
+export interface KnownDriveItem {
+  fileId: string;
+  /** Written to lately: Drive's search may not show it, or show it as before. */
+  recent: boolean;
+}
+
+/**
+ * What the sync keeps in the database: the bindings of an assembly's
+ * folders (drive_folders) and the items it wrote to (drive_items).
+ */
+export interface DriveSyncStore {
   load(): Promise<Map<string, FolderBinding>>;
   save(binding: FolderBinding): Promise<void>;
   remove(slot: string): Promise<void>;
+  loadItems(): Promise<KnownDriveItem[]>;
+  /** After every write: the item is read by its id until search catches up. */
+  touchItem(fileId: string, slot: string): Promise<void>;
+  forgetItems(fileIds: string[]): Promise<void>;
 }
 
 export type DriveOperation =
@@ -97,11 +112,13 @@ export type DriveOperation =
 
 export interface DriveSyncInput {
   assemblyId: string;
+  /** The configured shared drive: an item of the platform elsewhere is not its. */
+  sharedDriveId: string;
   convocationFolderId: string;
   documentationFolderId: string;
   plan: DrivePlan;
   api: DriveApi;
-  store: DriveFolderStore;
+  store: DriveSyncStore;
   /** The bytes of a file, or null when its piece is not on disk. */
   readPiece: (spec: DriveFileSpec) => Promise<Buffer | null>;
   /** Before every write: throws when the sync must stop. */
@@ -112,6 +129,12 @@ export interface DriveSyncInput {
 export interface DriveSyncResult {
   operations: DriveOperation[];
   summary: DriveSyncSummary;
+  /**
+   * Slots left for a later sync: a sync before asked Drive to make their
+   * file or folder and got no answer, and Drive's search does not show it
+   * yet, so making it now could make it twice.
+   */
+  deferred: string[];
 }
 
 /** The assembly was unbound, or bound elsewhere, while it synced. */
@@ -123,6 +146,25 @@ export class DriveSyncAborted extends Error {
 }
 
 const PENDING = "pending:";
+/**
+ * A drive_items row written before something is made, under this key and
+ * its slot: if the answer never comes (a lost connection, a crash, a
+ * database error right after), the next sync knows it may be there. The
+ * kind tells a folder from a file of the same slot («01. Convocatoria(s)»
+ * and the convocatoria's PDF are both `convocation`).
+ */
+export const DRIVE_INTENT_PREFIX = "intent:";
+
+export type DriveIntentKind = "file" | "folder";
+
+export function intentKey(kind: DriveIntentKind, slot: string): string {
+  return `${DRIVE_INTENT_PREFIX}${kind}:${slot}`;
+}
+
+/** Whether a Drive error leaves it unknown whether the write happened. */
+function maybeWritten(error: unknown): boolean {
+  return !(error instanceof DriveError) || error.transient;
+}
 /** How far up a folder is followed to see whether it is in the bound tree. */
 const MAX_DEPTH = 32;
 
@@ -164,6 +206,59 @@ function byId(a: DriveFile, b: DriveFile): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
+/**
+ * Everything the platform has in the drive for an assembly. Drive's search
+ * (by the marks) answers what it had indexed a minute or so earlier: an
+ * item made, moved or renamed since may be missing from it or shown as it
+ * was, and a sync right after another would upload it again. So every item
+ * the platform wrote to lately, or that search leaves out, is read by its
+ * id, which Drive answers as it is now; one gone (deleted, trashed, its
+ * marks lost, moved to another shared drive) is forgotten. Once search
+ * shows an item and it has not been written to lately, the database no
+ * longer needs it. `uncertain`: the keys of recent intents (intentKey).
+ */
+async function ourItems(
+  assemblyId: string,
+  sharedDriveId: string,
+  api: DriveApi,
+  store: DriveSyncStore,
+  dryRun: boolean,
+): Promise<{ files: DriveFile[]; uncertain: Set<string> }> {
+  const listed = new Map(
+    (await api.listByAppProperty(PROPERTY_ASSEMBLY, assemblyId)).map((file) => [
+      file.id,
+      file,
+    ]),
+  );
+  const forget: string[] = [];
+  const uncertain = new Set<string>();
+  for (const item of await store.loadItems()) {
+    if (item.fileId.startsWith(DRIVE_INTENT_PREFIX)) {
+      if (item.recent) uncertain.add(item.fileId);
+      else forget.push(item.fileId);
+      continue;
+    }
+    if (listed.has(item.fileId) && !item.recent) {
+      forget.push(item.fileId);
+      continue;
+    }
+    const now = await api.getFile(item.fileId);
+    if (
+      !now ||
+      now.trashed ||
+      now.driveId !== sharedDriveId ||
+      now.appProperties[PROPERTY_ASSEMBLY] !== assemblyId
+    ) {
+      listed.delete(item.fileId);
+      forget.push(item.fileId);
+      continue;
+    }
+    listed.set(item.fileId, now);
+  }
+  if (!dryRun && forget.length > 0) await store.forgetItems(forget);
+  return { files: [...listed.values()], uncertain };
+}
+
 export async function syncDrive(
   input: DriveSyncInput,
 ): Promise<DriveSyncResult> {
@@ -179,7 +274,33 @@ export async function syncDrive(
   };
 
   // What the platform has in the drive for this assembly.
-  const ours = await api.listByAppProperty(PROPERTY_ASSEMBLY, input.assemblyId);
+  const { files: ours, uncertain } = await ourItems(
+    input.assemblyId,
+    input.sharedDriveId,
+    api,
+    store,
+    dryRun,
+  );
+  /** Records a write, so the next sync reads the item by its id. */
+  const touch = async (fileId: string, slot: string) => {
+    if (!dryRun) await store.touchItem(fileId, slot);
+  };
+  /** Before making something: in case its answer never comes. */
+  const intend = async (kind: DriveIntentKind, slot: string) => {
+    if (!dryRun) await store.touchItem(intentKey(kind, slot), slot);
+  };
+  /** Made, or certainly not made (Drive refused it). */
+  const settle = async (kind: DriveIntentKind, slot: string) => {
+    if (!dryRun) await store.forgetItems([intentKey(kind, slot)]);
+  };
+  /** Intents left as they are: their item may be there, search cannot tell. */
+  const deferredKeys = new Set<string>();
+  const defer = (kind: DriveIntentKind, slot: string): boolean => {
+    const key = intentKey(kind, slot);
+    if (!uncertain.has(key)) return false;
+    deferredKeys.add(key);
+    return true;
+  };
   const ourFolders = new Map<string, DriveFile[]>();
   const ourFoldersById = new Map<string, DriveFile>();
   const ourFiles = new Map<string, DriveFile[]>();
@@ -262,15 +383,21 @@ export async function syncDrive(
   }
   const boundIds = new Set([...bindings.values()].map((b) => b.folderId));
 
+  /**
+   * Makes a folder, or answers null when a sync before may have made it
+   * without an answer (deferred until search can tell).
+   */
   const createFolder = async (
     slot: string,
     name: string,
     parentId: string,
-  ): Promise<string> => {
+  ): Promise<string | null> => {
+    if (defer("folder", slot)) return null;
     operations.push({ kind: "folder_create", slot, name });
     summary.foldersCreated += 1;
     if (dryRun) return `${PENDING}${slot}`;
     await guard();
+    await intend("folder", slot);
     let created: DriveFile;
     try {
       created = await api.createFolder({
@@ -281,16 +408,21 @@ export async function syncDrive(
     } catch (error) {
       // No answer, or a 5xx: Google may have made it. Look before the job
       // tries again, so there is never a second one.
-      if (!(error instanceof DriveError) || !error.transient) throw error;
-      const made = (await api.listChildren(parentId)).find(
+      if (!maybeWritten(error)) {
+        await settle("folder", slot);
+        throw error;
+      }
+      const found = (await api.listChildren(parentId)).find(
         (file) =>
           isFolder(file) &&
           file.appProperties[PROPERTY_ASSEMBLY] === input.assemblyId &&
           file.appProperties[PROPERTY_SLOT] === slot,
       );
-      if (!made) throw error;
-      created = made;
+      if (!found) throw error;
+      created = found;
     }
+    await touch(created.id, slot);
+    await settle("folder", slot);
     ourFolders.set(slot, [created, ...(ourFolders.get(slot) ?? [])]);
     ourFoldersById.set(created.id, created);
     return created.id;
@@ -382,6 +514,7 @@ export async function syncDrive(
             ? { addParents: [parentId], removeParents: own.parents }
             : {}),
         });
+        await touch(own.id, spec.slot);
         own.name = spec.name;
         if (canMove) own.parents = [parentId];
       }
@@ -440,6 +573,8 @@ export async function syncDrive(
         continue;
       }
       const id = await createFolder(spec.slot, spec.name, parentId);
+      // Its files wait with it.
+      if (id === null) continue;
       folderIds.set(spec.slot, id);
       boundIds.add(id);
       await save({
@@ -463,8 +598,8 @@ export async function syncDrive(
   for (const [parent, specs] of groups) await ensureGroup(parent, specs);
 
   // Retired folders, one per parent, made when first needed.
-  const retiredFolders = new Map<string, Promise<string>>();
-  const retiredFolder = (parentId: string): Promise<string> => {
+  const retiredFolders = new Map<string, Promise<string | null>>();
+  const retiredFolder = (parentId: string): Promise<string | null> => {
     const slot = `${RETIRED_SLOT}${parentId}`;
     const known = (ourFolders.get(slot) ?? [])
       .filter((folder) => folder.parents.includes(parentId))
@@ -481,9 +616,10 @@ export async function syncDrive(
   // Files ----------------------------------------------------------------------
   const wanted = new Set<string>();
   for (const spec of plan.files) {
+    // Wanted even when its folder waits (deferred): never retired meanwhile.
+    wanted.add(spec.slot);
     const folderId = folderIds.get(spec.folder);
     if (!folderId) continue;
-    wanted.add(spec.slot);
     summary.files += 1;
     // Two copies of one slot (an upload retried after a lost answer): the
     // one in place stays, whatever order Drive lists them in; the others
@@ -532,6 +668,7 @@ export async function syncDrive(
     }
 
     if (!existing) {
+      if (defer("file", spec.slot)) continue;
       const body = await input.readPiece(spec);
       if (!body) {
         operations.push({ kind: "missing", slot: spec.slot, name: spec.name });
@@ -541,13 +678,22 @@ export async function syncDrive(
       summary.created += 1;
       if (!dryRun) {
         await guard();
-        await api.uploadFile({
-          name: spec.name,
-          parentId: folderId,
-          mimeType: spec.mimeType,
-          appProperties: fileMarks,
-          body,
-        });
+        await intend("file", spec.slot);
+        let uploaded: DriveFile;
+        try {
+          uploaded = await api.uploadFile({
+            name: spec.name,
+            parentId: folderId,
+            mimeType: spec.mimeType,
+            appProperties: fileMarks,
+            body,
+          });
+        } catch (error) {
+          if (!maybeWritten(error)) await settle("file", spec.slot);
+          throw error;
+        }
+        await touch(uploaded.id, spec.slot);
+        await settle("file", spec.slot);
       }
       continue;
     }
@@ -564,6 +710,7 @@ export async function syncDrive(
             body,
             appProperties: fileMarks,
           });
+          await touch(existing.id, spec.slot);
         }
       } else {
         operations.push({ kind: "missing", slot: spec.slot, name: spec.name });
@@ -588,6 +735,7 @@ export async function syncDrive(
             ? { addParents: [folderId], removeParents: existing.parents }
             : {}),
         });
+        await touch(existing.id, spec.slot);
       }
     }
   }
@@ -623,15 +771,17 @@ export async function syncDrive(
       // person's folder whose item left; a folder the platform made and no
       // longer needs is retired whole below.
       if (!parent || !(await retiresInside(parent))) continue;
+      const target = await retiredFolder(parent);
+      if (target === null) continue;
       operations.push({ kind: "retire", slot: baseSlot, name: file.name });
       summary.retired += 1;
-      const target = await retiredFolder(parent);
       if (!dryRun) {
         await guard();
         await api.updateMetadata(file.id, {
           addParents: [target],
           removeParents: file.parents,
         });
+        await touch(file.id, baseSlot);
       }
     }
   }
@@ -642,17 +792,21 @@ export async function syncDrive(
   // under a name that shows no title. What is inside it goes along.
   for (const [slot, folders] of ourFolders) {
     if (slot.startsWith(RETIRED_SLOT)) continue;
+    // Planned but not settled this time (its folder, or one above, waits):
+    // it stays where it is.
+    if (planned.has(slot) && !folderIds.has(slot)) continue;
     for (const folder of folders) {
       if (used.has(folder.id)) continue;
       const parent = folder.parents[0];
       if (!parent || !(await retiresInside(parent))) continue;
+      const target = await retiredFolder(parent);
+      if (target === null) continue;
       operations.push({
         kind: "folder_retire",
         slot,
         name: RETIRED_ITEM_FOLDER_NAME,
       });
       summary.foldersRetired += 1;
-      const target = await retiredFolder(parent);
       if (!dryRun) {
         await guard();
         await api.updateMetadata(folder.id, {
@@ -660,15 +814,30 @@ export async function syncDrive(
           addParents: [target],
           removeParents: folder.parents,
         });
+        await touch(folder.id, slot);
       }
     }
   }
 
   if (!dryRun) {
     for (const binding of pruned) await store.remove(binding.slot);
+    // An intent whose item turned up; the others wait until they are old.
+    const settled = [...uncertain].filter((key) => {
+      if (deferredKeys.has(key)) return false;
+      const rest = key.slice(DRIVE_INTENT_PREFIX.length);
+      const slot = rest.slice(rest.indexOf(":") + 1);
+      return rest.startsWith("folder:")
+        ? ourFolders.has(slot)
+        : ourFiles.has(slot);
+    });
+    if (settled.length > 0) await store.forgetItems(settled);
   }
 
-  return { operations, summary };
+  const deferred = [...deferredKeys].map((key) => {
+    const rest = key.slice(DRIVE_INTENT_PREFIX.length);
+    return rest.slice(rest.indexOf(":") + 1);
+  });
+  return { operations, summary, deferred };
 }
 
 /**

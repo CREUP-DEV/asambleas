@@ -47,7 +47,7 @@ import {
   DriveSyncAborted,
   assertBoundFolders,
   syncDrive,
-  type DriveFolderStore,
+  type DriveSyncStore,
   type FolderBinding,
 } from "./sync";
 
@@ -472,10 +472,50 @@ class FakeDrive implements DriveApi {
   reversed = false;
   /** The next folder is made but its answer lost (a 503 after the commit). */
   loseNextFolderAnswer = false;
+  /** The next upload is made but its answer lost. */
+  loseNextUploadAnswer = false;
+  /** The upload of this slot is made but its answer lost. */
+  loseUploadOfSlot: string | null = null;
+  /** The next folder is refused (a 403: certainly not made). */
+  refuseNextFolder = false;
+  /** The next upload is refused. */
+  refuseNextUpload = false;
+  /**
+   * Search as Drive's index had it when frozen: listings answer that, while
+   * a read by id answers what is there now.
+   */
+  private indexed: Map<string, DriveFile> | null = null;
   private next = 1;
 
   private ordered(files: DriveFile[]) {
     return this.reversed ? files.reverse() : files;
+  }
+
+  /** From now on search lags: it shows the drive as it is at this moment. */
+  freezeSearch() {
+    this.indexed = new Map(
+      [...this.files].map(([id, file]) => [
+        id,
+        {
+          ...file,
+          parents: [...file.parents],
+          appProperties: { ...file.appProperties },
+        },
+      ]),
+    );
+  }
+
+  /** Search catches up. */
+  thawSearch() {
+    this.indexed = null;
+  }
+
+  private searchable(): DriveFile[] {
+    return [...(this.indexed ?? this.files).values()].map((file) => ({
+      ...file,
+      parents: [...file.parents],
+      appProperties: { ...file.appProperties },
+    }));
   }
 
   add(file: Partial<DriveFile> & { name: string; parents: string[] }) {
@@ -506,13 +546,21 @@ class FakeDrive implements DriveApi {
   }
 
   async getFile(fileId: string) {
-    return this.files.get(fileId) ?? null;
+    this.calls.push(`get:${fileId}`);
+    const file = this.files.get(fileId);
+    return file
+      ? {
+          ...file,
+          parents: [...file.parents],
+          appProperties: { ...file.appProperties },
+        }
+      : null;
   }
 
   async listChildren(folderId: string) {
     this.calls.push(`list:${folderId}`);
     return this.ordered(
-      [...this.files.values()].filter(
+      this.searchable().filter(
         (file) => !file.trashed && file.parents.includes(folderId),
       ),
     );
@@ -520,7 +568,7 @@ class FakeDrive implements DriveApi {
 
   async listByAppProperty(key: string, value: string) {
     return this.ordered(
-      [...this.files.values()].filter(
+      this.searchable().filter(
         (file) => !file.trashed && file.appProperties[key] === value,
       ),
     );
@@ -533,6 +581,10 @@ class FakeDrive implements DriveApi {
   }) {
     this.calls.push(`mkdir:${input.name}`);
     checkMarks(input.appProperties);
+    if (this.refuseNextFolder) {
+      this.refuseNextFolder = false;
+      throw new DriveError("forbidden", 403);
+    }
     const made = this.folder(input.name, input.parentId, input.appProperties);
     if (this.loseNextFolderAnswer) {
       this.loseNextFolderAnswer = false;
@@ -544,6 +596,10 @@ class FakeDrive implements DriveApi {
   async uploadFile(input: DriveUpload) {
     this.calls.push(`upload:${input.name}`);
     checkMarks(input.appProperties);
+    if (this.refuseNextUpload) {
+      this.refuseNextUpload = false;
+      throw new DriveError("forbidden", 403);
+    }
     const file = this.add({
       name: input.name,
       parents: [input.parentId],
@@ -551,6 +607,14 @@ class FakeDrive implements DriveApi {
       appProperties: input.appProperties,
     });
     this.contents.set(file.id, input.body.toString());
+    if (
+      this.loseNextUploadAnswer ||
+      input.appProperties[PROPERTY_SLOT] === this.loseUploadOfSlot
+    ) {
+      this.loseNextUploadAnswer = false;
+      this.loseUploadOfSlot = null;
+      throw new DriveError("unavailable", 503);
+    }
     return file;
   }
 
@@ -603,8 +667,10 @@ class FakeDrive implements DriveApi {
   }
 }
 
-class MemoryStore implements DriveFolderStore {
+class MemoryStore implements DriveSyncStore {
   bindings = new Map<string, FolderBinding>();
+  /** Items written to, and whether lately. */
+  items = new Map<string, { slot: string; recent: boolean }>();
   async load() {
     return new Map(this.bindings);
   }
@@ -613,6 +679,22 @@ class MemoryStore implements DriveFolderStore {
   }
   async remove(slot: string) {
     this.bindings.delete(slot);
+  }
+  async loadItems() {
+    return [...this.items].map(([fileId, item]) => ({
+      fileId,
+      recent: item.recent,
+    }));
+  }
+  async touchItem(fileId: string, slot: string) {
+    this.items.set(fileId, { slot, recent: true });
+  }
+  async forgetItems(fileIds: string[]) {
+    for (const id of fileIds) this.items.delete(id);
+  }
+  /** Time passes: nothing was written to lately. */
+  settle() {
+    for (const item of this.items.values()) item.recent = false;
   }
 }
 
@@ -634,6 +716,7 @@ function setup() {
   ) =>
     syncDrive({
       assemblyId: "assembly1",
+      sharedDriveId: DRIVE,
       convocationFolderId: options.convocationFolderId ?? convocation.id,
       documentationFolderId: options.documentationFolderId ?? documentation.id,
       plan,
@@ -683,7 +766,8 @@ describe("syncDrive", () => {
     api.calls = [];
     const second = await run(drivePlan());
     expect(second.operations).toEqual([]);
-    expect(api.calls.filter((call) => !call.startsWith("list:"))).toEqual([]);
+    // Only reads: listings, and what it just wrote, read by id.
+    expect(api.calls.filter((call) => !/^(list|get):/.test(call))).toEqual([]);
   });
 
   it("uploads a new revision of the same file when its content changes, and renames it", async () => {
@@ -1155,6 +1239,7 @@ describe("syncDrive", () => {
     long.assembly = { ...long.assembly, id: id(3) };
     const result = await syncDrive({
       assemblyId: id(3),
+      sharedDriveId: DRIVE,
       convocationFolderId: [...api.files.values()][1]!.id,
       documentationFolderId: [...api.files.values()][2]!.id,
       plan: drivePlan(long),
@@ -1217,6 +1302,359 @@ describe("syncDrive", () => {
     expect(
       (await run(drivePlan(moved))).operations.map((op) => op.kind),
     ).toEqual(["covered"]);
+  });
+
+  it("writes nothing twice when Drive's search has not caught up with the sync before", async () => {
+    const { api, run } = setup();
+    // Search never shows what the first sync made.
+    api.freezeSearch();
+    const first = await run(drivePlan());
+    expect(first.summary.created).toBeGreaterThan(0);
+    expect(first.summary.foldersCreated).toBeGreaterThan(0);
+    const writes = () =>
+      api.calls.filter((call) => /^(upload|mkdir|update|meta):/.test(call));
+    const before = writes().length;
+    const second = await run(drivePlan());
+    expect(second.operations).toEqual([]);
+    expect(writes()).toHaveLength(before);
+  });
+
+  it("goes by where it put a file, not where a lagging search still shows it", async () => {
+    const { api, store, run } = setup();
+    await run(drivePlan());
+    store.settle();
+    api.freezeSearch();
+    const moved = source();
+    moved.items.push({
+      id: "item-3",
+      parentId: null,
+      numbering: "3",
+      title: "Otro punto",
+      depth: 0,
+      automaticFor: null,
+      documents: [],
+    });
+    moved.documents = [document({ agendaItemId: "item-3" })];
+    const result = await run(drivePlan(moved));
+    expect(result.operations).toContainEqual({
+      kind: "move",
+      slot: "document:doc1:base:pdf",
+      name: "80AGO_RES_4_Resolución_sobre_becas.pdf",
+    });
+    expect((await run(drivePlan(moved))).operations).toEqual([]);
+  });
+
+  it("uploads again a file trashed since it wrote it, and forgets it", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    await run(drivePlan());
+    const pdf = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "document:doc1:base:pdf",
+    )!;
+    expect(store.items.has(pdf.id)).toBe(true);
+    api.files.get(pdf.id)!.trashed = true;
+    const result = await run(drivePlan());
+    expect(result.operations).toEqual([
+      { kind: "upload", slot: "document:doc1:base:pdf", name: pdf.name },
+    ]);
+    expect(store.items.has(pdf.id)).toBe(false);
+  });
+
+  it("keeps what it wrote only until search shows it, and a dry run keeps nothing", async () => {
+    const { api, store, run } = setup();
+    await run(drivePlan(), { dryRun: true });
+    expect(store.items.size).toBe(0);
+    await run(drivePlan());
+    expect(store.items.size).toBeGreaterThan(0);
+    // Written lately: read by id even though search shows it.
+    const reads = () => api.calls.filter((call) => call.startsWith("get:"));
+    await run(drivePlan());
+    expect(reads().length).toBe(store.items.size);
+    store.settle();
+    await run(drivePlan());
+    expect(store.items.size).toBe(0);
+  });
+
+  it("retires a file once, and makes one «Retirados», while search lags", async () => {
+    const { api, documentation, store, run } = setup();
+    const two = () =>
+      source({
+        documents: [
+          document({
+            amendments: [
+              amendment(),
+              amendment({ id: "am2", number: 2, code: "UGR2" }),
+            ],
+          }),
+        ],
+      });
+    await run(drivePlan(two()));
+    store.settle();
+    api.freezeSearch();
+    const withdrawn = await run(drivePlan());
+    expect(withdrawn.summary.retired).toBe(1);
+    expect((await run(drivePlan())).operations).toEqual([]);
+    const retired = [...api.files.values()].filter(
+      (file) => file.name === RETIRED_FOLDER_NAME,
+    );
+    expect(retired).toHaveLength(1);
+    expect(api.tree(documentation.id).join("\n")).toContain(
+      RETIRED_FOLDER_NAME,
+    );
+  });
+
+  it("retires a folder once while search lags", async () => {
+    const { api, store, run } = setup();
+    const extra = source();
+    extra.documents = [
+      document(),
+      document({
+        id: "doc2",
+        agendaItemId: "item-2",
+        title: "Moción",
+        reference: "MOC 1",
+      }),
+    ];
+    await run(drivePlan(extra));
+    store.settle();
+    api.freezeSearch();
+    const dropped = source();
+    dropped.items = dropped.items.filter((item) => item.id !== "item-2");
+    const first = await run(drivePlan(dropped));
+    expect(first.summary.foldersRetired).toBeGreaterThan(0);
+    expect((await run(drivePlan(dropped))).operations).toEqual([]);
+  });
+
+  it("reads by id what it wrote even after a while, as long as search has not shown it", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    await run(drivePlan());
+    // A first sync of 16 minutes: its first writes are no longer recent.
+    store.settle();
+    expect((await run(drivePlan())).operations).toEqual([]);
+  });
+
+  it("writes a new revision once while search shows the old content", async () => {
+    const { api, store, run } = setup();
+    await run(drivePlan());
+    store.settle();
+    api.freezeSearch();
+    const changed = source({
+      documents: [document({ baseVersionId: "v-2" })],
+    });
+    const plan = drivePlan(changed);
+    const first = await run(plan);
+    expect(first.summary.updated).toBeGreaterThan(0);
+    expect((await run(plan)).operations).toEqual([]);
+  });
+
+  it("forgets nothing in a dry run", async () => {
+    const { store, run } = setup();
+    await run(drivePlan());
+    const before = new Map(store.items);
+    store.settle();
+    await run(drivePlan(), { dryRun: true });
+    expect([...store.items.keys()]).toEqual([...before.keys()]);
+  });
+
+  it("forgets a file someone moved to another shared drive, and uploads it again", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    await run(drivePlan());
+    const pdf = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "document:doc1:base:pdf",
+    )!;
+    const elsewhere = api.files.get(pdf.id)!;
+    elsewhere.driveId = "other-drive";
+    elsewhere.parents = ["other-folder"];
+    const result = await run(drivePlan());
+    expect(result.operations).toEqual([
+      { kind: "upload", slot: "document:doc1:base:pdf", name: pdf.name },
+    ]);
+    expect(store.items.has(pdf.id)).toBe(false);
+    expect(api.files.get(pdf.id)!.parents).toEqual(["other-folder"]);
+  });
+
+  it("waits for search when a folder was made without an answer, instead of making it twice", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    api.loseNextFolderAnswer = true;
+    await expect(run(drivePlan())).rejects.toThrow(DriveError);
+    const folders = () =>
+      [...api.files.values()].filter(
+        (file) => file.mimeType === DRIVE_FOLDER_MIME,
+      ).length;
+    const made = folders();
+    // The job's next try, while search still lags: nothing made twice.
+    const second = await run(drivePlan());
+    expect(second.deferred.length).toBeGreaterThan(0);
+    expect(folders()).toBeGreaterThanOrEqual(made);
+    const names = [...api.files.values()]
+      .filter((file) => file.mimeType === DRIVE_FOLDER_MIME)
+      .map((file) => `${file.parents[0]}/${file.name}`);
+    expect(new Set(names).size).toBe(names.length);
+    // Later, search shows it: the copy completes, still without duplicates.
+    api.thawSearch();
+    store.settle();
+    const third = await run(drivePlan());
+    expect(third.deferred).toEqual([]);
+    const after = [...api.files.values()].map(
+      (file) => `${file.parents[0]}/${file.name}`,
+    );
+    expect(new Set(after).size).toBe(after.length);
+    expect((await run(drivePlan())).operations).toEqual([]);
+  });
+
+  it("waits for search when a file was uploaded without an answer, instead of uploading it twice", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    api.loseNextUploadAnswer = true;
+    await expect(run(drivePlan())).rejects.toThrow(DriveError);
+    const second = await run(drivePlan());
+    expect(second.deferred).toHaveLength(1);
+    const files = () =>
+      [...api.files.values()].map((file) => `${file.parents[0]}/${file.name}`);
+    expect(new Set(files()).size).toBe(files().length);
+    api.thawSearch();
+    store.settle();
+    const third = await run(drivePlan());
+    expect(third.deferred).toEqual([]);
+    expect(new Set(files()).size).toBe(files().length);
+    expect(
+      [...store.items.keys()].some((key) => key.startsWith("intent:file:")),
+    ).toBe(false);
+  });
+
+  it("retires nothing a folder still waiting for search will hold", async () => {
+    const { api, run } = setup();
+    await run(drivePlan());
+    api.freezeSearch();
+    const moved = source();
+    moved.items = [
+      ...moved.items.map((item) =>
+        item.id === "item-1-1"
+          ? { ...item, automaticFor: null, documents: [] }
+          : item,
+      ),
+      {
+        id: "item-3",
+        parentId: null,
+        numbering: "3",
+        title: "Resolución sobre becas",
+        depth: 0,
+        automaticFor: "doc1",
+        documents: [{ title: "Resolución sobre becas", reference: "RES 4" }],
+      },
+    ];
+    moved.documents = [document({ agendaItemId: "item-3" })];
+    api.loseNextFolderAnswer = true;
+    await expect(run(drivePlan(moved))).rejects.toThrow(DriveError);
+    const waiting = await run(drivePlan(moved));
+    expect(waiting.deferred).toContain("item:item-3");
+    expect(
+      waiting.operations.filter(
+        (op) => op.kind === "retire" || op.kind === "folder_retire",
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps a waiting intent while another folder holds a copy of its slot", async () => {
+    const { api, store, run } = setup();
+    await run(drivePlan());
+    store.bindings.clear();
+    const root = api.folder("80.ª AGO (buena)", "drive-root");
+    const convocation = api.folder("01. Convocatorias", root.id);
+    const documentation = api.folder("02. Documentación", root.id);
+    const options = {
+      convocationFolderId: convocation.id,
+      documentationFolderId: documentation.id,
+    };
+    api.freezeSearch();
+    api.loseNextFolderAnswer = true;
+    await expect(run(drivePlan(), options)).rejects.toThrow(DriveError);
+    const second = await run(drivePlan(), options);
+    expect(second.deferred.length).toBeGreaterThan(0);
+    expect(
+      [...store.items.keys()].some((key) => key.startsWith("intent:folder:")),
+    ).toBe(true);
+    const third = await run(drivePlan(), options);
+    expect(third.deferred.length).toBeGreaterThan(0);
+    const names = [...api.files.values()]
+      .filter((file) => file.mimeType === DRIVE_FOLDER_MIME)
+      .map((file) => `${file.parents[0]}/${file.name}`);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("forgets the intent of a folder Drive refused, and makes it on the next try", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    api.refuseNextFolder = true;
+    await expect(run(drivePlan())).rejects.toThrow(DriveError);
+    expect(
+      [...store.items.keys()].some((key) => key.startsWith("intent:")),
+    ).toBe(false);
+    const next = await run(drivePlan());
+    expect(next.deferred).toEqual([]);
+    expect(next.summary.foldersCreated).toBeGreaterThan(0);
+  });
+
+  it("forgets the intent of an upload Drive refused, and uploads it on the next try", async () => {
+    const { api, store, run } = setup();
+    api.freezeSearch();
+    api.refuseNextUpload = true;
+    await expect(run(drivePlan())).rejects.toThrow(DriveError);
+    expect(
+      [...store.items.keys()].some((key) => key.startsWith("intent:")),
+    ).toBe(false);
+    const next = await run(drivePlan());
+    expect(next.deferred).toEqual([]);
+    expect(next.summary.created).toBeGreaterThan(0);
+  });
+
+  it("tells the convocatoria's PDF from the «01» folder bound with the same slot", async () => {
+    const api = new FakeDrive();
+    const root = api.folder("80.ª AGO", "drive-root");
+    const marks = (slot: string) => ({
+      [PROPERTY_ASSEMBLY]: "assembly1",
+      [PROPERTY_SLOT]: slot,
+    });
+    const convocation = api.folder(
+      "01. Convocatorias",
+      root.id,
+      marks("convocation"),
+    );
+    const documentation = api.folder(
+      "02. Documentación",
+      root.id,
+      marks("documentation"),
+    );
+    const store = new MemoryStore();
+    const run = () =>
+      syncDrive({
+        assemblyId: "assembly1",
+        sharedDriveId: DRIVE,
+        convocationFolderId: convocation.id,
+        documentationFolderId: documentation.id,
+        plan: drivePlan(),
+        api,
+        store,
+        readPiece: async (spec: DriveFileSpec) => Buffer.from(spec.key),
+      });
+    expect(drivePlan().files.some((spec) => spec.slot === "convocation")).toBe(
+      true,
+    );
+    api.freezeSearch();
+    api.loseUploadOfSlot = "convocation";
+    await expect(run()).rejects.toThrow(DriveError);
+    const second = await run();
+    expect(second.deferred).toContain("convocation");
+    await run();
+    const pdfs = [...api.files.values()].filter(
+      (file) =>
+        file.mimeType !== DRIVE_FOLDER_MIME &&
+        file.appProperties[PROPERTY_SLOT] === "convocation",
+    );
+    expect(pdfs).toHaveLength(1);
   });
 
   it("never makes a second folder when the answer to the first was lost", async () => {

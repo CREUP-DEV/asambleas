@@ -4,6 +4,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -14,11 +15,12 @@ import { cuid } from "./common";
 
 /**
  * The copy of an assembly's documentation in Google Drive
- * (server/utils/drive/*). Only the bindings live here: the files the
- * platform uploads carry their own identity in Drive (`properties`), so a
- * restored or cloned database never loses track of them. Whether the copy
- * runs at all, and with which account, comes from the environment only
- * (readDriveConfig): a clone of this database never writes to Drive.
+ * (server/utils/drive/*). Only the bindings live here, and the items written
+ * lately (drive_items): the files the platform uploads carry their own
+ * identity in Drive (`appProperties`), so a restored or cloned database never
+ * loses track of them. Whether the copy runs at all, and with which account,
+ * comes from the environment only (readDriveConfig): a clone of this
+ * database never writes to Drive.
  */
 
 /** Summary of the last sync, shown with the assembly's Drive status. */
@@ -115,4 +117,31 @@ export const driveFolders = pgTable(
   (table) => [
     unique("drive_folders_slot_unique").on(table.assemblyId, table.slot),
   ],
+);
+
+/**
+ * The items in Drive the copy wrote to lately (made, uploaded, updated,
+ * renamed, moved, retired), by their id. Drive's search answers what it had
+ * indexed a minute or so earlier: the next sync reads these by id instead,
+ * so it never uploads or makes again what the previous one just did. A row
+ * goes once search shows the item and it has not been written to for a
+ * while (DRIVE_ITEM_FRESH_MINUTES), or once the item is gone. A row under
+ * an intent key (`intent:folder:…`, `intent:file:…`) is written before
+ * something is made, in case Google's answer never comes: while it is
+ * recent, the sync waits for search instead of making it a second time.
+ */
+export const driveItems = pgTable(
+  "drive_items",
+  {
+    assemblyId: text("assembly_id")
+      .notNull()
+      .references(() => assemblies.id, { onDelete: "cascade" }),
+    fileId: text("file_id").notNull(),
+    /** What it stands for when written (its `creupSlot`), for reading. */
+    slot: text("slot").notNull(),
+    touchedAt: timestamp("touched_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.assemblyId, table.fileId] })],
 );
