@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { and, eq, inArray, notInArray, notLike, sql } from "drizzle-orm";
+import { and, eq, inArray, like, notInArray, notLike, sql } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "../../db";
 import {
@@ -15,11 +15,13 @@ import {
   DRIVE_UNCONFIGURED_REASON,
 } from "../../../shared/constants/errorReasons";
 import { AUDIT_ACTIONS } from "../../../shared/constants/activity";
+import type { DriveFailureCode } from "../../../shared/constants/drive";
 import type {
   AssemblyDriveDto,
   AssemblyDrivePreviewDto,
 } from "../../../shared/types/api";
 import { fail } from "../core/http";
+import { isStale, staleWriteError } from "../optimisticLock";
 import { logInfo } from "../core/logger";
 import type { Actor } from "../domain/actor";
 import { recordAudit } from "../domain/audit";
@@ -363,6 +365,7 @@ async function syncBound(
         lastSummary: result.summary,
         lastError: null,
         failures: 0,
+        failingSince: null,
       })
       .where(
         and(
@@ -428,6 +431,7 @@ export async function recordDriveFailure(
       lastAttemptAt: new Date(),
       lastError: code,
       failures: sql`${driveAssemblies.failures} + 1`,
+      failingSince: sql`coalesce(${driveAssemblies.failingSince}, now())`,
     })
     .where(
       and(
@@ -443,17 +447,65 @@ export async function loadAssemblyDrive(
   assemblyId: string,
 ): Promise<AssemblyDriveDto> {
   const binding = await loadBinding(assemblyId);
+  const folders = binding
+    ? await db
+        .select({
+          slot: driveFolders.slot,
+          folderId: driveFolders.folderId,
+          name: driveFolders.name,
+          adopted: driveFolders.adopted,
+        })
+        .from(driveFolders)
+        .where(
+          and(
+            eq(driveFolders.assemblyId, assemblyId),
+            like(driveFolders.slot, `${ITEM_FOLDER_PREFIX}%`),
+            // The agenda's first level: a sub-item's folder is inside it.
+            eq(driveFolders.parentFolderId, binding.documentationFolderId),
+          ),
+        )
+    : [];
   return {
     configured: readDriveConfig() !== null,
     bound: binding !== null,
     folderUrl: binding ? driveFolderUrl(binding.rootFolderId) : null,
+    folderName: binding?.rootFolderName ?? null,
     boundAt: binding?.boundAt.toISOString() ?? null,
     syncedAt: binding?.syncedAt?.toISOString() ?? null,
     lastAttemptAt: binding?.lastAttemptAt?.toISOString() ?? null,
-    lastError: binding?.lastError ?? null,
+    lastError: (binding?.lastError as DriveFailureCode | null) ?? null,
     failures: binding?.failures ?? 0,
+    failingSince: binding?.failingSince?.toISOString() ?? null,
     summary: binding?.lastSummary ?? null,
+    folders: folders
+      .map((folder) => ({
+        slot: folder.slot,
+        name: folder.name,
+        url: driveFolderUrl(folder.folderId),
+        adopted: folder.adopted,
+      }))
+      .sort((a, b) => FOLDER_ORDER.compare(a.name, b.name)),
   };
+}
+
+/** An agenda item's folder (DriveFolderSpec.slot). */
+const ITEM_FOLDER_PREFIX = "item:";
+
+/** The agenda items' folders, as Drive lists them: «2.» before «10.». */
+const FOLDER_ORDER = new Intl.Collator("es", { numeric: true });
+
+/**
+ * A bind or an unbind sent with the binding it read (`boundAt`, null when
+ * it read none) that is no longer the stored one: someone bound or unbound
+ * since. A sync never moves `boundAt`, so a page left open stays valid.
+ */
+function assertBindingRead(
+  stored: { boundAt: Date } | null | undefined,
+  sent: string | null,
+): void {
+  if (isStale(stored?.boundAt ?? null, sent)) {
+    throw staleWriteError("La vinculación con Drive cambió desde que se leyó");
+  }
 }
 
 function requireConfig(): DriveConfig {
@@ -486,19 +538,22 @@ function driveRefusal(error: unknown): never {
 export async function bindAssemblyDrive(
   actor: Actor,
   assembly: { id: string; type: string },
-  folderInput: string,
+  input: { folder: string; boundAt: string | null },
   event: H3Event,
 ): Promise<AssemblyDriveDto> {
   const config = requireConfig();
-  const folderId = parseDriveFolderId(folderInput);
+  const folderId = parseDriveFolderId(input.folder);
   if (!folderId) {
     fail(422, "No es un enlace a una carpeta de Drive", {
       reason: DRIVE_FOLDER_NOT_FOUND_REASON,
     });
   }
+  // Before Drive is touched; checked again under the row's lock.
+  assertBindingRead(await loadBinding(assembly.id), input.boundAt);
   const api = apiFactory(config);
   let convocationFolderId: string;
   let documentationFolderId: string;
+  let rootFolderName: string;
   try {
     const root = await api.getFile(folderId!);
     if (!root || root.trashed || root.mimeType !== DRIVE_FOLDER_MIME) {
@@ -511,6 +566,7 @@ export async function bindAssemblyDrive(
         reason: DRIVE_FOLDER_OUTSIDE_REASON,
       });
     }
+    rootFolderName = root!.name;
     const children = (await api.listChildren(folderId!)).filter(
       (file) => file.mimeType === DRIVE_FOLDER_MIME,
     );
@@ -618,6 +674,7 @@ export async function bindAssemblyDrive(
       .from(driveAssemblies)
       .where(eq(driveAssemblies.assemblyId, assembly.id))
       .for("update");
+    assertBindingRead(previous, input.boundAt);
     if (previous && previous.rootFolderId !== folderId) {
       await tx
         .delete(driveFolders)
@@ -625,6 +682,7 @@ export async function bindAssemblyDrive(
     }
     const values = {
       rootFolderId: folderId!,
+      rootFolderName: rootFolderName!,
       convocationFolderId: convocationFolderId!,
       documentationFolderId: documentationFolderId!,
       boundByUserId: actor.user.id,
@@ -642,6 +700,7 @@ export async function bindAssemblyDrive(
                 lastSummary: null,
                 lastError: null,
                 failures: 0,
+                failingSince: null,
               }
             : {}),
         })
@@ -673,9 +732,16 @@ export async function bindAssemblyDrive(
 export async function unbindAssemblyDrive(
   actor: Actor,
   assemblyId: string,
+  input: { boundAt: string | null },
   event: H3Event,
 ): Promise<AssemblyDriveDto> {
   await db.transaction(async (tx) => {
+    const [stored] = await tx
+      .select({ boundAt: driveAssemblies.boundAt })
+      .from(driveAssemblies)
+      .where(eq(driveAssemblies.assemblyId, assemblyId))
+      .for("update");
+    assertBindingRead(stored, input.boundAt);
     const [previous] = await tx
       .delete(driveAssemblies)
       .where(eq(driveAssemblies.assemblyId, assemblyId))

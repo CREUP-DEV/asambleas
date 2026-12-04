@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DRIVE_SETTINGS_ANCHOR } from "~~/shared/constants/drive";
 import { isReadOnlyRole } from "~~/shared/constants/roles";
 import type { MeWorkDto } from "~~/shared/types/api";
 import { isDocumentLeft, readNeighbours } from "~~/shared/utils/readMarks";
@@ -8,6 +9,7 @@ import {
   homeWorkTasks,
 } from "~/components/home/-work";
 import { warnedMilestoneKeys } from "~/components/calendar/-warnings";
+import { driveLineOnOverview } from "~/composables/assembly/-drive";
 import { welcomeAudience } from "~/components/shell/-welcome";
 import { agendaItemPath } from "~/composables/document/agendaReturn";
 import { useAddDocument } from "~/composables/document/useAddDocument";
@@ -304,6 +306,9 @@ const figures = computed(() =>
   ].filter((figure) => figure.key !== "windows" || figure.value > 0),
 );
 
+/** The copy in Drive, for managers only (nothing is asked otherwise). */
+const { drive } = useAssemblyDrive();
+
 /** The milestones the calendar warnings touch, each once. */
 const warnedKeys = computed(() =>
   warnedMilestoneKeys(assembly.value?.calendarWarnings ?? []),
@@ -341,6 +346,15 @@ const warnedKeys = computed(() =>
         }}
       </ULink>
     </p>
+
+    <!-- The copy in Google Drive: one quiet line for managers, leading to
+         its panel in the settings -->
+    <AssemblyDriveLine
+      v-if="drive && driveLineOnOverview(drive, assembly.status)"
+      :drive="drive"
+      :status="assembly.status"
+      :to="`${sectionPath('ajustes')}#${DRIVE_SETTINGS_ANCHOR}`"
+    />
 
     <!-- 1. What the user has to do here -->
     <section

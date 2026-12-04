@@ -50,6 +50,8 @@ export const driveAssemblies = pgTable("drive_assemblies", {
     .primaryKey()
     .references(() => assemblies.id, { onDelete: "cascade" }),
   rootFolderId: text("root_folder_id").notNull(),
+  /** Its name in Drive when it was bound, to show beside its link. */
+  rootFolderName: text("root_folder_name"),
   /** «01. Convocatoria(s)»: the convocatoria and the agenda. */
   convocationFolderId: text("convocation_folder_id").notNull(),
   /** «02. Documentación»: one folder per agenda item. */
@@ -79,6 +81,15 @@ export const driveAssemblies = pgTable("drive_assemblies", {
   lastError: text("last_error"),
   /** Failed syncs in a row; 0 after one that finishes. */
   failures: integer("failures").notNull().default(0),
+  /**
+   * When the first of those failures happened (null once one finishes):
+   * «Avisos» tells the managers after an hour of them, never from
+   * `failures`, which pg-boss's retries raise within minutes.
+   */
+  failingSince: timestamp("failing_since", {
+    withTimezone: true,
+    mode: "date",
+  }),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull()

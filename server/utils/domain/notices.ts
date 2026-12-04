@@ -3,6 +3,7 @@ import { db } from "../../db";
 import { noticeSeen } from "../../db/schema";
 import type { MeNoticesDto } from "~~/shared/types/api";
 import { countNewNotices, dedupeNews } from "~~/shared/utils/notices";
+import { loadDriveNotices } from "../drive/notices";
 import type { Actor } from "./actor";
 import { assemblySettings } from "./documents";
 import { loadWorkNews } from "./news";
@@ -18,14 +19,15 @@ import { assemblyRef, loadWorkAssemblies } from "./review";
  * loadWorkNews with the same queries). Ids only, to the account itself:
  * the client reads the notices again on a live event about one of those
  * documents, or any in one of those assemblies, never on the rest of the
- * room's.
+ * room's. For whoever manages assemblies, the copies in Drive failing for
+ * over an hour join them (loadDriveNotices), closed assemblies included.
  */
 export async function loadNotices(
   actor: Actor,
   now: Date = new Date(),
 ): Promise<MeNoticesDto> {
   const assemblyRows = await loadWorkAssemblies(actor);
-  const [{ news, watchDocumentIds, watchAssemblyIds }, seenAt] =
+  const [{ news, watchDocumentIds, watchAssemblyIds }, seenAt, drive] =
     await Promise.all([
       loadWorkNews(
         actor,
@@ -37,8 +39,12 @@ export async function loadNotices(
         now,
       ),
       loadSeenAt(actor.user.id),
+      loadDriveNotices(actor, now),
     ]);
-  const items = dedupeNews(news);
+  const items =
+    drive.length > 0
+      ? [...dedupeNews(news), ...drive].sort((a, b) => b.at.localeCompare(a.at))
+      : dedupeNews(news);
   const seen = seenAt?.toISOString() ?? null;
   return {
     items,

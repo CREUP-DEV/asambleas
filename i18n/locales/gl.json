@@ -693,6 +693,86 @@
       "deleted": "{label} eliminada",
       "deleteError": "Non se puido eliminar a asemblea"
     },
+    "drive": {
+      "title": "Copia en Drive",
+      "intro": "A plataforma copia a documentación pública da asemblea no seu cartafol da unidade compartida «Asamblea General» e mantena ao día.",
+      "unconfigured": "Este servidor non ten configurada a conta de Google Drive, así que non fai a copia.",
+      "loadError": "Non se puido saber como está a copia en Drive.",
+      "retry": "Tentar de novo",
+      "line": {
+        "unbound": "Sen cartafol de Drive: a documentación non se copia",
+        "failing": "A copia en Drive fallou {when}",
+        "draft": "Copia en Drive: comezará cando se convoque a asemblea",
+        "first": "Copia en Drive: preparando a primeira copia",
+        "synced": "Copia en Drive actualizada {when}"
+      },
+      "folderUnnamed": "Cartafol de Drive",
+      "open": "Abrir en Drive",
+      "form": {
+        "label": "Ligazón do cartafol",
+        "help": "Pega a ligazón do cartafol desta asemblea na unidade «Asamblea General». Dentro, a plataforma usa os cartafoles de convocatoria e de documentación que xa haxa, ou créaos, cun cartafol por punto da orde do día.",
+        "placeholder": "https://drive.google.com/drive/folders/…",
+        "submit": "Copiar neste cartafol"
+      },
+      "folders": {
+        "title": "Un cartafol de punto | {count} cartafoles de puntos",
+        "adopted": "Xa existía"
+      },
+      "syncNow": "Sincronizar agora",
+      "more": "Máis",
+      "change": "Cambiar de cartafol",
+      "unbind": {
+        "action": "Deixar de copiar",
+        "title": "Deixar de copiar en Drive?",
+        "description": "O que xa está en Drive queda alí, pero a plataforma deixa de actualizalo. Podes volver vincular un cartafol cando queiras.",
+        "confirm": "Deixar de copiar"
+      },
+      "bound": "Cartafol de Drive vinculado",
+      "unbound": "A copia en Drive detívose",
+      "syncRequested": "Copia pedida: farase nuns intres",
+      "bindError": "Non se puido vincular o cartafol",
+      "unbindError": "Non se puido deixar de copiar",
+      "syncError": "Non se puido pedir a copia",
+      "previewError": "Non se puido ver que cambiaría",
+      "request": {
+        "unconfigured": "Este servidor non ten configurada a conta de Google Drive.",
+        "folderNotFound": "A conta da plataforma non atopa ese cartafol. Comproba a ligazón e que o cartafol estea na unidade «Asamblea General».",
+        "folderOutside": "Ese cartafol non está na unidade compartida «Asamblea General»."
+      },
+      "failure": {
+        "unauthorized": "Google rexeitou a conta da plataforma (o seu permiso revogouse ou caducou). Hai que volver autorizala no servidor.",
+        "forbidden": "A conta da plataforma non pode escribir nese cartafol: ten que ser membro da unidade con permiso para editar.",
+        "not_found": "Google non atopa algo que a copia necesita. A próxima copia volverao tentar.",
+        "rate_limited": "Google limitou as peticións durante un tempo. A copia tentarase de novo soa.",
+        "unavailable": "Google Drive non respondeu. A copia tentarase de novo soa.",
+        "invalid": "Google rexeitou unha petición da copia. Se se repite, avisa a quen mantén a plataforma.",
+        "outside_drive": "O cartafol vinculado xa non está na unidade «Asamblea General». Vincula outro cartafol.",
+        "folder_missing": "O cartafol vinculado borrouse ou está no lixo. Restáurao ou vincula outro.",
+        "error": "Algo fallou ao copiar. A copia tentarase de novo soa; se se repite, avisa a quen mantén a plataforma."
+      },
+      "preview": {
+        "action": "Ver que cambiaría",
+        "title": "Que cambiaría a próxima copia",
+        "description": "O que faría unha copia agora, sen facelo aínda.",
+        "empty": "Nada: a copia en Drive está ao día.",
+        "unbound": "A asemblea non ten cartafol de Drive.",
+        "hidden": "A asemblea aínda non é pública: non se copiaría nada.",
+        "kinds": {
+          "folder_create": "Un cartafol novo | {count} cartafoles novos",
+          "folder_adopt": "Un cartafol que xa existía e se usaría | {count} cartafoles que xa existían e se usarían",
+          "folder_rename": "Un cartafol cambiaría de nome | {count} cartafoles cambiarían de nome",
+          "folder_move": "Un cartafol moveríase | {count} cartafoles moveríanse",
+          "folder_retire": "Un cartafol iría a «Retirados» | {count} cartafoles irían a «Retirados»",
+          "upload": "Un ficheiro novo | {count} ficheiros novos",
+          "update": "Un ficheiro con contido novo | {count} ficheiros con contido novo",
+          "rename": "Un ficheiro cambiaría de nome | {count} ficheiros cambiarían de nome",
+          "move": "Un ficheiro moveríase | {count} ficheiros moveríanse",
+          "retire": "Un ficheiro iría a «Retirados» | {count} ficheiros irían a «Retirados»",
+          "covered": "Un ficheiro que alguén xa subiu, que se respecta | {count} ficheiros que alguén xa subiu, que se respectan",
+          "missing": "Un ficheiro aínda sen xerar | {count} ficheiros aínda sen xerar"
+        }
+      }
+    },
     "package": {
       "button": "Descargar documentación",
       "title": "Descargar a documentación",
@@ -3363,6 +3443,9 @@
           "unanimityChanged": "Hai que volver asinar o documento: cambiou a unanimidade da súa votación final.",
           "other": "Hai que volver asinar o documento: retirouse o PDF asinado."
         }
+      },
+      "drive": {
+        "failing": "A copia en Drive leva máis dunha hora fallando."
       }
     }
   },

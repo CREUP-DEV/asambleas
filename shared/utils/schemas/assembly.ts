@@ -170,10 +170,18 @@ export const agendaItemBodySchema = z.object({
 /** DELETE of an item has no body: the confirmation travels in the query. */
 /**
  * PUT .../drive: the assembly's folder in the shared drive, as its link
- * («https://drive.google.com/drive/folders/<id>») or its bare id.
+ * («https://drive.google.com/drive/folders/<id>») or its bare id, and the
+ * binding the page read (`boundAt` of AssemblyDriveDto, null when it read
+ * none): the lock, which a sync never moves.
  */
 export const driveBindSchema = z.object({
   folder: z.string().trim().min(1).max(500),
+  boundAt: isoInstantSchema.nullable(),
+});
+
+/** DELETE .../drive: the binding the page read (`boundAt`), for the lock. */
+export const driveUnbindQuerySchema = z.object({
+  boundAt: isoInstantSchema,
 });
 
 /** DELETE of the signed convocatoria: `updatedAt` of the assembly, for the lock. */

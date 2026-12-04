@@ -2,6 +2,7 @@
  * API contract shared by Nitro handlers and the Vue client. Dates travel as
  * ISO strings. See docs/api.md for the endpoints that return each shape.
  */
+import type { DriveFailureCode } from "../constants/drive";
 import type { AssemblyType } from "../constants/assemblyTypes";
 import type { AttendanceMark, QuorumThreshold } from "../utils/headcount";
 import type { AgreementsRecord } from "../utils/agreementsRecord";
@@ -362,11 +363,16 @@ export interface MeWorkAcceptanceDto {
  * co-authored, the Secretaría or the assembly settling them, for the
  * document's presenters, the amendments new to it (`asPresenter`), and,
  * for the Mesa, the latest about the assembly's amendments (`asMesa`).
+ * In «Avisos» only, for whoever manages assemblies: an assembly whose copy
+ * in Drive has failed for over an hour (`type` DRIVE_FAILING_NOTICE_TYPE,
+ * `value` the code of its last failure, `at` when the failures began,
+ * `visibleAt` an hour later), the one row with no document.
  */
 export interface MeWorkNewsDto {
   id: string;
   assembly: MeWorkAssemblyRef;
-  document: { id: string; slug: string; title: string };
+  /** Null only on the Drive row (DRIVE_FAILING_NOTICE_TYPE). */
+  document: { id: string; slug: string; title: string } | null;
   /**
    * `code` is null until the amendment is published (numbered then);
    * `kind` names a transactional without one.
@@ -4023,23 +4029,32 @@ export interface AssemblyPackageStatusDto {
 
 /**
  * GET .../drive: the copy of the assembly's documentation in Google Drive
- * (server/utils/drive/*), for whoever manages assemblies.
+ * (server/utils/drive/*), for whoever manages assemblies. Read from the
+ * database only, never from Google.
  *
  * - `configured`: this server has the account it writes with; without it
  *   nothing is copied, whatever is bound.
- * - `folderUrl`: the assembly's folder in the shared drive, once bound.
- * - `lastError`: the code of the last failure (a DriveErrorCode), null
- *   after a sync that finished; `failures` counts them in a row.
+ * - `folderUrl`, `folderName`: the assembly's folder in the shared drive,
+ *   once bound (its name as it was when bound).
+ * - `boundAt`: when it was bound, the lock a bind or an unbind sends back
+ *   (a sync never moves it).
+ * - `syncedAt`: the last sync that finished.
+ * - `lastError`: the code of the last failure, null after a sync that
+ *   finished; `failures` counts them in a row, `failingSince` is the first.
+ * - `folders`: the folders of the agenda's first level the copy writes
+ *   into, `adopted` when a person had made it.
  */
 export interface AssemblyDriveDto {
   configured: boolean;
   bound: boolean;
   folderUrl: string | null;
+  folderName: string | null;
   boundAt: IsoDate | null;
   syncedAt: IsoDate | null;
   lastAttemptAt: IsoDate | null;
-  lastError: string | null;
+  lastError: DriveFailureCode | null;
   failures: number;
+  failingSince: IsoDate | null;
   summary: {
     files: number;
     created: number;
@@ -4052,6 +4067,12 @@ export interface AssemblyDriveDto {
     foldersUpdated: number;
     foldersRetired: number;
   } | null;
+  folders: {
+    slot: string;
+    name: string;
+    url: string;
+    adopted: boolean;
+  }[];
 }
 
 /**

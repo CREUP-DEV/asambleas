@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import {
+  DRIVE_FAILING_NOTICE_TYPE,
+  DRIVE_SETTINGS_ANCHOR,
+} from "~~/shared/constants/drive";
 import type {
   DocumentSummaryDto,
   MeWorkAcceptanceDto,
@@ -1453,5 +1457,46 @@ describe("an acta to sign again", () => {
     expect(homeWorkNewsPath(item)).toBe(
       `/asambleas/${ago.slug}/documentos/d1/revisar?enmienda=e2`,
     );
+  });
+});
+
+describe("a copy in Drive failing", () => {
+  it("names nobody, reads as an error and leads to the settings' panel", () => {
+    const item = homeWorkNewsItem(
+      news("drive:a:2026-12-04T10:00:00.000Z", {
+        type: DRIVE_FAILING_NOTICE_TYPE,
+        document: null,
+        amendment: null,
+        by: null,
+        value: "forbidden",
+      }),
+    );
+    expect(item.sentence.key).toBe("home.news.drive.failing");
+    expect(item.who).toBeNull();
+    expect(item.phrase).toBeNull();
+    expect(item.tone).toBe("error");
+    expect(item.document).toBeNull();
+    expect(homeWorkNewsPath(item)).toBe(
+      `/asambleas/${ago.slug}/ajustes#${DRIVE_SETTINGS_ANCHOR}`,
+    );
+  });
+
+  it("tells each failing assembly apart, even failing since the same moment", () => {
+    const failing = (id: string, assembly: MeWorkAssemblyRef) =>
+      news(`drive:${id}:2026-12-04T10:00:00.000Z`, {
+        type: DRIVE_FAILING_NOTICE_TYPE,
+        assembly,
+        document: null,
+        amendment: null,
+        by: null,
+        value: "unavailable",
+        at: "2026-12-04T10:00:00.000Z",
+      });
+    const other = { ...ago, id: "a81", slug: "81-ago", number: 81 };
+    const items = homeWorkNews([failing("a80", ago), failing("a81", other)]);
+    expect(items.map((item) => item.assembly.slug).sort()).toEqual([
+      ago.slug,
+      "81-ago",
+    ]);
   });
 });

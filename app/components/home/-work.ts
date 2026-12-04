@@ -11,6 +11,10 @@
  * The "-" prefix keeps Nuxt from registering this module (and its test) as
  * a component; import it explicitly.
  */
+import {
+  DRIVE_FAILING_NOTICE_TYPE,
+  DRIVE_SETTINGS_ANCHOR,
+} from "~~/shared/constants/drive";
 import type { AmendmentKind } from "~~/shared/constants/domain";
 import type {
   MeWorkAcceptanceDto,
@@ -456,7 +460,8 @@ export type HomeWorkWho = HomeWorkPhrase | { name: string };
 export interface HomeWorkNews {
   key: string;
   assembly: MeWorkAssemblyRef;
-  document: HomeWorkDocumentRef;
+  /** Null only on the notice of a copy in Drive failing (target "drive"). */
+  document: HomeWorkDocumentRef | null;
   amendment: HomeWorkAmendmentRef | null;
   sentence: HomeWorkPhrase;
   /** Who decided, when the sentence names it. */
@@ -481,9 +486,10 @@ export interface HomeWorkNews {
    * and where the main presenter answers a new amendment still waiting for
    * it (MeWorkNewsDto.awaitsAnswer); the consolidated text of an acta to
    * sign again, or the acta de acuerdos' page for that one
-   * (document_signature_voided).
+   * (document_signature_voided); the assembly's settings, where its copy in
+   * Drive is, for the notice of that copy failing.
    */
-  target: "document" | "review" | "consolidated" | "agreements";
+  target: "document" | "review" | "consolidated" | "agreements" | "drive";
   /**
    * The Admin who did it while acting as the user's account (the user did
    * not decide it), by name; null otherwise.
@@ -556,13 +562,23 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
   const base = {
     key: news.id,
     assembly: news.assembly,
-    document: { ...news.document },
+    document: news.document ? { ...news.document } : null,
     amendment,
     impersonatedBy: news.impersonatedBy?.name ?? null,
     at: news.at,
     ...(news.visibleAt ? { visibleAt: news.visibleAt } : {}),
     codes: null,
   };
+  if (news.type === DRIVE_FAILING_NOTICE_TYPE) {
+    return {
+      ...base,
+      sentence: { key: "home.news.drive.failing", params: {} },
+      who: null,
+      phrase: null,
+      tone: "error",
+      target: "drive",
+    };
+  }
   if (news.count !== undefined && news.count > 1) {
     return homeWorkNewsGroup(news, base);
   }
@@ -1041,14 +1057,17 @@ export function homeWorkNewsLink(
 
 /**
  * Where a news item leads, unlocalized: the acta de acuerdos' page for the
- * one to sign again (its only page), else under the document's path
- * (homeWorkNewsLink).
+ * one to sign again (its only page), the copy in Drive in the assembly's
+ * settings, else under the document's path (homeWorkNewsLink).
  */
 export function homeWorkNewsPath(
   item: Pick<HomeWorkNews, "target" | "amendment" | "assembly" | "document">,
 ): string {
   if (item.target === "agreements") {
     return assemblyPath(item.assembly.slug, "agreements");
+  }
+  if (item.target === "drive" || !item.document) {
+    return `${assemblyPath(item.assembly.slug, "settings")}#${DRIVE_SETTINGS_ANCHOR}`;
   }
   return `${assemblyPath(item.assembly.slug, "documents")}/${encodeURIComponent(item.document.slug)}${homeWorkNewsLink(item)}`;
 }

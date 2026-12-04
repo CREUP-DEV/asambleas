@@ -14,8 +14,8 @@ import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
 
 /**
  * Assembly settings: basic data (number, type, dates, place), the
- * per-assembly policies with an explanation of each, and deletion while the
- * assembly is a draft. Managers only.
+ * per-assembly policies with an explanation of each, the copy in Google
+ * Drive, and deletion while the assembly is a draft. Managers only.
  */
 
 const { t } = useI18n();
@@ -567,6 +567,9 @@ async function confirmDelete() {
           </div>
         </template>
       </UCard>
+
+      <!-- The copy of the documentation in Google Drive -->
+      <AssemblyDrivePanel />
 
       <!-- Danger zone -->
       <UCard

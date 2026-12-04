@@ -693,6 +693,86 @@
       "deleted": "{label} ezabatu da",
       "deleteError": "Ezin izan da batzarra ezabatu"
     },
+    "drive": {
+      "title": "Drive-ko kopia",
+      "intro": "Plataformak batzarraren dokumentazio publikoa «Asamblea General» unitate partekatuko bere karpetan kopiatzen du eta eguneratuta mantentzen du.",
+      "unconfigured": "Zerbitzari honek ez du Google Drive kontua konfiguratuta, beraz ez du kopiarik egiten.",
+      "loadError": "Ezin izan da jakin nola dagoen Drive-ko kopia.",
+      "retry": "Saiatu berriro",
+      "line": {
+        "unbound": "Drive karpetarik gabe: dokumentazioa ez da kopiatzen",
+        "failing": "Drive-ko kopiak huts egin zuen {when}",
+        "draft": "Drive-ko kopia: batzarrerako deia egitean hasiko da",
+        "first": "Drive-ko kopia: lehen kopia prestatzen",
+        "synced": "Drive-ko kopia eguneratuta {when}"
+      },
+      "folderUnnamed": "Drive karpeta",
+      "open": "Ireki Drive-n",
+      "form": {
+        "label": "Karpetaren esteka",
+        "help": "Itsatsi batzar honen karpetaren esteka «Asamblea General» unitatean. Barruan, plataformak lehendik dauden deialdi- eta dokumentazio-karpetak erabiltzen ditu, edo sortu egiten ditu, gai-zerrendako puntu bakoitzeko karpeta batekin.",
+        "placeholder": "https://drive.google.com/drive/folders/…",
+        "submit": "Kopiatu karpeta honetan"
+      },
+      "folders": {
+        "title": "Puntu-karpeta bat | {count} puntu-karpeta",
+        "adopted": "Bazegoen"
+      },
+      "syncNow": "Sinkronizatu orain",
+      "more": "Gehiago",
+      "change": "Aldatu karpeta",
+      "unbind": {
+        "action": "Utzi kopiatzeari",
+        "title": "Drive-n kopiatzeari utzi?",
+        "description": "Drive-n dagoena han geratzen da, baina plataformak ez du gehiago eguneratzen. Nahi duzunean lot dezakezu berriro karpeta bat.",
+        "confirm": "Utzi kopiatzeari"
+      },
+      "bound": "Drive karpeta lotuta",
+      "unbound": "Drive-ko kopia gelditu da",
+      "syncRequested": "Kopia eskatuta: berehala egingo da",
+      "bindError": "Ezin izan da karpeta lotu",
+      "unbindError": "Ezin izan zaio kopiatzeari utzi",
+      "syncError": "Ezin izan da kopia eskatu",
+      "previewError": "Ezin izan da ikusi zer aldatuko litzatekeen",
+      "request": {
+        "unconfigured": "Zerbitzari honek ez du Google Drive kontua konfiguratuta.",
+        "folderNotFound": "Plataformaren kontuak ez du karpeta hori aurkitzen. Egiaztatu esteka eta karpeta «Asamblea General» unitatean dagoela.",
+        "folderOutside": "Karpeta hori ez dago «Asamblea General» unitate partekatuan."
+      },
+      "failure": {
+        "unauthorized": "Google-k plataformaren kontua baztertu du (baimena baliogabetu da edo iraungi da). Zerbitzarian berriro baimendu behar da.",
+        "forbidden": "Plataformaren kontuak ezin du karpeta horretan idatzi: unitateko kide izan behar du editatzeko baimenarekin.",
+        "not_found": "Google-k ez du aurkitzen kopiak behar duen zerbait. Hurrengo kopiak berriro saiatuko da.",
+        "rate_limited": "Google-k eskaerak mugatu ditu denbora batez. Kopia bere kabuz saiatuko da berriro.",
+        "unavailable": "Google Drive-k ez du erantzun. Kopia bere kabuz saiatuko da berriro.",
+        "invalid": "Google-k kopiaren eskaera bat baztertu du. Berriro gertatzen bada, jakinarazi plataforma mantentzen duenari.",
+        "outside_drive": "Lotutako karpeta jada ez dago «Asamblea General» unitatean. Lotu beste karpeta bat.",
+        "folder_missing": "Lotutako karpeta ezabatu egin da edo zakarrontzian dago. Leheneratu edo lotu beste bat.",
+        "error": "Zerbaitek huts egin du kopiatzean. Kopia bere kabuz saiatuko da berriro; berriro gertatzen bada, jakinarazi plataforma mantentzen duenari."
+      },
+      "preview": {
+        "action": "Ikusi zer aldatuko litzatekeen",
+        "title": "Zer aldatuko lukeen hurrengo kopiak",
+        "description": "Kopia batek orain egingo lukeena, oraindik egin gabe.",
+        "empty": "Ezer ez: Drive-ko kopia eguneratuta dago.",
+        "unbound": "Batzarrak ez du Drive karpetarik.",
+        "hidden": "Batzarra ez da oraindik publikoa: ez litzateke ezer kopiatuko.",
+        "kinds": {
+          "folder_create": "Karpeta berri bat | {count} karpeta berri",
+          "folder_adopt": "Lehendik zegoen karpeta bat, erabiliko litzatekeena | Lehendik zeuden {count} karpeta, erabiliko liratekeenak",
+          "folder_rename": "Karpeta batek izena aldatuko luke | {count} karpetak izena aldatuko lukete",
+          "folder_move": "Karpeta bat lekuz aldatuko litzateke | {count} karpeta lekuz aldatuko lirateke",
+          "folder_retire": "Karpeta bat «Retirados» karpetara joango litzateke | {count} karpeta «Retirados» karpetara joango lirateke",
+          "upload": "Fitxategi berri bat | {count} fitxategi berri",
+          "update": "Eduki berria duen fitxategi bat | Eduki berria duten {count} fitxategi",
+          "rename": "Fitxategi batek izena aldatuko luke | {count} fitxategik izena aldatuko lukete",
+          "move": "Fitxategi bat lekuz aldatuko litzateke | {count} fitxategi lekuz aldatuko lirateke",
+          "retire": "Fitxategi bat «Retirados» karpetara joango litzateke | {count} fitxategi «Retirados» karpetara joango lirateke",
+          "covered": "Norbaitek jada igo zuen fitxategi bat, errespetatzen dena | Norbaitek jada igo zituen {count} fitxategi, errespetatzen direnak",
+          "missing": "Oraindik sortu gabeko fitxategi bat | Oraindik sortu gabeko {count} fitxategi"
+        }
+      }
+    },
     "package": {
       "button": "Deskargatu dokumentazioa",
       "title": "Deskargatu dokumentazioa",
@@ -3363,6 +3443,9 @@
           "unanimityChanged": "Dokumentua berriro sinatu behar da: haren azken bozketaren ahobatasuna aldatu da.",
           "other": "Dokumentua berriro sinatu behar da: sinatutako PDFa kendu da."
         }
+      },
+      "drive": {
+        "failing": "Drive-ko kopiak ordubete baino gehiago darama huts egiten."
       }
     }
   },

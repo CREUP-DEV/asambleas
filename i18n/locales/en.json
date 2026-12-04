@@ -693,6 +693,86 @@
       "deleted": "{label} deleted",
       "deleteError": "The assembly could not be deleted"
     },
+    "drive": {
+      "title": "Copy in Drive",
+      "intro": "The platform copies the assembly's public documentation to its folder in the “Asamblea General” shared drive and keeps it up to date.",
+      "unconfigured": "This server has no Google Drive account configured, so it makes no copy.",
+      "loadError": "The state of the copy in Drive could not be read.",
+      "retry": "Try again",
+      "line": {
+        "unbound": "No Drive folder: the documentation is not copied",
+        "failing": "The copy in Drive failed {when}",
+        "draft": "Copy in Drive: it will start when the assembly is convened",
+        "first": "Copy in Drive: preparing the first copy",
+        "synced": "Copy in Drive updated {when}"
+      },
+      "folderUnnamed": "Drive folder",
+      "open": "Open in Drive",
+      "form": {
+        "label": "Folder link",
+        "help": "Paste the link to this assembly's folder in the “Asamblea General” drive. Inside it, the platform uses the notice of meeting and documentation folders already there, or creates them, with one folder per agenda item.",
+        "placeholder": "https://drive.google.com/drive/folders/…",
+        "submit": "Copy to this folder"
+      },
+      "folders": {
+        "title": "One item folder | {count} item folders",
+        "adopted": "Already there"
+      },
+      "syncNow": "Sync now",
+      "more": "More",
+      "change": "Change folder",
+      "unbind": {
+        "action": "Stop copying",
+        "title": "Stop copying to Drive?",
+        "description": "What is already in Drive stays there, but the platform stops updating it. You can link a folder again whenever you want.",
+        "confirm": "Stop copying"
+      },
+      "bound": "Drive folder linked",
+      "unbound": "The copy in Drive has stopped",
+      "syncRequested": "Copy requested: it will run in a moment",
+      "bindError": "The folder could not be linked",
+      "unbindError": "The copy could not be stopped",
+      "syncError": "The copy could not be requested",
+      "previewError": "What would change could not be read",
+      "request": {
+        "unconfigured": "This server has no Google Drive account configured.",
+        "folderNotFound": "The platform's account cannot find that folder. Check the link and that the folder is in the “Asamblea General” drive.",
+        "folderOutside": "That folder is not in the “Asamblea General” shared drive."
+      },
+      "failure": {
+        "unauthorized": "Google refused the platform's account (its permission was revoked or expired). It has to be authorized again on the server.",
+        "forbidden": "The platform's account cannot write to that folder: it must be a member of the drive allowed to edit.",
+        "not_found": "Google cannot find something the copy needs. The next copy will try again.",
+        "rate_limited": "Google limited the requests for a while. The copy will retry by itself.",
+        "unavailable": "Google Drive did not answer. The copy will retry by itself.",
+        "invalid": "Google refused a request of the copy. If it happens again, tell whoever maintains the platform.",
+        "outside_drive": "The linked folder is no longer in the “Asamblea General” drive. Link another folder.",
+        "folder_missing": "The linked folder was deleted or is in the trash. Restore it or link another one.",
+        "error": "Something went wrong while copying. The copy will retry by itself; if it happens again, tell whoever maintains the platform."
+      },
+      "preview": {
+        "action": "See what would change",
+        "title": "What the next copy would change",
+        "description": "What a copy would do now, without doing it yet.",
+        "empty": "Nothing: the copy in Drive is up to date.",
+        "unbound": "The assembly has no Drive folder.",
+        "hidden": "The assembly is not public yet: nothing would be copied.",
+        "kinds": {
+          "folder_create": "One new folder | {count} new folders",
+          "folder_adopt": "One folder already there that would be used | {count} folders already there that would be used",
+          "folder_rename": "One folder would be renamed | {count} folders would be renamed",
+          "folder_move": "One folder would be moved | {count} folders would be moved",
+          "folder_retire": "One folder would go to “Retirados” | {count} folders would go to “Retirados”",
+          "upload": "One new file | {count} new files",
+          "update": "One file with new content | {count} files with new content",
+          "rename": "One file would be renamed | {count} files would be renamed",
+          "move": "One file would be moved | {count} files would be moved",
+          "retire": "One file would go to “Retirados” | {count} files would go to “Retirados”",
+          "covered": "One file someone already uploaded, left as it is | {count} files someone already uploaded, left as they are",
+          "missing": "One file not generated yet | {count} files not generated yet"
+        }
+      }
+    },
     "package": {
       "button": "Download documents",
       "title": "Download the documents",
@@ -3363,6 +3443,9 @@
           "unanimityChanged": "The document must be signed again: the unanimity of its final vote changed.",
           "other": "The document must be signed again: the signed PDF was withdrawn."
         }
+      },
+      "drive": {
+        "failing": "The copy in Drive has been failing for over an hour."
       }
     }
   },

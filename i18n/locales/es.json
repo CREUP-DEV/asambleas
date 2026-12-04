@@ -693,6 +693,86 @@
       "deleted": "{label} eliminada",
       "deleteError": "No se ha podido eliminar la asamblea"
     },
+    "drive": {
+      "title": "Copia en Drive",
+      "intro": "La plataforma copia la documentación pública de la asamblea en su carpeta de la unidad compartida «Asamblea General» y la mantiene al día.",
+      "unconfigured": "Este servidor no tiene configurada la cuenta de Google Drive, así que no hace la copia.",
+      "loadError": "No se ha podido saber cómo está la copia en Drive.",
+      "retry": "Reintentar",
+      "line": {
+        "unbound": "Sin carpeta de Drive: la documentación no se copia",
+        "failing": "La copia en Drive falló {when}",
+        "draft": "Copia en Drive: empezará cuando se convoque la asamblea",
+        "first": "Copia en Drive: preparando la primera copia",
+        "synced": "Copia en Drive actualizada {when}"
+      },
+      "folderUnnamed": "Carpeta de Drive",
+      "open": "Abrir en Drive",
+      "form": {
+        "label": "Enlace de la carpeta",
+        "help": "Pega el enlace de la carpeta de esta asamblea en la unidad «Asamblea General». Dentro, la plataforma usa las carpetas de convocatoria y de documentación que ya haya, o las crea, con una carpeta por punto del orden del día.",
+        "placeholder": "https://drive.google.com/drive/folders/…",
+        "submit": "Copiar en esta carpeta"
+      },
+      "folders": {
+        "title": "Una carpeta de punto | {count} carpetas de puntos",
+        "adopted": "Ya existía"
+      },
+      "syncNow": "Sincronizar ahora",
+      "more": "Más",
+      "change": "Cambiar de carpeta",
+      "unbind": {
+        "action": "Dejar de copiar",
+        "title": "¿Dejar de copiar en Drive?",
+        "description": "Lo que ya está en Drive se queda allí, pero la plataforma deja de actualizarlo. Puedes volver a vincular una carpeta cuando quieras.",
+        "confirm": "Dejar de copiar"
+      },
+      "bound": "Carpeta de Drive vinculada",
+      "unbound": "La copia en Drive se ha detenido",
+      "syncRequested": "Copia pedida: se hará en unos instantes",
+      "bindError": "No se ha podido vincular la carpeta",
+      "unbindError": "No se ha podido dejar de copiar",
+      "syncError": "No se ha podido pedir la copia",
+      "previewError": "No se ha podido ver qué cambiaría",
+      "request": {
+        "unconfigured": "Este servidor no tiene configurada la cuenta de Google Drive.",
+        "folderNotFound": "La cuenta de la plataforma no encuentra esa carpeta. Comprueba el enlace y que la carpeta esté en la unidad «Asamblea General».",
+        "folderOutside": "Esa carpeta no está en la unidad compartida «Asamblea General»."
+      },
+      "failure": {
+        "unauthorized": "Google ha rechazado la cuenta de la plataforma (su permiso se ha revocado o ha caducado). Hay que volver a autorizarla en el servidor.",
+        "forbidden": "La cuenta de la plataforma no puede escribir en esa carpeta: tiene que ser miembro de la unidad con permiso para editar.",
+        "not_found": "Google no encuentra algo que la copia necesita. La próxima copia lo volverá a intentar.",
+        "rate_limited": "Google ha limitado las peticiones durante un rato. La copia se reintentará sola.",
+        "unavailable": "Google Drive no ha respondido. La copia se reintentará sola.",
+        "invalid": "Google ha rechazado una petición de la copia. Si se repite, avisa a quien mantiene la plataforma.",
+        "outside_drive": "La carpeta vinculada ya no está en la unidad «Asamblea General». Vincula otra carpeta.",
+        "folder_missing": "La carpeta vinculada se ha borrado o está en la papelera. Restáurala o vincula otra.",
+        "error": "Algo ha fallado al copiar. La copia se reintentará sola; si se repite, avisa a quien mantiene la plataforma."
+      },
+      "preview": {
+        "action": "Ver qué cambiaría",
+        "title": "Qué cambiaría la próxima copia",
+        "description": "Lo que haría una copia ahora, sin hacerlo todavía.",
+        "empty": "Nada: la copia en Drive está al día.",
+        "unbound": "La asamblea no tiene carpeta de Drive.",
+        "hidden": "La asamblea aún no es pública: no se copiaría nada.",
+        "kinds": {
+          "folder_create": "Una carpeta nueva | {count} carpetas nuevas",
+          "folder_adopt": "Una carpeta que ya existía y se usaría | {count} carpetas que ya existían y se usarían",
+          "folder_rename": "Una carpeta cambiaría de nombre | {count} carpetas cambiarían de nombre",
+          "folder_move": "Una carpeta se movería | {count} carpetas se moverían",
+          "folder_retire": "Una carpeta iría a «Retirados» | {count} carpetas irían a «Retirados»",
+          "upload": "Un archivo nuevo | {count} archivos nuevos",
+          "update": "Un archivo con contenido nuevo | {count} archivos con contenido nuevo",
+          "rename": "Un archivo cambiaría de nombre | {count} archivos cambiarían de nombre",
+          "move": "Un archivo se movería | {count} archivos se moverían",
+          "retire": "Un archivo iría a «Retirados» | {count} archivos irían a «Retirados»",
+          "covered": "Un archivo que alguien ya subió, que se respeta | {count} archivos que alguien ya subió, que se respetan",
+          "missing": "Un archivo aún sin generar | {count} archivos aún sin generar"
+        }
+      }
+    },
     "package": {
       "button": "Descargar documentación",
       "title": "Descargar la documentación",
@@ -3363,6 +3443,9 @@
           "unanimityChanged": "Hay que volver a firmar el documento: ha cambiado la unanimidad de su votación final.",
           "other": "Hay que volver a firmar el documento: se ha retirado el PDF firmado."
         }
+      },
+      "drive": {
+        "failing": "La copia en Drive lleva más de una hora fallando."
       }
     }
   },

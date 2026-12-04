@@ -1,4 +1,8 @@
 import type { DriveConfig } from "./config";
+import {
+  DRIVE_ERROR_CODES,
+  type DriveErrorCode,
+} from "../../../shared/constants/drive";
 
 /**
  * A thin client of Google Drive's REST API (v3), on `fetch`: only what the
@@ -23,24 +27,7 @@ import type { DriveConfig } from "./config";
 
 export const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 
-export const DRIVE_ERROR_CODES = [
-  /** The refresh token or the client was refused (revoked, wrong secret). */
-  "unauthorized",
-  /** The account may not do it (not a member, or a viewer only). */
-  "forbidden",
-  "not_found",
-  /** Still limited after the retries. */
-  "rate_limited",
-  /** Google answered 5xx, or nothing, after the retries. */
-  "unavailable",
-  /** Google refused the request as malformed. */
-  "invalid",
-  /** A folder the assembly is bound to is not in the configured shared drive. */
-  "outside_drive",
-  /** A folder the assembly is bound to is gone or in the trash. */
-  "folder_missing",
-] as const;
-export type DriveErrorCode = (typeof DRIVE_ERROR_CODES)[number];
+export { DRIVE_ERROR_CODES, type DriveErrorCode };
 
 export class DriveError extends Error {
   constructor(

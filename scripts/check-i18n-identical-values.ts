@@ -95,6 +95,11 @@ const ALLOWLIST: AllowlistEntry[] = [
       "«Sectorial» is the word CREUP's website uses in English for its sectorial associations.",
   },
   {
+    pattern: /^assembly\.drive\.form\.placeholder$/,
+    reason:
+      "The shape of a Google Drive folder's link, the same in every locale.",
+  },
+  {
     pattern: /^amendment\.vote\.alternatives\.optionCount$/,
     reason: "Placeholders and punctuation only: «{option}: {count}».",
   },

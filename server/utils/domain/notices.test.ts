@@ -74,12 +74,14 @@ vi.mock("./review", () => ({
   }),
 }));
 vi.mock("./documents", () => ({ assemblySettings: () => ({}) }));
+vi.mock("../drive/notices", () => ({ loadDriveNotices: vi.fn() }));
 
 const { testActor } = await import("../../testing/actor");
 const { PERMISSION_KEYS } = await import("~~/shared/constants/permissions");
 const { loadWorkNews } = await import("./news");
 const { loadWorkAssemblies } = await import("./review");
 const { loadNotices, markNoticesSeen } = await import("./notices");
+const { loadDriveNotices } = await import("../drive/notices");
 
 const dialect = new PgDialect();
 const render = (value: unknown) => dialect.sqlToQuery(value as SQL);
@@ -124,6 +126,8 @@ beforeEach(() => {
   calls.inserts = [];
   vi.mocked(loadWorkNews).mockReset();
   vi.mocked(loadWorkAssemblies).mockReset();
+  vi.mocked(loadDriveNotices).mockReset();
+  vi.mocked(loadDriveNotices).mockResolvedValue([]);
 });
 
 describe("markNoticesSeen", () => {
@@ -268,5 +272,35 @@ describe("loadNotices", () => {
     expect(dto.unread).toBe(1);
     expect(dto.watchDocumentIds).toEqual([]);
     expect(dto.watchAssemblyIds).toEqual(["s1"]);
+  });
+
+  it("adds a copy in Drive failing for over an hour, new from the hour on, in order", async () => {
+    vi.mocked(loadWorkAssemblies).mockResolvedValue([] as never);
+    vi.mocked(loadWorkNews).mockResolvedValue({
+      news: [news("a", "2026-11-25T12:00:00.000Z")],
+      watchDocumentIds: ["d1"],
+      watchAssemblyIds: [],
+    });
+    vi.mocked(loadDriveNotices).mockResolvedValue([
+      news("drive:s1", "2026-11-25T09:00:00.000Z", {
+        document: null,
+        amendment: null,
+        ownAmendment: false,
+        type: "drive_sync_failing",
+        value: "forbidden",
+        visibleAt: "2026-11-25T10:00:00.000Z",
+      }),
+    ]);
+    // Seen past the failures' start, not past the hour: still new.
+    calls.rows = [{ seenAt: new Date("2026-11-25T09:30:00Z") }];
+    const now = new Date("2026-11-25T13:00:00Z");
+    const actor = testActor({
+      memberId: "m1",
+      permissions: [PERMISSION_KEYS.ASSEMBLY_MANAGE],
+    });
+    const dto = await loadNotices(actor, now);
+    expect(vi.mocked(loadDriveNotices)).toHaveBeenCalledWith(actor, now);
+    expect(dto.items.map((item) => item.id)).toEqual(["a", "drive:s1"]);
+    expect(dto.unread).toBe(2);
   });
 });

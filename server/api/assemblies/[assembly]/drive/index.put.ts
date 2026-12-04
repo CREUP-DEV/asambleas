@@ -12,15 +12,16 @@ import { bindAssemblyDrive } from "../../../../utils/drive/service";
 /**
  * Binds the assembly to its folder in the shared drive (`folder`: its link
  * or id) and queues a sync. 409 `drive_unconfigured` without the server's
- * Drive account; 422 `drive_folder_not_found` or `drive_folder_outside`;
- * 502 `drive_unavailable` when Google fails. Audit `drive.bind`.
+ * Drive account, `stale_write` when `boundAt` is not the binding stored;
+ * 422 `drive_folder_not_found` or `drive_folder_outside`; 502
+ * `drive_unavailable` when Google fails. Audit `drive.bind`.
  */
 export default defineEventHandler(async (event): Promise<AssemblyDriveDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
   requireCan(actor, PERMISSION_KEYS.ASSEMBLY_MANAGE);
-  const { folder } = await readBodyWith(event, driveBindSchema);
+  const body = await readBodyWith(event, driveBindSchema);
   try {
-    const drive = await bindAssemblyDrive(actor, assembly, folder, event);
+    const drive = await bindAssemblyDrive(actor, assembly, body, event);
     await enqueueDriveSync(assembly.id);
     return drive;
   } catch (error) {

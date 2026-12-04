@@ -693,6 +693,86 @@
       "deleted": "{label} eliminada",
       "deleteError": "No s'ha pogut eliminar l'assemblea"
     },
+    "drive": {
+      "title": "Còpia a Drive",
+      "intro": "La plataforma copia la documentació pública de l'assemblea a la seva carpeta de la unitat compartida «Asamblea General» i la manté al dia.",
+      "unconfigured": "Aquest servidor no té configurat el compte de Google Drive, així que no fa la còpia.",
+      "loadError": "No s'ha pogut saber com està la còpia a Drive.",
+      "retry": "Torna-ho a provar",
+      "line": {
+        "unbound": "Sense carpeta de Drive: la documentació no es copia",
+        "failing": "La còpia a Drive va fallar {when}",
+        "draft": "Còpia a Drive: començarà quan es convoqui l'assemblea",
+        "first": "Còpia a Drive: preparant la primera còpia",
+        "synced": "Còpia a Drive actualitzada {when}"
+      },
+      "folderUnnamed": "Carpeta de Drive",
+      "open": "Obre a Drive",
+      "form": {
+        "label": "Enllaç de la carpeta",
+        "help": "Enganxa l'enllaç de la carpeta d'aquesta assemblea a la unitat «Asamblea General». A dins, la plataforma fa servir les carpetes de convocatòria i de documentació que ja hi hagi, o les crea, amb una carpeta per punt de l'ordre del dia.",
+        "placeholder": "https://drive.google.com/drive/folders/…",
+        "submit": "Copia en aquesta carpeta"
+      },
+      "folders": {
+        "title": "Una carpeta de punt | {count} carpetes de punts",
+        "adopted": "Ja existia"
+      },
+      "syncNow": "Sincronitza ara",
+      "more": "Més",
+      "change": "Canvia de carpeta",
+      "unbind": {
+        "action": "Deixa de copiar",
+        "title": "Deixar de copiar a Drive?",
+        "description": "El que ja és a Drive s'hi queda, però la plataforma deixa d'actualitzar-ho. Pots tornar a vincular una carpeta quan vulguis.",
+        "confirm": "Deixa de copiar"
+      },
+      "bound": "Carpeta de Drive vinculada",
+      "unbound": "La còpia a Drive s'ha aturat",
+      "syncRequested": "Còpia demanada: es farà d'aquí a un moment",
+      "bindError": "No s'ha pogut vincular la carpeta",
+      "unbindError": "No s'ha pogut deixar de copiar",
+      "syncError": "No s'ha pogut demanar la còpia",
+      "previewError": "No s'ha pogut veure què canviaria",
+      "request": {
+        "unconfigured": "Aquest servidor no té configurat el compte de Google Drive.",
+        "folderNotFound": "El compte de la plataforma no troba aquesta carpeta. Comprova l'enllaç i que la carpeta sigui a la unitat «Asamblea General».",
+        "folderOutside": "Aquesta carpeta no és a la unitat compartida «Asamblea General»."
+      },
+      "failure": {
+        "unauthorized": "Google ha rebutjat el compte de la plataforma (el seu permís s'ha revocat o ha caducat). Cal tornar a autoritzar-lo al servidor.",
+        "forbidden": "El compte de la plataforma no pot escriure en aquesta carpeta: ha de ser membre de la unitat amb permís per editar.",
+        "not_found": "Google no troba una cosa que la còpia necessita. La propera còpia ho tornarà a provar.",
+        "rate_limited": "Google ha limitat les peticions durant una estona. La còpia es tornarà a provar sola.",
+        "unavailable": "Google Drive no ha respost. La còpia es tornarà a provar sola.",
+        "invalid": "Google ha rebutjat una petició de la còpia. Si es repeteix, avisa qui manté la plataforma.",
+        "outside_drive": "La carpeta vinculada ja no és a la unitat «Asamblea General». Vincula'n una altra.",
+        "folder_missing": "La carpeta vinculada s'ha esborrat o és a la paperera. Restaura-la o vincula'n una altra.",
+        "error": "Alguna cosa ha fallat en copiar. La còpia es tornarà a provar sola; si es repeteix, avisa qui manté la plataforma."
+      },
+      "preview": {
+        "action": "Mostra què canviaria",
+        "title": "Què canviaria la propera còpia",
+        "description": "El que faria una còpia ara, sense fer-ho encara.",
+        "empty": "Res: la còpia a Drive està al dia.",
+        "unbound": "L'assemblea no té carpeta de Drive.",
+        "hidden": "L'assemblea encara no és pública: no es copiaria res.",
+        "kinds": {
+          "folder_create": "Una carpeta nova | {count} carpetes noves",
+          "folder_adopt": "Una carpeta que ja existia i s'utilitzaria | {count} carpetes que ja existien i s'utilitzarien",
+          "folder_rename": "Una carpeta canviaria de nom | {count} carpetes canviarien de nom",
+          "folder_move": "Una carpeta es mouria | {count} carpetes es mourien",
+          "folder_retire": "Una carpeta aniria a «Retirados» | {count} carpetes anirien a «Retirados»",
+          "upload": "Un fitxer nou | {count} fitxers nous",
+          "update": "Un fitxer amb contingut nou | {count} fitxers amb contingut nou",
+          "rename": "Un fitxer canviaria de nom | {count} fitxers canviarien de nom",
+          "move": "Un fitxer es mouria | {count} fitxers es mourien",
+          "retire": "Un fitxer aniria a «Retirados» | {count} fitxers anirien a «Retirados»",
+          "covered": "Un fitxer que algú ja va pujar, que es respecta | {count} fitxers que algú ja va pujar, que es respecten",
+          "missing": "Un fitxer encara sense generar | {count} fitxers encara sense generar"
+        }
+      }
+    },
     "package": {
       "button": "Descarrega la documentació",
       "title": "Descarrega la documentació",
@@ -3363,6 +3443,9 @@
           "unanimityChanged": "Cal tornar a signar el document: ha canviat la unanimitat de la seva votació final.",
           "other": "Cal tornar a signar el document: s'ha retirat el PDF signat."
         }
+      },
+      "drive": {
+        "failing": "La còpia a Drive fa més d'una hora que falla."
       }
     }
   },

@@ -62,6 +62,15 @@ function sentence(item: HomeWorkNews): string {
 }
 
 function context(item: HomeWorkNews): string {
+  // The notice of a copy in Drive is about the assembly: named always.
+  if (!item.document) {
+    return [
+      assemblyLabel(item.assembly),
+      ...(item.impersonatedBy
+        ? [t("activity.impersonatedBy", { admin: item.impersonatedBy })]
+        : []),
+    ].join(" · ");
+  }
   const parts = [
     item.amendment
       ? t("home.work.amendmentTo", { document: item.document.title })
