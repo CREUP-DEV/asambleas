@@ -455,6 +455,15 @@ describe("planDrive", () => {
 const DRIVE = "shared-drive";
 
 /** A shared drive in memory, with the calls made to it. */
+/** Drive refuses an appProperty whose key and value pass 124 bytes. */
+function checkMarks(marks: Record<string, string> | undefined) {
+  for (const [key, value] of Object.entries(marks ?? {})) {
+    if (Buffer.byteLength(key + value, "utf8") > 124) {
+      throw new DriveError("invalid", 400);
+    }
+  }
+}
+
 class FakeDrive implements DriveApi {
   files = new Map<string, DriveFile>();
   contents = new Map<string, string>();
@@ -470,7 +479,7 @@ class FakeDrive implements DriveApi {
   }
 
   add(file: Partial<DriveFile> & { name: string; parents: string[] }) {
-    const id = file.id ?? `f${this.next++}`;
+    const id = file.id ?? `f${String(this.next++).padStart(32, "0")}`;
     const full: DriveFile = {
       id,
       mimeType: PDF_MIME,
@@ -523,6 +532,7 @@ class FakeDrive implements DriveApi {
     appProperties: Record<string, string>;
   }) {
     this.calls.push(`mkdir:${input.name}`);
+    checkMarks(input.appProperties);
     const made = this.folder(input.name, input.parentId, input.appProperties);
     if (this.loseNextFolderAnswer) {
       this.loseNextFolderAnswer = false;
@@ -533,6 +543,7 @@ class FakeDrive implements DriveApi {
 
   async uploadFile(input: DriveUpload) {
     this.calls.push(`upload:${input.name}`);
+    checkMarks(input.appProperties);
     const file = this.add({
       name: input.name,
       parents: [input.parentId],
@@ -553,6 +564,7 @@ class FakeDrive implements DriveApi {
   ) {
     const file = this.files.get(fileId)!;
     this.calls.push(`update:${file.name}`);
+    checkMarks(input.appProperties);
     file.appProperties = { ...file.appProperties, ...input.appProperties };
     this.contents.set(fileId, input.body.toString());
     return file;
@@ -1112,6 +1124,99 @@ describe("syncDrive", () => {
     });
     // Nothing written: only reads.
     expect(api.files.size).toBe(before);
+  });
+
+  it("keeps every mark within Drive's limit with real-length ids", async () => {
+    const { api, run } = setup();
+    const id = (n: number) => `c${String(n).padStart(24, "0")}`;
+    const long = source({
+      documents: [
+        document({
+          id: id(1),
+          agendaItemId: "item-1-1",
+          consolidatedVersionId: "v-cons",
+          finalVote: {
+            inFavor: 30,
+            against: 2,
+            abstentions: 1,
+            blank: 0,
+            majority: "simple",
+            result: "approved",
+            method: "show_of_hands",
+            unanimous: false,
+            recordedAt: new Date("2026-11-21T12:00:00Z"),
+          },
+          amendments: [
+            amendment({ id: id(2), kind: "transactional", code: "T1" }),
+          ],
+        }),
+      ],
+    });
+    long.assembly = { ...long.assembly, id: id(3) };
+    const result = await syncDrive({
+      assemblyId: id(3),
+      convocationFolderId: [...api.files.values()][1]!.id,
+      documentationFolderId: [...api.files.values()][2]!.id,
+      plan: drivePlan(long),
+      api,
+      store: new MemoryStore(),
+      readPiece: async () => Buffer.from("x"),
+    });
+    expect(result.summary.created).toBeGreaterThan(0);
+    // A withdrawn amendment needs a «Retirados» marked with a folder's id.
+    await run(drivePlan());
+    expect(
+      (
+        await run(
+          drivePlan(
+            source({
+              documents: [
+                document({
+                  amendments: [
+                    amendment(),
+                    amendment({ id: "am2", number: 2, code: "UGR2" }),
+                  ],
+                }),
+              ],
+            }),
+          ),
+        )
+      ).summary.created,
+    ).toBe(1);
+    expect((await run(drivePlan())).summary.retired).toBe(1);
+  });
+
+  it("retires the copy left in a folder in use when a person's file covers the slot elsewhere", async () => {
+    const { api, documentation, run } = setup();
+    await run(drivePlan());
+    const pdf = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === "document:doc1:base:pdf",
+    )!;
+    const theirs = api.folder("3. Otro punto", documentation.id);
+    api.add({ name: pdf.name, parents: [theirs.id] });
+    const moved = source();
+    moved.items.push({
+      id: "item-3",
+      parentId: null,
+      numbering: "3",
+      title: "Otro punto",
+      depth: 0,
+      automaticFor: null,
+      documents: [],
+    });
+    moved.documents = [document({ agendaItemId: "item-3" })];
+    const result = await run(drivePlan(moved));
+    expect(result.operations).toEqual(
+      expect.arrayContaining([
+        { kind: "covered", slot: "document:doc1:base:pdf", name: pdf.name },
+        { kind: "retire", slot: "document:doc1:base:pdf", name: pdf.name },
+      ]),
+    );
+    expect(api.files.get(pdf.parents[0]!)!.name).toBe(RETIRED_FOLDER_NAME);
+    // Afterwards only the person's file is read as covering it: no writes.
+    expect(
+      (await run(drivePlan(moved))).operations.map((op) => op.kind),
+    ).toEqual(["covered"]);
   });
 
   it("never makes a second folder when the answer to the first was lost", async () => {

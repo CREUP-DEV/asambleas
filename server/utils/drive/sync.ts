@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DriveSyncSummary } from "../../db/schema/drive";
 import {
   DRIVE_FOLDER_MIME,
@@ -54,6 +55,15 @@ export const RETIRED_FOLDER_NAME = "Retirados";
 export const RETIRED_ITEM_FOLDER_NAME = "Retirado";
 
 const RETIRED_SLOT = "retired:";
+
+/**
+ * The mark of a file's content: a digest of the package piece's key, of a
+ * fixed length, as Drive takes at most 124 bytes for an appProperty's key
+ * and value together.
+ */
+export function contentMark(key: string): string {
+  return createHash("sha256").update(key).digest("hex").slice(0, 40);
+}
 
 export interface FolderBinding {
   slot: string;
@@ -478,14 +488,15 @@ export async function syncDrive(
     // Two copies of one slot (an upload retried after a lost answer): the
     // one in place stays, whatever order Drive lists them in; the others
     // go with the retired ones below.
+    const mark = contentMark(spec.key);
     const copies = [...(ourFiles.get(spec.slot) ?? [])].sort(
       (a, b) =>
         Number(isRetiredFolder(a.parents[0])) -
           Number(isRetiredFolder(b.parents[0])) ||
         Number(!a.parents.includes(folderId)) -
           Number(!b.parents.includes(folderId)) ||
-        Number(a.appProperties[PROPERTY_KEY] !== spec.key) -
-          Number(b.appProperties[PROPERTY_KEY] !== spec.key) ||
+        Number(a.appProperties[PROPERTY_KEY] !== mark) -
+          Number(b.appProperties[PROPERTY_KEY] !== mark) ||
         Number(!inTree(a.parents[0])) - Number(!inTree(b.parents[0])) ||
         byId(a, b),
     );
@@ -494,7 +505,7 @@ export async function syncDrive(
     for (const duplicate of extra) {
       ourFiles.set(`${spec.slot}#${duplicate.id}`, [duplicate]);
     }
-    const fileMarks = { ...marks(spec.slot), [PROPERTY_KEY]: spec.key };
+    const fileMarks = { ...marks(spec.slot), [PROPERTY_KEY]: mark };
 
     // A person's file of the same name in the folder stands for the slot,
     // whether or not the platform has a copy elsewhere (a folder bound
@@ -509,6 +520,13 @@ export async function syncDrive(
       if (human) {
         operations.push({ kind: "covered", slot: spec.slot, name: spec.name });
         summary.covered += 1;
+        // The platform's copy no longer stands for the slot: in a folder in
+        // use it is retired below; elsewhere (a folder bound before,
+        // «Retirados») it stays where it is.
+        if (existing) {
+          ourFiles.delete(spec.slot);
+          ourFiles.set(`${spec.slot}#${existing.id}`, [existing]);
+        }
         continue;
       }
     }
@@ -534,7 +552,7 @@ export async function syncDrive(
       continue;
     }
 
-    if (existing.appProperties[PROPERTY_KEY] !== spec.key) {
+    if (existing.appProperties[PROPERTY_KEY] !== mark) {
       const body = await input.readPiece(spec);
       if (body) {
         operations.push({ kind: "update", slot: spec.slot, name: spec.name });
