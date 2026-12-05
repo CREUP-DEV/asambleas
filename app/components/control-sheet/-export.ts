@@ -10,7 +10,10 @@ import type {
   XlsxSheet,
   XlsxWorkbook,
 } from "~~/shared/utils/xlsx";
-import type { ControlSheetResult } from "~~/shared/utils/controlSheet";
+import type {
+  ControlSheetResult,
+  SheetSpeaker,
+} from "~~/shared/utils/controlSheet";
 import {
   amendmentNoVoteKey,
   amendmentSheetKind,
@@ -30,9 +33,9 @@ import {
 /**
  * The control sheet as an Excel workbook (user's decision of 2026-11-21):
  * «General», then one sheet per document with amendments, each saying when
- * it was exported. Without who spoke nor the history. Each cell says what
- * the page shows (the same rows, the same words), so the file holds only
- * what the reader reads: the observations only with a sheet key, the
+ * it was exported. Without the history. Each cell says what the page shows
+ * (the same rows, the same words), so the file holds only what the reader
+ * reads: who spoke and the observations only with a sheet key, the
  * presenter's answers only where the page shows them.
  */
 
@@ -50,7 +53,7 @@ export interface ControlSheetExportInput {
   /** «80.ª AGO». */
   assemblyLabel: string;
   exportedAt: Date;
-  /** A sheet key: the observations are there. */
+  /** A sheet key: who spoke and the observations are there. */
   internal: boolean;
   general: GeneralSheetRow[];
   documents: ControlSheetExportDocument[];
@@ -89,6 +92,16 @@ export function positionCellStyle(position: string | null): XlsxCellStyle {
     default:
       return "neutral";
   }
+}
+
+/**
+ * «Intervinientes» in one cell: each speaker once, in the order they first
+ * spoke, by acronym only (user's decision of 2026-12-05), never the names
+ * written down for a member; a person noted without a member by that name,
+ * as the page labels them. Empty when nobody spoke.
+ */
+export function speakersCell(speakers: readonly SheetSpeaker[]): string {
+  return speakers.map((speaker) => speaker.label).join(", ");
 }
 
 export function useControlSheetExport() {
@@ -190,10 +203,10 @@ export function useControlSheetExport() {
       { header: t("controlSheet.columns.votes"), width: 36 },
     ];
     if (input.internal) {
-      columns.push({
-        header: t("controlSheet.columns.observations"),
-        width: 48,
-      });
+      columns.push(
+        { header: t("controlSheet.columns.speakers"), width: 24 },
+        { header: t("controlSheet.columns.observations"), width: 48 },
+      );
     }
     const rows = input.general.map((row) => {
       const treated = itemTreatedControl(row).treated;
@@ -214,7 +227,9 @@ export function useControlSheetExport() {
         },
         generalVotes(row),
       ];
-      if (input.internal) values.push(row.sheet?.observations ?? "");
+      if (input.internal) {
+        values.push(speakersCell(row.speakers), row.sheet?.observations ?? "");
+      }
       return values;
     });
     return {
@@ -252,10 +267,10 @@ export function useControlSheetExport() {
       { header: t("controlSheet.columns.vote"), width: 34 },
     );
     if (input.internal) {
-      columns.push({
-        header: t("controlSheet.columns.observations"),
-        width: 48,
-      });
+      columns.push(
+        { header: t("controlSheet.columns.speakers"), width: 24 },
+        { header: t("controlSheet.columns.observations"), width: 48 },
+      );
     }
     const rows = document.rows.map((row) => {
       const { amendment } = row;
@@ -306,7 +321,9 @@ export function useControlSheetExport() {
         },
         amendmentVote(row),
       );
-      if (input.internal) values.push(row.sheet?.observations ?? "");
+      if (input.internal) {
+        values.push(speakersCell(row.speakers), row.sheet?.observations ?? "");
+      }
       return values;
     });
     const item = document.number

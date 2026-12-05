@@ -591,8 +591,8 @@ const exporting = ref(false);
 /**
  * Downloads the sheet as an Excel workbook (user's decision of 2026-11-21):
  * «General» as it reads now and a sheet per document with amendments, read
- * one after another with the same rows «Enmiendas» shows, without who
- * spoke nor the history.
+ * one after another with the same rows «Enmiendas» shows, without the
+ * history; who spoke, by acronym, only with a sheet key.
  */
 async function exportExcel(): Promise<void> {
   if (exporting.value || !assembly.value) return;
