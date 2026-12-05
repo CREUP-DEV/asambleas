@@ -3,11 +3,11 @@ import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Job, PgBoss } from "pg-boss";
-import sharp from "sharp";
 import { z } from "zod/v4";
 import { intranetIdSchema } from "~~/shared/utils/schemas/member";
 import { entityIdSchema } from "~~/shared/utils/schemas/primitives";
 import { db } from "../../db";
+import { loadSharp } from "../core/sharp";
 import { keepUpdatedAt } from "../optimisticLock";
 import { seatingGroups, seatingPeople, seatingPlans } from "../../db/schema";
 import { logError, logInfo, logWarn } from "../core/logger";
@@ -127,6 +127,7 @@ export async function renderSeatingImage(
     return drawn && sniffImageFormat(drawn) === "webp" ? drawn : null;
   }
   try {
+    const sharp = await loadSharp();
     const image = sharp(input, {
       limitInputPixels: SEATING_IMAGE_MAX_INPUT_PIXELS,
       failOn: "error",

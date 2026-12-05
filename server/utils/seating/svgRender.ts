@@ -85,8 +85,19 @@ process.stdin.on("end", () => {
 });
 `;
 
-/** Environment variables the process inherits; nothing else. */
-const SVG_ENV_KEYS = ["PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR", "TZ"];
+/**
+ * Environment variables the process inherits; nothing else.
+ * MALLOC_ARENA_MAX keeps glibc to the arenas the image sets (Dockerfile).
+ */
+const SVG_ENV_KEYS = [
+  "PATH",
+  "SystemRoot",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "TZ",
+  "MALLOC_ARENA_MAX",
+];
 
 function svgEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};

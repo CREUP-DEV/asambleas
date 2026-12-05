@@ -13,7 +13,6 @@ import type { Block } from "../../../../shared/types/content";
 import { fillApprovalLines } from "../../../../shared/utils/content/approvalLine";
 import { previewAmendment } from "../../../../shared/utils/content/consolidate";
 import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
-import { getUploadDir } from "../../core/uploadPaths";
 import { logInfo, logWarn } from "../../core/logger";
 import { loadBrand, loadPdfFonts } from "../assets";
 import type { ExportBrand } from "../brand";
@@ -38,14 +37,8 @@ import { cleanDocumentDefinition, cleanDocumentMeta } from "./documentPdf";
 import { withBlockNotes } from "../../../../shared/utils/content/pendingPassages";
 import { renderPdfBatch } from "../pdfRender";
 import type { PackageJobData } from "../queue";
-import { loadPackageSource } from "./load";
-import {
-  planPackage,
-  type PackageDocument,
-  type PackageEntry,
-  type PackagePlan,
-  type PackageSource,
-} from "./plan";
+import type { PackageDocument, PackageEntry, PackageSource } from "./plan";
+import { planCurrentPackage, sourcePath } from "./sources";
 import {
   assemblyPackageDir,
   ensurePackageDirs,
@@ -76,35 +69,6 @@ export type PackageProgress = (done: number, total: number) => void;
 export interface BuiltPackage {
   status: "built" | "current" | "hidden";
   fingerprint?: string;
-}
-
-export async function planCurrentPackage(
-  assemblyId: string,
-  locale: ExportLocale,
-  format: PackageFormat,
-): Promise<{ source: PackageSource; plan: PackagePlan } | null> {
-  const source = await loadPackageSource(assemblyId);
-  if (!source) return null;
-  return {
-    source,
-    plan: planPackage(source, { locale, ...format }, createTranslator(locale)),
-  };
-}
-
-function extensionOf(entry: PackageEntry): "pdf" | "docx" {
-  return entry.piece.kind === "document" && entry.piece.format === "docx"
-    ? "docx"
-    : "pdf";
-}
-
-/**
- * Where a piece's file is: an uploaded PDF, or a rendered piece. The copy in
- * Drive reads its files from here too (server/utils/drive/service.ts).
- */
-export function sourcePath(assemblyId: string, entry: PackageEntry): string {
-  return entry.piece.kind === "file"
-    ? join(getUploadDir(), entry.piece.stored)
-    : piecePath(assemblyId, entry.key, extensionOf(entry));
 }
 
 export async function buildPackage(
@@ -241,38 +205,6 @@ export function packageZipStream(
     streamFiles: true,
     compression: "STORE",
   });
-}
-
-/**
- * The entries of a part whose files are all there, or null while a
- * rendered piece is missing (the whole package's build renders it). An
- * uploaded PDF missing on disk is left out, as the build leaves it out.
- */
-export async function availablePackageEntries(
-  assemblyId: string,
-  entries: PackageEntry[],
-): Promise<{ entries: PackageEntry[]; bytes: number } | null> {
-  const available: PackageEntry[] = [];
-  let bytes = 0;
-  for (const entry of entries) {
-    const size = await fileSize(sourcePath(assemblyId, entry));
-    if (size === null) {
-      if (entry.piece.kind === "file") continue;
-      return null;
-    }
-    available.push(entry);
-    bytes += size;
-  }
-  return { entries: available, bytes };
-}
-
-async function fileSize(path: string): Promise<number | null> {
-  try {
-    const info = await stat(path);
-    return info.isFile() ? info.size : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Writes the ZIP through a temporary file. */

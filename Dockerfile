@@ -41,7 +41,13 @@ LABEL org.opencontainers.image.source="https://github.com/CREUP-DEV/asambleas" \
 
 WORKDIR /app
 
+# MALLOC_ARENA_MAX: glibc gives each thread that allocates its own malloc
+# arena, up to eight per core the container sees; Node's threads (libuv's
+# pool, V8's helpers, sharp's) leave freed memory scattered across them and
+# the resident size only grows. Two arenas keep it close to what is in use,
+# for the render and converter processes too, which inherit it.
 ENV NODE_ENV=production \
+  MALLOC_ARENA_MAX=2 \
   NITRO_PORT=3000 \
   HOST=0.0.0.0 \
   TZ=Europe/Madrid \

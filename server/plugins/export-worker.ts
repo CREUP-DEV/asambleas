@@ -8,8 +8,6 @@ import {
   buildAssemblyExportData,
   buildDocumentExportData,
 } from "../utils/export/buildData";
-import { loadBrand, loadPdfFonts } from "../utils/export/assets";
-import { buildAssemblyPdf, buildDocumentPdf } from "../utils/export/pdfBuilder";
 import { PdfRenderLimitError, renderPdf } from "../utils/export/pdfRender";
 import {
   DOCUMENT_PAGES_QUEUE_NAME,
@@ -25,8 +23,6 @@ import {
   getExportQueueInstance,
   onExportQueueStart,
 } from "../utils/export/queue";
-import { buildPackage } from "../utils/export/package/build";
-import { processDocumentPagesJob } from "../utils/export/documentPages";
 import {
   packageBuildEnded,
   packageBuildProgress,
@@ -39,6 +35,15 @@ import {
   patchExportMetadata,
   readExportMetadata,
 } from "../utils/export/storage";
+
+/*
+ * The code that builds exports loads with the first job that needs it, not
+ * at boot: pdfBuilder (MathJax, temml), the fonts (fontkit), the package
+ * (JSZip, docx, linkedom). Most of the time no export runs, and it would
+ * only sit in the heap. Node keeps each module once loaded.
+ */
+const exportAssets = () => import("../utils/export/assets");
+const pdfBuilder = () => import("../utils/export/pdfBuilder");
 
 /** Metadata is written before the job is queued; without it the job is void. */
 async function readExportMetadataWithRetry(jobId: string) {
@@ -71,6 +76,7 @@ async function writePdf(
   const loadedAt = performance.now();
   const definition = build();
   const builtAt = performance.now();
+  const { loadPdfFonts } = await exportAssets();
   const { pdf, maxRssKb, waitedMs } = await renderPdf(
     definition,
     await loadPdfFonts(),
@@ -108,6 +114,10 @@ async function processAssemblyExport(job: Job<unknown>) {
   const metadata = await readExportMetadataWithRetry(job.id);
   await patchExportMetadata(job.id, { status: "processing", error: undefined });
   await writePdf(job, metadata.filePath, async () => {
+    const [{ buildAssemblyPdf }, { loadBrand }] = await Promise.all([
+      pdfBuilder(),
+      exportAssets(),
+    ]);
     const [exportData, letterhead] = await Promise.all([
       buildAssemblyExportData(data),
       loadBrand(),
@@ -124,6 +134,10 @@ async function processDocumentExport(job: Job<unknown>) {
   const metadata = await readExportMetadataWithRetry(job.id);
   await patchExportMetadata(job.id, { status: "processing", error: undefined });
   await writePdf(job, metadata.filePath, async () => {
+    const [{ buildDocumentPdf }, { loadBrand }] = await Promise.all([
+      pdfBuilder(),
+      exportAssets(),
+    ]);
     const [exportData, letterhead] = await Promise.all([
       buildDocumentExportData(data),
       loadBrand(),
@@ -193,6 +207,7 @@ async function processPackageJob(job: Job<unknown>) {
   });
   packageBuildStarted(key);
   try {
+    const { buildPackage } = await import("../utils/export/package/build");
     await buildPackage(data, (done, total) =>
       packageBuildProgress(key, done, total),
     );
@@ -260,6 +275,8 @@ export default defineNitroPlugin(async (nitroApp) => {
           const parsed = documentPagesJobSchema.safeParse(job.data);
           if (!parsed.success) continue;
           try {
+            const { processDocumentPagesJob } =
+              await import("../utils/export/documentPages");
             await processDocumentPagesJob(parsed.data);
           } catch (error) {
             logWarn("document-pages.job", {

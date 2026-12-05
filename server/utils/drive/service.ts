@@ -43,7 +43,7 @@ import {
   availablePackageEntries,
   planCurrentPackage,
   sourcePath,
-} from "../export/package/build";
+} from "../export/package/sources";
 import { requestPackage } from "../export/package/service";
 import {
   cleanDriveFolderName,

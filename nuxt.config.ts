@@ -485,6 +485,18 @@ export default defineNuxtConfig({
   },
 
   nitro: {
+    // The server's own utils are imported by path, never auto-imported. As
+    // auto-imports they all sat in `#imports`, which a module's server
+    // runtime imports (@nuxtjs/i18n, for useRuntimeConfig): every util and
+    // its packages (pdfmake definitions, MathJax, fontkit, docx, JSZip,
+    // linkedom) loaded at boot, and a parameter named like an export (a
+    // list's `frame`) drew an import of its module. h3's and Nitro's own
+    // auto-imports stay.
+    imports: {
+      dirs: [
+        `!${fileURLToPath(new URL("./server/utils/**/*", import.meta.url))}`,
+      ],
+    },
     compressPublicAssets: true,
     // The server's project, like the others in `typescript` above.
     typescript: { tsConfig: { compilerOptions: { incremental: true } } },

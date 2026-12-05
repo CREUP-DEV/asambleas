@@ -3,7 +3,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fail } from "../core/http";
 import { eq, sql } from "drizzle-orm";
-import sharp from "sharp";
 import type {
   AgreementsRecordDto,
   AgreementsRecordSigningDto,
@@ -11,11 +10,10 @@ import type {
 import { db } from "../../db";
 import { agreementRecordSignings, votes } from "../../db/schema";
 import { logWarn } from "../core/logger";
+import { loadSharp } from "../core/sharp";
 import { getUploadDir } from "../core/uploadPaths";
-import { loadBrand, loadPdfFonts } from "../export/assets";
 import { buildDocumentExportData } from "../export/buildData";
 import type { ExportImage } from "../export/content";
-import { buildDocumentPdf } from "../export/pdfBuilder";
 import { renderPdf } from "../export/pdfRender";
 import {
   INTRANET_TIMEOUT_MS,
@@ -160,6 +158,7 @@ async function fetchSignature(path: string): Promise<ExportImage | null> {
     return null;
   }
   try {
+    const sharp = await loadSharp();
     const { data: png, info } = await sharp(data, {
       limitInputPixels: SIGNATURE_MAX_INPUT_PIXELS,
       failOn: "error",
@@ -255,6 +254,11 @@ export async function prepareForSigning(
   // The PDF words its approval from the final vote (by assent, unanimous):
   // a change to it while this renders makes the PDF stale.
   const voteStamp = await finalVoteStamp(db, document.finalVoteId);
+  // The PDF builder, its fonts (fontkit) and MathJax load with the first
+  // signed PDF, not at boot: this module is reached from a boot plugin.
+  const [{ loadBrand, loadPdfFonts }, { buildDocumentPdf }] = await Promise.all(
+    [import("../export/assets"), import("../export/pdfBuilder")],
+  );
   const [data, signature, brand, fonts] = await Promise.all([
     buildDocumentExportData({
       assemblyId: assembly.id,

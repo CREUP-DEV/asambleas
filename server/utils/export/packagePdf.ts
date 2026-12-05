@@ -42,7 +42,7 @@ import {
   type Translate,
 } from "./labels";
 import {
-  frame,
+  pdfFrame,
   withContentImages,
   type ExportAssembly,
   type PdfLayoutOptions,
@@ -236,7 +236,7 @@ export function buildAgendaPdf(
       ? agendaRows(data.rows, t, false)
       : [{ text: app("convocation.agendaEmpty"), style: "note" }]),
   ];
-  return frame({
+  return pdfFrame({
     locale,
     t,
     assembly,
@@ -375,7 +375,7 @@ export function buildConvocationPdf(
   const [first, ...rest] = annex;
   content.push({ stack: [first!], pageBreak: "before" }, ...rest);
 
-  return frame({
+  return pdfFrame({
     locale,
     t,
     assembly,
@@ -730,7 +730,7 @@ export function buildAmendmentPdf(
   if (list) content.push({ text: t("links.title"), style: "linksTitle" }, list);
 
   const definition = withContentImages(
-    frame({
+    pdfFrame({
       locale,
       t,
       assembly: data.assembly,

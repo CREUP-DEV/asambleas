@@ -1113,8 +1113,18 @@ function splitBody(
   return { html: body.subarray(0, htmlBytes), images };
 }
 
-/** Environment variables the converter process inherits; nothing else. */
-const CONVERTER_ENV_KEYS = ["PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR"];
+/**
+ * Environment variables the converter process inherits; nothing else.
+ * MALLOC_ARENA_MAX keeps glibc to the arenas the image sets (Dockerfile).
+ */
+const CONVERTER_ENV_KEYS = [
+  "PATH",
+  "SystemRoot",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "MALLOC_ARENA_MAX",
+];
 
 export function hasZipSignature(data: Uint8Array): boolean {
   return ZIP_SIGNATURE.every((byte, index) => data[index] === byte);

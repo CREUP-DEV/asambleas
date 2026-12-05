@@ -10,7 +10,7 @@ import type {
 import { logError, logWarn } from "../../core/logger";
 import { createTranslator, type ExportLocale } from "../labels";
 import { getExportQueue, PACKAGE_QUEUE_NAME } from "../queue";
-import { availablePackageEntries } from "./build";
+import { availablePackageEntries } from "./sources";
 import {
   filterPackagePlan,
   normalizePackageFilter,

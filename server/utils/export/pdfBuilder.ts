@@ -359,7 +359,7 @@ function pageCount(t: Translate): ContentText[] {
  * the worker has no brand files), the "internal document" band down the
  * left edge, and the website, email and page count in the footer.
  */
-export function frame(input: {
+export function pdfFrame(input: {
   locale: ExportLocale;
   t: Translate;
   assembly: ExportAssembly;
@@ -1185,7 +1185,7 @@ export function buildDocumentPdf(
     );
   }
 
-  const definition = frame({
+  const definition = pdfFrame({
     locale,
     t,
     assembly,
@@ -1370,7 +1370,7 @@ export function buildAssemblyPdf(
   });
 
   return withContentImages(
-    frame({
+    pdfFrame({
       locale,
       t,
       assembly,

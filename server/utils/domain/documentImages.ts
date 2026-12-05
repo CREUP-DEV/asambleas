@@ -4,11 +4,11 @@ import { and, count, eq, inArray } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import sharp from "sharp";
 import { db } from "../../db";
 import { documentImages } from "../../db/schema";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
 import { IMAGE_ASSET_PATTERN } from "../../../shared/types/content";
+import { loadSharp } from "../core/sharp";
 import { getUploadDir } from "../core/uploadPaths";
 import { logError } from "../core/logger";
 import type { DocumentRouteContext, UploadedFile } from "./documents";
@@ -98,6 +98,7 @@ export async function processImage(
   // A JPEG stays JPEG; the rest, which may be transparent, becomes PNG.
   const jpeg = kind === "jpeg";
   try {
+    const sharp = await loadSharp();
     const pipeline = sharp(input, {
       limitInputPixels: IMAGE_MAX_INPUT_PIXELS,
       failOn: "error",

@@ -338,8 +338,19 @@ export interface PdfRenderResult {
   waitedMs: number;
 }
 
-/** Environment variables the render process inherits; nothing else. */
-const RENDER_ENV_KEYS = ["PATH", "SystemRoot", "TEMP", "TMP", "TMPDIR", "TZ"];
+/**
+ * Environment variables the render process inherits; nothing else.
+ * MALLOC_ARENA_MAX keeps glibc to the arenas the image sets (Dockerfile).
+ */
+const RENDER_ENV_KEYS = [
+  "PATH",
+  "SystemRoot",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "TZ",
+  "MALLOC_ARENA_MAX",
+];
 
 function renderEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
