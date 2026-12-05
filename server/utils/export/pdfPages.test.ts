@@ -13,6 +13,7 @@ import {
 } from "./pdfBuilder";
 import { PDF_FONT_FILES, type RalewayFile } from "./pdfmake";
 import { renderPdf, renderPdfBatch } from "./pdfRender";
+import { RENDER_TEST_LIMITS, renderTestTimeout } from "../../testing/pdfRender";
 
 /**
  * The pages of a text's clean PDF, read back from the render process
@@ -21,7 +22,6 @@ import { renderPdf, renderPdfBatch } from "./pdfRender";
  * (AGENTS.md, Verification Checklist).
  */
 
-const RENDER_TEST_TIMEOUT = 180_000;
 const FONTS_DIR = resolve(__dirname, "../../assets/fonts");
 const ASSETS_DIR = resolve(__dirname, "../../assets");
 
@@ -183,8 +183,10 @@ describe("pages of a text's PDF", () => {
           { pageTags },
         );
       const [tagged, plain] = await Promise.all([
-        renderPdfBatch([build(true)], fonts, undefined, { pages: true }),
-        renderPdf(build(false), fonts),
+        renderPdfBatch([build(true)], fonts, RENDER_TEST_LIMITS, {
+          pages: true,
+        }),
+        renderPdf(build(false), fonts, RENDER_TEST_LIMITS),
       ]);
       // The tags change nothing in the PDF (no named destination either).
       expect(stable(tagged.pdfs[0]!)).toBe(stable(plain.pdf));
@@ -252,7 +254,7 @@ describe("pages of a text's PDF", () => {
       // none of the text's blocks.
       expect(map.starts.length).toBe(map.total - (textStart - firstPage));
     },
-    RENDER_TEST_TIMEOUT,
+    renderTestTimeout(2),
   );
 });
 
@@ -274,14 +276,18 @@ describe("justified text", () => {
           { pageTags: true, justified },
         );
       const [justified, ragged] = await Promise.all([
-        renderPdfBatch([build(true)], fonts, undefined, { pages: true }),
-        renderPdfBatch([build(false)], fonts, undefined, { pages: true }),
+        renderPdfBatch([build(true)], fonts, RENDER_TEST_LIMITS, {
+          pages: true,
+        }),
+        renderPdfBatch([build(false)], fonts, RENDER_TEST_LIMITS, {
+          pages: true,
+        }),
       ]);
       // The PDFs differ (the spaces), the pages they lay out do not: the
       // page maps of the web text hold for both (pageLayoutKey).
       expect(stable(justified.pdfs[0]!)).not.toBe(stable(ragged.pdfs[0]!));
       expect(justified.pages![0]).toEqual(ragged.pages![0]);
     },
-    RENDER_TEST_TIMEOUT,
+    renderTestTimeout(2),
   );
 });

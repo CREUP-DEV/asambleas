@@ -69,6 +69,7 @@ import {
   unansweredRenderError,
   withRenderSlot,
 } from "./pdfRender";
+import { RENDER_TEST_LIMITS, renderTestTimeout } from "../../testing/pdfRender";
 import { serializePdfDefinition } from "./pdfSerial";
 import {
   ACTA_CLOSING_FORMULA,
@@ -1473,8 +1474,9 @@ describe("CREUP template", () => {
     expect((pdf.match(/\/Subtype \/Image/g) ?? []).length).toBeLessThanOrEqual(
       4,
     );
-    // Laying out several pages takes seconds under a full run's load.
-  }, 15_000);
+    // Laying out several pages takes some 2 s alone, several times that
+    // under pnpm verify's load: only a layout that hangs fails this.
+  }, 60_000);
 
   it("names the kind of document on the band", () => {
     const label = (kind: ExportDocumentMeta["kind"]) => bandLabelKey(kind);
@@ -1798,10 +1800,8 @@ function stable(pdf: Buffer): string {
 }
 
 describe("render process", () => {
-  // Above the render's own limit (PDF_RENDER_LIMITS.timeoutMs): these renders
-  // take some 20 s alone, and pnpm verify runs them while it lints, type-checks
-  // and deploy.sh builds the image, so only a render that fails fails them.
-  const RENDER_TEST_TIMEOUT = 180_000;
+  // These renders take some 20 s alone; under pnpm verify's load far more
+  // (RENDER_TEST_LIMITS), so they run with its time and its test timeout.
 
   const fonts = Object.fromEntries(
     PDF_FONT_FILES.map((name) => [
@@ -1917,12 +1917,12 @@ describe("render process", () => {
     async (_, build) => {
       const [here, { pdf: there }] = await Promise.all([
         pdfmake.createPdf(build()).getBuffer(),
-        renderPdf(build(), fonts),
+        renderPdf(build(), fonts, RENDER_TEST_LIMITS),
       ]);
       expect(there.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       expect(stable(there)).toBe(stable(here));
     },
-    RENDER_TEST_TIMEOUT,
+    renderTestTimeout(),
   );
 
   it(
@@ -1937,13 +1937,14 @@ describe("render process", () => {
           defaultStyle: { font: "Raleway" },
         },
         fonts,
+        RENDER_TEST_LIMITS,
       );
       expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       // Both families are embedded, in bold, regular and italics: Raleway
       // and its latin-ext cut.
       expect(pdf.toString("latin1").match(/\/FontFile2\b/g)?.length).toBe(6);
     },
-    RENDER_TEST_TIMEOUT,
+    renderTestTimeout(),
   );
 
   it("refuses a definition JSON cannot carry before starting the process", async () => {
@@ -2035,12 +2036,12 @@ describe("render process", () => {
         },
         "es",
       );
-      const result = await renderPdf(definition, fonts);
+      const result = await renderPdf(definition, fonts, RENDER_TEST_LIMITS);
       expect(result.pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       expect(result.waitedMs).toBeGreaterThanOrEqual(0);
       expect(result.maxRssKb).toBeGreaterThan(0);
     },
-    RENDER_TEST_TIMEOUT,
+    renderTestTimeout(),
   );
 
   it(
@@ -2051,6 +2052,7 @@ describe("render process", () => {
         renderPdfBatch(
           cases.map(([, build]) => build()),
           fonts,
+          RENDER_TEST_LIMITS,
         ),
         ...definitions.map((definition) =>
           pdfmake.createPdf(definition).getBuffer(),
@@ -2061,7 +2063,7 @@ describe("render process", () => {
         expect(stable(pdf)).toBe(stable(alone[index]!));
       });
     },
-    RENDER_TEST_TIMEOUT,
+    renderTestTimeout(),
   );
 
   it("refuses a batch answer whose sizes do not add up", () => {

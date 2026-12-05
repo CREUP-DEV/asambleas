@@ -19,6 +19,7 @@ import {
   listDocx,
   item,
   run,
+  DOCX_LONG_TEST_TIMEOUT,
 } from "../../testing/docx";
 
 // mammoth must only run in the converter process. If this process ever called
@@ -33,9 +34,9 @@ vi.mock("mammoth", () => {
 // Parsing and walking the converter's HTML runs on this process's event loop.
 // Before these bounds, a 4 KB file of 30,000 paragraphs blocked it for 22 s,
 // and an 8 KB file of 7 MB of text in nested tables for 38 s. The stall
-// ceilings below are loose so that a busy machine does not fail them; the
-// bounds keep the real stalls far below.
-describe("convertDocx HTML bounds", { timeout: 60_000 }, () => {
+// ceilings below are loose; the bounds keep the real stalls far below. A
+// stall is this thread's CPU, never a busy machine's wait (convertTimed).
+describe("convertDocx HTML bounds", { timeout: DOCX_LONG_TEST_TIMEOUT }, () => {
   it("refuses a tiny file of 30,000 paragraphs without stalling", async () => {
     const data = deflatedDocx(p(null, "x").repeat(30_000));
     expect(data.length).toBeLessThan(16 * 1024);
@@ -43,7 +44,9 @@ describe("convertDocx HTML bounds", { timeout: 60_000 }, () => {
     const { error, longestStall } = await convertTimed(data, DOCX_LIMITS);
     expect(error).toMatchObject({ statusCode: 422 });
     expect(longestStall).toBeLessThan(1_000);
-    expect(Date.now() - started).toBeLessThan(15_000);
+    // The whole refusal, the converter's process included: some 6 s alone,
+    // several times that on a loaded machine.
+    expect(Date.now() - started).toBeLessThan(60_000);
   });
 
   it("still converts 3,000 paragraphs, the block limit", async () => {

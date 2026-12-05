@@ -17,8 +17,38 @@ export function nextOwner(): string {
   return `user-${++owners}`;
 }
 
+/**
+ * The converter's time limit a test's conversion gets in place of
+ * production's 15 s (DOCX_LIMITS.converterTimeoutMs), which guards the server
+ * against a slow file; its own test sets another (docx.process.test.ts,
+ * 1 ms), and every other limit stays production's. Under `pnpm verify`,
+ * which type-checks and lints beside the tests, with deploy.sh building the
+ * image, a conversion of some 5 s alone can pass 15 s and answer 413 where
+ * the test expects a document or a 422.
+ *
+ * Only the 15 s these tests were sized against is replaced: if production
+ * lowers its limit, the conversions at the block limit run under the new one
+ * and fail if they no longer fit.
+ */
+export const CONVERTER_TEST_TIMEOUT_MS = 120_000;
+const SIZED_CONVERTER_TIMEOUT_MS = 15_000;
+
+/**
+ * Timeouts of the tests that start converter processes, there only to catch
+ * one that hangs: about ten times what they take alone, since a loaded
+ * machine slows them several times over. DOCX_TEST_TIMEOUT for a few
+ * processes or one large conversion, DOCX_LONG_TEST_TIMEOUT for several
+ * large ones one after another.
+ */
+export const DOCX_TEST_TIMEOUT = 120_000;
+export const DOCX_LONG_TEST_TIMEOUT = 300_000;
+
 export function convert(data: Buffer, limits: DocxLimits = DOCX_LIMITS) {
-  return convertDocx(data, { owner: nextOwner(), limits });
+  const timed =
+    limits.converterTimeoutMs === SIZED_CONVERTER_TIMEOUT_MS
+      ? { ...limits, converterTimeoutMs: CONVERTER_TEST_TIMEOUT_MS }
+      : limits;
+  return convertDocx(data, { owner: nextOwner(), limits: timed });
 }
 
 export async function buildDocx(
@@ -201,25 +231,48 @@ export function repeatedElementDocx(element: string, times: number): Buffer {
 }
 
 /**
- * Converts `data` while measuring the longest stretch this process's event
- * loop was blocked, to show the expensive parsing happens elsewhere.
+ * Converts `data` while measuring the longest stretch this thread's event
+ * loop was blocked, in ms, to show the expensive parsing happens elsewhere
+ * or in short turns.
+ *
+ * A stretch is the time between two turns of a 10 ms timer, counted as the
+ * CPU this thread spent in it (`process.threadCpuUsage`) when that is less
+ * than the clock's: on a loaded machine (`pnpm verify` type-checks and lints
+ * beside the tests, deploy.sh builds the image) the thread also waits for a
+ * core, and that wait is not the code's. Neither the converter's process
+ * nor Vitest's other workers are counted. The stretch from the last turn to
+ * the end is counted too: a walk that ended in one block would otherwise
+ * settle before the timer ran again. A Node without threadCpuUsage (before
+ * 22.19; the image and CI take the latest 22) counts the clock alone.
  */
 export async function convertTimed(data: Buffer, limits: DocxLimits) {
+  const threadCpuMs = (): number | null => {
+    if (typeof process.threadCpuUsage !== "function") return null;
+    const { user, system } = process.threadCpuUsage();
+    return (user + system) / 1000;
+  };
   let longestStall = 0;
-  let last = Date.now();
-  const timer = setInterval(() => {
-    const now = Date.now();
-    longestStall = Math.max(longestStall, now - last);
-    last = now;
-  }, 10);
-  try {
-    return await convert(data, limits).then(
-      (value) => ({ value, error: null, longestStall }),
-      (error: unknown) => ({ value: null, error, longestStall }),
-    );
-  } finally {
+  let lastClock = performance.now();
+  let lastCpu = threadCpuMs();
+  const sample = () => {
+    const clock = performance.now();
+    const cpu = threadCpuMs();
+    const wall = clock - lastClock;
+    const busy = cpu === null || lastCpu === null ? wall : cpu - lastCpu;
+    longestStall = Math.max(longestStall, Math.min(wall, busy));
+    lastClock = clock;
+    lastCpu = cpu;
+  };
+  const timer = setInterval(sample, 10);
+  const settle = () => {
     clearInterval(timer);
-  }
+    sample();
+    return longestStall;
+  };
+  return convert(data, limits).then(
+    (value) => ({ value, error: null, longestStall: settle() }),
+    (error: unknown) => ({ value: null, error, longestStall: settle() }),
+  );
 }
 
 export const cell = (content: string) => `<w:tc>${content}</w:tc>`;

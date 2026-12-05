@@ -18,6 +18,7 @@ import {
   row,
   table,
   run,
+  DOCX_TEST_TIMEOUT,
 } from "../../testing/docx";
 
 // mammoth must only run in the converter process. If this process ever called
@@ -101,7 +102,7 @@ const styledRun = (properties: string, text: string) =>
 const summary = (blocks: { type: string; level?: number; text: string }[]) =>
   blocks.map((block) => [block.type, block.level ?? null, block.text]);
 
-describe("convertDocx structure", { timeout: 30_000 }, () => {
+describe("convertDocx structure", { timeout: DOCX_TEST_TIMEOUT }, () => {
   it("drops a Word title that repeats the document's title", async () => {
     const data = await structureDocx(
       p("Ttulo", "Resolución  sobre becas") + p("Ttulo1", "Exposición"),

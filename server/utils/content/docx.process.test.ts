@@ -17,6 +17,7 @@ import {
   attributeNames,
   repeatedElementDocx,
   convertTimed,
+  DOCX_TEST_TIMEOUT,
 } from "../../testing/docx";
 
 /** Converter processes started, and a hook run right after each start. */
@@ -50,103 +51,107 @@ vi.mock("node:child_process", async (importOriginal) => {
 });
 
 // Every test spawns at least one converter process, about 0.6 s each here.
-describe("convertDocx converter process", { timeout: 30_000 }, () => {
-  // Each bomb below is a few dozen KB that xmldom, which mammoth parses with,
-  // turns into hundreds of MB of DOM. In this process that meant gigabytes and
-  // a stalled event loop; the converter process runs out of heap instead.
+describe(
+  "convertDocx converter process",
+  { timeout: DOCX_TEST_TIMEOUT },
+  () => {
+    // Each bomb below is a few dozen KB that xmldom, which mammoth parses with,
+    // turns into hundreds of MB of DOM. In this process that meant gigabytes and
+    // a stalled event loop; the converter process runs out of heap instead.
 
-  it("refuses valueless attributes (`<w:p a b c/>`) past the converter heap", async () => {
-    const data = repeatedElementDocx(
-      `<w:p ${attributeNames(200).join(" ")}/>`,
-      5_000,
-    );
-    expect(data.length).toBeLessThan(64 * 1024);
-    const { error, longestStall } = await convertTimed(data, TEST_LIMITS);
-    expect(error).toMatchObject({ statusCode: 413 });
-    expect(longestStall).toBeLessThan(2_000);
-  });
-
-  it('refuses quote-attached attributes (`a"x"b"y"`) past the converter heap', async () => {
-    const data = repeatedElementDocx(
-      `<w:p ${attributeNames(200)
-        .map((name) => `${name}"x"`)
-        .join("")}/>`,
-      5_000,
-    );
-    expect(data.length).toBeLessThan(64 * 1024);
-    const { error, longestStall } = await convertTimed(data, TEST_LIMITS);
-    expect(error).toMatchObject({ statusCode: 413 });
-    expect(longestStall).toBeLessThan(2_000);
-  });
-
-  it("refuses more elements than the converter heap holds", async () => {
-    const data = repeatedElementDocx("<w:p/>", 1_000_000);
-    expect(data.length).toBeLessThan(64 * 1024);
-    await expect(convert(data, TEST_LIMITS)).rejects.toMatchObject({
-      statusCode: 413,
+    it("refuses valueless attributes (`<w:p a b c/>`) past the converter heap", async () => {
+      const data = repeatedElementDocx(
+        `<w:p ${attributeNames(200).join(" ")}/>`,
+        5_000,
+      );
+      expect(data.length).toBeLessThan(64 * 1024);
+      const { error, longestStall } = await convertTimed(data, TEST_LIMITS);
+      expect(error).toMatchObject({ statusCode: 413 });
+      expect(longestStall).toBeLessThan(2_000);
     });
-  });
 
-  it("reports malformed markup that fits in the heap as an invalid file", async () => {
-    const data = repeatedElementDocx(
-      `<w:p ${attributeNames(3).join(" ")}/>`,
-      1,
-    );
-    await expect(convert(data, TEST_LIMITS)).rejects.toMatchObject({
-      statusCode: 415,
+    it('refuses quote-attached attributes (`a"x"b"y"`) past the converter heap', async () => {
+      const data = repeatedElementDocx(
+        `<w:p ${attributeNames(200)
+          .map((name) => `${name}"x"`)
+          .join("")}/>`,
+        5_000,
+      );
+      expect(data.length).toBeLessThan(64 * 1024);
+      const { error, longestStall } = await convertTimed(data, TEST_LIMITS);
+      expect(error).toMatchObject({ statusCode: 413 });
+      expect(longestStall).toBeLessThan(2_000);
     });
-  });
 
-  it("stops a conversion that outlasts the timeout", async () => {
-    const data = docxWith(
-      stored("word/document.xml", documentXml(p(null, "Texto"))),
-    );
-    await expect(
-      convert(data, { ...DOCX_LIMITS, converterTimeoutMs: 1 }),
-    ).rejects.toMatchObject({ statusCode: 413 });
-  });
+    it("refuses more elements than the converter heap holds", async () => {
+      const data = repeatedElementDocx("<w:p/>", 1_000_000);
+      expect(data.length).toBeLessThan(64 * 1024);
+      await expect(convert(data, TEST_LIMITS)).rejects.toMatchObject({
+        statusCode: 413,
+      });
+    });
 
-  it("refuses more HTML than the limits allow", async () => {
-    const data = docxWith(
-      stored(
-        "word/document.xml",
-        documentXml(
-          ["Uno", "Dos", "Tres", "Cuatro"]
-            .map((text) => p(null, text))
-            .join(""),
+    it("reports malformed markup that fits in the heap as an invalid file", async () => {
+      const data = repeatedElementDocx(
+        `<w:p ${attributeNames(3).join(" ")}/>`,
+        1,
+      );
+      await expect(convert(data, TEST_LIMITS)).rejects.toMatchObject({
+        statusCode: 415,
+      });
+    });
+
+    it("stops a conversion that outlasts the timeout", async () => {
+      const data = docxWith(
+        stored("word/document.xml", documentXml(p(null, "Texto"))),
+      );
+      await expect(
+        convert(data, { ...DOCX_LIMITS, converterTimeoutMs: 1 }),
+      ).rejects.toMatchObject({ statusCode: 413 });
+    });
+
+    it("refuses more HTML than the limits allow", async () => {
+      const data = docxWith(
+        stored(
+          "word/document.xml",
+          documentXml(
+            ["Uno", "Dos", "Tres", "Cuatro"]
+              .map((text) => p(null, text))
+              .join(""),
+          ),
         ),
-      ),
-    );
-    await expect(
-      convert(data, { ...DOCX_LIMITS, maxHtmlBytes: 16 }),
-    ).rejects.toMatchObject({ statusCode: 413 });
-    await expect(
-      convert(data, { ...DOCX_LIMITS, maxHtmlNodes: 6 }),
-    ).rejects.toMatchObject({ statusCode: 413 });
-    const result = await convert(data, { ...DOCX_LIMITS, maxHtmlNodes: 8 });
-    expect(result.blocks.map((block) => block.text)).toEqual([
-      "Uno",
-      "Dos",
-      "Tres",
-      "Cuatro",
-    ]);
-  });
+      );
+      await expect(
+        convert(data, { ...DOCX_LIMITS, maxHtmlBytes: 16 }),
+      ).rejects.toMatchObject({ statusCode: 413 });
+      await expect(
+        convert(data, { ...DOCX_LIMITS, maxHtmlNodes: 6 }),
+      ).rejects.toMatchObject({ statusCode: 413 });
+      const result = await convert(data, { ...DOCX_LIMITS, maxHtmlNodes: 8 });
+      expect(result.blocks.map((block) => block.text)).toEqual([
+        "Uno",
+        "Dos",
+        "Tres",
+        "Cuatro",
+      ]);
+    });
 
-  it("ignores a style map embedded in the file", async () => {
-    const data = docxWith(
-      stored("word/document.xml", documentXml(p(null, "Texto"))),
-      [stored("mammoth/style-map", "p => h1:fresh")],
-    );
-    const result = await convert(data);
-    expect(result.blocks.map((block) => block.type)).toEqual(["paragraph"]);
-  });
-});
+    it("ignores a style map embedded in the file", async () => {
+      const data = docxWith(
+        stored("word/document.xml", documentXml(p(null, "Texto"))),
+        [stored("mammoth/style-map", "p => h1:fresh")],
+      );
+      const result = await convert(data);
+      expect(result.blocks.map((block) => block.type)).toEqual(["paragraph"]);
+    });
+  },
+);
 
 const isRefused = (outcome: PromiseSettledResult<unknown>, status: number) =>
   outcome.status === "rejected" &&
   (outcome.reason as { statusCode?: number }).statusCode === status;
 
-describe("convertDocx queue", { timeout: 30_000 }, () => {
+describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
   const data = docxWith(
     stored("word/document.xml", documentXml(p(null, "Texto"))),
   );

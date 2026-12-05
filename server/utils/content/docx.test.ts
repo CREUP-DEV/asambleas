@@ -22,6 +22,7 @@ import {
   zeroBomb,
   docxWith,
   documentXml,
+  DOCX_TEST_TIMEOUT,
 } from "../../testing/docx";
 
 /** Output caps passed to inflateRawSync, to prove no entry inflates unbounded. */
@@ -47,7 +48,7 @@ vi.mock("node:zlib", async (importOriginal) => {
   };
 });
 
-describe("convertDocx", { timeout: 30_000 }, () => {
+describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
   it("converts headings, paragraphs and bold text", async () => {
     const data = await buildDocx(
       p("Ttulo", "Resolución sobre becas") +
@@ -296,7 +297,7 @@ describe("convertDocx", { timeout: 30_000 }, () => {
   });
 });
 
-describe("convertDocx archive limits", () => {
+describe("convertDocx archive limits", { timeout: DOCX_TEST_TIMEOUT }, () => {
   beforeEach(() => {
     inflateCaps.length = 0;
   });
