@@ -5,7 +5,7 @@
 import { constants, deflateRawSync } from "node:zlib";
 import JSZip from "jszip";
 import { convertDocx, DOCX_LIMITS } from "../utils/content/docx";
-import type { DocxLimits } from "../utils/content/docx";
+import type { ConvertDocxOptions, DocxLimits } from "../utils/content/docx";
 
 export const W =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -43,12 +43,25 @@ const SIZED_CONVERTER_TIMEOUT_MS = 15_000;
 export const DOCX_TEST_TIMEOUT = 120_000;
 export const DOCX_LONG_TEST_TIMEOUT = 300_000;
 
+/** `limits` with the test's converter time limit in place of production's. */
+export function testLimits(limits: DocxLimits = DOCX_LIMITS): DocxLimits {
+  return limits.converterTimeoutMs === SIZED_CONVERTER_TIMEOUT_MS
+    ? { ...limits, converterTimeoutMs: CONVERTER_TEST_TIMEOUT_MS }
+    : limits;
+}
+
 export function convert(data: Buffer, limits: DocxLimits = DOCX_LIMITS) {
-  const timed =
-    limits.converterTimeoutMs === SIZED_CONVERTER_TIMEOUT_MS
-      ? { ...limits, converterTimeoutMs: CONVERTER_TEST_TIMEOUT_MS }
-      : limits;
-  return convertDocx(data, { owner: nextOwner(), limits: timed });
+  return convertDocx(data, { owner: nextOwner(), limits: testLimits(limits) });
+}
+
+/**
+ * convertDocx with the options a test gives (its owner, a signal, a picture
+ * store), under the test's time limit: never call convertDocx itself in a
+ * test, which would leave production's 15 s and answer 413 on a loaded
+ * machine (the image tests did under deploy.sh).
+ */
+export function convertWith(data: Buffer, options: ConvertDocxOptions) {
+  return convertDocx(data, { ...options, limits: testLimits(options.limits) });
 }
 
 export async function buildDocx(

@@ -5,9 +5,10 @@
 
 import type { ChildProcess } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
-import { convertDocx, DOCX_LIMITS } from "./docx";
+import { DOCX_LIMITS } from "./docx";
 import {
   nextOwner,
+  convertWith,
   convert,
   p,
   stored,
@@ -160,7 +161,7 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
     const users = Array.from({ length: 8 }, nextOwner);
     // One running and six waiting; the eighth is refused before any await.
     const outcomes = await Promise.allSettled(
-      users.map((owner) => convertDocx(data, { owner })),
+      users.map((owner) => convertWith(data, { owner })),
     );
     expect(outcomes.filter((outcome) => isRefused(outcome, 429))).toHaveLength(
       1,
@@ -170,7 +171,7 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
       outcomes.filter((outcome) => outcome.status === "fulfilled"),
     ).toHaveLength(7);
     // Refusing the eighth did not count it as running.
-    await expect(convertDocx(data, { owner: users[7]! })).resolves.toEqual(
+    await expect(convertWith(data, { owner: users[7]! })).resolves.toEqual(
       expect.objectContaining({ blocks: [expect.anything()] }),
     );
   });
@@ -178,17 +179,17 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
   it("allows each user one import running or waiting", async () => {
     const owner = nextOwner();
     const [first, second] = await Promise.allSettled([
-      convertDocx(data, { owner }),
-      convertDocx(data, { owner }),
+      convertWith(data, { owner }),
+      convertWith(data, { owner }),
     ]);
     expect(first!.status).toBe("fulfilled");
     expect(isRefused(second!, 429)).toBe(true);
     // Once the first is done, the same user may import again, even after a
     // conversion that failed.
     await expect(
-      convertDocx(docxWith(stored("word/document.xml", "")), { owner }),
+      convertWith(docxWith(stored("word/document.xml", "")), { owner }),
     ).rejects.toMatchObject({ statusCode: 415 });
-    await expect(convertDocx(data, { owner })).resolves.toEqual(
+    await expect(convertWith(data, { owner })).resolves.toEqual(
       expect.objectContaining({ blocks: [expect.anything()] }),
     );
   });
@@ -196,8 +197,8 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
   it("does not let one user hold the queue", async () => {
     const owner = nextOwner();
     const outcomes = await Promise.allSettled([
-      ...Array.from({ length: 7 }, () => convertDocx(data, { owner })),
-      convertDocx(data, { owner: nextOwner() }),
+      ...Array.from({ length: 7 }, () => convertWith(data, { owner })),
+      convertWith(data, { owner: nextOwner() }),
     ]);
     expect(outcomes.filter((outcome) => isRefused(outcome, 429))).toHaveLength(
       6,
@@ -210,11 +211,11 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
     const before = converters.started.length;
     const owner = nextOwner();
     const cancel = new AbortController();
-    const running = convertDocx(data, { owner: nextOwner() });
-    const queued = convertDocx(data, { owner, signal: cancel.signal });
+    const running = convertWith(data, { owner: nextOwner() });
+    const queued = convertWith(data, { owner, signal: cancel.signal });
     cancel.abort();
     // Still behind the running import: queued again, not refused.
-    const again = convertDocx(data, { owner });
+    const again = convertWith(data, { owner });
     const [cancelled, first, second] = await Promise.allSettled([
       queued,
       running,
@@ -229,16 +230,16 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
   it("refuses an import whose client is already gone without queueing it", async () => {
     const owner = nextOwner();
     await expect(
-      convertDocx(data, { owner, signal: AbortSignal.abort() }),
+      convertWith(data, { owner, signal: AbortSignal.abort() }),
     ).rejects.toMatchObject({ statusCode: 499 });
-    await expect(convertDocx(data, { owner })).resolves.toBeDefined();
+    await expect(convertWith(data, { owner })).resolves.toBeDefined();
   });
 
   it("skips a queued import whose client went away", async () => {
     const before = converters.started.length;
     const cancel = new AbortController();
-    const running = convertDocx(data, { owner: nextOwner() });
-    const queued = convertDocx(data, {
+    const running = convertWith(data, { owner: nextOwner() });
+    const queued = convertWith(data, {
       owner: nextOwner(),
       signal: cancel.signal,
     });
@@ -255,7 +256,7 @@ describe("convertDocx queue", { timeout: DOCX_TEST_TIMEOUT }, () => {
     converters.onStart = () => setImmediate(() => cancel.abort());
     try {
       await expect(
-        convertDocx(data, { owner: nextOwner(), signal: cancel.signal }),
+        convertWith(data, { owner: nextOwner(), signal: cancel.signal }),
       ).rejects.toMatchObject({ statusCode: 499 });
     } finally {
       converters.onStart = null;

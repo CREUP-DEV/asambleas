@@ -5,10 +5,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { DOCUMENT_MAX_BLOCKS } from "../../../shared/utils/schemas/content";
-import { convertDocx, DOCX_LIMITS } from "./docx";
+import { DOCX_LIMITS } from "./docx";
 import {
   W,
   nextOwner,
+  convertWith,
   convert,
   buildDocx,
   p,
@@ -107,12 +108,12 @@ describe("convertDocx structure", { timeout: DOCX_TEST_TIMEOUT }, () => {
     const data = await structureDocx(
       p("Ttulo", "Resolución  sobre becas") + p("Ttulo1", "Exposición"),
     );
-    const same = await convertDocx(data, {
+    const same = await convertWith(data, {
       owner: nextOwner(),
       documentTitle: "resolución sobre becas.",
     });
     expect(summary(same.blocks)).toEqual([["heading", 1, "Exposición"]]);
-    const other = await convertDocx(data, {
+    const other = await convertWith(data, {
       owner: nextOwner(),
       documentTitle: "Otra resolución",
     });

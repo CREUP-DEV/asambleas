@@ -40,13 +40,12 @@ describe("convertDocx HTML bounds", { timeout: DOCX_LONG_TEST_TIMEOUT }, () => {
   it("refuses a tiny file of 30,000 paragraphs without stalling", async () => {
     const data = deflatedDocx(p(null, "x").repeat(30_000));
     expect(data.length).toBeLessThan(16 * 1024);
-    const started = Date.now();
     const { error, longestStall } = await convertTimed(data, DOCX_LIMITS);
     expect(error).toMatchObject({ statusCode: 422 });
+    // The stall is what this checks; the whole refusal, the converter's
+    // process included (some 5 s alone), is bounded only by the converter's
+    // test limit and the timeout, which catch a hang, never a slow run.
     expect(longestStall).toBeLessThan(1_000);
-    // The whole refusal, the converter's process included: some 6 s alone,
-    // several times that on a loaded machine.
-    expect(Date.now() - started).toBeLessThan(60_000);
   });
 
   it("still converts 3,000 paragraphs, the block limit", async () => {

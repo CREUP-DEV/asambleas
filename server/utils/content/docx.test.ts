@@ -8,10 +8,11 @@ import type { ZlibOptions } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { BLOCK_ID_PATTERN } from "../../../shared/utils/schemas/content";
-import { convertDocx, DOCX_LIMITS, hasZipSignature } from "./docx";
+import { DOCX_LIMITS, hasZipSignature } from "./docx";
 import {
   W,
   nextOwner,
+  convertWith,
   convert,
   buildDocx,
   p,
@@ -176,7 +177,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
         p(null, "Antes") + described + p(null, "Después"),
         imageParts,
       );
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         storeImage: store.storeImage,
       });
@@ -204,7 +205,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
         `<w:p><w:r><w:t xml:space="preserve">Antes </w:t></w:r>${run}<w:r><w:t>después</w:t></w:r></w:p>`,
         imageParts,
       );
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         storeImage: store.storeImage,
       });
@@ -220,7 +221,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
         p(null, "Texto") + imageParagraph,
         imageParts,
       );
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         storeImage: storing().storeImage,
       });
@@ -230,7 +231,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
 
     it("leaves out a picture it could not store, with a warning", async () => {
       const data = await buildDocx(p(null, "Texto") + described, imageParts);
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         storeImage: async () => null,
       });
@@ -244,7 +245,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
           `<w:tbl><w:tr><w:tc>${described}</w:tc></w:tr></w:tbl>`,
         imageParts,
       );
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         storeImage: storing().storeImage,
       });
@@ -261,7 +262,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
           `<w:tbl><w:tr><w:tc>${p(null, "Celda")}</w:tc><w:tc>${described}</w:tc></w:tr></w:tbl>`,
         imageParts,
       );
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         storeImage: storing().storeImage,
       });
@@ -275,7 +276,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
         p(null, "Texto") + described + described,
         imageParts,
       );
-      const result = await convertDocx(data, {
+      const result = await convertWith(data, {
         owner: nextOwner(),
         limits: { ...DOCX_LIMITS, maxImages: 1 },
         storeImage: store.storeImage,

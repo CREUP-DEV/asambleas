@@ -80,9 +80,13 @@ function resolveSpecifier(from: string, specifier: string): string | null {
  * The specifiers a module imports at load: no `import type` nor
  * `export type`, no `import()`. `import { type X }` counts: under
  * `verbatimModuleSyntax` it is left as `import {} from`, which loads the
- * module.
+ * module. Each file is parsed once for all the tests.
  */
+const importsByFile = new Map<string, string[]>();
+
 function staticImports(file: string): string[] {
+  const cached = importsByFile.get(file);
+  if (cached) return cached;
   const source = ts.createSourceFile(
     file,
     readFileSync(file, "utf8"),
@@ -108,6 +112,7 @@ function staticImports(file: string): string[] {
       specifiers.push(statement.moduleSpecifier.text);
     }
   }
+  importsByFile.set(file, specifiers);
   return specifiers;
 }
 
@@ -178,7 +183,10 @@ const PAGES_ROUTE =
 const DOWNLOAD_ROUTE =
   "server/api/assemblies/[assembly]/package/download.get.ts";
 
-describe("routes kept off the export stack", () => {
+// The walk parses every module the package build reaches with TypeScript:
+// some 3 s alone, ten times that on a loaded machine (pnpm verify beside
+// deploy.sh's image build), so the timeout leaves room for that.
+describe("routes kept off the export stack", { timeout: 120_000 }, () => {
   it("finds the export stack where it is (the walk itself works)", () => {
     expect(heavyChains("server/utils/export/package/build.ts")).toEqual(
       expect.arrayContaining([

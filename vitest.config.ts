@@ -20,6 +20,9 @@ export default defineConfig({
     // process, the engine's properties, files read by the audit checks)
     // several times over Vitest's 5 s default. Tests that start processes
     // set their own (server/testing/docx.ts, server/testing/pdfRender.ts).
+    // Hooks get the same instead of Vitest's 10 s: securityRules.test.ts
+    // loads nuxt.config.ts in its beforeAll, some 1-2 s alone.
     testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
