@@ -427,7 +427,7 @@ async function record(tieResolution?: AlternativesTieResolution) {
 
 // Counted votes, ballots or a roll call under way are not lost by a stray
 // Escape or click outside; the X and «Cancelar» ask first (E-127).
-const { dismissible, onOpenUpdate } = useDirtyDialog({
+const { onDismiss, onOpenUpdate } = useDirtyDialog({
   open,
   dirty: () =>
     sessionAlternativesCounted({
@@ -455,11 +455,12 @@ function amendmentLine(id: string): string {
 <template>
   <UModal
     :open="open"
-    :dismissible="dismissible"
+    :dismissible="false"
     :title="t('session.alternatives.title')"
     :description="t('session.alternatives.description')"
     :ui="{ content: 'sm:max-w-3xl' }"
     @update:open="onOpenUpdate"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <div class="space-y-5">

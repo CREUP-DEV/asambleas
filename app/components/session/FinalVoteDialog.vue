@@ -175,7 +175,7 @@ const blocked = computed(
 
 // Counted votes or a roll call under way are not lost by a stray Escape or
 // click outside; the X and «Cancelar» ask first (M-117).
-const { dismissible, onOpenUpdate, discardAllowed } = useDirtyDialog({
+const { onDismiss, onOpenUpdate, discardAllowed } = useDirtyDialog({
   open,
   dirty: () => sessionVoteCounted(vote.value),
   question: () => ({
@@ -238,11 +238,12 @@ async function record(): Promise<void> {
 <template>
   <UModal
     :open="open"
-    :dismissible="dismissible"
+    :dismissible="false"
     :title="t('session.finalVote.title')"
     :description="document?.title"
     :ui="{ content: 'sm:max-w-2xl' }"
     @update:open="onOpenUpdate"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <form

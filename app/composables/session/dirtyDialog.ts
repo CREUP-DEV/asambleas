@@ -56,3 +56,30 @@ export function sessionWordingEdited(
 ): boolean {
   return JSON.stringify(seed) !== JSON.stringify(edited);
 }
+
+/** The focused element, as far as committing what is typed in it goes. */
+export interface FocusedField {
+  tagName: string;
+  isContentEditable?: boolean;
+  blur(): void;
+}
+
+/**
+ * Commits what the Mesa is typing, before a dialog decides whether Escape
+ * or a click outside may close it (useDirtyDialog's `onDismiss`): a number
+ * field (UInputNumber, over Reka's NumberField) passes what was typed to
+ * its model only on blur or Enter, so a first count typed and not yet left
+ * leaves the dialog clean, and the dialog would close and lose it.
+ * Blurring an input or a textarea commits it; anything else (a button, the
+ * body, an editor) is left alone. Returns the field it blurred, so the
+ * focus can go back to it when the dialog stays open.
+ */
+export function commitFocusedField<T extends FocusedField>(
+  focused: T | null | undefined,
+): T | null {
+  if (!focused) return null;
+  const tag = focused.tagName.toUpperCase();
+  if (tag !== "INPUT" && tag !== "TEXTAREA") return null;
+  focused.blur();
+  return focused;
+}

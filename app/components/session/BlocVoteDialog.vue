@@ -64,7 +64,7 @@ const announce = computed<LiveTallyAnnounce | null>(() => ({
 const saving = computed(() => Boolean(session.busy.value["bloc-vote"]));
 // Counted votes or a roll call under way are not lost by a stray Escape or
 // click outside; the X and «Cancelar» ask first (E-127).
-const { dismissible, onOpenUpdate } = useDirtyDialog({
+const { onDismiss, onOpenUpdate } = useDirtyDialog({
   open,
   dirty: () => sessionVoteCounted(vote.value),
   question: () => ({
@@ -85,11 +85,12 @@ async function submit(): Promise<void> {
 <template>
   <UModal
     :open="open"
-    :dismissible="dismissible"
+    :dismissible="false"
     :title="t('session.blocVote.title', { count: ids.length }, ids.length)"
     :description="t('session.blocVote.description')"
     :ui="{ content: 'sm:max-w-2xl' }"
     @update:open="onOpenUpdate"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <form

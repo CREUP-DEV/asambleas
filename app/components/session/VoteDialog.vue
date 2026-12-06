@@ -101,7 +101,7 @@ const saving = computed(() =>
 // Counted votes or a roll call under way are not lost by a stray Escape or
 // click outside; the X and «Cancelar» ask first (M-117). Once decided from
 // elsewhere the count has already gone, so the form closes without asking.
-const { dismissible, onOpenUpdate } = useDirtyDialog({
+const { onDismiss, onOpenUpdate } = useDirtyDialog({
   open,
   dirty: () => !decided.value && sessionVoteCounted(vote.value),
   question: () => ({
@@ -129,7 +129,7 @@ async function submit(): Promise<void> {
 <template>
   <UModal
     :open="open"
-    :dismissible="dismissible"
+    :dismissible="false"
     :title="
       t('session.vote.title', {
         code: amendment ? session.label(amendment.id) : '',
@@ -138,6 +138,7 @@ async function submit(): Promise<void> {
     :description="description"
     :ui="{ content: 'sm:max-w-2xl' }"
     @update:open="onOpenUpdate"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <UAlert

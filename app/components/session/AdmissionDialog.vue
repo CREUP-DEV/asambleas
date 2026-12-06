@@ -64,7 +64,7 @@ const vote = ref<VoteInput>(sessionEmptyVote("simple"));
 // A vote counted or a roll call under way is not lost by a stray Escape or
 // click outside; the X and «Cancelar» ask first, as in the other vote
 // dialogs of the console (M-117).
-const { dismissible, onOpenUpdate } = useDirtyDialog({
+const { onDismiss, onOpenUpdate } = useDirtyDialog({
   open,
   dirty: () => method.value === "vote" && sessionVoteCounted(vote.value),
   question: () => ({
@@ -262,7 +262,7 @@ async function submit(): Promise<void> {
 <template>
   <UModal
     :open="open"
-    :dismissible="dismissible"
+    :dismissible="false"
     :title="
       decision === 'admitted'
         ? t('session.admission.titleAdmit')
@@ -271,6 +271,7 @@ async function submit(): Promise<void> {
     :description="t('session.admission.description')"
     :ui="{ content: 'sm:max-w-2xl' }"
     @update:open="onOpenUpdate"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <form

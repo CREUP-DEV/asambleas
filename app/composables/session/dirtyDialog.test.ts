@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "~~/shared/types/content";
 import {
+  commitFocusedField,
   sessionAlternativesCounted,
   sessionElectionCounted,
   sessionVoteCounted,
@@ -113,5 +114,37 @@ describe("sessionWordingEdited", () => {
     ).toBe(true);
     expect(sessionWordingEdited(seed, [seed[0]!])).toBe(true);
     expect(sessionWordingEdited(seed, [seed[1]!, seed[0]!])).toBe(true);
+  });
+});
+
+describe("commitFocusedField", () => {
+  function field(tagName: string) {
+    const calls: string[] = [];
+    return { tagName, calls, blur: () => calls.push("blur") };
+  }
+
+  it("blurs a number field still being typed in, so its count reaches the model", () => {
+    const input = field("INPUT");
+    expect(commitFocusedField(input)).toBe(input);
+    expect(input.calls).toEqual(["blur"]);
+  });
+
+  it("blurs a textarea (the note) too", () => {
+    const note = field("textarea");
+    expect(commitFocusedField(note)).toBe(note);
+    expect(note.calls).toEqual(["blur"]);
+  });
+
+  it("leaves a button, the body or an editor alone", () => {
+    for (const tag of ["BUTTON", "BODY", "DIV"]) {
+      const other = field(tag);
+      expect(commitFocusedField(other)).toBeNull();
+      expect(other.calls).toEqual([]);
+    }
+  });
+
+  it("does nothing without a focused element", () => {
+    expect(commitFocusedField(null)).toBeNull();
+    expect(commitFocusedField(undefined)).toBeNull();
   });
 });

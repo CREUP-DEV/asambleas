@@ -70,12 +70,13 @@ watch(
 const hasWork = (): boolean => open.value && dirty.value;
 
 // The slideover is bound as `:open` + `@update:open`, never `v-model:open`:
-// its X closes through `update:open` and asks; Escape and a click outside,
-// not dismissible while dirty, ask through `close:prevent`. A close after
+// its X closes through `update:open` and asks; Escape and a click outside
+// reach `close:prevent` (onDismiss), which closes it clean and asks dirty. A close after
 // saving sets `open` itself and never asks.
-const { dismissible, onOpenUpdate } = useDirtyDialog({
+const { onDismiss, onOpenUpdate } = useDirtyDialog({
   open,
   dirty: hasWork,
+  askOnDismiss: true,
   question: () => ({
     title: t("documents.recordDiscardTitle"),
     description: t("documents.recordDiscardDescription"),
@@ -108,9 +109,9 @@ function onSaved(updated: DocumentDto): void {
     :open="open"
     :title="document?.title ?? title ?? t('document.metadata.heading')"
     :description="t('document.metadata.heading')"
-    :dismissible="dismissible"
+    :dismissible="false"
     @update:open="onOpenUpdate"
-    @close:prevent="void onOpenUpdate(false)"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <div v-if="loading && !document" class="space-y-3" role="status">

@@ -173,7 +173,7 @@ watch(
 // A wording being written is not lost by a stray Escape or click outside;
 // the X, «Cancelar» and «Más tarde» ask first, and so does starting again
 // from another text (E-127).
-const { dismissible, onOpenUpdate, discardAllowed } = useDirtyDialog({
+const { onDismiss, onOpenUpdate, discardAllowed } = useDirtyDialog({
   open,
   dirty: () => sessionWordingEdited(seed.value?.seed ?? [], edited.value),
   question: () => ({
@@ -294,11 +294,12 @@ async function backToAutomatic(): Promise<void> {
 <template>
   <UModal
     :open="open"
-    :dismissible="dismissible"
+    :dismissible="false"
     :title="t('session.wording.title', { codes })"
     :description="description"
     :ui="{ content: 'sm:max-w-5xl', description: 'sr-only' }"
     @update:open="onOpenUpdate"
+    @close:prevent="onDismiss"
   >
     <template #body>
       <!-- In the body, not the header: long, it would cover the passage on
