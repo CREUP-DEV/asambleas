@@ -4,6 +4,7 @@ import { isNewNotice, newestNoticeAt } from "~~/shared/utils/notices";
 import {
   createNoticeRefresher,
   laterNoticeMark,
+  noticeWatchOf,
   withNoticeMark,
   type NoticeRefresher,
 } from "./-notices";
@@ -95,11 +96,7 @@ export function useNotices() {
       current = createNoticeRefresher({
         run: read,
         hasData: () => data.value !== null,
-        watch: () => ({
-          documentIds: data.value?.watchDocumentIds ?? [],
-          // Absent from a list read before the Mesa's notices.
-          assemblyIds: data.value?.watchAssemblyIds ?? [],
-        }),
+        watch: () => noticeWatchOf(data.value),
       });
       refreshers.set(nuxtApp, current);
     }

@@ -176,6 +176,8 @@ describe("loadNotices", () => {
       ],
       watchDocumentIds: ["d1"],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: ["d1"],
+      watchAmendmentIds: ["am1"],
     });
     calls.rows = [{ seenAt: new Date("2026-11-24T00:00:00Z") }];
     const dto = await loadNotices(testActor({ memberId: "m1" }));
@@ -185,6 +187,8 @@ describe("loadNotices", () => {
     // The watched documents come with the news, from the same queries:
     // only the mark is read apart.
     expect(dto.watchDocumentIds).toEqual(["d1"]);
+    expect(dto.watchPresentedDocumentIds).toEqual(["d1"]);
+    expect(dto.watchAmendmentIds).toEqual(["am1"]);
     expect(calls.selects).toBe(1);
   });
 
@@ -202,6 +206,8 @@ describe("loadNotices", () => {
       ],
       watchDocumentIds: ["d1"],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     calls.rows = [{ seenAt: new Date("2026-11-24T00:00:00Z") }];
     const dto = await loadNotices(testActor({ memberId: "m1" }));
@@ -221,6 +227,8 @@ describe("loadNotices", () => {
       ],
       watchDocumentIds: ["d1"],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     calls.rows = [];
     const dto = await loadNotices(testActor({ memberId: "m1" }));
@@ -236,6 +244,8 @@ describe("loadNotices", () => {
       news: [],
       watchDocumentIds: [],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     const dto = await loadNotices(testActor());
     expect(dto.watchDocumentIds).toEqual([]);
@@ -261,6 +271,8 @@ describe("loadNotices", () => {
       ],
       watchDocumentIds: [],
       watchAssemblyIds: ["s1"],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     calls.rows = [];
     const actor = testActor({
@@ -280,6 +292,8 @@ describe("loadNotices", () => {
       news: [news("a", "2026-11-25T12:00:00.000Z")],
       watchDocumentIds: ["d1"],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     vi.mocked(loadDriveNotices).mockResolvedValue([
       news("drive:s1", "2026-11-25T09:00:00.000Z", {

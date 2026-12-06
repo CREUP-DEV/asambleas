@@ -34,10 +34,15 @@ import type {
   AmendmentStatus,
   ProponentPosition,
 } from "~~/shared/constants/domain";
+import {
+  NEWS_OUTCOME_TYPES,
+  NEWS_PRESENTER_TYPES,
+} from "~~/shared/constants/notices";
 import type { MeWorkAssemblyRef, MeWorkNewsDto } from "~~/shared/types/api";
 import { compareAmendmentCodes } from "~~/shared/utils/amendmentOrder";
 import { moderates, reviewsAmendments } from "~~/shared/utils/permissionRules";
 import {
+  positionsArePublic,
   positionsPublicSince,
   type PositionsPublication,
 } from "~~/shared/utils/positions";
@@ -172,36 +177,9 @@ export const NEWS_RUN_MS = 10 * 60 * 1000;
 /** Codes a grouped row names (MeWorkNewsDto.amendments). */
 export const NEWS_GROUP_CODES = 3;
 
-/** Events about the member's own amendments that count as news. */
-export const NEWS_OUTCOME_TYPES = [
-  "amendment_validated",
-  "amendment_validation_undone",
-  "amendment_published",
-  "amendment_correction_requested",
-  "amendment_reclassified",
-  "amendment_authors_changed",
-  "amendment_admitted",
-  "amendment_inadmissible",
-  "amendment_approved",
-  "amendment_rejected",
-  "amendment_withdrawn",
-  "amendment_lapsed",
-  "amendment_transacted",
-  "amendment_reopened",
-] as const;
-
-/**
- * Events about an amendment to a document the member presents that count
- * as news for its presenters (isPresenterNews): the amendment new to them
- * (NEWS_ARRIVAL_TYPES) and closed by someone else.
- */
-export const NEWS_PRESENTER_TYPES = [
-  "amendment_validated",
-  "amendment_published",
-  "amendment_withdrawn",
-  "amendment_lapsed",
-  "amendment_transacted",
-] as const;
+// The event types of the notices, shared with the client, which reads them
+// again only on a live event of these types (shared/constants/notices.ts).
+export { NEWS_OUTCOME_TYPES, NEWS_PRESENTER_TYPES };
 
 /** The presenters' events that make an amendment new to them. */
 export const NEWS_ARRIVAL_TYPES = [
@@ -1268,6 +1246,63 @@ export function isOthersDecision(
 }
 
 /**
+ * The member whose decision an event is, as far as the event itself says:
+ * newsByMemberId without the document's main presenter, which the queries
+ * cannot read (an answer the Mesa recorded before the main presenter was
+ * named, or the incorporation or reopening it brought, naming no member).
+ * Null for nobody's decision and when the event names no member.
+ */
+export function eventDeciderMemberId(
+  type: string,
+  payload: Record<string, unknown>,
+  actorMemberId: string | null,
+): string | null {
+  if (isAutomaticChange(type, payload)) return null;
+  if (isAutomaticAnswer(type, payload)) return null;
+  if (type === "acceptance_recorded") return text(payload.memberId);
+  if (type === "position_changed") {
+    return (
+      text(payload.memberId) ??
+      (payload.by === "moderator" ? null : actorMemberId)
+    );
+  }
+  if (
+    (type === "amendment_approved" && payload.method === "proponent") ||
+    (type === "amendment_reopened" && payload.reason === "position_changed")
+  ) {
+    return text(payload.memberId);
+  }
+  return actorMemberId;
+}
+
+/**
+ * Whether the queries of loadWorkNews leave an event out as the member's
+ * own decision (notOwnMemberDecision, its SQL twin): one the event credits
+ * to the member (eventDeciderMemberId), such as an answer the Mesa
+ * recorded for it or its act through another account, unless an Admin did
+ * it while acting as this very account. Only ever events isOthersDecision
+ * leaves out too, so a query's room holds what can be told.
+ */
+export function isOwnMemberDecision(
+  event: {
+    type: string;
+    payload: Record<string, unknown>;
+    actorUserId: string | null;
+    actorMemberId: string | null;
+    impersonationId?: string | null;
+  },
+  actor: { userId: string; memberId: string },
+): boolean {
+  if (event.actorUserId === actor.userId && event.impersonationId) {
+    return false;
+  }
+  return (
+    eventDeciderMemberId(event.type, event.payload, event.actorMemberId) ===
+    actor.memberId
+  );
+}
+
+/**
  * When a news row became readable to its reader, if later than when it was
  * recorded: an answer to an amendment the reader wrote, recorded while the
  * document's answers were not public to it (canSeePositions), reaches it
@@ -1303,6 +1338,19 @@ export interface WorkNews {
    * for an account with the Mesa's scope (mesaNewsScope); none otherwise.
    */
   watchAssemblyIds: string[];
+  /**
+   * The documents the member presents (main or co-presenter): an event
+   * about any amendment to them may bring a notice. On the other documents
+   * of watchDocumentIds only the amendments of watchAmendmentIds may.
+   */
+  watchPresentedDocumentIds: string[];
+  /**
+   * The amendments a notice may come from, besides those to the documents
+   * the member presents: the ones it wrote and the transactionals over
+   * them. A change a transactional's other amendments bring to it is an
+   * event of its own.
+   */
+  watchAmendmentIds: string[];
 }
 
 /**
@@ -1340,9 +1388,15 @@ async function readMemberScope(memberId: string, inAssemblies: SQL) {
           ),
         ),
       ),
-    // Amendments the member wrote (main author or co-author).
+    // Amendments the member wrote (main author or co-author), with whether
+    // their document's answers are public (positionsArePublic).
     db
-      .select({ id: amendments.id, documentId: amendments.documentId })
+      .select({
+        id: amendments.id,
+        documentId: amendments.documentId,
+        positionsPublishedAt: documents.positionsPublishedAt,
+        positionsDebateStartedAt: documents.positionsDebateStartedAt,
+      })
       .from(amendmentAuthors)
       .innerJoin(amendments, eq(amendments.id, amendmentAuthors.amendmentId))
       .innerJoin(documents, eq(documents.id, amendments.documentId))
@@ -1404,7 +1458,13 @@ export async function loadWorkNews(
   const memberId = actor.memberId;
   const mesa = mesaNewsScope(actor);
   if ((!memberId && !mesa) || newsAssemblies.length === 0) {
-    return { news: [], watchDocumentIds: [], watchAssemblyIds: [] };
+    return {
+      news: [],
+      watchDocumentIds: [],
+      watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
+    };
   }
   const assemblyIds = newsAssemblies.map((assembly) => assembly.ref.id);
   const assemblyById = new Map(
@@ -1432,7 +1492,15 @@ export async function loadWorkNews(
       ...ownSignedIds,
     ]),
   ];
-  const none: WorkNews = { news: [], watchDocumentIds, watchAssemblyIds };
+  const watchPresentedDocumentIds = [...presentedIds];
+  const watchAmendmentIds = [...new Set([...authoredIds, ...overOwnIds])];
+  const watch = {
+    watchDocumentIds,
+    watchAssemblyIds,
+    watchPresentedDocumentIds,
+    watchAmendmentIds,
+  };
+  const none: WorkNews = { news: [], ...watch };
   // The member's amendments each of those transactionals groups.
   const ownSourcesOf = new Map<string, string[]>();
   for (const row of overOwn) {
@@ -1445,7 +1513,21 @@ export async function loadWorkNews(
   // Broad scopes for the queries; isNewsEvent decides on each row.
   const onAmendments = eq(events.entityType, "amendment");
   const scopes: SQL[] = [];
-  const positionIds = [...new Set([...answeredIds, ...authoredIds])];
+  // The answers to the member's amendments only once it may read them
+  // (canSeePositions: the document's answers public, or a reader who sees
+  // them before), so the hidden ones never fill the query's room; the
+  // presenters read them all.
+  const authoredOnly = authored.filter((row) => !answeredIds.has(row.id));
+  const seesHiddenAnswers =
+    authoredOnly.length > 0 && seesUnpublishedPositions(actor, false);
+  const positionIds = [
+    ...new Set([
+      ...answeredIds,
+      ...authoredOnly
+        .filter((row) => seesHiddenAnswers || positionsArePublic(row))
+        .map((row) => row.id),
+    ]),
+  ];
   if (positionIds.length > 0) {
     scopes.push(
       and(
@@ -1519,6 +1601,13 @@ export async function loadWorkNews(
   }
 
   // `ownActs`: the account's own acts are read too (the signers' scope).
+  // Otherwise neither the account's nor its member's decisions are read
+  // (isOthersDecision), so they never fill a query's room and cut the
+  // older news out (mergeNewsRows).
+  const othersDecisions = and(
+    notOwnDecision(actor.user.id),
+    memberId ? notOwnMemberDecision(actor.user.id, memberId) : undefined,
+  );
   const readEvents = (scope: SQL, limit: number, ownActs = false) =>
     db
       .select({
@@ -1542,7 +1631,7 @@ export async function loadWorkNews(
             new Date(now.getTime() - NEWS_WINDOW_DAYS * DAY),
           ),
           scope,
-          ownActs ? undefined : notOwnDecision(actor.user.id),
+          ownActs ? undefined : othersDecisions,
         ),
       )
       .orderBy(desc(events.createdAt), desc(events.id))
@@ -1914,21 +2003,61 @@ export async function loadWorkNews(
       ...(visibleAt ? { visibleAt: visibleAt.toISOString() } : {}),
     };
   });
-  return { news, watchDocumentIds, watchAssemblyIds };
+  return { news, ...watch };
 }
 
 /**
  * Not this user's own decisions (isOthersDecision checks the rest), except
  * a transactional that closed by itself: its act on what that
  * transactional grouped closed it, but nobody decided it. Nor what an
- * Admin did while acting as this account: the user did not. One condition
- * for every query of loadWorkNews.
+ * Admin did while acting as this account: the user did not. A condition
+ * of every query of loadWorkNews but the signers', with
+ * notOwnMemberDecision for an account with a member.
  */
 function notOwnDecision(userId: string): SQL {
   return or(
     isNull(events.actorUserId),
     ne(events.actorUserId, userId),
     isNotNull(events.impersonationId),
+    nobodysDecision(),
+  )!;
+}
+
+/**
+ * Not the member's own decisions, as far as the event itself says
+ * (isOwnMemberDecision, its twin): an answer the Mesa recorded for it, its
+ * acts through another account. A row the condition cannot judge (one
+ * credited to the document's main presenter) stays, for isOthersDecision.
+ * Never `ne`, which would drop the events of an actor with no member.
+ */
+export function notOwnMemberDecision(userId: string, memberId: string): SQL {
+  const payloadMember = sql`nullif(${events.payload}->>'memberId', '')`;
+  const decider = sql`case
+    when ${events.type} = 'acceptance_recorded' then ${payloadMember}
+    when ${events.type} = 'position_changed' then coalesce(${payloadMember},
+      case when ${events.payload}->>'by' = 'moderator' then null
+      else ${events.actorMemberId} end)
+    when (${events.type} = 'amendment_approved'
+        and ${events.payload}->>'method' = 'proponent')
+      or (${events.type} = 'amendment_reopened'
+        and ${events.payload}->>'reason' = 'position_changed')
+      then ${payloadMember}
+    else ${events.actorMemberId} end`;
+  return or(
+    nobodysDecision(),
+    and(eq(events.actorUserId, userId), isNotNull(events.impersonationId)),
+    sql`(${decider}) is distinct from ${memberId}`,
+  )!;
+}
+
+/**
+ * Nobody's decision: a transactional that closed or came back by itself
+ * (isAutomaticChange) and the automatic answer to a formal amendment
+ * (isAutomaticAnswer; here any event with `by: "auto"`, which only keeps
+ * a row more for the checks after the query).
+ */
+function nobodysDecision(): SQL {
+  return or(
     and(
       eq(events.type, "amendment_withdrawn"),
       sql`${events.payload}->>'by' = 'sources_closed'`,

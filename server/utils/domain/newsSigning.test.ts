@@ -390,6 +390,8 @@ describe("loadWorkNews, the signers' scope", () => {
       news: [],
       watchDocumentIds: [],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     expect(reads.count).toBe(0);
   });

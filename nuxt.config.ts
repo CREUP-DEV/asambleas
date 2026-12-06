@@ -4,6 +4,8 @@ import type { NitroRouteConfig } from "nitropack/types";
 import type { NuxtSecurityRouteRules } from "nuxt-security";
 import {
   DOCUMENT_IMAGE_MAX_BYTES,
+  DOCX_MAX_BYTES,
+  PDF_MAX_BYTES,
   UPLOAD_REQUEST_MARGIN_BYTES,
 } from "./shared/constants/uploads";
 import { getOptionalConfigUrl } from "./shared/utils/config";
@@ -112,6 +114,14 @@ const DRIVE_RATE_LIMIT = {
   interval: 300_000,
 };
 
+// The request size limit of a PDF upload (a document's PDF, the
+// convocatoria, a signed document or acta): `PDF_MAX_BYTES` plus the
+// margin, so the handler's 413 with the figure answers first.
+// `server/securityRules.test.ts` reads every handler's limit from the
+// source and fails if a rule does not sit above it.
+const PDF_UPLOAD_REQUEST_MAX_BYTES =
+  PDF_MAX_BYTES + UPLOAD_REQUEST_MARGIN_BYTES;
+
 const routeRules = {
   "/admin/**": {
     headers: {
@@ -140,7 +150,8 @@ const routeRules = {
       rateLimiter: UPLOAD_RATE_LIMIT,
       requestSizeLimiter: {
         maxRequestSizeInBytes: 6_000_000,
-        maxUploadFileRequestInBytes: 16_000_000,
+        maxUploadFileRequestInBytes:
+          DOCX_MAX_BYTES + UPLOAD_REQUEST_MARGIN_BYTES,
       },
     },
   },
@@ -149,7 +160,7 @@ const routeRules = {
       rateLimiter: UPLOAD_RATE_LIMIT,
       requestSizeLimiter: {
         maxRequestSizeInBytes: 6_000_000,
-        maxUploadFileRequestInBytes: 21_000_000,
+        maxUploadFileRequestInBytes: PDF_UPLOAD_REQUEST_MAX_BYTES,
       },
     },
   },
@@ -170,7 +181,7 @@ const routeRules = {
       rateLimiter: UPLOAD_RATE_LIMIT,
       requestSizeLimiter: {
         maxRequestSizeInBytes: 6_000_000,
-        maxUploadFileRequestInBytes: 21_000_000,
+        maxUploadFileRequestInBytes: PDF_UPLOAD_REQUEST_MAX_BYTES,
       },
     },
   },
@@ -180,13 +191,30 @@ const routeRules = {
       rateLimiter: UPLOAD_RATE_LIMIT,
       requestSizeLimiter: {
         maxRequestSizeInBytes: 6_000_000,
-        maxUploadFileRequestInBytes: 21_000_000,
+        maxUploadFileRequestInBytes: PDF_UPLOAD_REQUEST_MAX_BYTES,
       },
     },
   },
   // Preparing the acta de acuerdos to sign renders its PDF: the exports'
   // bucket.
   "/api/assemblies/*/agreements-record/signing": {
+    security: {
+      rateLimiter: EXPORT_RATE_LIMIT,
+    },
+  },
+  // A document signed goes up as a PDF too, like the acta de acuerdos.
+  "/api/assemblies/*/documents/*/signing/signed": {
+    security: {
+      rateLimiter: UPLOAD_RATE_LIMIT,
+      requestSizeLimiter: {
+        maxRequestSizeInBytes: 6_000_000,
+        maxUploadFileRequestInBytes: PDF_UPLOAD_REQUEST_MAX_BYTES,
+      },
+    },
+  },
+  // Preparing a document to sign renders its PDF and calls the Intranet:
+  // the exports' bucket.
+  "/api/assemblies/*/documents/*/signing": {
     security: {
       rateLimiter: EXPORT_RATE_LIMIT,
     },
@@ -297,6 +325,12 @@ export default defineNuxtConfig({
   // server/middleware/csrfCookie.ts still issues the CSRF cookie on it and
   // nuxt-security still puts its nonce in it.
   ssr: false,
+  // The shell's own language and title, until the app mounts and sets the
+  // reader's (app.vue, the layout's titleTemplate): with no server render,
+  // the first paint is this page and app/spa-loading-template.html.
+  app: {
+    head: { htmlAttrs: { lang: "es" }, title: "Asambleas CREUP" },
+  },
   future: { compatibilityVersion: 4 },
   // Server sourcemaps only in development: production never starts Node with
   // --enable-source-maps, so nothing read them, and writing them slowed the

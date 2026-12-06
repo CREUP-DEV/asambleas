@@ -1,11 +1,10 @@
-import { createReadStream, createWriteStream } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { rename, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { performance } from "node:perf_hooks";
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
-import JSZip from "jszip";
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import { db } from "../../../db";
 import { amendments } from "../../../db/schema";
@@ -32,13 +31,15 @@ import {
   pendingConciliationNotes,
   type ExportDocumentMeta,
 } from "../pdfBuilder";
-import { PAGE_MAP_LOCALE, storeDocumentPages } from "../documentPages";
+import { storeDocumentPages } from "../documentPages";
+import { PAGE_MAP_LOCALE } from "../pageKeys";
 import { cleanDocumentDefinition, cleanDocumentMeta } from "./documentPdf";
 import { withBlockNotes } from "../../../../shared/utils/content/pendingPassages";
 import { renderPdfBatch } from "../pdfRender";
 import type { PackageJobData } from "../queue";
 import type { PackageDocument, PackageEntry, PackageSource } from "./plan";
 import { planCurrentPackage, sourcePath } from "./sources";
+import { packageZipStream } from "./zip";
 import {
   assemblyPackageDir,
   ensurePackageDirs,
@@ -182,29 +183,6 @@ function renderGroups(missing: PackageEntry[]): PackageEntry[][] {
     }
   }
   return groups;
-}
-
-/**
- * A ZIP of `entries` as a stream: stored, not compressed (PDFs and DOCX
- * already are), each file read as it is written.
- */
-export function packageZipStream(
-  assemblyId: string,
-  entries: PackageEntry[],
-): NodeJS.ReadableStream {
-  const zip = new JSZip();
-  const date = new Date();
-  for (const entry of entries) {
-    zip.file(entry.path, createReadStream(sourcePath(assemblyId, entry)), {
-      binary: true,
-      date,
-    });
-  }
-  return zip.generateNodeStream({
-    type: "nodebuffer",
-    streamFiles: true,
-    compression: "STORE",
-  });
 }
 
 /** Writes the ZIP through a temporary file. */

@@ -15,6 +15,8 @@ import {
 } from "~/composables/session/sessionModel";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
+import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
+import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import {
   admissionPurposeOf,
   isSessionProposalMismatch,
@@ -59,6 +61,18 @@ const decision = ref<SessionAdmissionDecision>("admitted");
 const method = ref<DecisionMethod | undefined>(undefined);
 const note = ref("");
 const vote = ref<VoteInput>(sessionEmptyVote("simple"));
+// A vote counted or a roll call under way is not lost by a stray Escape or
+// click outside; the X and «Cancelar» ask first, as in the other vote
+// dialogs of the console (M-117).
+const { dismissible, onOpenUpdate } = useDirtyDialog({
+  open,
+  dirty: () => method.value === "vote" && sessionVoteCounted(vote.value),
+  question: () => ({
+    title: t("session.discard.voteTitle"),
+    description: t("session.discard.voteDescription"),
+  }),
+  confirm: session.confirm,
+});
 
 /** Pending admission plus what the dialog was opened for, if eligible. */
 const candidates = computed(() =>
@@ -247,7 +261,8 @@ async function submit(): Promise<void> {
 
 <template>
   <UModal
-    v-model:open="open"
+    :open="open"
+    :dismissible="dismissible"
     :title="
       decision === 'admitted'
         ? t('session.admission.titleAdmit')
@@ -255,6 +270,7 @@ async function submit(): Promise<void> {
     "
     :description="t('session.admission.description')"
     :ui="{ content: 'sm:max-w-2xl' }"
+    @update:open="onOpenUpdate"
   >
     <template #body>
       <form

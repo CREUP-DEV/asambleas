@@ -715,12 +715,16 @@ export async function latestHeadcount(
 /**
  * The base of a vote: with majorities on the members present and no figure
  * typed for this vote, the latest headcount's; the vote records which count
- * was in force either way. Assent carries no counts.
+ * was in force either way. Assent carries no counts. A vote reads it with
+ * the transaction that records it, under the assembly's share lock taken
+ * first (shareLockAssembly): a headcount being saved commits before, or
+ * waits until the vote commits.
  */
 export async function withHeadcount(
   assemblyId: string,
   vote: VoteInput,
   settings: Pick<AssemblySettings, "denominator">,
+  executor: Executor = db,
 ): Promise<{
   vote: VoteInput;
   headcountId: string | null;
@@ -733,7 +737,7 @@ export async function withHeadcount(
       assemblyId,
       vote.ballots!,
       0,
-      db,
+      executor,
       vote.rollCallHeadcountId,
     );
     return {
@@ -742,7 +746,7 @@ export async function withHeadcount(
       ballots: resolved.ballots,
     };
   }
-  const latest = await latestHeadcount(assemblyId);
+  const latest = await latestHeadcount(assemblyId, executor);
   return fillPresent(vote, latest, settings);
 }
 

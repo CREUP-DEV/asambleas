@@ -22,8 +22,11 @@ export const DRIVE_ERROR_CODES = [
 ] as const;
 export type DriveErrorCode = (typeof DRIVE_ERROR_CODES)[number];
 
-/** What a failed sync records: a Drive code, or "error" for anything else. */
-export type DriveFailureCode = DriveErrorCode | "error";
+/**
+ * What a failed sync records: a Drive code, `package` when the platform could
+ * not render a piece the copy needs, or "error" for anything else.
+ */
+export type DriveFailureCode = DriveErrorCode | "package" | "error";
 
 /** The copy fails for this long before «Avisos» tells the managers. */
 export const DRIVE_FAILING_NOTICE_MS = 60 * 60 * 1000;

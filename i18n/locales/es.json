@@ -753,6 +753,7 @@
         "invalid": "Google ha rechazado una petición de la copia. Si se repite, avisa a quien mantiene la plataforma.",
         "outside_drive": "La carpeta vinculada ya no está en la unidad «Asamblea General». Vincula otra carpeta.",
         "folder_missing": "La carpeta vinculada se ha borrado o está en la papelera. Restáurala o vincula otra.",
+        "package": "La plataforma no ha podido preparar un documento; avisa a quien la mantiene.",
         "error": "Algo ha fallado al copiar. La copia se reintentará sola; si se repite, avisa a quien mantiene la plataforma."
       },
       "preview": {

@@ -3,6 +3,7 @@ import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import type { HeadcountDto, VoteInput } from "~~/shared/types/api";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
 import { db } from "../../db";
+import { headcounts } from "../../db/schema";
 import { canManageDocuments, canModerate, type Actor } from "./actor";
 import {
   attendedGuests,
@@ -11,6 +12,7 @@ import {
   headcountsForReader,
   loadAttendance,
   requireAttendanceReader,
+  withHeadcount,
 } from "./headcounts";
 
 vi.mock("../../db", () => ({ db: { select: vi.fn() } }));
@@ -88,6 +90,68 @@ describe("fillPresent", () => {
       denominator: 30,
       inconsistent: false,
     });
+  });
+});
+
+describe("withHeadcount", () => {
+  /**
+   * A transaction whose selects answer `rows`, whatever the chain, and
+   * which notes the tables read.
+   */
+  const fakeTx = (rows: unknown[]) => {
+    const tables: unknown[] = [];
+    const node: unknown = new Proxy(
+      {},
+      {
+        get: (_target, key) => {
+          if (key === "then") {
+            return (resolve: (value: unknown) => void) => resolve(rows);
+          }
+          if (key === "from") {
+            return (table: unknown) => {
+              tables.push(table);
+              return node;
+            };
+          }
+          return () => node;
+        },
+      },
+    );
+    return { tx: { select: () => node } as never, tables };
+  };
+
+  it("reads the latest headcount with the transaction it is given (CON-3)", async () => {
+    vi.mocked(db.select).mockClear();
+    const { tx, tables } = fakeTx([{ id: "count-2", present: 31 }]);
+    await expect(
+      withHeadcount("asm", vote, DEFAULT_ASSEMBLY_SETTINGS, tx),
+    ).resolves.toEqual({
+      vote: { ...vote, present: 31 },
+      headcountId: "count-2",
+    });
+    expect(tables).toEqual([headcounts]);
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("checks a roll call's headcount with that transaction too", async () => {
+    vi.mocked(db.select).mockClear();
+    const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
+    await expect(
+      withHeadcount(
+        "asm",
+        {
+          method: "roll_call",
+          ballots: [{ memberId: "m1", choice: "in_favor" }],
+          rollCallHeadcountId: "count-1",
+        },
+        DEFAULT_ASSEMBLY_SETTINGS,
+        tx,
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: { messageKey: "session.rollCall.errors.headcountChanged" },
+    });
+    expect(db.select).not.toHaveBeenCalled();
   });
 });
 

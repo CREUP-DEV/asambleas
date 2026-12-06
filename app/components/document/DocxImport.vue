@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DOCX_MAX_BYTES } from "~~/shared/constants/uploads";
 import { DOCX_EMPTY_REASON } from "~~/shared/constants/errorReasons";
 import type { DocxImportDto } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
@@ -59,7 +60,6 @@ const { t } = useI18n();
 const toast = useToast();
 const { send, notifyError, errorStatus } = useApi();
 
-const DOCX_MAX_BYTES = 15 * 1024 * 1024;
 const DOCX_ACCEPT =
   ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

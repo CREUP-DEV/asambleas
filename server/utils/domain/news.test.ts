@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 
 // Only the pure helpers are tested here: the loader needs the database.
@@ -54,8 +55,19 @@ const {
   mesaRowRepeatsMember,
   mesaRowsOnce,
   newsRowRole,
+  eventDeciderMemberId,
+  isOwnMemberDecision,
+  notOwnMemberDecision,
 } = await import("./news");
 const { PERMISSION_KEYS } = await import("~~/shared/constants/permissions");
+const { EVENT_TYPES } = await import("~~/shared/constants/activity");
+const { APPROVAL_METHODS } = await import("~~/shared/constants/domain");
+const {
+  NEWS_MESA_TYPES,
+  NOTICE_AUTHOR_EVENT_TYPES,
+  NOTICE_MESA_EVENT_TYPES,
+  NOTICE_PRESENTER_EVENT_TYPES,
+} = await import("~~/shared/constants/notices");
 
 describe("news types", () => {
   it("covers what the home page puts into words, documents included", () => {
@@ -1896,5 +1908,566 @@ describe("the Mesa's scope", () => {
       ["on1", "on2"],
       ["late1", "late2"],
     ]);
+  });
+});
+
+describe("the member's own decisions left out by the queries", () => {
+  const me = { userId: "me", memberId: "m" };
+  const event = (
+    overrides: Partial<Parameters<typeof isOwnMemberDecision>[0]> = {},
+  ) => ({
+    type: "position_changed",
+    payload: {} as Record<string, unknown>,
+    actorUserId: "someone" as string | null,
+    actorMemberId: "presenter" as string | null,
+    impersonationId: null as string | null,
+    ...overrides,
+  });
+  // An answer the Mesa recorded in session for the main presenter "m".
+  const mesaAnswer = event({
+    payload: { memberId: "m", by: "moderator", position: "accept" },
+    actorUserId: "mesa",
+    actorMemberId: null,
+  });
+  // The member's act through another account of the same university.
+  const colleague = event({
+    type: "amendment_withdrawn",
+    payload: { by: "author" },
+    actorUserId: "colleague",
+    actorMemberId: "m",
+  });
+
+  it("leaves out the answers the Mesa recorded for the member", () => {
+    expect(isOwnMemberDecision(mesaAnswer, me)).toBe(true);
+    expect(
+      isOwnMemberDecision(
+        event({
+          type: "acceptance_recorded",
+          payload: { memberId: "m", decision: "accepted" },
+          actorUserId: "mesa",
+          actorMemberId: null,
+        }),
+        me,
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves out the member's acts through its other accounts", () => {
+    expect(isOwnMemberDecision(colleague, me)).toBe(true);
+    // Also when an Admin acted as that other account.
+    expect(
+      isOwnMemberDecision({ ...colleague, impersonationId: "imp1" }, me),
+    ).toBe(true);
+  });
+
+  it("keeps what it cannot judge, nobody decided or an Admin did as this account", () => {
+    // An actor with no member: the Secretaría, the system.
+    expect(
+      isOwnMemberDecision(
+        event({ type: "amendment_validated", actorMemberId: null }),
+        me,
+      ),
+    ).toBe(false);
+    // Credited to the document's main presenter, unknown to the query.
+    expect(
+      isOwnMemberDecision(
+        event({ payload: { by: "moderator" }, actorMemberId: null }),
+        me,
+      ),
+    ).toBe(false);
+    expect(
+      isOwnMemberDecision(
+        event({
+          type: "amendment_approved",
+          payload: { method: "proponent" },
+          actorMemberId: "m",
+        }),
+        me,
+      ),
+    ).toBe(false);
+    // A transactional closed by itself, after the member's own withdrawal.
+    expect(
+      isOwnMemberDecision(
+        event({
+          type: "amendment_withdrawn",
+          payload: { by: "sources_closed" },
+          actorMemberId: "m",
+        }),
+        me,
+      ),
+    ).toBe(false);
+    expect(
+      isOwnMemberDecision(
+        event({ payload: { by: "auto" }, actorMemberId: "m" }),
+        me,
+      ),
+    ).toBe(false);
+    expect(
+      isOwnMemberDecision(
+        event({
+          actorUserId: "me",
+          actorMemberId: "m",
+          impersonationId: "imp1",
+        }),
+        me,
+      ),
+    ).toBe(false);
+  });
+
+  it("only ever leaves out what isOthersDecision leaves out too", () => {
+    const cases = [
+      mesaAnswer,
+      colleague,
+      { ...colleague, impersonationId: "imp1" },
+      event(),
+      event({ actorMemberId: "m" }),
+      event({ actorMemberId: null }),
+      event({ payload: { memberId: "x" }, actorMemberId: "m" }),
+      event({ payload: { memberId: "" }, actorMemberId: "m" }),
+      event({ payload: { by: "moderator" }, actorMemberId: "m" }),
+      event({ payload: { by: "auto" }, actorMemberId: "m" }),
+      event({ actorUserId: "me", actorMemberId: "m" }),
+      event({ actorUserId: "me", actorMemberId: "m", impersonationId: "i" }),
+      event({ actorUserId: null, actorMemberId: "m" }),
+      event({
+        type: "acceptance_recorded",
+        payload: { memberId: "x" },
+        actorMemberId: "m",
+      }),
+      event({ type: "acceptance_recorded", actorMemberId: "m" }),
+      event({
+        type: "amendment_approved",
+        payload: { method: "proponent", memberId: "m" },
+        actorMemberId: null,
+      }),
+      event({
+        type: "amendment_approved",
+        payload: { reason: "formal" },
+        actorMemberId: "m",
+      }),
+      event({
+        type: "amendment_reopened",
+        payload: { reason: "position_changed" },
+        actorMemberId: "m",
+      }),
+      event({
+        type: "amendment_reopened",
+        payload: { reason: "source_reopened" },
+        actorMemberId: "m",
+      }),
+      event({
+        type: "amendment_lapsed",
+        payload: { reason: "sources_transacted" },
+        actorMemberId: "m",
+      }),
+      event({ type: "transactional_source_dropped", actorMemberId: "m" }),
+      event({ type: "document_voted", actorMemberId: "m" }),
+    ];
+    for (const item of cases) {
+      if (!isOwnMemberDecision(item, me)) continue;
+      for (const main of [null, "m", "other"]) {
+        expect(isOthersDecision(item, me, main)).toBe(false);
+      }
+    }
+  });
+
+  it("names the member the event credits, without the main presenter", () => {
+    expect(
+      eventDeciderMemberId("position_changed", { memberId: "p" }, "mesa"),
+    ).toBe("p");
+    expect(
+      eventDeciderMemberId("position_changed", { by: "moderator" }, "mesa"),
+    ).toBeNull();
+    expect(eventDeciderMemberId("position_changed", {}, "a")).toBe("a");
+    expect(
+      eventDeciderMemberId(
+        "amendment_reopened",
+        { reason: "position_changed" },
+        "a",
+      ),
+    ).toBeNull();
+    expect(eventDeciderMemberId("amendment_validated", {}, null)).toBeNull();
+    // Where it names one, newsByMemberId names the same.
+    const named: [string, Record<string, unknown>, string | null][] = [
+      ["position_changed", { memberId: "p", by: "moderator" }, null],
+      ["position_changed", {}, "a"],
+      ["acceptance_recorded", { memberId: "p" }, "a"],
+      ["amendment_approved", { method: "proponent", memberId: "p" }, null],
+      ["amendment_withdrawn", { by: "author" }, "a"],
+    ];
+    for (const [type, payload, actorMemberId] of named) {
+      expect(newsByMemberId(type, payload, actorMemberId, "main")).toBe(
+        eventDeciderMemberId(type, payload, actorMemberId),
+      );
+    }
+  });
+
+  it("keeps the member's older news when the Mesa records its answers in session", () => {
+    // The member presents a document: the Mesa records its answers to 90
+    // amendments, after older news.
+    const at = (minutes: number) =>
+      new Date(Date.UTC(2026, 11, 5, 18, 0) - minutes * 60_000);
+    const room = NEWS_LIMIT * 3;
+    const answers = Array.from({ length: room }, (_, index) => ({
+      ...mesaAnswer,
+      id: `answer${index}`,
+      createdAt: at(index),
+    }));
+    const older = {
+      ...event({ type: "amendment_approved", actorMemberId: null }),
+      id: "approved",
+      createdAt: at(200),
+    };
+    const arrivals = [
+      {
+        ...event({ type: "amendment_published", actorMemberId: null }),
+        id: "arrival",
+        createdAt: at(300),
+      },
+    ];
+    // Before: the general query filled its room with rows the member
+    // filter drops, and its cut took the presenters' arrival out.
+    const before = mergeNewsRows(
+      { rows: [...answers, older].slice(0, room), limit: room },
+      { rows: arrivals, limit: NEWS_PRESENTER_CANDIDATES },
+    ).filter((row) => isOthersDecision(row, me, "m"));
+    expect(before).toEqual([]);
+    // Now the query leaves them out itself.
+    const general = [...answers, older]
+      .filter((row) => !isOwnMemberDecision(row, me))
+      .slice(0, room);
+    expect(
+      mergeNewsRows(
+        { rows: general, limit: room },
+        { rows: arrivals, limit: NEWS_PRESENTER_CANDIDATES },
+      ).map((row) => row.id),
+    ).toEqual(["approved", "arrival"]);
+  });
+
+  it("keeps the news of a member with two accounts when the other one acts", () => {
+    const at = (minutes: number) =>
+      new Date(Date.UTC(2026, 11, 5, 18, 0) - minutes * 60_000);
+    const room = NEWS_LIMIT * 3;
+    const own = Array.from({ length: room }, (_, index) => ({
+      ...colleague,
+      type: "acceptance_recorded",
+      payload: { memberId: "m", decision: "accepted" },
+      id: `own${index}`,
+      createdAt: at(index),
+    }));
+    const answer = {
+      ...event({ payload: { memberId: "p", position: "reject" } }),
+      id: "answer",
+      createdAt: at(500),
+    };
+    const general = [...own, answer]
+      .filter((row) => !isOwnMemberDecision(row, me))
+      .slice(0, room);
+    expect(
+      mergeNewsRows({ rows: general, limit: room }).map((row) => row.id),
+    ).toEqual(["answer"]);
+  });
+});
+
+describe("notOwnMemberDecision, the SQL twin of isOwnMemberDecision", () => {
+  const userId = "user-x";
+  const memberId = "member-x";
+  const query = new PgDialect().sqlToQuery(
+    notOwnMemberDecision(userId, memberId),
+  );
+  const param = (index: string | undefined) => query.params[Number(index) - 1];
+  /** The capture groups of every match of `pattern` (global) in `source`. */
+  const all = (pattern: RegExp, source = query.sql) =>
+    [...source.matchAll(pattern)].map((match) => match.slice(1));
+  // The case naming the member whose decision the event is, before it is
+  // compared with this member.
+  const deciderMatch = /\((case\b[\s\S]*\bend)\) is distinct from \$(\d+)/.exec(
+    query.sql,
+  );
+  const decider = deciderMatch?.[1] ?? "";
+  const automatic = (type: string, payload: Record<string, unknown>) =>
+    isAutomaticChange(type, payload) || isAutomaticAnswer(type, payload);
+  const decide = (type: string, payload: Record<string, unknown>) =>
+    eventDeciderMemberId(type, payload, "a");
+  // What the JS twin compares payload values with, besides the constants.
+  const jsLiterals = [
+    eventDeciderMemberId,
+    isAutomaticAnswer,
+    isAutomaticClosure,
+    isAutomaticRestore,
+  ].flatMap((fn) => all(/["']([a-z_]+)["']/g, fn.toString()).flat());
+  const values = new Set<string>([
+    ...EVENT_TYPES,
+    ...APPROVAL_METHODS,
+    ...all(/'([A-Za-z_]+)'/g).flat(),
+    ...jsLiterals,
+  ]);
+  const bases: Record<string, unknown>[] = [
+    {},
+    { memberId: "p" },
+    { memberId: "" },
+  ];
+
+  /**
+   * Run the JS twin over every event type, with and without a member in
+   * the payload, setting each payload key it reads to each known value:
+   * the keys it reads, the key=value pairs that change whom it credits and
+   * the types it credits to anyone but the actor.
+   */
+  function probeJsTwin() {
+    const read = new Set<string>();
+    const pairs = new Set<string>();
+    const types = new Set<string>();
+    const recorded = (payload: Record<string, unknown>) =>
+      new Proxy(payload, {
+        get(target, key, receiver) {
+          if (typeof key === "string") read.add(key);
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+        has(target, key) {
+          if (typeof key === "string") read.add(key);
+          return Reflect.has(target, key);
+        },
+      });
+    // Until no probe reads a key not probed yet (one read behind a gate).
+    let probed = -1;
+    while (probed !== read.size) {
+      probed = read.size;
+      for (const type of EVENT_TYPES) {
+        for (const base of bases) {
+          const before = decide(type, recorded(base));
+          if (before !== "a") types.add(type);
+          for (const key of [...read]) {
+            if (key === "memberId") continue;
+            for (const value of values) {
+              const after = decide(type, recorded({ ...base, [key]: value }));
+              if (after !== "a") types.add(type);
+              if (after !== before) pairs.add(`${key}=${value}`);
+            }
+          }
+        }
+      }
+    }
+    return { read, pairs, types };
+  }
+
+  /**
+   * The decider's SQL case as a JS function, for the shapes it uses: the
+   * payload's keys (`nullif(…, '')` for the member it names), the type, the
+   * actor's member, `=`, and/or, coalesce and nested cases.
+   */
+  function deciderAsJs(source: string) {
+    const body = source
+      .replace(
+        /nullif\("events"\."payload"->>'(\w+)', ''\)/g,
+        "named(payload.$1)",
+      )
+      .replace(/"events"\."payload"->>'(\w+)'/g, "payload.$1")
+      .replace(/"events"\."type"/g, "type")
+      .replace(/"events"\."actor_member_id"/g, "actorMemberId")
+      .replace(/\bcase\s+when\b/g, "((")
+      .replace(/\bwhen\b/g, ": (")
+      .replace(/\bthen\b/g, ") ?")
+      .replace(/\belse\b/g, ":")
+      .replace(/\bend\b/g, ")")
+      .replace(/\band\b/g, "&&")
+      .replace(/\bor\b/g, "||")
+      .replace(/ = /g, " === ");
+    // Nothing of the SQL left untranslated: a new shape needs a rule here.
+    expect(body).not.toMatch(/["$]|\b(?:in|is|not|nullif)\b/);
+    const named = (value: unknown) =>
+      typeof value === "string" && value !== "" ? value : null;
+    const coalesce = (...items: unknown[]) =>
+      items.find((item) => item !== null && item !== undefined) ?? null;
+    const run = new Function(
+      "type",
+      "payload",
+      "actorMemberId",
+      "named",
+      "coalesce",
+      `return ${body};`,
+    ) as (
+      type: string,
+      payload: Record<string, unknown>,
+      actorMemberId: string | null,
+      nameOf: typeof named,
+      firstOf: typeof coalesce,
+    ) => unknown;
+    return (
+      type: string,
+      payload: Record<string, unknown>,
+      actorMemberId: string | null,
+    ) => run(type, payload, actorMemberId, named, coalesce);
+  }
+
+  it("found the JS twin's literals to probe with", () => {
+    expect(jsLiterals).toEqual(
+      expect.arrayContaining([
+        "acceptance_recorded",
+        "moderator",
+        "proponent",
+        "sources_closed",
+        "source_reopened",
+        "formal",
+        "auto",
+      ]),
+    );
+  });
+
+  it("compares the decider with the member, sparing what an Admin did as this account", () => {
+    expect(deciderMatch).not.toBeNull();
+    expect(param(deciderMatch?.[2])).toBe(memberId);
+    expect(decider).toMatch(/\belse "events"\."actor_member_id" end$/);
+    const [impersonated] = all(
+      /"events"\."actor_user_id" = \$(\d+) and "events"\."impersonation_id" is not null/g,
+    );
+    expect(param(impersonated?.[0])).toBe(userId);
+    // The same exception in the twin.
+    const actor = { userId, memberId };
+    const own = {
+      type: "document_voted",
+      payload: {},
+      actorUserId: userId,
+      actorMemberId: memberId,
+    };
+    expect(isOwnMemberDecision(own, actor)).toBe(true);
+    expect(isOwnMemberDecision({ ...own, impersonationId: "i" }, actor)).toBe(
+      false,
+    );
+  });
+
+  it("reads the payload keys, compares the values and branches on the types the twin does", () => {
+    const { read, pairs, types } = probeJsTwin();
+    const sqlKeys = new Set(all(/->>'(\w+)'/g).flat());
+    const sqlPairs = new Set([
+      ...all(/->>'(\w+)' = '(\w+)'/g).map(([key, value]) => `${key}=${value}`),
+      ...all(/->>'(\w+)' in \(([^)]*)\)/g).flatMap(([key, list]) =>
+        all(/'(\w+)'/g, list ?? "").map(([value]) => `${key}=${value}`),
+      ),
+    ]);
+    // The decider's types are inline; nobodysDecision's, parameters.
+    const sqlTypes = new Set([
+      ...all(/"events"\."type" = '(\w+)'/g).flat(),
+      ...all(/"events"\."type" = \$(\d+)/g)
+        .map(([index]) => param(index))
+        .filter((value): value is string => typeof value === "string"),
+    ]);
+    for (const type of sqlTypes) expect(EVENT_TYPES).toContain(type);
+    expect([...read].sort()).toEqual([...sqlKeys].sort());
+    expect([...pairs].sort()).toEqual([...sqlPairs].sort());
+    expect([...types].sort()).toEqual([...sqlTypes].sort());
+  });
+
+  it("names the same decider as eventDeciderMemberId", () => {
+    const sqlDecider = deciderAsJs(decider);
+    const keys = [...new Set(all(/->>'(\w+)'/g).flat())].filter(
+      (key) => key !== "memberId",
+    );
+    const payloads = bases.flatMap((base) => [
+      base,
+      ...keys.flatMap((key) =>
+        [...values].map((value) => ({ ...base, [key]: value })),
+      ),
+    ]);
+    const differ: string[] = [];
+    for (const type of EVENT_TYPES) {
+      for (const payload of payloads) {
+        // nobodysDecision's, checked above.
+        if (automatic(type, payload)) continue;
+        for (const actorMemberId of ["a", null]) {
+          const expected = eventDeciderMemberId(type, payload, actorMemberId);
+          const got = sqlDecider(type, payload, actorMemberId);
+          if (got !== expected) {
+            differ.push(
+              `${type} ${JSON.stringify(payload)} ${actorMemberId}: ${String(got)} != ${expected}`,
+            );
+          }
+        }
+      }
+    }
+    expect(differ).toEqual([]);
+  });
+});
+
+describe("the notices' event types shared with the client", () => {
+  const amendmentTypes = [
+    ...new Set([
+      ...NOTICE_AUTHOR_EVENT_TYPES,
+      ...NOTICE_PRESENTER_EVENT_TYPES,
+      ...NOTICE_MESA_EVENT_TYPES,
+      "amendment_created",
+      "amendment_updated",
+      "amendment_deleted",
+      "amendment_submitted",
+      "amendment_vote_without_effect",
+      "transactional_revision_proposed",
+      "transactional_revision_answered",
+      "transactional_revision_rejected",
+      "transactional_source_dropped",
+    ]),
+  ];
+  const payloads: Record<string, unknown>[] = [
+    {},
+    { by: "sources_closed", sourceCode: "E1" },
+    { reason: "sources_transacted", code: "T1" },
+    { reason: "source_reopened" },
+    { replacedSources: true, replacedSourceIds: ["own"] },
+    { by: "author" },
+    { decision: "accepted" },
+    { decision: "rejected" },
+    { method: "secretaria" },
+  ];
+  const scope = (over: Partial<Parameters<typeof isNewsEvent>[1]>) => ({
+    presented: false,
+    answered: false,
+    authored: false,
+    overOwn: false,
+    ownSourceIds: ["own"],
+    ...over,
+  });
+
+  it("lets through every amendment event the authors' notices tell", () => {
+    for (const type of amendmentTypes) {
+      for (const payload of payloads) {
+        const told = [scope({ authored: true }), scope({ overOwn: true })].some(
+          (each) =>
+            isNewsEvent({ entityType: "amendment", type, payload }, each),
+        );
+        if (told) expect(NOTICE_AUTHOR_EVENT_TYPES).toContain(type);
+      }
+    }
+  });
+
+  it("lets through every amendment event the presenters' notices tell", () => {
+    for (const type of amendmentTypes) {
+      for (const payload of payloads) {
+        if (
+          isNewsEvent(
+            { entityType: "amendment", type, payload },
+            scope({ presented: true, answered: true }),
+          )
+        ) {
+          expect(NOTICE_PRESENTER_EVENT_TYPES).toContain(type);
+        }
+      }
+    }
+  });
+
+  it("lets through every event the Mesa's notices tell, never a vote's outcome", () => {
+    const mesa = { validated: true };
+    for (const type of amendmentTypes) {
+      for (const payload of payloads) {
+        if (mesaNewsKind({ entityType: "amendment", type, payload }, mesa)) {
+          expect(NEWS_MESA_TYPES).toContain(type);
+        }
+      }
+    }
+    for (const type of NEWS_MESA_TYPES) {
+      expect(NOTICE_MESA_EVENT_TYPES).toContain(type);
+    }
+    // A vote's outcome reaches every amendment voted in session.
+    expect(NOTICE_MESA_EVENT_TYPES).not.toContain("amendment_approved");
+    expect(NOTICE_MESA_EVENT_TYPES).not.toContain("amendment_rejected");
+    expect(NOTICE_PRESENTER_EVENT_TYPES).not.toContain("amendment_approved");
   });
 });

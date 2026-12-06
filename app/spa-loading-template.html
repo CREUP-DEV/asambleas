@@ -1,0 +1,85 @@
+<!--
+  What the shell shows until the app mounts (ssr: false): Nitro serves an
+  empty page otherwise, and on the venue's Wi-Fi the first load or a reload
+  stayed blank for seconds. Only HTML and CSS: the CSP takes no inline
+  script without its nonce, and the colour mode the app stores is unknown
+  here, so the system's scheme decides. The app replaces it whole.
+-->
+<div class="cx-spa-loading" role="status">
+  <picture>
+    <source
+      srcset="/creup-site-header-logo-dark.svg"
+      media="(prefers-color-scheme: dark)"
+    />
+    <img src="/creup-site-header-logo-light.svg" alt="CREUP" width="180" />
+  </picture>
+  <span class="cx-spa-loading-bar" aria-hidden="true"></span>
+  <span class="cx-spa-loading-label">Cargando…</span>
+</div>
+<style>
+  .cx-spa-loading {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    background: #fff;
+  }
+  .cx-spa-loading img {
+    display: block;
+    width: 180px;
+    height: auto;
+  }
+  .cx-spa-loading-bar {
+    position: relative;
+    width: 120px;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: rgb(121 34 37 / 15%);
+  }
+  .cx-spa-loading-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    border-radius: 3px;
+    background: #792225;
+    animation: cx-spa-loading 1.2s ease-in-out infinite;
+  }
+  .cx-spa-loading-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  @keyframes cx-spa-loading {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+  @media (prefers-color-scheme: dark) {
+    .cx-spa-loading {
+      background: #171717;
+    }
+    .cx-spa-loading-bar {
+      background: rgb(241 120 124 / 20%);
+    }
+    .cx-spa-loading-bar::after {
+      background: #f1787c;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cx-spa-loading-bar::after {
+      width: 100%;
+      animation: none;
+    }
+  }
+</style>

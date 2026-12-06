@@ -14,6 +14,7 @@ vi.mock("./actor", () => ({
   canManageAssemblies: vi.fn(),
   canManageDocuments: vi.fn(),
   canModerate: vi.fn(),
+  canRecordResults: vi.fn(),
   canReviewAmendments: vi.fn(),
   requireActor: vi.fn(),
 }));
@@ -32,9 +33,15 @@ const {
   presentationClosed,
   presentationItemAfterMove,
   requirePresentationChangeOpen,
+  recordFinalVote,
   requireNotOthersAutoItem,
   toDocumentSummaryDto,
 } = await import("./documents");
+const { db: stubDb } = await import("../../db");
+const actorHelpers = await import("./actor");
+const { assemblies, headcounts } = await import("../../db/schema");
+const { DEFAULT_ASSEMBLY_SETTINGS } =
+  await import("../../../shared/constants/domain");
 
 type DocumentRow = Parameters<typeof assertStatusChange>[0];
 type NextStatus = Parameters<typeof assertStatusChange>[1];
@@ -520,5 +527,117 @@ describe("toDocumentSummaryDto", () => {
         { ...extra, coProponents: [co], showCorrection: false },
       ),
     ).toMatchObject({ coProponents: [co], acceptedAmendments: "incorporate" });
+  });
+});
+
+describe("the final vote counted under the assembly's lock (CON-3)", () => {
+  /**
+   * A stub db whose transaction answers each select in turn with the next of
+   * `selects`, and the tables those selects read, in order.
+   */
+  function stubTransaction(selects: unknown[][]) {
+    const tables: unknown[] = [];
+    const select = () => {
+      const rows = selects.shift() ?? [];
+      const node: unknown = new Proxy(
+        {},
+        {
+          get: (_target, key) => {
+            if (key === "then") {
+              return (resolve: (value: unknown) => void) => resolve(rows);
+            }
+            if (key === "from") {
+              return (table: unknown) => {
+                tables.push(table);
+                return node;
+              };
+            }
+            return () => node;
+          },
+        },
+      );
+      return node;
+    };
+    const transaction = vi.fn(
+      async (callback: (tx: unknown) => Promise<unknown>) =>
+        callback({ select }),
+    );
+    Object.assign(stubDb, { transaction });
+    return { tables, transaction };
+  }
+
+  /** A final vote on document "doc", read before the transaction with `settings`. */
+  function voteWith(
+    settings: typeof DEFAULT_ASSEMBLY_SETTINGS,
+    counts: { inFavor: number; against: number; abstentions: number },
+  ) {
+    return recordFinalVote(
+      {
+        actor: {},
+        assembly: { id: "asm", status: "in_session", settings },
+        document: { id: "doc" },
+      } as never,
+      { vote: { method: "show_of_hands", ...counts } } as never,
+    );
+  }
+
+  it("reads the latest headcount after locking the assembly, in its transaction", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    // The assembly, the headcount, then no document, which ends the vote
+    // with a 404 once both were read.
+    const { tables, transaction } = stubTransaction([
+      [{ status: "in_session", settings: DEFAULT_ASSEMBLY_SETTINGS }],
+      [{ id: "hc2", present: 10 }],
+      [],
+    ]);
+    await expect(
+      voteWith(DEFAULT_ASSEMBLY_SETTINGS, {
+        inFavor: 8,
+        against: 1,
+        abstentions: 1,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(tables.slice(0, 2)).toEqual([assemblies, headcounts]);
+  });
+
+  it("counts with the settings read under that lock, not those read before it", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    // Read before the lock, the denominator was the valid votes, so the
+    // present would stay empty; under the lock it is the members present,
+    // so the headcount's 10 fill it and 20 votes are too many.
+    stubTransaction([
+      [{ status: "in_session", settings: DEFAULT_ASSEMBLY_SETTINGS }],
+      [{ id: "hc2", present: 10 }],
+      [
+        {
+          id: "doc",
+          status: "published",
+          voted: true,
+          finalVoteId: null,
+          majority: "simple",
+        },
+      ],
+      [],
+    ]);
+    await expect(
+      voteWith(
+        { ...DEFAULT_ASSEMBLY_SETTINGS, denominator: "valid_votes" },
+        { inFavor: 20, against: 0, abstentions: 0 },
+      ),
+    ).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  it("answers 404 when the assembly is gone by the time it is locked", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    const { tables } = stubTransaction([[]]);
+    await expect(
+      voteWith(DEFAULT_ASSEMBLY_SETTINGS, {
+        inFavor: 8,
+        against: 1,
+        abstentions: 1,
+      }),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(tables).toEqual([assemblies]);
   });
 });

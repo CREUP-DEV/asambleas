@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { assemblyOrdinal } from "~~/shared/utils/slug";
@@ -61,7 +62,6 @@ const viewingSigned = computed(
 
 const sheet = useTemplateRef<{ startEditing: () => void }>("sheet");
 
-const PDF_MAX_BYTES = 20 * 1024 * 1024;
 const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 const uploading = ref(false);
 const removing = ref(false);

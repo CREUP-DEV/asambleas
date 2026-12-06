@@ -15,8 +15,8 @@ import { assemblyRef, loadWorkAssemblies } from "./review";
  * covers (loadWorkNews, without the rows one decision produced twice), the
  * account's mark of how far it has seen them and how many are new against
  * it, counted on those same rows, and where a new notice may come from
- * (watchDocumentIds and, for the Mesa, watchAssemblyIds, read by
- * loadWorkNews with the same queries). Ids only, to the account itself:
+ * (watchDocumentIds, watchPresentedDocumentIds, watchAmendmentIds and, for
+ * the Mesa, watchAssemblyIds, read by loadWorkNews with the same queries). Ids only, to the account itself:
  * the client reads the notices again on a live event about one of those
  * documents, or any in one of those assemblies, never on the rest of the
  * room's. For whoever manages assemblies, the copies in Drive failing for
@@ -27,20 +27,29 @@ export async function loadNotices(
   now: Date = new Date(),
 ): Promise<MeNoticesDto> {
   const assemblyRows = await loadWorkAssemblies(actor);
-  const [{ news, watchDocumentIds, watchAssemblyIds }, seenAt, drive] =
-    await Promise.all([
-      loadWorkNews(
-        actor,
-        assemblyRows.map((row) => ({
-          ref: assemblyRef(row),
-          settings: assemblySettings(row),
-          status: row.status,
-        })),
-        now,
-      ),
-      loadSeenAt(actor.user.id),
-      loadDriveNotices(actor, now),
-    ]);
+  const [
+    {
+      news,
+      watchDocumentIds,
+      watchAssemblyIds,
+      watchPresentedDocumentIds,
+      watchAmendmentIds,
+    },
+    seenAt,
+    drive,
+  ] = await Promise.all([
+    loadWorkNews(
+      actor,
+      assemblyRows.map((row) => ({
+        ref: assemblyRef(row),
+        settings: assemblySettings(row),
+        status: row.status,
+      })),
+      now,
+    ),
+    loadSeenAt(actor.user.id),
+    loadDriveNotices(actor, now),
+  ]);
   const items =
     drive.length > 0
       ? [...dedupeNews(news), ...drive].sort((a, b) => b.at.localeCompare(a.at))
@@ -52,6 +61,8 @@ export async function loadNotices(
     unread: countNewNotices(items, seen),
     watchDocumentIds,
     watchAssemblyIds,
+    watchPresentedDocumentIds,
+    watchAmendmentIds,
   };
 }
 

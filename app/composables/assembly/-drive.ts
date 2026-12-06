@@ -78,7 +78,13 @@ export function driveLineMoment(
   return null;
 }
 
-const KNOWN_FAILURES = new Set<string>(DRIVE_ERROR_CODES);
+/**
+ * The failure codes with a sentence of their own (DriveFailureCode but
+ * `error`): Drive's, and `package` when the platform could not render a piece
+ * the copy needs (asked for again only hourly, so never worded as a failure
+ * that mends by itself).
+ */
+const KNOWN_FAILURES = new Set<string>([...DRIVE_ERROR_CODES, "package"]);
 
 /** The sentence of a failure code (`lastError`, a 502's `data.code`). */
 export function driveFailureKey(code: string | null | undefined): string {

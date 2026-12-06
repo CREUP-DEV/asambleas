@@ -141,6 +141,8 @@ describe("loadWorkNews, the Mesa's scope", () => {
       news: [],
       watchDocumentIds: [],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     });
     expect(reads.count).toBe(0);
   });

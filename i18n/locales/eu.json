@@ -753,6 +753,7 @@
         "invalid": "Google-k kopiaren eskaera bat baztertu du. Berriro gertatzen bada, jakinarazi plataforma mantentzen duenari.",
         "outside_drive": "Lotutako karpeta jada ez dago «Asamblea General» unitatean. Lotu beste karpeta bat.",
         "folder_missing": "Lotutako karpeta ezabatu egin da edo zakarrontzian dago. Leheneratu edo lotu beste bat.",
+        "package": "Plataformak ezin izan du dokumentu bat prestatu; jakinarazi plataforma mantentzen duenari.",
         "error": "Zerbaitek huts egin du kopiatzean. Kopia bere kabuz saiatuko da berriro; berriro gertatzen bada, jakinarazi plataforma mantentzen duenari."
       },
       "preview": {

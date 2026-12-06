@@ -753,6 +753,7 @@
         "invalid": "Google rexeitou unha petición da copia. Se se repite, avisa a quen mantén a plataforma.",
         "outside_drive": "O cartafol vinculado xa non está na unidade «Asamblea General». Vincula outro cartafol.",
         "folder_missing": "O cartafol vinculado borrouse ou está no lixo. Restáurao ou vincula outro.",
+        "package": "A plataforma non puido preparar un documento; avisa a quen a mantén.",
         "error": "Algo fallou ao copiar. A copia tentarase de novo soa; se se repite, avisa a quen mantén a plataforma."
       },
       "preview": {

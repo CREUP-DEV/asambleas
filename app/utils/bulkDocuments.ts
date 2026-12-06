@@ -6,10 +6,11 @@
  */
 
 import type { DocumentFormat, DocumentKind } from "~~/shared/constants/domain";
+import { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 import { errorPayload } from "~/composables/api/useApi";
 
 export const BULK_TITLE_MAX = 300;
-export const BULK_PDF_MAX_BYTES = 20 * 1024 * 1024;
+export const BULK_PDF_MAX_BYTES = PDF_MAX_BYTES;
 
 /** What a row needs of a file: a `File` has all three. */
 export interface BulkFile {

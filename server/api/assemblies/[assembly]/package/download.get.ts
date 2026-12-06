@@ -5,7 +5,7 @@ import { createError, defineEventHandler, setResponseHeaders } from "h3";
 import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
 import { db } from "../../../../db";
 import { recordAudit } from "../../../../utils/domain/audit";
-import { packageZipStream } from "../../../../utils/export/package/build";
+import { packageZipStream } from "../../../../utils/export/package/zip";
 import {
   attachmentDisposition,
   packageFilterAudit,

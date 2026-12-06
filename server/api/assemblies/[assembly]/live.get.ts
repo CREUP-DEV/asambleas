@@ -1,4 +1,5 @@
 import {
+  createEvent,
   createEventStream,
   defineEventHandler,
   getQuery,
@@ -23,6 +24,12 @@ import {
   serializeOnce,
 } from "../../../utils/live/sse";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
+import { requireActor } from "../../../utils/domain/actor";
+import {
+  checkLiveActor,
+  createLiveActorSchedule,
+  liveActorFingerprint,
+} from "../../../utils/live/streamActor";
 
 /** Reconnection delay suggested to EventSource clients. */
 const RETRY_MS = 5_000;
@@ -34,7 +41,7 @@ const RETRY_MS = 5_000;
  *   refetch through the permission-checked endpoints), but an amendment
  *   event whose audience leaves this actor out (a draft or an unpublished
  *   amendment it cannot see: liveMessageReaches; the actor is the one the
- *   stream opened with, so a new role applies on reconnection);
+ *   stream opened with, checked again on the heartbeat);
  * - `scroll` with a LiveScrollDto whenever the Mesa scrolls the document in
  *   debate (server/utils/live/scroll.ts), never recorded;
  * - `pointer` with a LivePointerDto as the Mesa points or draws on it;
@@ -52,6 +59,13 @@ const RETRY_MS = 5_000;
  * - a `ping` heartbeat every 25 s (liveHeartbeat), which clients use to
  *   tell a live stream from one that died in silence, and which keeps the
  *   viewer online (server/utils/live/online.ts) while the page stays open.
+ *   Every few pings (server/utils/live/streamActor.ts) the stream resolves
+ *   its actor again, as a new request would, and closes when the session
+ *   is gone, the account lost access or its role, permissions, member or
+ *   impersonation changed: the client reconnects as whoever it is now, or
+ *   gets a 401 and says the session expired. A check that fails for
+ *   another reason (the database) keeps the stream open; the ping never
+ *   waits for the check.
  * `?channels=` lists which of `scroll`, `pointer`, `tally`, `state` and
  * `amendments` the page follows (livePushChannels); without it, the first
  * three. Each message is serialized once for every stream (serializeOnce),
@@ -114,9 +128,24 @@ export default defineEventHandler(async (event) => {
   // A page with the stream open keeps its person online while idle; the
   // real user, never the account an Admin acts as.
   const viewerId = (event.context as AuthEventContext).realUser?.id ?? null;
+  // The actor is resolved again on a fresh event over the same request, with
+  // an empty context: requireActor would otherwise answer the cached one.
+  const fingerprint = liveActorFingerprint(actor);
+  const actorSchedule = createLiveActorSchedule({
+    check: () =>
+      checkLiveActor(fingerprint, () =>
+        requireActor(createEvent(event.node.req, event.node.res)),
+      ),
+  });
   const heartbeat = setInterval(() => {
+    // The ping carries nothing, so it never waits for the check: a slow
+    // database must not silence the stream past the client's watchdog.
     push(liveHeartbeat());
-    if (viewerId) markSeen(viewerId);
+    void actorSchedule.beat().then((action) => {
+      if (cleaned) return;
+      if (action === "close") cleanup();
+      else if (action === "ping" && viewerId) markSeen(viewerId);
+    });
   }, LIVE_HEARTBEAT_INTERVAL_MS);
 
   let cleaned = false;

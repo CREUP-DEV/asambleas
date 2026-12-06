@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LiveEventDto, MeNoticesDto } from "~~/shared/types/api";
 import {
+  NOTICES_JITTER_MS,
   NOTICES_REFRESH_MS,
   createNoticeRefresher,
   laterNoticeMark,
   liveEventDocumentId,
   liveEventsTouchNotices,
+  noticeWatchOf,
   noticesAnnouncement,
   splitNotices,
   withNoticeMark,
@@ -117,9 +119,160 @@ describe("liveEventsTouchNotices", () => {
   });
 });
 
+describe("liveEventsTouchNotices, by amendment and type", () => {
+  // Presents d1, wrote am7 on d2 (with the transactional t1 over it) and
+  // signs d3.
+  const watch = noticeWatchOf({
+    watchDocumentIds: ["d1", "d2", "d3"],
+    watchAssemblyIds: [],
+    watchPresentedDocumentIds: ["d1"],
+    watchAmendmentIds: ["am7", "t1"],
+  });
+  const on = (
+    documentId: string | undefined,
+    type: string,
+    entityId = "am1",
+  ): LiveEventDto => ({
+    entityType: "amendment",
+    entityId,
+    type,
+    ...(documentId ? { documentId } : {}),
+  });
+
+  it("counts on a document it only wrote to just its own amendments", () => {
+    expect(
+      liveEventsTouchNotices([on("d2", "amendment_approved")], watch),
+    ).toBe(false);
+    expect(
+      liveEventsTouchNotices([on("d2", "amendment_approved", "am7")], watch),
+    ).toBe(true);
+    expect(
+      liveEventsTouchNotices([on("d2", "acceptance_recorded", "t1")], watch),
+    ).toBe(true);
+    // Not every event of its own: an edit is no notice.
+    expect(
+      liveEventsTouchNotices([on("d2", "amendment_updated", "am7")], watch),
+    ).toBe(false);
+    // A transactional presented may be over it: the list is read again.
+    expect(
+      liveEventsTouchNotices([on("d2", "amendment_submitted")], watch),
+    ).toBe(true);
+    // So may a change of authors, which may add the member.
+    expect(
+      liveEventsTouchNotices([on("d2", "amendment_authors_changed")], watch),
+    ).toBe(true);
+  });
+
+  it("counts on a document it presents what its presenters are told", () => {
+    expect(
+      liveEventsTouchNotices([on("d1", "amendment_published")], watch),
+    ).toBe(true);
+    expect(liveEventsTouchNotices([on("d1", "position_changed")], watch)).toBe(
+      true,
+    );
+    // A vote on an amendment it did not write is no notice to it.
+    expect(
+      liveEventsTouchNotices([on("d1", "amendment_approved")], watch),
+    ).toBe(false);
+  });
+
+  it("counts a document event of any watched document, signed ones too", () => {
+    expect(
+      liveEventsTouchNotices(
+        [
+          {
+            entityType: "document",
+            entityId: "d3",
+            type: "document_signature_voided",
+          },
+        ],
+        watch,
+      ),
+    ).toBe(true);
+    expect(
+      liveEventsTouchNotices(
+        [{ entityType: "document", entityId: "d9", type: "document_voted" }],
+        watch,
+      ),
+    ).toBe(false);
+  });
+
+  it("counts an amendment event that names no document where its document could be", () => {
+    expect(
+      liveEventsTouchNotices([on(undefined, "amendment_published")], watch),
+    ).toBe(true);
+    const author = noticeWatchOf({
+      watchDocumentIds: ["d2"],
+      watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: ["am7"],
+    });
+    expect(
+      liveEventsTouchNotices([on(undefined, "amendment_approved")], author),
+    ).toBe(false);
+    expect(
+      liveEventsTouchNotices(
+        [on(undefined, "amendment_approved", "am7")],
+        author,
+      ),
+    ).toBe(true);
+  });
+
+  it("counts for the Mesa only the types it is told, then the member's", () => {
+    const mesa = noticeWatchOf({
+      watchDocumentIds: ["d2"],
+      watchAssemblyIds: ["s1"],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: ["am7"],
+    });
+    expect(
+      liveEventsTouchNotices([on("d9", "amendment_validated")], mesa, "s1"),
+    ).toBe(true);
+    expect(
+      liveEventsTouchNotices([on("d9", "acceptance_recorded")], mesa, "s1"),
+    ).toBe(true);
+    // A vote reaches every amendment in session: not the Mesa's news.
+    expect(
+      liveEventsTouchNotices([on("d9", "amendment_approved")], mesa, "s1"),
+    ).toBe(false);
+    expect(
+      liveEventsTouchNotices(
+        [{ entityType: "document", entityId: "d9", type: "document_voted" }],
+        mesa,
+        "s1",
+      ),
+    ).toBe(false);
+    // Its member's own amendment still counts.
+    expect(
+      liveEventsTouchNotices(
+        [on("d2", "amendment_approved", "am7")],
+        mesa,
+        "s1",
+      ),
+    ).toBe(true);
+  });
+
+  it("reads a list from before watchAmendmentIds as before", () => {
+    const old = noticeWatchOf({
+      watchDocumentIds: ["d2"],
+      watchAssemblyIds: [],
+    });
+    expect(old).toEqual({ documentIds: ["d2"], assemblyIds: [] });
+    expect(liveEventsTouchNotices([on("d2", "amendment_approved")], old)).toBe(
+      true,
+    );
+    expect(noticeWatchOf(null)).toEqual({ documentIds: [], assemblyIds: [] });
+  });
+});
+
 /** A refresher on a hand-moved clock and hand-run timers. */
 function harness(
-  options: { hasData?: boolean; watch?: string[]; assemblies?: string[] } = {},
+  options: {
+    hasData?: boolean;
+    watch?: string[];
+    assemblies?: string[];
+    random?: () => number;
+  } = {},
 ) {
   let clock = 1_000_000;
   let data = options.hasData ?? false;
@@ -144,6 +297,7 @@ function harness(
       const index = timers.indexOf(timer as (typeof timers)[number]);
       if (index !== -1) timers.splice(index, 1);
     },
+    random: options.random ?? (() => 0),
   });
   return {
     refresher,
@@ -248,6 +402,41 @@ describe("createNoticeRefresher", () => {
     expect(timers).toEqual([]);
   });
 
+  it("spreads the reads a live event asks for over up to 10 s", async () => {
+    let draw = 0.5;
+    const { refresher, run, timers, advance } = harness({
+      random: () => draw,
+    });
+    await refresher.request();
+    advance(NOTICES_REFRESH_MS);
+    // Past the interval: not at once, but within the jitter.
+    refresher.live([amendmentEvent("d1")]);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(timers).toHaveLength(1);
+    advance(NOTICES_JITTER_MS / 2 - 1);
+    expect(run).toHaveBeenCalledTimes(1);
+    advance(1);
+    expect(run).toHaveBeenCalledTimes(2);
+    // That read ends.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Inside the interval: after its end, plus the jitter.
+    advance(1_000);
+    draw = 0.999;
+    refresher.live([amendmentEvent("d1")]);
+    // The last read started at 1_035_000.
+    expect(timers[0]!.at).toBe(1_035_000 + NOTICES_REFRESH_MS + 9_990);
+    advance(NOTICES_REFRESH_MS - 1_000 + NOTICES_JITTER_MS);
+    expect(run).toHaveBeenCalledTimes(3);
+  });
+
+  it("never makes a request wait for the jitter", async () => {
+    const { refresher, run } = harness({ random: () => 0.9 });
+    await refresher.request();
+    expect(run).toHaveBeenCalledTimes(1);
+    await refresher.force();
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it("swallows a failed read and allows the next after the interval", async () => {
     const { refresher, run, advance } = harness();
     run.mockRejectedValueOnce(new Error("offline"));
@@ -310,6 +499,8 @@ describe("withNoticeMark", () => {
       unread: 2,
       watchDocumentIds: [],
       watchAssemblyIds: [],
+      watchPresentedDocumentIds: [],
+      watchAmendmentIds: [],
     };
   };
 

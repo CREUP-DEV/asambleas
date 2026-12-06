@@ -65,10 +65,21 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     return;
   }
 
+  // The first load asks for the session and the permissions at once: in a
+  // single-page app both round trips happen in the browser, before the page
+  // shows, and one after the other they doubled the blank screen on the
+  // venue's Wi-Fi. A 401 on /api/me leaves useMe unloaded, so nothing of a
+  // dead session survives the redirect below.
+  const { fetchPermissions, loaded } = usePermissions();
+  const permissions = loaded.value ? null : fetchPermissions();
+
   try {
     await fetchSession();
   } catch (error) {
-    if (sessionFailureAction(error) === "keep") return;
+    if (sessionFailureAction(error) === "keep") {
+      await permissions;
+      return;
+    }
     sessionVerified.value = false;
     lastCheckedAt.value = 0;
     return navigateTo(
@@ -84,9 +95,6 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
   sessionVerified.value = true;
   lastCheckedAt.value = Date.now();
 
-  const { fetchPermissions, loaded } = usePermissions();
-  if (!loaded.value) {
-    // useMe keeps what it had on transient failures and never throws.
-    await fetchPermissions();
-  }
+  // useMe keeps what it had on transient failures and never throws.
+  await permissions;
 });

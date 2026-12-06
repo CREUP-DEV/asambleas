@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { amendmentCodePrefix } from "../../../shared/utils/amendmentCode";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
+import { headcounts } from "../../db/schema";
 import {
   amendmentVoteMajority,
+  DEFAULT_ASSEMBLY_SETTINGS,
   DOCUMENT_KIND_DEFAULTS,
   GENERIC_EXECUTIVE_MEMBER_ID,
   REGULATION_DOCUMENT_KINDS,
@@ -1755,6 +1757,95 @@ describe("decisions under the assembly's lock (CON-4)", () => {
       });
     }
     expect(transaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an amendment vote counted under the assembly's lock (CON-3)", () => {
+  const shareLock = vi.mocked(documentsModule.shareLockAssembly);
+
+  /**
+   * A transaction whose selects answer in turn with the queued rows, and
+   * which notes in `order` each table read after the assembly's lock.
+   */
+  const orderedTx = (selects: unknown[][]) => {
+    const order: unknown[] = [];
+    const queue = [...selects];
+    const select = () => {
+      const rows = queue.shift() ?? [];
+      const node: unknown = new Proxy(
+        {},
+        {
+          get: (_target, key) => {
+            if (key === "then") {
+              return (resolve: (value: unknown) => void) => resolve(rows);
+            }
+            if (key === "from") {
+              return (table: unknown) => {
+                order.push(table);
+                return node;
+              };
+            }
+            return () => node;
+          },
+        },
+      );
+      return node;
+    };
+    return { tx: { select } as never, order };
+  };
+
+  it("takes the members present from the headcount read after the lock", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    // The headcount in force once the lock is held: 10 members present.
+    const { tx, order } = orderedTx([[{ id: "hc2", present: 10 }]]);
+    shareLock.mockImplementationOnce(async () => {
+      order.push("assembly");
+      return { status: "in_session" } as never;
+    });
+    const transaction = vi.fn(
+      async (callback: (tx: unknown) => Promise<unknown>) => callback(tx),
+    );
+    Object.assign(stubDb, { transaction });
+    const ctx = {
+      actor: {},
+      now: new Date(),
+      assembly: { id: "asm", status: "in_session" },
+      settings: DEFAULT_ASSEMBLY_SETTINGS,
+      document: {
+        id: "doc",
+        kind: "statutes",
+        finalVoteId: null,
+        consolidatedVersionId: null,
+      },
+      amendment: {
+        id: "e3",
+        code: "E3",
+        kind: "amendment",
+        status: "submitted",
+        admission: "admitted",
+        publishedAt: new Date(),
+        sources: [],
+      },
+    } as never;
+    // 20 votes of 10 members present: refused before the document is
+    // locked, which shows the vote was counted on that headcount.
+    await expect(
+      applyAmendmentOutcome(ctx, {
+        action: "vote",
+        updatedAt: "2026-11-20T10:00:00.000Z",
+        vote: {
+          method: "show_of_hands",
+          inFavor: 20,
+          against: 0,
+          abstentions: 0,
+        },
+      } as never),
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      data: { reasons: [{ index: -1, reason: "inconsistent_counts" }] },
+    });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["assembly", headcounts]);
   });
 });
 

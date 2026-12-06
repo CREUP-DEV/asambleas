@@ -7,6 +7,7 @@ import type { LiveMessage } from "../domain/events";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { errorSummary } from "../errors";
 import { getExportQueue } from "../export/queue";
+import { PREBUILD_DELAY_MS } from "../export/package/prebuild";
 import { readDriveConfig } from "./config";
 import { DriveError } from "./client";
 import { DriveSyncAborted } from "./sync";
@@ -21,13 +22,19 @@ import {
  * When the copy in Drive runs: one pg-boss job per assembly, on the export
  * queue's instance.
  *
- * - A committed change of a bound assembly (the live hub) queues it a few
- *   minutes later, so a burst of changes is one sync.
+ * - A committed change of a bound assembly (the live hub) queues it once
+ *   the assembly has been quiet for a while, longer than the package waits
+ *   before it builds ahead (PREBUILD_DELAY_MS): a burst of changes is one
+ *   sync, and it finds the pieces they changed being rendered by that
+ *   build instead of asking for another. A session that never pauses that
+ *   long is left to the hourly check.
  * - Every hour a check queues the assemblies whose copy may be behind: a
  *   change since the last sync that finished (the events table, so a
  *   restart or a lost notice loses nothing), a failure, the agenda turned
  *   final by its date (no event says so), never synced.
- * - While the package still renders pieces the job comes back by itself.
+ * - While the package still renders pieces the job copies what is there
+ *   and comes back by itself; a piece the package failed to render is
+ *   recorded as `package`, and asked for again with the hourly check.
  *
  * `stately` with the assembly as singletonKey: one sync per assembly
  * running and one waiting, which reads the latest state when it starts.
@@ -37,18 +44,25 @@ export const DRIVE_SYNC_QUEUE = "drive-sync";
 export const DRIVE_RECONCILE_QUEUE = "drive-sync-reconcile";
 /** Every hour, at minute 17. */
 export const DRIVE_RECONCILE_CRON = "17 * * * *";
-/** The quiet spell after a change before the sync starts. */
-export const DRIVE_SYNC_DELAY_SECONDS = 180;
+/**
+ * The quiet spell after the last change before the sync is queued: a
+ * minute past the package's own (PREBUILD_DELAY_MS), so its build ahead
+ * has been queued by then.
+ */
+export const DRIVE_SYNC_QUIET_MS = PREBUILD_DELAY_MS + 60_000;
 /** How soon a job waiting for the package looks again, and how often. */
 const PACKAGE_WAIT_SECONDS = 90;
-const PACKAGE_WAITS_MAX = 40;
+/** Waits on one plan (the same fingerprint) before it is a failure. */
+export const PACKAGE_WAITS_MAX = 40;
 
 const driveSyncJobSchema = z.object({
   assemblyId: z.string().min(1),
-  /** Times it came back waiting for the package. */
+  /** Times it came back waiting for the package on the same plan. */
   waits: z.number().int().min(0).default(0),
   /** The folder bound when those waits began: another binding counts anew. */
   rootFolderId: z.string().min(1).optional(),
+  /** The plan the last wait was for: a wait on another is not counted. */
+  fingerprint: z.string().min(1).optional(),
 });
 type DriveSyncJobData = z.infer<typeof driveSyncJobSchema>;
 
@@ -62,6 +76,7 @@ export async function enqueueDriveSync(
     delaySeconds?: number;
     waits?: number;
     rootFolderId?: string;
+    fingerprint?: string;
     boss?: PgBoss;
   } = {},
 ): Promise<void> {
@@ -74,6 +89,7 @@ export async function enqueueDriveSync(
         assemblyId,
         waits: options.waits ?? 0,
         ...(options.rootFolderId ? { rootFolderId: options.rootFolderId } : {}),
+        ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
       } satisfies DriveSyncJobData,
       {
         singletonKey: assemblyId,
@@ -89,25 +105,24 @@ export async function enqueueDriveSync(
 
 const ignored = new Set<string>(DRIVE_IGNORED_ENTITIES);
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
-/** The in-process wait before queueing (one query per burst, not per event). */
-const KICK_DELAY_MS = 20_000;
-
 /**
- * A committed change: the assembly's sync is queued once the burst it
- * belongs to settles. The first event starts the wait and later ones join
- * it, so a session's steady stream of changes still syncs.
+ * A committed change: the assembly's sync is queued once it has been quiet
+ * for DRIVE_SYNC_QUIET_MS. Every change starts the wait again, as the
+ * package's build ahead does, so this never queues before that build and
+ * never asks for the same pieces itself (one query per burst, not per
+ * event).
  */
 export function onDriveLiveMessage(message: LiveMessage): void {
   if (ignored.has(message.entityType) || message.type === "live_changed") {
     return;
   }
-  if (pending.has(message.assemblyId)) return;
+  clearTimeout(pending.get(message.assemblyId));
   const timer = setTimeout(() => {
     pending.delete(message.assemblyId);
     void kick(message.assemblyId).catch((error) =>
       logError("drive.queue", errorSummary(error), { action: "kick" }),
     );
-  }, KICK_DELAY_MS);
+  }, DRIVE_SYNC_QUIET_MS);
   timer.unref?.();
   pending.set(message.assemblyId, timer);
 }
@@ -117,9 +132,7 @@ async function kick(assemblyId: string): Promise<void> {
     sql`select exists (select 1 from drive_assemblies where assembly_id = ${assemblyId}) as bound`,
   );
   if (!rows.rows[0]?.bound) return;
-  await enqueueDriveSync(assemblyId, {
-    delaySeconds: DRIVE_SYNC_DELAY_SECONDS,
-  });
+  await enqueueDriveSync(assemblyId);
 }
 
 export function stopDriveKicks(): void {
@@ -212,11 +225,14 @@ export async function processDriveSyncJob(
   if (outcome.status === "waiting") {
     // Bound elsewhere since the waits began: the new binding counts anew.
     const waits = data.rootFolderId === outcome.rootFolderId ? data.waits : 0;
-    if (waits >= PACKAGE_WAITS_MAX) {
+    // Another plan than the last wait's: the changes are still coming and
+    // the build renders their pieces, so it is not one more wait.
+    const samePlan = data.fingerprint === outcome.fingerprint;
+    if (samePlan && waits >= PACKAGE_WAITS_MAX) {
       await recordDriveFailure(
         data.assemblyId,
         outcome.rootFolderId,
-        "unavailable",
+        "package",
       );
       logWarn("drive.sync", {
         assemblyId: data.assemblyId,
@@ -227,8 +243,9 @@ export async function processDriveSyncJob(
     await enqueueDriveSync(data.assemblyId, {
       boss,
       delaySeconds: PACKAGE_WAIT_SECONDS,
-      waits: waits + 1,
+      waits: samePlan ? waits + 1 : waits,
       rootFolderId: outcome.rootFolderId,
+      fingerprint: outcome.fingerprint,
     });
   }
 }

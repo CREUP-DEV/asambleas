@@ -1,7 +1,7 @@
 import { defineEventHandler } from "h3";
 import { resolveDocumentRoute } from "../../../../../utils/domain/documents";
 import { requireViewer } from "../../../../../utils/domain/roomView";
-import { loadDocumentPages } from "../../../../../utils/export/documentPages";
+import { loadDocumentPages } from "../../../../../utils/export/pageKeys";
 import type { DocumentPagesDto } from "~~/shared/types/api";
 
 /**

@@ -39,12 +39,13 @@ import { logInfo } from "../core/logger";
 import type { Actor } from "../domain/actor";
 import { recordAudit } from "../domain/audit";
 import { createTranslator } from "../export/labels";
+import { availablePackageEntries, sourcePath } from "../export/package/sources";
 import {
-  availablePackageEntries,
-  planCurrentPackage,
-  sourcePath,
-} from "../export/package/sources";
-import { requestPackage } from "../export/package/service";
+  currentPackagePlan,
+  packagePrebuildScheduled,
+  packageStatus,
+  requestPackage,
+} from "../export/package/service";
 import {
   cleanDriveFolderName,
   DRIVE_TYPE_FOLDER_NAMES,
@@ -63,7 +64,6 @@ import {
   DriveError,
   DriveRestClient,
   type DriveApi,
-  type DriveErrorCode,
 } from "./client";
 import {
   convocationFolderName,
@@ -280,19 +280,97 @@ async function loadBinding(assemblyId: string) {
 export type DriveSyncOutcome =
   | { status: "unconfigured" | "unbound" | "hidden" }
   /**
-   * Pieces still to render: the package's build was asked for. The folder
-   * the assembly was bound to then, so the wait is counted for that binding.
+   * Synced what was on disk, with pieces still rendering in the package's
+   * build. The folder the assembly was bound to then and the plan synced,
+   * so the wait is counted for that binding and that plan.
    */
-  | { status: "waiting"; rootFolderId: string }
+  | {
+      status: "waiting";
+      rootFolderId: string;
+      fingerprint: string;
+      result: DriveSyncResult;
+    }
   | { status: "done"; result: DriveSyncResult };
 
 /**
+ * Where the package's rendered pieces stand for a sync:
+ * - `whole`: all on disk;
+ * - `building`: its build is queued or running;
+ * - `scheduled`: a build ahead waits for the changes to settle
+ *   (packagePrebuildScheduled), and the change that scheduled it also
+ *   queues a sync after it (onDriveLiveMessage);
+ * - `failed`: its build failed and is not asked for again yet.
+ */
+export type DrivePackagePieces = "whole" | "building" | "scheduled" | "failed";
+
+/**
+ * How often a sync asks again for a package whose build failed: a little
+ * under an hour, so each hourly check (at minute 17) that comes back for
+ * the failure may ask once more.
+ */
+export const DRIVE_PACKAGE_RETRY_MS = 55 * 60_000;
+
+/** When a sync last asked again for each assembly's failed package, in this process. */
+const packageRetries = new Map<string, number>();
+
+/**
+ * Asks the package's build for the pieces a sync is missing, unless a build
+ * ahead is scheduled (it renders them once the changes settle), and a
+ * failed build at most once per DRIVE_PACKAGE_RETRY_MS: one piece that never
+ * renders would otherwise keep the only package worker busy. Exported for
+ * tests.
+ */
+export async function askForPackagePieces(
+  assemblyId: string,
+): Promise<Exclude<DrivePackagePieces, "whole">> {
+  if (packagePrebuildScheduled(assemblyId)) return "scheduled";
+  const status = await packageStatus(assemblyId, "es", DRIVE_PACKAGE);
+  // No longer public since it was planned: never the package's failure, and
+  // the next run answers `hidden`.
+  if (!status || status.status === "building") return "building";
+  if (status.status === "failed") {
+    const last = packageRetries.get(assemblyId);
+    if (last !== undefined && Date.now() - last < DRIVE_PACKAGE_RETRY_MS) {
+      return "failed";
+    }
+    packageRetries.set(assemblyId, Date.now());
+  }
+  const after = await requestPackage(assemblyId, "es", DRIVE_PACKAGE);
+  if (!after || after.status === "building") return "building";
+  // Ready while a piece is missing (gone from disk): no build will render
+  // it, as a part of the package reads it (packagePartStatus).
+  return "failed";
+}
+
+/**
+ * What a sync that ran leaves in the binding's failure columns:
+ * - `clear`: a copy now whole, or one only behind for Drive's sake (a
+ *   deferred item, an uploaded PDF lost), clears any failure;
+ * - `package`: a piece missing because the package failed is one more
+ *   failure in a row, `package`, so the panel says why and «Avisos» tells
+ *   the managers once it lasts;
+ * - `keepPackage`: pieces still rendering leave a `package` failure as it
+ *   is (its count and since when), until a copy is whole; any other is
+ *   cleared, as Drive answered.
+ */
+export function driveFailureAfterSync(
+  complete: boolean,
+  pieces: DrivePackagePieces,
+): "clear" | "package" | "keepPackage" {
+  if (complete || pieces === "whole") return "clear";
+  if (pieces === "failed") return "package";
+  return "keepPackage";
+}
+
+/**
  * One sync of an assembly (or, with `dryRun`, what it would do). Writes
- * nothing to Drive unless this server is configured, the assembly bound and
- * public, and every rendered piece on disk: while one is missing it asks
- * the package's build for it and answers `waiting`. A sync that fails
- * records it against the binding it ran for (recordDriveFailure), never
- * against one made since.
+ * nothing to Drive unless this server is configured and the assembly bound
+ * and public. A rendered piece missing on disk is asked of the package's
+ * build (askForPackagePieces) while what is there is copied: its file in
+ * Drive, if any, stays as it is (still planned, never retired), and the
+ * copy is not up to date until it arrives (syncedThrough stays). A sync
+ * that fails records it against the binding it ran for
+ * (recordDriveFailure), never against one made since.
  */
 export async function runDriveSync(
   assemblyId: string,
@@ -339,14 +417,25 @@ async function syncBound(
   // «final» milestone with it, not with when the upload ended.
   const readAt = new Date();
   const through = await latestEventAt(assemblyId);
-  const planned = await planCurrentPackage(assemblyId, "es", DRIVE_PACKAGE);
+  // The state is loaded after `through` is read, never taken from before it:
+  // a cached load begun while it was read could miss an event it counts, and
+  // syncedThrough would move past a change never copied.
+  const loadedSince = Date.now();
+  const planned = await currentPackagePlan(
+    assemblyId,
+    "es",
+    DRIVE_PACKAGE,
+    loadedSince,
+  );
   if (!planned) return { status: "hidden" };
   const { source, plan } = planned;
+  // Null while a rendered piece is missing (an uploaded PDF lost is not the
+  // build's). The plan stays whole either way: a piece missing is still
+  // wanted, so its file in Drive is never retired.
   const available = await availablePackageEntries(assemblyId, plan.entries);
-  if (!available && !dryRun) {
-    await requestPackage(assemblyId, "es", DRIVE_PACKAGE);
-    return { status: "waiting", rootFolderId: binding.rootFolderId };
-  }
+  let pieces: DrivePackagePieces = "whole";
+  if (available) packageRetries.delete(assemblyId);
+  else if (!dryRun) pieces = await askForPackagePieces(assemblyId);
 
   const api = apiFactory(config);
   await assertBoundFolders(api, config.sharedDriveId, [
@@ -383,6 +472,8 @@ async function syncBound(
   const complete =
     result.deferred.length === 0 &&
     !result.operations.some((op) => op.kind === "missing");
+  const failure = driveFailureAfterSync(complete, pieces);
+  const packageFailed = sql`${driveAssemblies.lastError} = 'package'`;
   await db.transaction(async (tx) => {
     const updated = await tx
       .update(driveAssemblies)
@@ -395,9 +486,19 @@ async function syncBound(
             }
           : {}),
         lastSummary: result.summary,
-        lastError: null,
-        failures: 0,
-        failingSince: null,
+        ...(failure === "clear"
+          ? { lastError: null, failures: 0, failingSince: null }
+          : failure === "package"
+            ? {
+                lastError: "package",
+                failures: sql`${driveAssemblies.failures} + 1`,
+                failingSince: sql`coalesce(${driveAssemblies.failingSince}, now())`,
+              }
+            : {
+                lastError: sql`case when ${packageFailed} then ${driveAssemblies.lastError} end`,
+                failures: sql`case when ${packageFailed} then ${driveAssemblies.failures} else 0 end`,
+                failingSince: sql`case when ${packageFailed} then ${driveAssemblies.failingSince} end`,
+              }),
       })
       .where(
         and(
@@ -420,7 +521,21 @@ async function syncBound(
       });
     }
   });
-  logInfo("drive.sync", { assemblyId, ...result.summary });
+  logInfo("drive.sync", {
+    assemblyId,
+    ...result.summary,
+    ...(complete ? {} : { pieces }),
+  });
+  // The job comes back for pieces being built; a build ahead brings its own
+  // sync after it, and a failed one waits for the hourly check.
+  if (pieces === "building" && !complete) {
+    return {
+      status: "waiting",
+      rootFolderId: binding.rootFolderId,
+      fingerprint: plan.fingerprint,
+      result,
+    };
+  }
   return { status: "done", result };
 }
 
@@ -455,7 +570,7 @@ function bindingGuard(
 export async function recordDriveFailure(
   assemblyId: string,
   rootFolderId: string,
-  code: DriveErrorCode | "error",
+  code: DriveFailureCode,
 ): Promise<void> {
   await db
     .update(driveAssemblies)

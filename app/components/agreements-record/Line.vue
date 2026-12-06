@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { RecordLine } from "~~/shared/utils/agreementsRecord";
+// The record's lines are official text: Spanish whatever the interface's
+// language.
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * One line of the acta de acuerdos in the Secretaría's panel: what the
@@ -109,6 +112,7 @@ const actionUi = { label: "sm:sr-only", base: "sm:p-1.5" };
         <p
           class="text-sm"
           :class="line.omitted ? 'text-dimmed line-through' : 'text-default'"
+          :lang="CONTENT_LANG"
         >
           {{ line.text }}
         </p>

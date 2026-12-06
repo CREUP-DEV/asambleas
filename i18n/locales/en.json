@@ -753,6 +753,7 @@
         "invalid": "Google refused a request of the copy. If it happens again, tell whoever maintains the platform.",
         "outside_drive": "The linked folder is no longer in the “Asamblea General” drive. Link another folder.",
         "folder_missing": "The linked folder was deleted or is in the trash. Restore it or link another one.",
+        "package": "The platform could not prepare a document; tell whoever maintains it.",
         "error": "Something went wrong while copying. The copy will retry by itself; if it happens again, tell whoever maintains the platform."
       },
       "preview": {

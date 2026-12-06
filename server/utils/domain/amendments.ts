@@ -3755,23 +3755,25 @@ export async function decideAmendmentAdmission(
     );
   }
   assertValidatedForAdmission(rows, body);
-
-  // The members present come from the Mesa's latest headcount unless typed.
-  const based =
-    body.method === "vote" && body.vote
-      ? await withHeadcount(ctx.assembly.id, body.vote, ctx.settings)
-      : null;
-  const evaluated = based ? evaluateVoteInput(based.vote, ctx.settings) : null;
-  const admission: AmendmentAdmissionResult["admission"] =
-    !evaluated || evaluated.outcome.result === "approved"
-      ? body.decision
-      : body.decision === "admitted"
-        ? "inadmissible"
-        : "admitted";
+  const voted = body.method === "vote" ? body.vote : undefined;
 
   const result = await db.transaction(async (tx) => {
-    // A vote is projected: assembly before document ("Row locks").
-    if (evaluated) await shareLockAssembly(tx, ctx.assembly.id);
+    // A vote is projected: assembly before document ("Row locks"). The
+    // latest headcount is read under that lock: a headcount write waits.
+    if (voted) await shareLockAssembly(tx, ctx.assembly.id);
+    // The members present come from the Mesa's latest headcount unless typed.
+    const based = voted
+      ? await withHeadcount(ctx.assembly.id, voted, ctx.settings, tx)
+      : null;
+    const evaluated = based
+      ? evaluateVoteInput(based.vote, ctx.settings)
+      : null;
+    const admission: AmendmentAdmissionResult["admission"] =
+      !evaluated || evaluated.outcome.result === "approved"
+        ? body.decision
+        : body.decision === "admitted"
+          ? "inadmissible"
+          : "admitted";
     const { rule } = await lockDocument(tx, document.id, "share");
     // In id order, as an approval locks its lineage: the update below then
     // only touches rows this transaction already holds. The check above ran
@@ -4112,7 +4114,7 @@ export async function decideAmendmentAdmission(
       });
     }
 
-    return { decision: decision!, voteRow };
+    return { decision: decision!, voteRow, admission };
   });
 
   return {
@@ -4125,7 +4127,7 @@ export async function decideAmendmentAdmission(
       vote: result.voteRow ? toVoteDto(result.voteRow) : null,
       decidedAt: result.decision.decidedAt.toISOString(),
     },
-    admission,
+    admission: result.admission,
     amendmentIds: body.amendmentIds,
   };
 }
@@ -6320,26 +6322,26 @@ async function recordAmendmentOutcome(
     if (body.action === "approve") {
       await assertNotOnScreenAsAlternatives(ctx.assembly.id, [amendment.id]);
     }
-    // The members present come from the Mesa's latest headcount unless typed.
-    const based =
-      body.action === "vote"
-        ? await withHeadcount(ctx.assembly.id, body.vote, ctx.settings)
-        : null;
-    // Absolute in a reform of the Estatutos or a regulation (RRI art. 65.5).
-    const evaluated = based
-      ? evaluateVoteInput(
-          based.vote,
-          ctx.settings,
-          amendmentVoteMajority(document.kind),
-        )
-      : null;
-    const approved =
-      body.action === "approve" || evaluated?.outcome.result === "approved";
-
     const result = await db.transaction(async (tx) => {
       // The session is still open under the assembly's lock (a vote is
       // also projected): assembly before document ("Row locks").
       await lockOpenSession(tx, ctx.assembly.id);
+      // The members present come from the Mesa's latest headcount unless
+      // typed, read under that lock: a headcount write waits.
+      const based =
+        body.action === "vote"
+          ? await withHeadcount(ctx.assembly.id, body.vote, ctx.settings, tx)
+          : null;
+      // Absolute in a reform of the Estatutos or a regulation (RRI art. 65.5).
+      const evaluated = based
+        ? evaluateVoteInput(
+            based.vote,
+            ctx.settings,
+            amendmentVoteMajority(document.kind),
+          )
+        : null;
+      const approved =
+        body.action === "approve" || evaluated?.outcome.result === "approved";
       // The projection takes the agenda item from the locked row: the share
       // lock holds off a move, but one may have committed since the resolve.
       const { agendaItemId } = await lockDocument(tx, document.id, "share");
@@ -6975,6 +6977,41 @@ export async function decideAlternatives(
   }
   const byId = new Map(loaded.map((row) => [row.id, row]));
 
+  return recordMultiAmendmentVote(ctx, {
+    items: body.options.flatMap((option) => option.items),
+    loaded: byId,
+    decisionKind: "alternatives",
+    note: body.note ?? null,
+    // The session is still open and the split is the one on screen, under
+    // the assembly's lock (the vote also goes on screen).
+    underLock: (tx) =>
+      assertAlternativesUnderLock(tx, {
+        assemblyId: ctx.assembly.id,
+        documentId: document.id,
+        options: optionIds,
+      }),
+    decide: (tx) => alternativesVotePlan(tx, ctx, body, optionIds),
+    project:
+      body.project !== false &&
+      canModerate(actor) &&
+      options.controlsProjection === true,
+  });
+}
+
+/**
+ * What a vote between alternatives records and does to each amendment
+ * (decideAlternatives), counted with the transaction that records it under
+ * the assembly's lock: a registered vote's ballots and the members present
+ * come from the latest headcount, which a headcount write cannot replace
+ * until the vote commits. 422 for more votes than members present; 409
+ * `{ tie: true }` when no option wins and the Mesa did not say what to do.
+ */
+async function alternativesVotePlan(
+  tx: Tx,
+  ctx: DocumentAmendmentContext,
+  body: AlternativesVoteBody,
+  optionIds: string[][],
+): Promise<MultiAmendmentVotePlan> {
   // A registered vote takes each option's votes, the abstentions and those
   // who did not vote from each delegation's ballot (user's decision of
   // 2026-11-21), whatever the body counted.
@@ -6984,7 +7021,7 @@ export async function decideAlternatives(
           ctx.assembly.id,
           body.ballots!,
           body.options.length,
-          db,
+          tx,
           body.rollCallHeadcountId,
         )
       : null;
@@ -7015,10 +7052,11 @@ export async function decideAlternatives(
       note: body.note ?? null,
     },
     ctx.settings,
+    tx,
   );
   const present = based.vote.present ?? null;
   // Absolute in a reform of the Estatutos or a regulation (RRI art. 65.5).
-  const majority = amendmentVoteMajority(document.kind);
+  const majority = amendmentVoteMajority(ctx.document.kind);
   const outcome = computeAlternativesOutcome(
     {
       options: body.options.map((option) => option.count),
@@ -7062,9 +7100,7 @@ export async function decideAlternatives(
       : tieResolution === "reject_all"
         ? "rejected"
         : null;
-  return recordMultiAmendmentVote(ctx, {
-    items: body.options.flatMap((option) => option.items),
-    loaded: byId,
+  return {
     statusOf: (id) =>
       statusOf(optionIds.findIndex((option) => option.includes(id))),
     payloadOf: (id) => {
@@ -7101,26 +7137,12 @@ export async function decideAlternatives(
       winnerOutcome: winnerOutcome === "keep" ? "keep" : null,
       ballots: rollCall?.ballots ?? null,
     },
-    decisionKind: "alternatives",
     decisionPayload: {
       winningOption: winner,
       ...(tieResolution ? { tieResolution } : {}),
       ...(winnerOutcome === "keep" ? { winnerOutcome } : {}),
     },
-    note: body.note ?? null,
-    // The session is still open and the split is the one on screen, under
-    // the assembly's lock (the vote also goes on screen).
-    underLock: (tx) =>
-      assertAlternativesUnderLock(tx, {
-        assemblyId: ctx.assembly.id,
-        documentId: document.id,
-        options: optionIds,
-      }),
-    project:
-      body.project !== false &&
-      canModerate(actor) &&
-      options.controlsProjection === true,
-  });
+  };
 }
 
 /**
@@ -7224,15 +7246,33 @@ async function votedApprovalWarnings(
 }
 
 /**
+ * What one vote on several amendments records and does to each
+ * (recordMultiAmendmentVote).
+ */
+interface MultiAmendmentVotePlan {
+  statusOf: (
+    id: string,
+  ) => Extract<AmendmentStatus, "approved" | "rejected"> | null;
+  payloadOf: (id: string) => Record<string, unknown>;
+  vote: Omit<
+    typeof votes.$inferInsert,
+    "assemblyId" | "subjectType" | "subjectId" | "recordedByUserId"
+  >;
+  decisionPayload: Record<string, unknown>;
+}
+
+/**
  * One vote that decides several amendments of the document at once: a vote
  * between alternatives (decideAlternatives) or on a bloc (decideBlocVote).
  * In one transaction: `underLock` checks under the assembly's share lock
- * (assembly before document, "Row locks"); every amendment, what its
+ * (assembly before document, "Row locks"), and `decide` counts the vote
+ * under it, so the latest headcount it reads holds until the vote commits
+ * (a headcount write waits for that lock); every amendment, what its
  * transactional replaces and the other transactionals over any of them are
  * locked in one ordered pass, and each must still be open, admitted and
  * public (a transactional, accepted by its parties and with its sources
  * admitted), else 409 for the whole vote; then the vote and its decision,
- * and each amendment `statusOf` says: approved or rejected with
+ * and each amendment the plan's `statusOf` says: approved or rejected with
  * `outcomeVoteId` on the vote (closing the transactionals over it, an
  * approved transactional replacing its sources, as a single vote does), or
  * left undecided with a trace (`amendment_vote_without_effect`). Returns
@@ -7244,18 +7284,10 @@ async function recordMultiAmendmentVote(
   input: {
     items: { id: string; updatedAt: string }[];
     loaded: Map<string, LoadedAmendment>;
-    statusOf: (
-      id: string,
-    ) => Extract<AmendmentStatus, "approved" | "rejected"> | null;
-    payloadOf: (id: string) => Record<string, unknown>;
-    vote: Omit<
-      typeof votes.$inferInsert,
-      "assemblyId" | "subjectType" | "subjectId" | "recordedByUserId"
-    >;
     decisionKind: DecisionKind;
-    decisionPayload: Record<string, unknown>;
     note: string | null;
     underLock: (tx: Tx) => Promise<void>;
+    decide: (tx: Tx) => Promise<MultiAmendmentVotePlan>;
     project: boolean;
   },
 ): Promise<AlternativesVoteDto> {
@@ -7279,6 +7311,7 @@ async function recordMultiAmendmentVote(
 
   const result = await db.transaction(async (tx) => {
     await input.underLock(tx);
+    const plan = await input.decide(tx);
     const { agendaItemId } = await lockDocument(tx, document.id, "share");
     // The amendments, what their transactionals replace and the other
     // transactionals over any of them (which deciding them closes), in one
@@ -7344,7 +7377,7 @@ async function recordMultiAmendmentVote(
     const [voteRow] = await tx
       .insert(votes)
       .values({
-        ...input.vote,
+        ...plan.vote,
         assemblyId: ctx.assembly.id,
         subjectType: "decision",
         subjectId: decisionId,
@@ -7384,7 +7417,7 @@ async function recordMultiAmendmentVote(
         kind: input.decisionKind,
         method: "vote",
         subjectIds: allIds,
-        ...input.decisionPayload,
+        ...plan.decisionPayload,
       },
     });
 
@@ -7395,9 +7428,9 @@ async function recordMultiAmendmentVote(
     }[] = [];
     for (const id of allIds) {
       const amendment = byId.get(id)!;
-      const status = input.statusOf(id);
+      const status = plan.statusOf(id);
       const payload = {
-        ...input.payloadOf(id),
+        ...plan.payloadOf(id),
         voteId: voteRow!.id,
         decisionId,
       };
@@ -7540,17 +7573,6 @@ export async function decideBlocVote(
     fail(404, "Enmienda no encontrada");
   }
   const byId = new Map(loaded.map((row) => [row.id, row]));
-  // The members present come from the Mesa's latest headcount unless typed;
-  // a registered vote's counts come from each delegation's ballot.
-  const based = await withHeadcount(ctx.assembly.id, body.vote, ctx.settings);
-  // Absolute in a reform of the Estatutos or a regulation (RRI art. 65.5).
-  const evaluated = evaluateVoteInput(
-    based.vote,
-    ctx.settings,
-    amendmentVoteMajority(document.kind),
-  );
-  const status =
-    evaluated.outcome.result === "approved" ? "approved" : "rejected";
   // In text order, as the bloc on screen lists them.
   const ordered = [...ids].sort(
     (a, b) =>
@@ -7560,32 +7582,53 @@ export async function decideBlocVote(
   return recordMultiAmendmentVote(ctx, {
     items: body.items,
     loaded: byId,
-    statusOf: () => status,
-    payloadOf: () => ({
-      method: "vote",
-      bloc: true,
-      blocSize: ids.length,
-      inFavor: based.vote.inFavor ?? 0,
-      against: based.vote.against ?? 0,
-      abstentions: based.vote.abstentions ?? 0,
-      blank: based.vote.blank ?? 0,
-      invalid: based.vote.invalid ?? 0,
-      notCast: based.vote.notCast ?? 0,
-    }),
-    vote: {
-      method: based.vote.method,
-      ...voteCounts(based.vote),
-      headcountId: based.headcountId,
-      majority: evaluated.majority,
-      result: evaluated.outcome.result,
-      note: based.vote.note ?? null,
-      ballots: based.ballots ?? null,
-      blocAmendmentIds: ordered,
-    },
     decisionKind: "bloc",
-    decisionPayload: { result: evaluated.outcome.result },
-    note: based.vote.note ?? null,
+    note: body.vote.note ?? null,
     underLock: (tx) => lockOpenSession(tx, ctx.assembly.id),
+    // Counted under that lock, which a headcount write waits for.
+    decide: async (tx) => {
+      // The members present come from the Mesa's latest headcount unless
+      // typed; a registered vote's counts come from each delegation's ballot.
+      const based = await withHeadcount(
+        ctx.assembly.id,
+        body.vote,
+        ctx.settings,
+        tx,
+      );
+      // Absolute in a reform of the Estatutos or a regulation (RRI art. 65.5).
+      const evaluated = evaluateVoteInput(
+        based.vote,
+        ctx.settings,
+        amendmentVoteMajority(document.kind),
+      );
+      const status =
+        evaluated.outcome.result === "approved" ? "approved" : "rejected";
+      return {
+        statusOf: () => status,
+        payloadOf: () => ({
+          method: "vote",
+          bloc: true,
+          blocSize: ids.length,
+          inFavor: based.vote.inFavor ?? 0,
+          against: based.vote.against ?? 0,
+          abstentions: based.vote.abstentions ?? 0,
+          blank: based.vote.blank ?? 0,
+          invalid: based.vote.invalid ?? 0,
+          notCast: based.vote.notCast ?? 0,
+        }),
+        vote: {
+          method: based.vote.method,
+          ...voteCounts(based.vote),
+          headcountId: based.headcountId,
+          majority: evaluated.majority,
+          result: evaluated.outcome.result,
+          note: based.vote.note ?? null,
+          ballots: based.ballots ?? null,
+          blocAmendmentIds: ordered,
+        },
+        decisionPayload: { result: evaluated.outcome.result },
+      };
+    },
     project:
       body.project !== false &&
       canModerate(actor) &&

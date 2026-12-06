@@ -1,4 +1,5 @@
 <script setup lang="ts" generic="T">
+import { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { AgreementsRecordSigningDto } from "~~/shared/types/api";
 import {
@@ -176,7 +177,6 @@ async function signHere(): Promise<void> {
   }
 }
 
-const PDF_MAX_BYTES = 20 * 1024 * 1024;
 const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 
 async function onFileChosen(event: Event): Promise<void> {

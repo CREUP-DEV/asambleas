@@ -753,6 +753,7 @@
         "invalid": "Google ha rebutjat una petició de la còpia. Si es repetix, avisa qui manté la plataforma.",
         "outside_drive": "La carpeta vinculada ja no està en la unitat «Asamblea General». Vincula'n una altra.",
         "folder_missing": "La carpeta vinculada s'ha esborrat o està en la paperera. Restaura-la o vincula'n una altra.",
+        "package": "La plataforma no ha pogut preparar un document; avisa qui la manté.",
         "error": "Alguna cosa ha fallat en copiar. La còpia es tornarà a provar sola; si es repetix, avisa qui manté la plataforma."
       },
       "preview": {

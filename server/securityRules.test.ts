@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,7 +6,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { defaultSecurityConfig } from "../node_modules/nuxt-security/dist/defaultConfig.mjs";
 import { standardToSecurity } from "../node_modules/nuxt-security/dist/utils/headers.mjs";
 import { defuReplaceArray } from "../node_modules/nuxt-security/dist/utils/merge.mjs";
-import { DOCUMENT_IMAGE_MAX_BYTES } from "~~/shared/constants/uploads";
+import {
+  DOCUMENT_IMAGE_MAX_BYTES,
+  DOCX_MAX_BYTES,
+  PDF_MAX_BYTES,
+  UPLOAD_REQUEST_MARGIN_BYTES,
+} from "~~/shared/constants/uploads";
 import { amendmentDraftBodySchema } from "~~/shared/utils/schemas/amendment";
 
 /**
@@ -152,6 +157,10 @@ describe("nuxt-security resolution this test relies on", () => {
   });
 });
 
+// A PDF upload's request limit in nuxt.config.ts: PDF_MAX_BYTES plus the
+// margin.
+const PDF_UPLOAD_LIMIT = PDF_MAX_BYTES + UPLOAD_REQUEST_MARGIN_BYTES;
+
 const ROOM_PATHS = [
   "/api/assemblies",
   "/api/assemblies/80-ago",
@@ -197,6 +206,8 @@ const UPLOAD_RULES: Record<string, string> = {
   "/api/assemblies/80-ago/convocation": "/api/assemblies/*/convocation",
   "/api/assemblies/80-ago/agreements-record/signing/signed":
     "/api/assemblies/*/agreements-record/signing/signed",
+  "/api/assemblies/80-ago/documents/res-4/signing/signed":
+    "/api/assemblies/*/documents/*/signing/signed",
 };
 
 const EXPORT_RULES: Record<string, string> = {
@@ -206,6 +217,8 @@ const EXPORT_RULES: Record<string, string> = {
   "/api/assemblies/80-ago/package": "/api/assemblies/*/package",
   "/api/assemblies/80-ago/agreements-record/signing":
     "/api/assemblies/*/agreements-record/signing",
+  "/api/assemblies/80-ago/documents/res-4/signing":
+    "/api/assemblies/*/documents/*/signing",
 };
 
 const PACKAGE_DOWNLOAD_RULES: Record<string, string> = {
@@ -378,15 +391,18 @@ describe("request size limits", () => {
       (resolveRules(path).requestSizeLimiter as Record<string, number>)
         .maxUploadFileRequestInBytes;
     expect(limit("/api/assemblies/80-ago/documents/res-4/file")).toBe(
-      21_000_000,
+      PDF_UPLOAD_LIMIT,
     );
     expect(limit("/api/assemblies/80-ago/documents/res-4/import")).toBe(
-      16_000_000,
+      DOCX_MAX_BYTES + UPLOAD_REQUEST_MARGIN_BYTES,
     );
-    expect(limit("/api/assemblies/80-ago/convocation")).toBe(21_000_000);
+    expect(limit("/api/assemblies/80-ago/convocation")).toBe(PDF_UPLOAD_LIMIT);
     expect(
       limit("/api/assemblies/80-ago/agreements-record/signing/signed"),
-    ).toBe(21_000_000);
+    ).toBe(PDF_UPLOAD_LIMIT);
+    expect(limit("/api/assemblies/80-ago/documents/res-4/signing/signed")).toBe(
+      PDF_UPLOAD_LIMIT,
+    );
     // A rule that only sets a rate limiter inherits the size limits.
     expect(limit("/api/assemblies/80-ago/export")).toBe(8_000_000);
   });
@@ -401,6 +417,185 @@ describe("request size limits", () => {
       DOCUMENT_IMAGE_MAX_BYTES + 64 * 1024,
     );
   });
+});
+
+/**
+ * Every handler that reads an upload, found in server/api by its call to
+ * `readUploadedFile`, with the route Nitro gives its file and the limit it
+ * passes. Read from the source, so a new upload without a rule of its own
+ * (FIR-1: the signed document went to the assembly API's 8 MB) fails here.
+ */
+interface UploadHandler {
+  file: string;
+  pattern: string;
+  path: string;
+  maxBytes: number;
+}
+
+const METHOD_SUFFIX = /\.(get|post|put|patch|delete|head|options)$/;
+// A sample value per route parameter, for the path the rules resolve.
+const PARAM_SAMPLES: Record<string, string> = {
+  assembly: "80-ago",
+  document: "res-4",
+};
+
+function sourceFiles(dir: string): string[] {
+  return (readdirSync(join(root, dir), { recursive: true }) as string[])
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"));
+}
+
+/** `20 * 1024 * 1024`, `16_000_000`: a plain sum of products, or null. */
+function evaluateSize(expression: string): number | null {
+  if (!/^[\d_\s*+]+$/.test(expression)) return null;
+  return expression
+    .split("+")
+    .map((term) =>
+      term
+        .split("*")
+        .map((factor) => Number(factor.trim().replaceAll("_", "")))
+        .reduce((a, b) => a * b, 1),
+    )
+    .reduce((a, b) => a + b, 0);
+}
+
+/** The value of every `const NAME = <size>;` in a source text. */
+function sizeConstants(source: string): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const match of source.matchAll(
+    /^(?:export )?const (\w+)\s*=\s*([^;]+);/gm,
+  )) {
+    const value = evaluateSize(match[2]!);
+    if (value !== null) found.set(match[1]!, value);
+  }
+  return found;
+}
+
+/** Every `export const NAME = <size>;` in server/ and shared/, by name. */
+function exportedSizes(): Map<string, number[]> {
+  const exported = new Map<string, number[]>();
+  for (const dir of ["server", "shared"]) {
+    for (const file of sourceFiles(dir)) {
+      const source = readFileSync(join(root, dir, file), "utf8");
+      for (const [name, value] of sizeConstants(source)) {
+        if (!source.includes(`export const ${name}`)) continue;
+        exported.set(name, [...(exported.get(name) ?? []), value]);
+      }
+    }
+  }
+  return exported;
+}
+
+/** The one value of an exported size; throws if it is missing or ambiguous. */
+function exportedSize(name: string): number {
+  const values = new Set(exportedSizes().get(name));
+  if (values.size !== 1) {
+    throw new Error(`${name} has ${values.size} exported values`);
+  }
+  return [...values][0]!;
+}
+
+function uploadHandlers(): UploadHandler[] {
+  // The limits the handlers import, from the server and shared code.
+  const exported = exportedSizes();
+
+  const handlers: UploadHandler[] = [];
+  for (const file of sourceFiles("server/api")) {
+    const source = readFileSync(join(root, "server/api", file), "utf8");
+    const calls = source.split("readUploadedFile(").length - 1;
+    if (calls === 0) continue;
+    const limits = [
+      ...source.matchAll(/readUploadedFile\(\s*[^,()]+,\s*([^,]+?)\s*,/g),
+    ].map((match) => match[1]!);
+    if (limits.length !== calls) {
+      throw new Error(`${file}: a readUploadedFile call this test cannot read`);
+    }
+
+    const segments = file.replace(/\.ts$/, "").replace(METHOD_SUFFIX, "");
+    const parts = segments.split("/");
+    if (parts.at(-1) === "index") parts.pop();
+    const pattern: string[] = [];
+    const path: string[] = [];
+    for (const part of parts) {
+      const param = /^\[(\w+)\]$/.exec(part)?.[1];
+      if (part.includes("[") && !param) {
+        throw new Error(`${file}: a route segment this test cannot read`);
+      }
+      pattern.push(param ? "*" : part);
+      path.push(param ? (PARAM_SAMPLES[param] ?? "x1") : part);
+    }
+
+    for (const limit of limits) {
+      const local = sizeConstants(source).get(limit);
+      const imported = exported.get(limit);
+      if (imported && new Set(imported).size > 1) {
+        throw new Error(`${file}: ${limit} has more than one value`);
+      }
+      const maxBytes = evaluateSize(limit) ?? local ?? imported?.[0];
+      if (maxBytes === undefined) {
+        throw new Error(`${file}: cannot find the value of ${limit}`);
+      }
+      handlers.push({
+        file,
+        pattern: `/api/${pattern.join("/")}`,
+        path: `/api/${path.join("/")}`,
+        maxBytes,
+      });
+    }
+  }
+  return handlers;
+}
+
+describe("every upload handler", () => {
+  const handlers = uploadHandlers();
+
+  it("is found in the source", () => {
+    // The convocatoria, a document's PDF, DOCX import and images, and the
+    // two signed PDFs: fewer means the search broke, not that they went.
+    expect(handlers.length).toBeGreaterThanOrEqual(6);
+    // The limits read from the source are the server's own constants; the
+    // image's, imported here, checks the reading itself.
+    const limitOf = (file: string) =>
+      handlers.find((handler) => handler.file === file)?.maxBytes;
+    expect(
+      limitOf("assemblies/[assembly]/documents/[document]/images.post.ts"),
+    ).toBe(DOCUMENT_IMAGE_MAX_BYTES);
+    expect(
+      limitOf(
+        "assemblies/[assembly]/documents/[document]/signing/signed.post.ts",
+      ),
+    ).toBe(exportedSize("PDF_MAX_BYTES"));
+    expect(
+      limitOf("assemblies/[assembly]/documents/[document]/import.post.ts"),
+    ).toBe(exportedSize("DOCX_MAX_BYTES"));
+  });
+
+  it("still refuses a body over its limit plus 64 KiB itself", () => {
+    const source = readFileSync(
+      join(root, "server/utils/domain/documents.ts"),
+      "utf8",
+    );
+    expect(source).toContain("declared > maxBytes + 64 * 1024");
+  });
+
+  it.each(handlers.map((handler) => [handler.file, handler] as const))(
+    "has a rule of its own above what it accepts: %s",
+    (_file, handler) => {
+      expect(resolveBucket(handler.path)).toBe(handler.pattern);
+      const rules = resolveRules(handler.path);
+      expect(rules.rateLimiter).toMatchObject({
+        tokensPerInterval: 300,
+        interval: 300_000,
+      });
+      // The module refuses a declared length at or over its limit; the
+      // handler accepts one up to its limit plus 64 KiB and answers its own
+      // 413, with the figure, above that.
+      const size = rules.requestSizeLimiter as Record<string, number>;
+      expect(size.maxUploadFileRequestInBytes).toBeGreaterThan(
+        handler.maxBytes + 64 * 1024,
+      );
+    },
+  );
 });
 
 describe("xss validator", () => {

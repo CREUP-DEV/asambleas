@@ -72,6 +72,9 @@ describe("driveFailureKey", () => {
       "assembly.drive.failure.forbidden",
     );
     expect(driveFailureKey("error")).toBe("assembly.drive.failure.error");
+    // A piece the platform could not render: its own sentence, never the
+    // general one that says the copy retries by itself.
+    expect(driveFailureKey("package")).toBe("assembly.drive.failure.package");
     expect(driveFailureKey("something_new")).toBe(
       "assembly.drive.failure.error",
     );

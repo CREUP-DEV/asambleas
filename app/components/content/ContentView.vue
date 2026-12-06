@@ -8,6 +8,7 @@ import {
 } from "~~/shared/utils/content/pageMarks";
 import type { PageMapStart } from "~~/shared/types/api";
 import { headingAtReadingLine, scrollParent } from "~/utils/outline";
+import { CONTENT_LANG, tagUiLabels, uiLanguageTag } from "./-contentLang";
 
 export type ContentViewMode = "plain" | "diff" | "provenance" | "clean";
 
@@ -299,6 +300,10 @@ function decorate(): void {
         element.removeAttribute("aria-label");
       }
     });
+
+  // The text is Spanish (CONTENT_LANG on the root); the words the render
+  // adds in the interface's language say so.
+  tagUiLabels(root, uiLanguageTag(locale.value));
 
   readOutline(root);
   if (props.pages) readViewIds(root);
@@ -781,6 +786,7 @@ defineExpose({
       v-if="html"
       ref="contentEl"
       class="rich-text cx-content"
+      :lang="CONTENT_LANG"
       @click="onClick"
       @keydown="onKeydown"
       v-html="html"

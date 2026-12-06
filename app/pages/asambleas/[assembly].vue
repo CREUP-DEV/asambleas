@@ -227,10 +227,12 @@ current.onLive((events) => {
   }
 });
 
-// The notices («Avisos») read again on an event about a document they come
-// from (watchDocumentIds), or about any for the Mesa (watchAssemblyIds),
-// at most every 30 s (useNotices): only the few accounts concerned, never
-// the whole room on every event.
+// The notices («Avisos») read again on an event that may bring one: about
+// an amendment of the member's (watchAmendmentIds) or to a document it
+// presents, of the types those notices are made of, or one the Mesa is told
+// for the Mesa (liveEventsTouchNotices), at most every 30 s and a random
+// moment up to 10 s later (useNotices): only the few accounts concerned,
+// never the whole room on every event, nor all of them at once.
 const { followLive: followNoticesLive } = useNotices();
 current.onLive((events) =>
   followNoticesLive(events, assembly.value?.id ?? null),

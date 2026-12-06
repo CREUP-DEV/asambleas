@@ -15,6 +15,8 @@ import {
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { useVoteBaseText } from "~/composables/session/useVoteBaseText";
+import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
+import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import { STATUS_BOX } from "~/utils/statusTone";
 
 /**
@@ -171,8 +173,21 @@ const blocked = computed(
     !isSessionFinalVoteReady(vote.value, outcome.value),
 );
 
-/** Leaves the vote for the passage to word. */
-function wordPassage(passage: Passage): void {
+// Counted votes or a roll call under way are not lost by a stray Escape or
+// click outside; the X and «Cancelar» ask first (M-117).
+const { dismissible, onOpenUpdate, discardAllowed } = useDirtyDialog({
+  open,
+  dirty: () => sessionVoteCounted(vote.value),
+  question: () => ({
+    title: t("session.discard.voteTitle"),
+    description: t("session.discard.voteDescription"),
+  }),
+  confirm: session.confirm,
+});
+
+/** Leaves the vote for the passage to word, asking first over counted votes. */
+async function wordPassage(passage: Passage): Promise<void> {
+  if (!(await discardAllowed())) return;
   open.value = false;
   session.openWording(passage);
 }
@@ -222,10 +237,12 @@ async function record(): Promise<void> {
 
 <template>
   <UModal
-    v-model:open="open"
+    :open="open"
+    :dismissible="dismissible"
     :title="t('session.finalVote.title')"
     :description="document?.title"
     :ui="{ content: 'sm:max-w-2xl' }"
+    @update:open="onOpenUpdate"
   >
     <template #body>
       <form

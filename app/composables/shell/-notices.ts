@@ -6,6 +6,12 @@
  * The "-" prefix keeps Nuxt from registering this module (and its test) as
  * a composable; import it explicitly.
  */
+import {
+  NOTICE_AUTHOR_EVENT_TYPES,
+  NOTICE_MESA_EVENT_TYPES,
+  NOTICE_PRESENTER_EVENT_TYPES,
+  NOTICE_WATCH_EVENT_TYPES,
+} from "~~/shared/constants/notices";
 import type { LiveEventDto, MeNoticesDto } from "~~/shared/types/api";
 import {
   countNewNotices,
@@ -22,6 +28,13 @@ import {
 export const NOTICES_REFRESH_MS = 30_000;
 
 /**
+ * A read a live event asks for waits a random moment up to this long, so
+ * the accounts one event concerns (a vote, a `poll` after the stream came
+ * back) do not all read at the same second.
+ */
+export const NOTICES_JITTER_MS = 10_000;
+
+/**
  * The document a live event is about: its `documentId`, or the event's own
  * entity for a document event, which may not carry it. Null when the event
  * names none.
@@ -35,17 +48,63 @@ export function liveEventDocumentId(event: LiveEventDto): string | null {
 export interface NoticeWatch {
   /** MeNoticesDto.watchDocumentIds. */
   documentIds: readonly string[];
-  /** MeNoticesDto.watchAssemblyIds: the Mesa's, where any event counts. */
+  /** MeNoticesDto.watchAssemblyIds: the Mesa's. */
   assemblyIds: readonly string[];
+  /**
+   * MeNoticesDto.watchPresentedDocumentIds: the documents where an event
+   * about any amendment counts. With `amendmentIds` only.
+   */
+  presentedDocumentIds?: readonly string[];
+  /**
+   * MeNoticesDto.watchAmendmentIds: the other amendments whose events
+   * count. Absent from a list read before it, and then every amendment
+   * event of a watched document counts.
+   */
+  amendmentIds?: readonly string[];
 }
+
+/** The NoticeWatch of a list read (MeNoticesDto), or of none. */
+export function noticeWatchOf(
+  list: {
+    watchDocumentIds?: readonly string[];
+    watchAssemblyIds?: readonly string[];
+    watchPresentedDocumentIds?: readonly string[];
+    watchAmendmentIds?: readonly string[];
+  } | null,
+): NoticeWatch {
+  const documentIds = list?.watchDocumentIds ?? [];
+  return {
+    documentIds,
+    // Absent from a list read before the Mesa's notices.
+    assemblyIds: list?.watchAssemblyIds ?? [],
+    ...(list?.watchAmendmentIds
+      ? {
+          amendmentIds: list.watchAmendmentIds,
+          presentedDocumentIds: list.watchPresentedDocumentIds ?? documentIds,
+        }
+      : {}),
+  };
+}
+
+const has = (types: readonly string[], type: string) => types.includes(type);
 
 /**
  * Whether a batch of the hub's live events (of the assembly `assemblyId`)
- * may bring the account a new notice: a `poll` (the stream missed
- * changes), or a document or amendment event about one of the documents its
- * notices come from (MeNoticesDto.watchDocumentIds), or about any document
- * of an assembly the Mesa's notices cover (watchAssemblyIds). An amendment
- * event that names no document counts, since it cannot be ruled out. With
+ * may bring the account a new notice, or end one: a `poll` (the stream
+ * missed changes); a document event about one of the documents its notices
+ * come from (MeNoticesDto.watchDocumentIds); or an amendment event of a
+ * type that may (shared/constants/notices.ts):
+ * - in an assembly the Mesa's notices cover (watchAssemblyIds), of the
+ *   types the Mesa is told (NOTICE_MESA_EVENT_TYPES), on any document;
+ * - about an amendment of watchAmendmentIds (the member's own and the
+ *   transactionals over them), of the types their authors are told;
+ * - on a document the member presents (watchPresentedDocumentIds), of the
+ *   types its presenters are told;
+ * - on another watched document, one that may add an amendment to the
+ *   watched ones (NOTICE_WATCH_EVENT_TYPES: a transactional presented).
+ * An amendment event that names no document counts wherever its document
+ * could. A list read before watchAmendmentIds counts every document or
+ * amendment event of a watched document, or of the Mesa's assembly. With
  * nothing watched, nothing counts.
  */
 export function liveEventsTouchNotices(
@@ -53,22 +112,39 @@ export function liveEventsTouchNotices(
   watch: NoticeWatch,
   assemblyId: string | null = null,
 ): boolean {
-  const everything =
-    assemblyId !== null && watch.assemblyIds.includes(assemblyId);
+  const mesa = assemblyId !== null && watch.assemblyIds.includes(assemblyId);
   // Nothing watched: no notice can come (the account has no member and does
   // not moderate, or it presents and wrote nothing in these assemblies).
-  if (events.length === 0 || (!everything && watch.documentIds.length === 0)) {
+  if (events.length === 0 || (!mesa && watch.documentIds.length === 0)) {
     return false;
   }
   const watched = new Set(watch.documentIds);
+  const amendmentIds = watch.amendmentIds ? new Set(watch.amendmentIds) : null;
+  const presented = new Set(watch.presentedDocumentIds ?? watch.documentIds);
+  // On a document of `ids`, or on any when the event names none.
+  const onDocument = (documentId: string | null, ids: Set<string>) =>
+    documentId === null ? ids.size > 0 : ids.has(documentId);
   return events.some((event) => {
     if (event.type === "poll") return true;
     if (event.entityType !== "document" && event.entityType !== "amendment") {
       return false;
     }
-    if (everything) return true;
     const documentId = liveEventDocumentId(event);
-    return documentId === null ? true : watched.has(documentId);
+    if (amendmentIds === null) {
+      return mesa || documentId === null || watched.has(documentId);
+    }
+    if (event.entityType === "document") {
+      return documentId !== null && watched.has(documentId);
+    }
+    return (
+      (mesa && has(NOTICE_MESA_EVENT_TYPES, event.type)) ||
+      (amendmentIds.has(event.entityId) &&
+        has(NOTICE_AUTHOR_EVENT_TYPES, event.type)) ||
+      (has(NOTICE_PRESENTER_EVENT_TYPES, event.type) &&
+        onDocument(documentId, presented)) ||
+      (has(NOTICE_WATCH_EVENT_TYPES, event.type) &&
+        onDocument(documentId, watched))
+    );
   });
 }
 
@@ -83,6 +159,10 @@ export interface NoticeRefresherOptions {
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
   intervalMs?: number;
+  /** The longest wait a live event adds (NOTICES_JITTER_MS). */
+  jitterMs?: number;
+  /** A number in [0, 1) that picks that wait; Math.random by default. */
+  random?: () => number;
 }
 
 export interface NoticeRefresher {
@@ -96,8 +176,9 @@ export interface NoticeRefresher {
   /**
    * A batch of the hub's live events, of the assembly `assemblyId`:
    * nothing unless it concerns the notices (liveEventsTouchNotices); then
-   * reads now, or once at the end of the interval, so the change is never
-   * lost.
+   * reads once, a random moment up to `jitterMs` after now or after the
+   * end of the interval, so the change is never lost and the accounts it
+   * concerns do not all read at once.
    */
   live: (events: readonly LiveEventDto[], assemblyId?: string | null) => void;
   /** Reads now, whatever the interval. */
@@ -108,8 +189,8 @@ export interface NoticeRefresher {
 
 /**
  * The one schedule of the notices' reads: at most one every `intervalMs`,
- * one at a time, with no timer but the one that ends an interval a live
- * event fell in.
+ * one at a time, with no timer but the one a live event set. A request or
+ * a forced read never waits for the jitter: the panel opens at once.
  */
 export function createNoticeRefresher(
   options: NoticeRefresherOptions,
@@ -121,6 +202,8 @@ export function createNoticeRefresher(
     options.clearTimer ??
     ((timer: unknown) => clearTimeout(timer as ReturnType<typeof setTimeout>));
   const interval = options.intervalMs ?? NOTICES_REFRESH_MS;
+  const jitter = options.jitterMs ?? NOTICES_JITTER_MS;
+  const random = options.random ?? Math.random;
   let lastAt: number | null = null;
   let inFlight: Promise<void> | null = null;
   let trailing: unknown = null;
@@ -157,12 +240,12 @@ export function createNoticeRefresher(
     },
     live(events, assemblyId = null) {
       if (!liveEventsTouchNotices(events, options.watch(), assemblyId)) return;
-      const ms = wait();
+      if (trailing !== null) return;
+      const ms = wait() + Math.floor(random() * jitter);
       if (ms === 0) {
         void start();
         return;
       }
-      if (trailing !== null) return;
       trailing = setTimer(() => {
         trailing = null;
         void start();

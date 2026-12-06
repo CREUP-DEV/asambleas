@@ -310,10 +310,25 @@ export interface MeNoticesDto {
   /**
    * The assemblies where any amendment may bring a notice: every one the
    * notices cover, for an account with the Mesa's scope (session:moderate);
-   * empty otherwise. Inside one of them, any document or amendment event
-   * reads the notices again (still at most every 30 s).
+   * empty otherwise. Inside one of them, an amendment event of the types the
+   * Mesa is told (NOTICE_MESA_EVENT_TYPES) reads the notices again (still at
+   * most every 30 s).
    */
   watchAssemblyIds: string[];
+  /**
+   * The documents the member presents (main or co-presenter): inside an
+   * assembly, an event about any amendment to them, of the types their
+   * presenters are told (NOTICE_PRESENTER_EVENT_TYPES), reads the notices
+   * again. On the other documents of watchDocumentIds only the amendments
+   * of watchAmendmentIds do (shared/constants/notices.ts).
+   */
+  watchPresentedDocumentIds: string[];
+  /**
+   * The amendments the member wrote and the transactionals over them: an
+   * event about one of them, of the types their authors are told
+   * (NOTICE_AUTHOR_EVENT_TYPES), reads the notices again.
+   */
+  watchAmendmentIds: string[];
 }
 
 /** PUT /api/me/notices/seen: the newest notice the panel showed. */

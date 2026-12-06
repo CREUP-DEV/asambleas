@@ -51,14 +51,18 @@ const PREBUILD_LOCALE: ExportLocale = "es";
 
 /**
  * Changes that never touch what the package shows: the session's live
- * state, speaking turns, headcounts, the control sheet and the room.
+ * state, speaking turns, headcounts, the control sheet, the room and the
+ * projection. At least those the copy in Drive skips
+ * (DRIVE_IGNORED_ENTITIES): a change that schedules a build ahead also
+ * queues the copy's sync after it.
  */
-const IGNORED_ENTITIES = new Set([
+export const PACKAGE_IGNORED_ENTITIES: ReadonlySet<string> = new Set([
   "live",
   "speakers",
   "headcount",
   "control_sheet",
   "seating",
+  "projection",
 ]);
 
 export function packageKey(
@@ -71,6 +75,7 @@ export function packageKey(
 
 interface CachedSource {
   source: PackageSource | null;
+  /** When its load began: it holds whatever was committed by then. */
   at: number;
   generation: number;
 }
@@ -88,22 +93,29 @@ const QUEUED_TTL_MS = 30 * 60_000;
 const failures = new Set<string>();
 const prebuildTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** What the package shows now, from the cache while fresh. */
+/**
+ * What the package shows now, from the cache while fresh. `loadedSince`
+ * (ms): a source loaded before then is read again, so it holds everything
+ * committed by that time.
+ */
 async function currentSource(
   assemblyId: string,
+  loadedSince = 0,
 ): Promise<PackageSource | null> {
   const generation = generations.get(assemblyId) ?? 0;
   const cached = sources.get(assemblyId);
   if (
     cached &&
     cached.generation === generation &&
-    Date.now() - cached.at < PLAN_TTL_MS
+    Date.now() - cached.at < PLAN_TTL_MS &&
+    cached.at >= loadedSince
   ) {
     return cached.source;
   }
+  const at = Date.now();
   const source = await loadPackageSource(assemblyId);
   if ((generations.get(assemblyId) ?? 0) === generation) {
-    sources.set(assemblyId, { source, at: Date.now(), generation });
+    sources.set(assemblyId, { source, at, generation });
   }
   return source;
 }
@@ -113,8 +125,9 @@ async function currentPlanned(
   assemblyId: string,
   locale: ExportLocale,
   format: PackageFormat,
+  loadedSince = 0,
 ): Promise<{ plan: PackagePlan; source: PackageSource } | null> {
-  const source = await currentSource(assemblyId);
+  const source = await currentSource(assemblyId, loadedSince);
   if (!source) return null;
   const key = packageKey(assemblyId, locale, format);
   const cached = plans.get(key);
@@ -135,9 +148,26 @@ async function currentPlan(
   return (await currentPlanned(assemblyId, locale, format))?.plan ?? null;
 }
 
+/**
+ * The package as the current public state plans it, through this cache
+ * (the copy in Drive): read from the database again unless the cached
+ * state was loaded at `loadedSince` (ms) or later, so a copy that says it
+ * is up to date to a moment has read everything committed by then, even
+ * while the live hub reconnects and misses a change. The status read in
+ * the same run then plans from it instead of loading the state again.
+ */
+export function currentPackagePlan(
+  assemblyId: string,
+  locale: ExportLocale,
+  format: PackageFormat,
+  loadedSince: number,
+): Promise<{ plan: PackagePlan; source: PackageSource } | null> {
+  return currentPlanned(assemblyId, locale, format, loadedSince);
+}
+
 /** A change in the assembly: plans are read again, and a build ahead waits. */
 export function onPackageLiveMessage(message: LiveMessage): void {
-  if (IGNORED_ENTITIES.has(message.entityType)) return;
+  if (PACKAGE_IGNORED_ENTITIES.has(message.entityType)) return;
   if (message.type === "live_changed") return;
   generations.set(
     message.assemblyId,
@@ -171,6 +201,15 @@ async function prebuild(assemblyId: string): Promise<void> {
       justified: true,
     });
   }
+}
+
+/**
+ * Whether a build ahead is waiting for the assembly's changes to settle:
+ * it queues the Spanish justified variants then, so the copy in Drive does
+ * not ask for one now.
+ */
+export function packagePrebuildScheduled(assemblyId: string): boolean {
+  return prebuildTimers.has(assemblyId);
 }
 
 export function stopPackagePrebuilds(): void {

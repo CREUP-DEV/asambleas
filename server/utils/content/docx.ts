@@ -34,7 +34,7 @@ import { prepareImportedHtml } from "./docxHtml";
  * tables and highlighting.
  */
 
-export const DOCX_MAX_BYTES = 15 * 1024 * 1024;
+export { DOCX_MAX_BYTES } from "~~/shared/constants/uploads";
 
 /**
  * Ceilings for one import. Two things make a small upload expensive:

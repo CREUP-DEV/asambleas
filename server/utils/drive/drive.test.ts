@@ -1693,6 +1693,45 @@ describe("syncDrive", () => {
     expect(api.calls).not.toContain("upload:80AGO_ODD_202611.pdf");
   });
 
+  it("leaves a file already in Drive as it is while its new piece is missing, never retired", async () => {
+    const { api, documentation, run } = setup();
+    await run(drivePlan());
+    const slot = "document:doc1:base:pdf";
+    const before = [...api.files.values()].find(
+      (file) => file.appProperties[PROPERTY_SLOT] === slot,
+    )!;
+    const place = [...before.parents];
+    const content = api.contents.get(before.id);
+    const mark = before.appProperties[PROPERTY_KEY];
+    // A new version whose PDF the package failed to render.
+    const changed = drivePlan(
+      source({ documents: [document({ baseVersionId: "v-2" })] }),
+    );
+    api.calls = [];
+    const result = await run(changed, { missing: [slot] });
+    expect(result.operations).toContainEqual({
+      kind: "missing",
+      slot,
+      name: before.name,
+    });
+    expect(
+      result.operations.filter(
+        (op) => op.slot === slot && op.kind !== "missing",
+      ),
+    ).toEqual([]);
+    // The pieces that did render (the DOCX) are copied meanwhile.
+    expect(result.summary).toMatchObject({ retired: 0, foldersRetired: 0 });
+    const after = api.files.get(before.id)!;
+    expect(after.trashed).toBeFalsy();
+    expect(after.parents).toEqual(place);
+    expect(api.contents.get(before.id)).toBe(content);
+    expect(after.appProperties[PROPERTY_KEY]).toBe(mark);
+    expect(api.tree(documentation.id).join("\n")).not.toContain(
+      RETIRED_FOLDER_NAME,
+    );
+    expect(api.calls.filter((call) => call.includes(before.name))).toEqual([]);
+  });
+
   it("only reads in a dry run, and answers what it would do", async () => {
     const { api, store, run } = setup();
     const before = api.files.size;

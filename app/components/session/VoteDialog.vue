@@ -9,6 +9,8 @@ import {
 } from "~/composables/session/sessionModel";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
+import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
+import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import { statusLabelKey } from "~/utils/statusColors";
 
 /**
@@ -96,6 +98,18 @@ const announce = computed<LiveTallyAnnounce | null>(() =>
 const saving = computed(() =>
   amendment.value ? Boolean(session.busy.value[amendment.value.id]) : false,
 );
+// Counted votes or a roll call under way are not lost by a stray Escape or
+// click outside; the X and «Cancelar» ask first (M-117). Once decided from
+// elsewhere the count has already gone, so the form closes without asking.
+const { dismissible, onOpenUpdate } = useDirtyDialog({
+  open,
+  dirty: () => !decided.value && sessionVoteCounted(vote.value),
+  question: () => ({
+    title: t("session.discard.voteTitle"),
+    description: t("session.discard.voteDescription"),
+  }),
+  confirm: session.confirm,
+});
 
 async function submit(): Promise<void> {
   if (!amendment.value || blocked.value || decided.value) return;
@@ -114,7 +128,8 @@ async function submit(): Promise<void> {
 
 <template>
   <UModal
-    v-model:open="open"
+    :open="open"
+    :dismissible="dismissible"
     :title="
       t('session.vote.title', {
         code: amendment ? session.label(amendment.id) : '',
@@ -122,6 +137,7 @@ async function submit(): Promise<void> {
     "
     :description="description"
     :ui="{ content: 'sm:max-w-2xl' }"
+    @update:open="onOpenUpdate"
   >
     <template #body>
       <UAlert

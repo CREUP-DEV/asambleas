@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 import type { DocumentDto } from "~~/shared/types/api";
 
 /**
@@ -28,8 +29,6 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const toast = useToast();
 const { send, notifyError, errorStatus, isConflict } = useApi();
-
-const PDF_MAX_BYTES = 20 * 1024 * 1024;
 
 const file = ref<File | null>(null);
 const uploading = ref(false);

@@ -3082,19 +3082,19 @@ export async function recordFinalVote(
     body.project !== false &&
     canModerate(actor) &&
     options.controlsProjection === true;
-  // The members present come from the Mesa's latest headcount unless typed.
-  const based = await withHeadcount(
-    assembly.id,
-    body.vote,
-    assemblySettings(assembly),
-  );
-  const vote = based.vote;
 
   await db.transaction(async (tx) => {
     // The projection shows the vote: assembly before document ("Row locks").
-    // The session is still open under that lock (a suspension waits).
+    // The session is still open under that lock (a suspension waits), and
+    // the latest headcount is read under it: a headcount write waits.
     const lockedAssembly = await shareLockAssembly(tx, assembly.id);
-    assertSessionOpen(lockedAssembly?.status);
+    if (!lockedAssembly) fail(404, "Asamblea no encontrada");
+    assertSessionOpen(lockedAssembly.status);
+    // The settings are read under the same lock: a settings write waits.
+    const settings = assemblySettings(lockedAssembly);
+    // The members present come from the Mesa's latest headcount unless typed.
+    const based = await withHeadcount(assembly.id, body.vote, settings, tx);
+    const vote = based.vote;
     const document = await lockDocument(tx, ctx.document.id);
     if (document.status !== "published")
       fail(409, "El documento no está publicado");
@@ -3102,11 +3102,7 @@ export async function recordFinalVote(
     if (document.finalVoteId) fail(409, "El documento ya se ha votado");
 
     const majority = vote.majority ?? document.majority;
-    const result = evaluateFinalVote(
-      vote,
-      majority,
-      assemblySettings(assembly),
-    );
+    const result = evaluateFinalVote(vote, majority, settings);
 
     const rows = await tx
       .select({
@@ -3643,7 +3639,7 @@ export async function readUploadedFile(
   };
 }
 
-export const PDF_MAX_BYTES = 20 * 1024 * 1024;
+export { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 const PDF_MIME_TYPES = ["application/pdf"];
 
 /** Public path of stored PDFs, served by /api/uploads/documents/[filename]. */
