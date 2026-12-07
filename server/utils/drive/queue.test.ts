@@ -23,11 +23,16 @@ vi.mock("../core/logger", () => ({
   logWarn: vi.fn(),
 }));
 vi.mock("./config", () => ({ readDriveConfig: () => config.value }));
-vi.mock("./service", () => ({
-  DRIVE_IGNORED_ENTITIES: [],
-  recordDriveFailure,
-  runDriveSync,
-}));
+vi.mock("./service", async () => {
+  const { sql } = await import("drizzle-orm");
+  return {
+    // A stand-in for the shared predicate (service.test.ts renders it).
+    DRIVE_COPY_WRITTEN: sql`(copy written)`,
+    DRIVE_IGNORED_ENTITIES: [],
+    recordDriveFailure,
+    runDriveSync,
+  };
+});
 
 const { DriveError } = await import("./client");
 const { PREBUILD_DELAY_MS } = await import("../export/package/prebuild");
@@ -246,13 +251,14 @@ describe("enqueueDriveSync", () => {
 });
 
 describe("assembliesBehind", () => {
-  it("never reads a draft no sync ran for as behind, nor a draft for having no syncedAt", async () => {
+  it("never reads a draft the copy never wrote for as behind, nor a draft for having no syncedAt", async () => {
     execute.mockResolvedValueOnce({ rows: [{ assembly_id: "a1" }] });
     await expect(assembliesBehind()).resolves.toEqual(["a1"]);
     const query = rendered(execute.mock.calls.at(-1)![0]);
     expect(query).toContain("join assemblies a on a.id = d.assembly_id");
+    // The predicate isRetraction and the deletion read too.
     expect(query).toContain(
-      "where not (a.status = 'draft' and d.last_attempt_at is null)",
+      "where not (a.status = 'draft' and not (copy written))",
     );
     expect(query).toContain("(d.synced_at is null and a.status <> 'draft')");
     expect(query).toContain("or d.failures > 0");

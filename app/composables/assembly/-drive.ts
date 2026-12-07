@@ -33,8 +33,9 @@ import type {
  * - `unbound`: no folder yet;
  * - `failing`: the last syncs failed (failures in a row);
  * - `draft`: bound, but a draft publishes nothing, so nothing is copied;
- * - `draftRetired`: back in draft after a sync ran (`lastAttemptAt`): what
- *   was copied goes to «Retirados» until it is convened again;
+ * - `draftRetired`: back in draft once the copy may have written into its
+ *   folder (`copyWritten`, the server's): what was copied goes to
+ *   «Retirados» until it is convened again;
  * - `first`: bound, its first copy still to finish;
  * - `synced`: the last sync finished (`syncedAt`), whatever changed since.
  * Null without the server's Drive account: nothing is said.
@@ -50,14 +51,14 @@ export type DriveLineState =
 export function driveLineState(
   drive: Pick<
     AssemblyDriveDto,
-    "configured" | "bound" | "failures" | "syncedAt" | "lastAttemptAt"
+    "configured" | "bound" | "failures" | "syncedAt" | "copyWritten"
   >,
   status: AssemblyStatus,
 ): DriveLineState | null {
   if (!drive.configured) return null;
   if (!drive.bound) return "unbound";
   if (drive.failures > 0) return "failing";
-  if (status === "draft") return drive.lastAttemptAt ? "draftRetired" : "draft";
+  if (status === "draft") return drive.copyWritten ? "draftRetired" : "draft";
   if (!drive.syncedAt) return "first";
   return "synced";
 }
@@ -69,7 +70,7 @@ export function driveLineState(
 export function driveLineOnOverview(
   drive: Pick<
     AssemblyDriveDto,
-    "configured" | "bound" | "failures" | "syncedAt" | "lastAttemptAt"
+    "configured" | "bound" | "failures" | "syncedAt" | "copyWritten"
   >,
   status: AssemblyStatus,
 ): boolean {

@@ -17,6 +17,7 @@ import {
   driveAssemblies,
   driveFolders,
   driveItems,
+  driveWrittenRoots,
   events,
 } from "../../db/schema";
 import {
@@ -190,6 +191,16 @@ function syncStore(assemblyId: string, rootFolderId: string): DriveSyncStore {
     },
     async save(binding) {
       await db.transaction(async (tx) => {
+        // The assembly's row first, as markWritten and the deletion take
+        // it: the folder's row checks its foreign key on the assembly
+        // (KEY SHARE), so taking the binding before it would wait on a
+        // deletion that waits on the binding (its cascade).
+        const [assembly] = await tx
+          .select({ id: assemblies.id })
+          .from(assemblies)
+          .where(eq(assemblies.id, assemblyId))
+          .for("key share");
+        if (!assembly) throw new DriveSyncAborted();
         const [bound] = await tx
           .select({ root: driveAssemblies.rootFolderId })
           .from(driveAssemblies)
@@ -244,7 +255,67 @@ function syncStore(assemblyId: string, rootFolderId: string): DriveSyncStore {
     async forgetItems(fileIds) {
       await forgetDriveItems(assemblyId, fileIds);
     },
+    async markWritten() {
+      await db.transaction(async (tx) => {
+        // The assembly's row first, as its deletion takes it (FOR UPDATE,
+        // index.delete.ts) before the binding goes with it: a deletion
+        // under way keeps this waiting and then finds nothing, and one
+        // after it reads the row this commits (driveRetractionPending).
+        const [assembly] = await tx
+          .select({ id: assemblies.id })
+          .from(assemblies)
+          .where(eq(assemblies.id, assemblyId))
+          .for("key share");
+        if (!assembly) throw new DriveSyncAborted();
+        const [bound] = await tx
+          .select({ root: driveAssemblies.rootFolderId })
+          .from(driveAssemblies)
+          .where(eq(driveAssemblies.assemblyId, assemblyId))
+          .for("share");
+        if (bound?.root !== rootFolderId) throw new DriveSyncAborted();
+        await tx
+          .insert(driveWrittenRoots)
+          .values({ assemblyId, rootFolderId })
+          .onConflictDoNothing();
+      });
+    },
   };
+}
+
+/**
+ * Whether the copy may have written into the binding's folder: a sync ran
+ * (or failed) for it (`last_attempt_at`, which the previous release still
+ * sets after a rollback), or one began writing there
+ * (drive_written_roots, recorded before its first write and kept across
+ * «Dejar de copiar»). `d` is the drive_assemblies row. The one test the
+ * retraction (isRetraction), the deletion's check (driveRetractionPending),
+ * the hourly check (assembliesBehind) and the panel (`copyWritten`) read.
+ */
+export const DRIVE_COPY_WRITTEN = sql`(d.last_attempt_at is not null or exists (
+  select 1 from drive_written_roots w
+  where w.assembly_id = d.assembly_id and w.root_folder_id = d.root_folder_id
+))`;
+
+/**
+ * Once per boot (server/plugins/drive-written-roots.ts), what migration
+ * 0071 did: every binding a sync ran (or failed) for (`last_attempt_at`)
+ * gets its folder in drive_written_roots. The previous release sets
+ * `last_attempt_at` but never writes that table, so a binding it synced
+ * first (while a deploy applies the migrations with the old container still
+ * serving, or after `scripts/rollback.sh --force`) would lose that its copy
+ * wrote there once «Dejar de copiar» drops the binding. Running it again
+ * changes nothing. Returns how many folders it recorded.
+ */
+export async function backfillDriveWrittenRoots(): Promise<number> {
+  const result = await db.execute(sql`
+    insert into drive_written_roots (assembly_id, root_folder_id)
+    select assembly_id, root_folder_id from drive_assemblies
+    where last_attempt_at is not null
+    on conflict do nothing
+  `);
+  const recorded = result.rowCount ?? 0;
+  if (recorded > 0) logInfo("drive.written_backfill", { folders: recorded });
+  return recorded;
 }
 
 /**
@@ -422,22 +493,25 @@ const EMPTY_DRIVE_PLAN: DrivePlan = { folders: [], files: [] };
 
 /**
  * Whether a package plan that came back null is a retraction: the assembly
- * read explicitly as a draft, and a sync ran (or failed) for this binding
- * before (`lastAttemptAt`, which a bind to another folder resets), so
- * something of the copy may be in its folders. Never only
- * because the plan is null (gone, or any other reason): that would retire
- * a whole copy.
+ * read explicitly as a draft, and the copy may have written into this
+ * binding's folder (DRIVE_COPY_WRITTEN: a sync ran or failed for it, or one
+ * began writing there, also before a «Dejar de copiar» and the same folder
+ * bound again). Never only because the plan is null (gone, or any other
+ * reason): that would retire a whole copy.
  */
 async function isRetraction(
   assemblyId: string,
-  binding: { lastAttemptAt: Date | null },
+  binding: { rootFolderId: string },
 ): Promise<boolean> {
-  if (binding.lastAttemptAt === null) return false;
-  const [row] = await db
-    .select({ status: assemblies.status })
-    .from(assemblies)
-    .where(eq(assemblies.id, assemblyId));
-  return row?.status === "draft";
+  const rows = await db.execute<{ status: string; written: boolean }>(sql`
+    select a.status, ${DRIVE_COPY_WRITTEN} as written
+    from drive_assemblies d
+    join assemblies a on a.id = d.assembly_id
+    where d.assembly_id = ${assemblyId}
+      and d.root_folder_id = ${binding.rootFolderId}
+  `);
+  const row = rows.rows[0];
+  return row?.status === "draft" && row.written === true;
 }
 
 async function syncBound(
@@ -634,25 +708,30 @@ export async function recordDriveFailure(
 }
 
 /**
- * Whether a bound draft's retraction has not run yet: a sync ran for this
- * binding (`last_attempt_at`, reset by a bind to another folder), and no
- * complete one since its latest move into draft (its `assembly_status_changed`
- * event to `draft` after `synced_through`, which a complete sync moves to
- * at least that event). Deleting it then would leave its files in place
- * under an assembly that no longer exists. Only that move counts: an edit
- * to the draft after its retraction publishes nothing, so it never blocks
- * the deletion, and a draft never convened has no such event. False
- * without the configuration or a binding.
+ * Whether a bound draft's retraction has not run yet: the copy may have
+ * written into the binding's folder (DRIVE_COPY_WRITTEN, the test
+ * isRetraction reads, so the retraction that clears this always runs), and
+ * no complete sync since its latest move into draft (its
+ * `assembly_status_changed` event to `draft` after `synced_through`, which
+ * a complete sync moves to at least that event). Deleting it then would
+ * leave its files in place under an assembly that no longer exists. Only
+ * that move counts: an edit to the draft after its retraction publishes
+ * nothing, so it never blocks the deletion, and a draft never convened has
+ * no such event. False without the configuration or a binding. The
+ * deletion reads it in its transaction, with the assembly's row locked
+ * (`executor`), so a sync that starts writing meanwhile is either seen
+ * here or finds the assembly gone before it writes (markWritten).
  */
 export async function driveRetractionPending(
   assemblyId: string,
+  executor: typeof db | Tx = db,
 ): Promise<boolean> {
   if (!readDriveConfig()) return false;
-  const rows = await db.execute<{ pending: boolean }>(sql`
+  const rows = await executor.execute<{ pending: boolean }>(sql`
     select exists (
       select 1 from drive_assemblies d
       where d.assembly_id = ${assemblyId}
-        and d.last_attempt_at is not null
+        and ${DRIVE_COPY_WRITTEN}
         and exists (
           select 1 from events e
           where e.assembly_id = d.assembly_id
@@ -689,6 +768,15 @@ export async function loadAssemblyDrive(
           ),
         )
     : [];
+  const copyWritten = binding
+    ? (
+        await db.execute<{ written: boolean }>(sql`
+          select ${DRIVE_COPY_WRITTEN} as written
+          from drive_assemblies d
+          where d.assembly_id = ${assemblyId}
+        `)
+      ).rows[0]?.written === true
+    : false;
   return {
     configured: readDriveConfig() !== null,
     bound: binding !== null,
@@ -697,6 +785,7 @@ export async function loadAssemblyDrive(
     boundAt: binding?.boundAt.toISOString() ?? null,
     syncedAt: binding?.syncedAt?.toISOString() ?? null,
     lastAttemptAt: binding?.lastAttemptAt?.toISOString() ?? null,
+    copyWritten,
     lastError: (binding?.lastError as DriveFailureCode | null) ?? null,
     failures: binding?.failures ?? 0,
     failingSince: binding?.failingSince?.toISOString() ?? null,
@@ -967,8 +1056,9 @@ async function bindFolder(
             ...values,
             ...(previous.rootFolderId !== folderId
               ? {
-                  // A new folder starts never synced: nothing of the copy is
-                  // in it, so a draft has nothing there to retract.
+                  // Another folder starts never synced. Whether the copy
+                  // wrote there before (bound to it once) is
+                  // drive_written_roots' to say, never these columns'.
                   syncedAt: null,
                   syncedThrough: null,
                   lastAttemptAt: null,

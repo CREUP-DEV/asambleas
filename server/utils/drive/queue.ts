@@ -12,6 +12,7 @@ import { readDriveConfig } from "./config";
 import { DriveError } from "./client";
 import { DriveSyncAborted } from "./sync";
 import {
+  DRIVE_COPY_WRITTEN,
   DRIVE_IGNORED_ENTITIES,
   recordDriveFailure,
   runDriveSync,
@@ -185,10 +186,12 @@ export function stopDriveKicks(): void {
 // Hourly check --------------------------------------------------------------------
 
 /**
- * The bound assemblies whose copy may be behind. A draft no sync ran for
- * has nothing in Drive to copy or retire: convening it emits the event
- * that queues its first sync. One copied before is behind until its copy
- * is retired (its events after syncedThrough), never only for having no
+ * The bound assemblies whose copy may be behind. A draft the copy never
+ * wrote for in its folder (DRIVE_COPY_WRITTEN) has nothing in Drive to
+ * copy or retire: convening it emits the event that queues its first sync.
+ * One written for before (a sync ran or failed, or one began writing, also
+ * before the same folder was bound again) is behind until its copy is
+ * retired (its events after syncedThrough), never only for having no
  * syncedAt, which a retraction leaves as it was.
  */
 export async function assembliesBehind(): Promise<string[]> {
@@ -200,7 +203,7 @@ export async function assembliesBehind(): Promise<string[]> {
     select d.assembly_id
     from drive_assemblies d
     join assemblies a on a.id = d.assembly_id
-    where not (a.status = 'draft' and d.last_attempt_at is null)
+    where not (a.status = 'draft' and not ${DRIVE_COPY_WRITTEN})
     and (
       (d.synced_at is null and a.status <> 'draft')
       or d.failures > 0

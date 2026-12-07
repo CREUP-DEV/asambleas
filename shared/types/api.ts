@@ -4170,6 +4170,13 @@ export interface AssemblyDriveDto {
   boundAt: IsoDate | null;
   syncedAt: IsoDate | null;
   lastAttemptAt: IsoDate | null;
+  /**
+   * Whether the copy may have written into the bound folder: a sync ran or
+   * failed for it, or one began writing there, also before «Dejar de
+   * copiar» and the same folder bound again (the server's
+   * DRIVE_COPY_WRITTEN). A draft with it has its copy retired.
+   */
+  copyWritten: boolean;
   lastError: DriveFailureCode | null;
   failures: number;
   failingSince: IsoDate | null;

@@ -67,12 +67,21 @@ async function deletedAssemblyTrace(tx: Executor, assemblyId: string) {
 }
 
 /**
+ * Leaves the deletion's transaction, rolled back, when its copy in Drive
+ * still has to retire the assembly's documents.
+ */
+class DriveCopyPending extends Error {}
+
+/**
  * Deletes a draft assembly with everything it holds. The audit row
  * `assembly.delete` keeps a summary, the counts and a compact copy of its
  * history (deletedAssemblyTrace). 409 `drive_copy_pending` while its copy
- * in Drive has not retired its documents (driveRetractionPending): the
+ * in Drive has not retired its documents (driveRetractionPending, read in
+ * the transaction with the assembly's row locked: a sync that starts
+ * writing to its folder takes that row too, before its first write, so it
+ * is either seen there or finds the assembly gone); after the rollback the
  * request asks for that sync now, never calls Google itself (503 when it
- * could not be queued); once it ran, or the copy is stopped («Dejar de
+ * could not be queued). Once it ran, or the copy is stopped («Dejar de
  * copiar»), the deletion goes ahead.
  */
 export default defineEventHandler(async (event): Promise<{ success: true }> => {
@@ -84,19 +93,6 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
       message: "Solo se pueden eliminar asambleas en borrador",
     });
   }
-  if (await driveRetractionPending(assembly.id)) {
-    // The 409 says the sync was asked for: when it could not be, the
-    // generic error, as «Sincronizar ahora» answers.
-    if (!(await requestDriveSyncNow(assembly.id))) {
-      fail(503, "No se ha podido pedir la copia en Drive");
-    }
-    fail(
-      409,
-      "La copia en Drive aún tiene que retirar los documentos de esta asamblea",
-      { reason: DRIVE_COPY_PENDING_REASON },
-    );
-  }
-
   // Its room's cached images go with it (the rows cascade).
   const [seating] = await db
     .select({ id: seatingPlans.id })
@@ -105,6 +101,16 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
 
   try {
     await db.transaction(async (tx) => {
+      // The row first (FOR UPDATE, which a sync's KEY SHARE waits for), then
+      // the copy's state as committed by then.
+      await tx
+        .select({ id: assemblies.id })
+        .from(assemblies)
+        .where(eq(assemblies.id, assembly.id))
+        .for("update");
+      if (await driveRetractionPending(assembly.id, tx)) {
+        throw new DriveCopyPending();
+      }
       // Notify first: the event row needs the assembly and goes away with it,
       // but the notification still reaches open streams on commit.
       await recordEvent(tx, {
@@ -152,6 +158,18 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
     await removeAssemblyPackages(assembly.id);
     return { success: true };
   } catch (error) {
+    if (error instanceof DriveCopyPending) {
+      // The 409 says the sync was asked for: when it could not be, the
+      // generic error, as «Sincronizar ahora» answers.
+      if (!(await requestDriveSyncNow(assembly.id))) {
+        fail(503, "No se ha podido pedir la copia en Drive");
+      }
+      fail(
+        409,
+        "La copia en Drive aún tiene que retirar los documentos de esta asamblea",
+        { reason: DRIVE_COPY_PENDING_REASON },
+      );
+    }
     throwAssemblyMutationError("assemblies.delete", error, event);
   }
 });

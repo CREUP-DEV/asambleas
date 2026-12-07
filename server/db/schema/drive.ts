@@ -164,3 +164,27 @@ export const driveItems = pgTable(
   },
   (table) => [primaryKey({ columns: [table.assemblyId, table.fileId] })],
 );
+
+/**
+ * The folders an assembly's copy has written into (migration 0071): a row
+ * goes in, committed, before a sync's first write to Drive in a run (made,
+ * uploaded, renamed, moved or retired), never by a bind making «01»/«02»
+ * nor by «Crear la carpeta». It says that something of the copy may be
+ * under that root, which `drive_assemblies.last_attempt_at` only says once
+ * a sync ends, and it is kept when the copy stops («Dejar de copiar»): no
+ * foreign key to drive_assemblies, so binding the same folder again still
+ * knows its copy is there. It goes with the assembly.
+ */
+export const driveWrittenRoots = pgTable(
+  "drive_written_roots",
+  {
+    assemblyId: text("assembly_id")
+      .notNull()
+      .references(() => assemblies.id, { onDelete: "cascade" }),
+    rootFolderId: text("root_folder_id").notNull(),
+    writtenAt: timestamp("written_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.assemblyId, table.rootFolderId] })],
+);

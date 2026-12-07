@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The deletion with the assembly, the database and the copy in Drive
 // stubbed: when a bound draft whose copy has not retired its documents is
-// refused, and that the sync it needs is asked for first.
+// refused, read in the deletion's transaction once the assembly's row is
+// locked, and that the sync it needs is asked for after the rollback.
 
 const actor = { user: { id: "secretaria" }, impersonation: null };
 const assembly = {
@@ -16,21 +17,47 @@ const assembly = {
   convocationFileUrl: null,
 };
 const resolveAssemblyRoute = vi.fn(async () => ({ actor, assembly }));
-const driveRetractionPending = vi.fn(async (_id: string) => false);
+/** What happened, in order: the row's lock, the copy's check, the rest. */
+const steps: string[] = [];
+const driveRetractionPending = vi.fn(
+  async (_id: string, _executor: unknown) => false,
+);
 const requestDriveSyncNow = vi.fn(async (_id: string) => true);
-const transaction = vi.fn(async () => {});
 const removeAssemblyPackages = vi.fn();
 
-/** A select whose every step answers itself, and no rows once awaited. */
-function noRows(): unknown {
-  const chain: Record<string, unknown> = {};
-  for (const name of ["from", "where"]) chain[name] = () => chain;
-  chain.then = (resolve: (rows: unknown[]) => unknown) => resolve([]);
-  return chain;
+/** A statement whose every step answers itself, and `rows` once awaited. */
+function chain(rows: () => unknown[]): unknown {
+  const statement: Record<string, unknown> = {};
+  for (const name of ["from", "where", "orderBy", "limit", "returning"]) {
+    statement[name] = () => statement;
+  }
+  statement.for = (strength: string) => {
+    lockSteps.push(strength);
+    return statement;
+  };
+  statement.then = (resolve: (rows: unknown[]) => unknown) => resolve(rows());
+  return statement;
 }
+/** The row locks taken, as `for` names them. */
+const lockSteps: string[] = [];
+
+const tx = {
+  select: () => chain(() => []),
+  delete: () => chain(() => [{ id: "a1" }]),
+};
+const transaction = vi.fn(async (run: (executor: unknown) => Promise<void>) => {
+  steps.push("begin");
+  try {
+    await run(tx);
+    steps.push("commit");
+  } catch (error) {
+    steps.push("rollback");
+    throw error;
+  }
+});
 
 vi.mock("../../../db", () => ({
-  db: { select: () => noRows(), transaction },
+  db: { select: () => chain(() => []), transaction },
 }));
 vi.mock("../../../utils/domain/assemblyRoute", () => ({
   resolveAssemblyRoute,
@@ -42,7 +69,11 @@ vi.mock("../../../utils/domain/assemblies", () => ({
   },
 }));
 vi.mock("../../../utils/domain/audit", () => ({ recordAudit: vi.fn() }));
-vi.mock("../../../utils/domain/events", () => ({ recordEvent: vi.fn() }));
+vi.mock("../../../utils/domain/events", () => ({
+  recordEvent: vi.fn(async () => {
+    steps.push("event");
+  }),
+}));
 vi.mock("../../../utils/domain/convocation", () => ({
   removeConvocationPdf: vi.fn(),
 }));
@@ -67,12 +98,24 @@ async function failure(): Promise<{ statusCode?: number; data?: unknown }> {
   throw new Error("the handler did not fail");
 }
 
+/** The copy's check answers `pending`. */
+function pendingIs(pending: boolean): void {
+  driveRetractionPending.mockImplementation(async () => {
+    steps.push(`lock:${lockSteps.join(",")}`, "pending");
+    return pending;
+  });
+}
+
 beforeEach(() => {
   assembly.status = "draft";
-  driveRetractionPending.mockReset();
-  driveRetractionPending.mockResolvedValue(false);
+  steps.length = 0;
+  lockSteps.length = 0;
+  pendingIs(false);
   requestDriveSyncNow.mockReset();
-  requestDriveSyncNow.mockResolvedValue(true);
+  requestDriveSyncNow.mockImplementation(async () => {
+    steps.push("request");
+    return true;
+  });
   transaction.mockClear();
   removeAssemblyPackages.mockClear();
 });
@@ -80,9 +123,17 @@ beforeEach(() => {
 describe("DELETE /api/assemblies/[assembly]", () => {
   it("deletes a draft whose copy has nothing left to retire, asking Drive for nothing", async () => {
     await expect(handler(event)).resolves.toEqual({ success: true });
-    expect(driveRetractionPending).toHaveBeenCalledWith("a1");
+    expect(driveRetractionPending).toHaveBeenCalledWith("a1", tx);
     expect(requestDriveSyncNow).not.toHaveBeenCalled();
     expect(transaction).toHaveBeenCalledTimes(1);
+    // The row locked, then the copy read, then the deletion itself.
+    expect(steps).toEqual([
+      "begin",
+      "lock:update",
+      "pending",
+      "event",
+      "commit",
+    ]);
     expect(removeAssemblyPackages).toHaveBeenCalledWith("a1");
   });
 
@@ -93,21 +144,29 @@ describe("DELETE /api/assemblies/[assembly]", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it("asks for the retraction now and refuses with drive_copy_pending while it has not run", async () => {
-    driveRetractionPending.mockResolvedValue(true);
+  it("asks for the retraction once the transaction rolled back, and refuses with drive_copy_pending", async () => {
+    pendingIs(true);
     const error = await failure();
     expect(error.statusCode).toBe(409);
     expect(error.data).toEqual({ reason: "drive_copy_pending" });
     expect(requestDriveSyncNow).toHaveBeenCalledWith("a1");
-    expect(transaction).not.toHaveBeenCalled();
+    expect(steps).toEqual([
+      "begin",
+      "lock:update",
+      "pending",
+      "rollback",
+      "request",
+    ]);
+    expect(removeAssemblyPackages).not.toHaveBeenCalled();
   });
 
   it("answers 503, never saying the sync was asked for, when it could not be queued", async () => {
-    driveRetractionPending.mockResolvedValue(true);
+    pendingIs(true);
     requestDriveSyncNow.mockResolvedValue(false);
     const error = await failure();
     expect(error.statusCode).toBe(503);
     expect(error.data).not.toEqual({ reason: "drive_copy_pending" });
-    expect(transaction).not.toHaveBeenCalled();
+    expect(steps).not.toContain("event");
+    expect(removeAssemblyPackages).not.toHaveBeenCalled();
   });
 });

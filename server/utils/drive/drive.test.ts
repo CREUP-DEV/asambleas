@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { createTranslator } from "../export/labels";
 import {
-  planPackage,
-  type PackageAmendment,
-  type PackageDocument,
-  type PackageSource,
-} from "../export/package/plan";
+  amendment,
+  document,
+  DRIVE,
+  FakeDrive,
+  source,
+} from "../../testing/drive";
+import { planPackage, type PackageSource } from "../export/package/plan";
 import {
   DRIVE_FOLDER_MIME,
   DriveError,
   DriveRestClient,
   driveQueryString,
-  type DriveApi,
   type DriveFile,
-  type DriveUpload,
 } from "./client";
 import { readDriveConfig } from "./config";
 import {
@@ -240,94 +240,6 @@ describe("drive names", () => {
 
 // Plan -----------------------------------------------------------------------------
 
-function amendment(
-  overrides: Partial<PackageAmendment> = {},
-): PackageAmendment {
-  return {
-    id: "am1",
-    number: 1,
-    code: "UGR1",
-    kind: "partial",
-    status: "submitted",
-    approvalMethod: null,
-    updatedAt: new Date("2026-11-10T10:00:00Z"),
-    authors: ["UGR"],
-    authorIds: ["m-ugr"],
-    sourceCodes: [],
-    transactedInto: [],
-    ...overrides,
-  };
-}
-
-function document(overrides: Partial<PackageDocument> = {}): PackageDocument {
-  return {
-    id: "doc1",
-    agendaItemId: "item-1-1",
-    title: "Resolución sobre becas",
-    reference: "RES 4",
-    kind: "resolution",
-    format: "structured",
-    proponent: "UGR",
-    finalVote: null,
-    baseVersionId: "v-base",
-    consolidatedVersionId: null,
-    fileUrl: null,
-    storedFile: null,
-    amendments: [amendment()],
-    ...overrides,
-  };
-}
-
-function source(overrides: Partial<PackageSource> = {}): PackageSource {
-  return {
-    assembly: {
-      id: "assembly1",
-      label: "80.ª AGO",
-      number: 80,
-      type: "AGO",
-      startDate: new Date("2026-11-18T09:00:00Z"),
-      endDate: new Date("2026-11-22T14:00:00Z"),
-      location: "Universidad de León",
-      agendaFinal: true,
-      convocationIntro: null,
-      convocationFileUrl: null,
-      convocationStoredFile: null,
-      milestones: [],
-    },
-    items: [
-      {
-        id: "item-1",
-        parentId: null,
-        numbering: "1",
-        title: "Aprobación de Resoluciones",
-        depth: 0,
-        automaticFor: null,
-        documents: [],
-      },
-      {
-        id: "item-1-1",
-        parentId: "item-1",
-        numbering: "1.1",
-        title: "Resolución sobre becas",
-        depth: 1,
-        automaticFor: "doc1",
-        documents: [{ title: "Resolución sobre becas", reference: "RES 4" }],
-      },
-      {
-        id: "item-2",
-        parentId: null,
-        numbering: "2",
-        title: "Ruegos y preguntas",
-        depth: 0,
-        automaticFor: null,
-        documents: [],
-      },
-    ],
-    documents: [document()],
-    ...overrides,
-  };
-}
-
 function drivePlan(input: PackageSource = source()): DrivePlan {
   return planDrive(
     input,
@@ -457,221 +369,6 @@ describe("planDrive", () => {
 
 // Sync -----------------------------------------------------------------------------
 
-const DRIVE = "shared-drive";
-
-/** A shared drive in memory, with the calls made to it. */
-/** Drive refuses an appProperty whose key and value pass 124 bytes. */
-function checkMarks(marks: Record<string, string> | undefined) {
-  for (const [key, value] of Object.entries(marks ?? {})) {
-    if (Buffer.byteLength(key + value, "utf8") > 124) {
-      throw new DriveError("invalid", 400);
-    }
-  }
-}
-
-class FakeDrive implements DriveApi {
-  files = new Map<string, DriveFile>();
-  contents = new Map<string, string>();
-  calls: string[] = [];
-  /** Lists newest first, as Drive may: no order is promised. */
-  reversed = false;
-  /** The next folder is made but its answer lost (a 503 after the commit). */
-  loseNextFolderAnswer = false;
-  /** The next upload is made but its answer lost. */
-  loseNextUploadAnswer = false;
-  /** The upload of this slot is made but its answer lost. */
-  loseUploadOfSlot: string | null = null;
-  /** The next folder is refused (a 403: certainly not made). */
-  refuseNextFolder = false;
-  /** The next upload is refused. */
-  refuseNextUpload = false;
-  /**
-   * Search as Drive's index had it when frozen: listings answer that, while
-   * a read by id answers what is there now.
-   */
-  private indexed: Map<string, DriveFile> | null = null;
-  private next = 1;
-
-  private ordered(files: DriveFile[]) {
-    return this.reversed ? files.reverse() : files;
-  }
-
-  /** From now on search lags: it shows the drive as it is at this moment. */
-  freezeSearch() {
-    this.indexed = new Map(
-      [...this.files].map(([id, file]) => [
-        id,
-        {
-          ...file,
-          parents: [...file.parents],
-          appProperties: { ...file.appProperties },
-        },
-      ]),
-    );
-  }
-
-  /** Search catches up. */
-  thawSearch() {
-    this.indexed = null;
-  }
-
-  private searchable(): DriveFile[] {
-    return [...(this.indexed ?? this.files).values()].map((file) => ({
-      ...file,
-      parents: [...file.parents],
-      appProperties: { ...file.appProperties },
-    }));
-  }
-
-  add(file: Partial<DriveFile> & { name: string; parents: string[] }) {
-    const id = file.id ?? `f${String(this.next++).padStart(32, "0")}`;
-    const full: DriveFile = {
-      id,
-      mimeType: PDF_MIME,
-      trashed: false,
-      driveId: DRIVE,
-      appProperties: {},
-      ...file,
-    };
-    this.files.set(id, full);
-    return full;
-  }
-
-  folder(
-    name: string,
-    parent: string,
-    appProperties: Record<string, string> = {},
-  ) {
-    return this.add({
-      name,
-      parents: [parent],
-      mimeType: DRIVE_FOLDER_MIME,
-      appProperties,
-    });
-  }
-
-  async getFile(fileId: string) {
-    this.calls.push(`get:${fileId}`);
-    const file = this.files.get(fileId);
-    return file
-      ? {
-          ...file,
-          parents: [...file.parents],
-          appProperties: { ...file.appProperties },
-        }
-      : null;
-  }
-
-  async listChildren(folderId: string) {
-    this.calls.push(`list:${folderId}`);
-    return this.ordered(
-      this.searchable().filter(
-        (file) => !file.trashed && file.parents.includes(folderId),
-      ),
-    );
-  }
-
-  async listByAppProperty(key: string, value: string) {
-    return this.ordered(
-      this.searchable().filter(
-        (file) => !file.trashed && file.appProperties[key] === value,
-      ),
-    );
-  }
-
-  async createFolder(input: {
-    name: string;
-    parentId: string;
-    appProperties: Record<string, string>;
-  }) {
-    this.calls.push(`mkdir:${input.name}`);
-    checkMarks(input.appProperties);
-    if (this.refuseNextFolder) {
-      this.refuseNextFolder = false;
-      throw new DriveError("forbidden", 403);
-    }
-    const made = this.folder(input.name, input.parentId, input.appProperties);
-    if (this.loseNextFolderAnswer) {
-      this.loseNextFolderAnswer = false;
-      throw new DriveError("unavailable", 503);
-    }
-    return made;
-  }
-
-  async uploadFile(input: DriveUpload) {
-    this.calls.push(`upload:${input.name}`);
-    checkMarks(input.appProperties);
-    if (this.refuseNextUpload) {
-      this.refuseNextUpload = false;
-      throw new DriveError("forbidden", 403);
-    }
-    const file = this.add({
-      name: input.name,
-      parents: [input.parentId],
-      mimeType: input.mimeType,
-      appProperties: input.appProperties,
-    });
-    this.contents.set(file.id, input.body.toString());
-    if (
-      this.loseNextUploadAnswer ||
-      input.appProperties[PROPERTY_SLOT] === this.loseUploadOfSlot
-    ) {
-      this.loseNextUploadAnswer = false;
-      this.loseUploadOfSlot = null;
-      throw new DriveError("unavailable", 503);
-    }
-    return file;
-  }
-
-  async updateContent(
-    fileId: string,
-    input: {
-      mimeType: string;
-      body: Buffer;
-      appProperties: Record<string, string>;
-    },
-  ) {
-    const file = this.files.get(fileId)!;
-    this.calls.push(`update:${file.name}`);
-    checkMarks(input.appProperties);
-    file.appProperties = { ...file.appProperties, ...input.appProperties };
-    this.contents.set(fileId, input.body.toString());
-    return file;
-  }
-
-  async updateMetadata(
-    fileId: string,
-    input: { name?: string; addParents?: string[]; removeParents?: string[] },
-  ) {
-    const file = this.files.get(fileId)!;
-    this.calls.push(`meta:${file.name}->${input.name ?? file.name}`);
-    if (input.name !== undefined) file.name = input.name;
-    if (input.addParents || input.removeParents) {
-      file.parents = [
-        ...file.parents.filter((p) => !input.removeParents?.includes(p)),
-        ...(input.addParents ?? []),
-      ];
-    }
-    return file;
-  }
-
-  async getSharedDrive(driveId: string) {
-    return driveId === DRIVE ? { id: DRIVE, name: "Asamblea General" } : null;
-  }
-
-  /** The tree under a folder, as names, for assertions. */
-  tree(folderId: string, indent = ""): string[] {
-    return [...this.files.values()]
-      .filter((file) => !file.trashed && file.parents.includes(folderId))
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .flatMap((file) =>
-        file.mimeType === DRIVE_FOLDER_MIME
-          ? [`${indent}${file.name}/`, ...this.tree(file.id, `${indent}  `)]
-          : [`${indent}${file.name}`],
-      );
-  }
-}
-
 class MemoryStore implements DriveSyncStore {
   bindings = new Map<string, FolderBinding>();
   /** Items written to, and whether lately. */
@@ -696,6 +393,11 @@ class MemoryStore implements DriveSyncStore {
   }
   async forgetItems(fileIds: string[]) {
     for (const id of fileIds) this.items.delete(id);
+  }
+  /** Runs that recorded a write to the bound folder before their first one. */
+  markedWritten = 0;
+  async markWritten() {
+    this.markedWritten += 1;
   }
   /** Time passes: nothing was written to lately. */
   settle() {
@@ -1256,6 +958,84 @@ describe("syncDrive", () => {
         .tree(root.id)
         .filter((line) => !line.trim().startsWith(RETIRED_FOLDER_NAME)),
     ).toEqual(placed);
+  });
+
+  it("retires the whole copy with an empty plan after its folders' bindings were lost (the same folder bound again)", async () => {
+    const { api, root, documentation, store, run } = setup();
+    const theirs = api.folder(
+      "1. Aprobacion de resoluciones",
+      documentation.id,
+    );
+    // A sub-item's folder a person made inside it, adopted too.
+    api.folder("1.1. Resolución sobre becas", theirs.id);
+    await run(drivePlan());
+    expect(
+      [...store.bindings.values()].filter((binding) => binding.adopted),
+    ).toHaveLength(2);
+    // «Dejar de copiar» deletes drive_folders; the folder is bound again.
+    store.bindings.clear();
+    api.calls = [];
+
+    const retired = await run({ folders: [], files: [] });
+    expect(retired.summary).toMatchObject({ created: 0, retired: 4 });
+    // Every file the platform made is in a «Retirados», the person's
+    // folders where they were.
+    expect(api.tree(root.id)).toEqual([
+      "01. Convocatorias/",
+      `  ${RETIRED_FOLDER_NAME}/`,
+      "    80AGO_Convocatoria_202611.pdf",
+      "    80AGO_ODD_202611.pdf",
+      "02. Documentación/",
+      "  1. Aprobacion de resoluciones/",
+      "    1.1. Resolución sobre becas/",
+      `      ${RETIRED_FOLDER_NAME}/`,
+      "        80AGO_RES_4_Resolución_sobre_becas.docx",
+      "        80AGO_RES_4_Resolución_sobre_becas.pdf",
+      `        ${RETIRED_ITEM_FOLDER_NAME}/`,
+      "          1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+      `  ${RETIRED_FOLDER_NAME}/`,
+      `    ${RETIRED_ITEM_FOLDER_NAME}/`,
+    ]);
+    const loose = [...api.files.values()].filter(
+      (file) =>
+        file.appProperties[PROPERTY_SLOT] &&
+        file.mimeType !== DRIVE_FOLDER_MIME &&
+        !file.parents.some(
+          (parent) =>
+            api.files.get(parent)?.name === RETIRED_FOLDER_NAME ||
+            api.files.get(parent)?.name === RETIRED_ITEM_FOLDER_NAME ||
+            api.files.get(parent)?.name === "Enmiendas",
+        ),
+    );
+    expect(loose.map((file) => file.name)).toEqual([]);
+    // The person's folders, unknown to the database now, were read by id.
+    expect(api.calls).toContain(`get:${theirs.id}`);
+    expect((await run({ folders: [], files: [] })).operations).toEqual([]);
+  });
+
+  it("records the folder written to once per run, before its first write, and never in a dry run", async () => {
+    const { store, run } = setup();
+    await run(drivePlan(), { dryRun: true });
+    expect(store.markedWritten).toBe(0);
+    await run(drivePlan());
+    expect(store.markedWritten).toBe(1);
+    // Nothing to write: nothing recorded.
+    await run(drivePlan());
+    expect(store.markedWritten).toBe(1);
+    // A retraction moves files: it writes to the folder too.
+    await run({ folders: [], files: [] });
+    expect(store.markedWritten).toBe(2);
+  });
+
+  it("writes nothing when the folder written to cannot be recorded", async () => {
+    const { api, store, run } = setup();
+    store.markWritten = async () => {
+      throw new DriveSyncAborted();
+    };
+    await expect(run(drivePlan())).rejects.toBeInstanceOf(DriveSyncAborted);
+    expect(
+      api.calls.filter((call) => /^(upload|mkdir|meta|update):/.test(call)),
+    ).toEqual([]);
   });
 
   it("shows in a dry run the files it would move into a folder still to make", async () => {

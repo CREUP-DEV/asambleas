@@ -28,6 +28,7 @@ const drive = {
   failures: 0,
   syncedAt: "2026-12-04T10:00:00.000Z",
   lastAttemptAt: "2026-12-04T11:00:00.000Z",
+  copyWritten: true,
 };
 
 describe("driveLineState", () => {
@@ -43,10 +44,7 @@ describe("driveLineState", () => {
     );
     expect(driveLineState({ ...drive, failures: 2 }, "draft")).toBe("failing");
     expect(
-      driveLineState(
-        { ...drive, lastAttemptAt: null, syncedAt: null },
-        "draft",
-      ),
+      driveLineState({ ...drive, syncedAt: null, copyWritten: false }, "draft"),
     ).toBe("draft");
     expect(driveLineState({ ...drive, syncedAt: null }, "convened")).toBe(
       "first",
@@ -59,6 +57,12 @@ describe("driveLineState", () => {
     // A sync that ran and failed before ever finishing: something may be there.
     expect(driveLineState({ ...drive, syncedAt: null }, "draft")).toBe(
       "draftRetired",
+    );
+    // Read from copyWritten only (the same folder bound again after «Dejar
+    // de copiar» has no sync on this binding yet, and the copy wrote there):
+    // a draft without it has nothing to retire, whatever lastAttemptAt says.
+    expect(driveLineState({ ...drive, copyWritten: false }, "draft")).toBe(
+      "draft",
     );
     expect(driveLineOnOverview(drive, "draft")).toBe(true);
     expect(driveLineMoment(drive, "draftRetired")).toBe(null);

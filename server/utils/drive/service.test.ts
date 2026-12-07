@@ -54,6 +54,15 @@ const assemblyRow = vi.hoisted(() => ({
 const knownFolders = vi.hoisted(() => [] as { folderId: string }[]);
 /** What a raw statement (db.execute) answers. */
 const execute = vi.hoisted(() => vi.fn());
+/**
+ * Whether the copy may have written into the bound folder, as the shared
+ * predicate (DRIVE_COPY_WRITTEN) answers for a raw statement.
+ */
+const copyWritten = vi.hoisted(() => ({ value: false }));
+/** The row locks taken, by table and strength, in order. */
+const locks = vi.hoisted(() => [] as string[]);
+/** What was inserted, by table. */
+const inserted = vi.hoisted(() => [] as { table: unknown; values: unknown }[]);
 /** The server's Drive configuration, or none. */
 const config = vi.hoisted(() => ({
   value: { sharedDriveId: "drive" } as object | null,
@@ -65,8 +74,14 @@ vi.mock("../../db", async () => {
     eventsRead.hook();
     return [{ at: "2026-12-06 10:00:00.123456+00" }];
   };
+  const tableName = (table: unknown) =>
+    table === schema.driveAssemblies
+      ? "drive_assemblies"
+      : table === schema.assemblies
+        ? "assemblies"
+        : "other";
   /** A query: every call returns it, and awaiting it answers its rows. */
-  const query = (rows: () => unknown[]) => {
+  const query = (rows: () => unknown[], on?: unknown) => {
     const chain: Record<string, unknown> = {};
     for (const name of [
       "from",
@@ -75,21 +90,27 @@ vi.mock("../../db", async () => {
       "innerJoin",
       "values",
       "limit",
+      "onConflictDoNothing",
+      "onConflictDoUpdate",
     ]) {
       chain[name] = (table?: unknown) => {
         if (name === "from") {
-          return query(() =>
-            table === schema.driveAssemblies
-              ? [{ ...binding }]
-              : table === schema.events
-                ? latestEvent()
-                : table === schema.assemblies
-                  ? [{ ...assemblyRow }]
-                  : table === schema.driveFolders
-                    ? [...knownFolders]
-                    : [],
+          return query(
+            () =>
+              table === schema.driveAssemblies
+                ? [{ ...binding }]
+                : table === schema.events
+                  ? latestEvent()
+                  : table === schema.assemblies
+                    ? [{ ...assemblyRow }]
+                    : table === schema.driveFolders
+                      ? [...knownFolders]
+                      : [],
+            table,
           );
         }
+        if (name === "for") locks.push(`${tableName(on)}:${String(table)}`);
+        if (name === "values") inserted.push({ table: on, values: table });
         return chain;
       };
     }
@@ -99,7 +120,7 @@ vi.mock("../../db", async () => {
   const db = {
     execute,
     select: () => query(() => []),
-    insert: () => query(() => []),
+    insert: (table: unknown) => query(() => [], table),
     delete: () => query(() => []),
     update: () => ({
       set: (values: Record<string, unknown>) => {
@@ -214,7 +235,14 @@ beforeEach(() => {
   assemblyRow.status = "convened";
   knownFolders.length = 0;
   config.value = { sharedDriveId: "drive" };
+  copyWritten.value = false;
+  locks.length = 0;
+  inserted.length = 0;
   execute.mockReset();
+  // The retraction's test (isRetraction) and the panel's copyWritten.
+  execute.mockImplementation(async () => ({
+    rows: [{ status: assemblyRow.status, written: copyWritten.value }],
+  }));
   for (const fn of [
     ...Object.values(packageService),
     ...Object.values(sources),
@@ -402,6 +430,7 @@ describe("runDriveSync of an assembly back in draft", () => {
     assemblyRow.status = "draft";
     binding.lastAttemptAt = new Date("2026-12-01T10:00:00Z");
     binding.syncedAt = new Date("2026-12-01T10:00:00Z");
+    copyWritten.value = true;
     syncDrive.mockResolvedValue(RETIRED);
   });
 
@@ -436,9 +465,33 @@ describe("runDriveSync of an assembly back in draft", () => {
     expect(written[0]!.lastAttemptAt).toBeInstanceOf(Date);
   });
 
-  it("touches nothing for a draft no sync ran for: nothing of it is in Drive", async () => {
+  it("retires the copy in a folder bound again after «Dejar de copiar», before any sync of this binding", async () => {
     binding.lastAttemptAt = null;
     binding.syncedAt = null;
+    const outcome = await runDriveSync(nextAssembly());
+    expect(outcome).toEqual({ status: "done", result: RETIRED });
+    expect(syncDrive.mock.calls[0]![0]).toMatchObject({
+      plan: { folders: [], files: [] },
+    });
+    // Decided by the status and the shared predicate, for this binding's
+    // folder, never by lastAttemptAt alone.
+    const query = new PgDialect().sqlToQuery(
+      execute.mock.calls.find(([statement]) =>
+        new PgDialect().sqlToQuery(statement).sql.includes("join assemblies a"),
+      )![0],
+    );
+    const folded = query.sql.replace(/\s+/g, " ");
+    expect(folded).toContain("select a.status, (d.last_attempt_at is not null");
+    expect(folded).toContain("from drive_written_roots w");
+    expect(folded).toContain("w.root_folder_id = d.root_folder_id");
+    expect(folded).toContain("and d.root_folder_id = $2");
+    expect(query.params).toEqual([expect.any(String), "root"]);
+  });
+
+  it("touches nothing for a draft the copy never wrote for: nothing of it is in Drive", async () => {
+    binding.lastAttemptAt = null;
+    binding.syncedAt = null;
+    copyWritten.value = false;
     await expect(runDriveSync(nextAssembly())).resolves.toEqual({
       status: "hidden",
     });
@@ -479,8 +532,11 @@ describe("driveRetractionPending", () => {
     const { sql, params } = rendered();
     expect(params).toEqual(["a1"]);
     expect(sql).toContain("where d.assembly_id = $1");
-    // A sync ran for this binding: something of the copy may be there.
-    expect(sql).toContain("and d.last_attempt_at is not null");
+    // The copy may have written into this binding's folder: a sync ran or
+    // failed for it, or one began writing there (kept across an unbind).
+    expect(sql).toContain(
+      "and (d.last_attempt_at is not null or exists ( select 1 from drive_written_roots w where w.assembly_id = d.assembly_id and w.root_folder_id = d.root_folder_id ))",
+    );
     // Only the move into draft, never any later edit of the draft.
     expect(sql).toContain("e.type = 'assembly_status_changed'");
     expect(sql).toContain("e.payload->>'to' = 'draft'");
@@ -502,6 +558,72 @@ describe("driveRetractionPending", () => {
     config.value = null;
     await expect(driveRetractionPending("a1")).resolves.toBe(false);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("reads through the executor it is given: the deletion's transaction", async () => {
+    const tx = { execute: vi.fn(async () => ({ rows: [{ pending: true }] })) };
+    await expect(driveRetractionPending("a1", tx as never)).resolves.toBe(true);
+    expect(tx.execute).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("the sync's record of a folder written to (markWritten)", () => {
+  /** The store a sync of the bound assembly gets. */
+  async function storeOfASync() {
+    sources.availablePackageEntries.mockResolvedValue({
+      entries: [],
+      bytes: 0,
+    });
+    await runDriveSync(nextAssembly());
+    return (syncDrive.mock.calls[0]![0] as DriveSyncInput).store;
+  }
+
+  it("locks the assembly's row before the binding's, then records the folder", async () => {
+    const store = await storeOfASync();
+    locks.length = 0;
+    await store.markWritten();
+    // The order a deletion takes them in (FOR UPDATE on the assembly, then
+    // its binding with the cascade): never the other way round.
+    expect(locks).toEqual(["assemblies:key share", "drive_assemblies:share"]);
+    const { driveWrittenRoots } = await import("../../db/schema");
+    expect(inserted.at(-1)).toEqual({
+      table: driveWrittenRoots,
+      values: { assemblyId: expect.any(String), rootFolderId: "root" },
+    });
+  });
+
+  it("stops the sync, recording nothing, once the assembly is bound elsewhere", async () => {
+    const store = await storeOfASync();
+    inserted.length = 0;
+    binding.root = "elsewhere";
+    await expect(store.markWritten()).rejects.toThrow("binding changed");
+    expect(inserted).toHaveLength(0);
+    binding.root = "root";
+  });
+
+  it("saves a folder in the same order: the assembly's row, then the binding's", async () => {
+    const store = await storeOfASync();
+    locks.length = 0;
+    inserted.length = 0;
+    const folder = {
+      slot: "item:item-1",
+      folderId: "f1",
+      name: "1. Punto",
+      parentFolderId: "root",
+      adopted: true,
+    };
+    await store.save(folder);
+    // The folder's row checks its foreign key on the assembly (KEY SHARE):
+    // the binding first would deadlock with a deletion's cascade.
+    expect(locks).toEqual(["assemblies:key share", "drive_assemblies:share"]);
+    const { driveFolders } = await import("../../db/schema");
+    expect(inserted).toEqual([
+      {
+        table: driveFolders,
+        values: { assemblyId: expect.any(String), ...folder },
+      },
+    ]);
   });
 });
 

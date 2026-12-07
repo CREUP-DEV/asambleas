@@ -93,6 +93,12 @@ export interface DriveSyncStore {
   /** After every write: the item is read by its id until search catches up. */
   touchItem(fileId: string, slot: string): Promise<void>;
   forgetItems(fileIds: string[]): Promise<void>;
+  /**
+   * Before the run's first write to Drive, committed: the bound folder holds
+   * something of the copy from now on (drive_written_roots). Throws
+   * DriveSyncAborted when the assembly is gone or bound elsewhere.
+   */
+  markWritten(): Promise<void>;
 }
 
 export type DriveOperation =
@@ -269,8 +275,13 @@ export async function syncDrive(
     [PROPERTY_ASSEMBLY]: input.assemblyId,
     [PROPERTY_SLOT]: slot,
   });
+  let markedWritten = false;
+  /** Before every write; the first one also records that the folder is written to. */
   const guard = async () => {
     if (input.guard) await input.guard();
+    if (dryRun || markedWritten) return;
+    await store.markWritten();
+    markedWritten = true;
   };
 
   // What the platform has in the drive for this assembly.
@@ -758,10 +769,62 @@ export async function syncDrive(
     }
     return known;
   };
+  /**
+   * A folder no binding knows, holding something of the platform's: a
+   * person's folder in the bound tree whose binding is gone (an unbind
+   * deletes drive_folders, so the same folder bound again starts without
+   * them, and a database restored from before it lost them). Read by id up
+   * to a folder known to be in the tree, and then treated as a person's
+   * folder whose item left (staleAdopted): never moved, its platform
+   * content retired inside it.
+   */
+  const unknownFolders = new Map<string, Promise<boolean>>();
+  const personFolderInTree = (
+    folderId: string,
+    depth = 0,
+  ): Promise<boolean> => {
+    if (
+      depth >= MAX_DEPTH ||
+      folderId === input.sharedDriveId ||
+      roots.has(folderId) ||
+      used.has(folderId) ||
+      ourFoldersById.has(folderId) ||
+      adoptedParents.has(folderId) ||
+      staleAdopted.has(folderId)
+    ) {
+      return Promise.resolve(false);
+    }
+    let known = unknownFolders.get(folderId);
+    if (!known) {
+      known = (async () => {
+        const folder = await api.getFile(folderId);
+        const parent = folder?.parents[0];
+        if (
+          !folder ||
+          !parent ||
+          folder.trashed ||
+          !isFolder(folder) ||
+          folder.driveId !== input.sharedDriveId ||
+          folder.appProperties[PROPERTY_ASSEMBLY]
+        ) {
+          return false;
+        }
+        if (!inTree(parent) && !(await personFolderInTree(parent, depth + 1))) {
+          return false;
+        }
+        staleAdopted.set(folderId, parent);
+        return true;
+      })();
+      unknownFolders.set(folderId, known);
+    }
+    return known;
+  };
   /** A folder whose platform content is retired one by one. */
-  const retiresInside = async (folderId: string): Promise<boolean> =>
-    (used.has(folderId) && inTree(folderId)) ||
-    (await isStaleAdopted(folderId));
+  const retiresInside = async (folderId: string): Promise<boolean> => {
+    if (used.has(folderId) && inTree(folderId)) return true;
+    await personFolderInTree(folderId);
+    return isStaleAdopted(folderId);
+  };
   for (const [slot, files] of ourFiles) {
     const baseSlot = slot.split("#")[0]!;
     if (slot === baseSlot && wanted.has(slot)) continue;
