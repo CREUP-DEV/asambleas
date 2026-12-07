@@ -89,6 +89,13 @@ export const seatingPlans = pgTable(
     ),
     syncedAt: at("synced_at"),
     syncStatus: seatingSyncStatusEnum("sync_status"),
+    /**
+     * When the retention job deleted the attendees' photos (30 days after
+     * the assembly closed, server/utils/seating/retention.ts). Once set, no
+     * photo of this plan is fetched or named again, even if the assembly
+     * reopens; logos stay.
+     */
+    photosRemovedAt: at("photos_removed_at"),
     createdAt: at("created_at").defaultNow().notNull(),
     updatedAt: at("updated_at")
       .defaultNow()

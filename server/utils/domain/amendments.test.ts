@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { amendmentCodePrefix } from "../../../shared/utils/amendmentCode";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
+import type { CapabilityInput } from "./amendments";
 import { headcounts } from "../../db/schema";
 import {
   amendmentVoteMajority,
@@ -1635,6 +1636,74 @@ describe("inclusions in a transactional (2026-11-19)", () => {
     expect(who({ actsForMainAuthor: true })).toBe(true);
     expect(who({ moderate: true })).toBe(true);
     expect(who({ review: true })).toBe(true);
+  });
+
+  it("offers can.revise exactly as POST .../revisions allows it (M-156)", () => {
+    const at = new Date("2026-03-10T12:00:00Z");
+    // A transactional still waiting for its parties: no validation yet.
+    const waiting = {
+      status: "submitted" as const,
+      admission: "pending" as const,
+      approvalMethod: null,
+      isAuthor: false,
+      isPresenter: false,
+      moderate: false,
+      review: false,
+      actorMemberId: "m9",
+      acceptances: [
+        { memberId: "m1", decision: "accepted" as const },
+        { memberId: "m2", decision: "pending" as const },
+      ],
+      validatedAt: null,
+      publishedAt: null,
+      authorsApproval: "pending" as const,
+      rule: "vote" as const,
+      kind: "transactional" as const,
+      documentAmendable: true,
+      assemblyClosed: false,
+      voted: false,
+      openRevision: false,
+    };
+    const revise = (over: Partial<CapabilityInput>) =>
+      amendmentCapabilities({ ...waiting, ...over }).revise;
+
+    // Who: the Mesa, the Secretaría or its main author, nobody else.
+    expect(revise({})).toBe(false);
+    expect(revise({ isAuthor: true })).toBe(false);
+    expect(revise({ moderate: true })).toBe(true);
+    expect(revise({ review: true })).toBe(true);
+    expect(revise({ actsForMainAuthor: true })).toBe(true);
+
+    // At every stage while undecided: waiting for its parties, for the
+    // Secretaría, and in force.
+    const allAccepted = {
+      acceptances: [
+        { memberId: "m1", decision: "accepted" as const },
+        { memberId: "m2", decision: "accepted" as const },
+      ],
+      authorsApproval: "accepted" as const,
+    };
+    for (const stage of [
+      {},
+      allAccepted,
+      { ...allAccepted, validatedAt: at, publishedAt: at },
+    ]) {
+      expect(revise({ ...stage, moderate: true })).toBe(true);
+      expect(revise({ ...stage, review: true })).toBe(true);
+      expect(revise({ ...stage, actsForMainAuthor: true })).toBe(true);
+    }
+
+    // What the endpoint refuses (409), whoever asks.
+    const staff = { moderate: true, review: true, actsForMainAuthor: true };
+    expect(revise({ ...staff, openRevision: true })).toBe(false);
+    expect(revise({ ...staff, status: "approved" })).toBe(false);
+    expect(revise({ ...staff, status: "withdrawn" })).toBe(false);
+    expect(revise({ ...staff, voted: true })).toBe(false);
+    expect(revise({ ...staff, assemblyClosed: true })).toBe(false);
+    expect(revise({ ...staff, documentAmendable: false })).toBe(false);
+    expect(revise({ ...staff, documentAmendable: undefined })).toBe(false);
+    expect(revise({ ...staff, kind: "partial" })).toBe(false);
+    expect(revise({ ...staff, kind: undefined })).toBe(false);
   });
 
   it("waits, falls back, applies or goes to the Secretaría", () => {

@@ -1,6 +1,7 @@
 import { createError, defineEventHandler } from "h3";
 import { and, asc, count, eq } from "drizzle-orm";
 import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
+import { DRIVE_COPY_PENDING_REASON } from "~~/shared/constants/errorReasons";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { buildAssemblySlug } from "~~/shared/utils/slug";
 import { db } from "../../../db";
@@ -19,6 +20,9 @@ import { recordEvent, type Executor } from "../../../utils/domain/events";
 import { removeSeatingPlanImages } from "../../../utils/seating/images";
 import { removeAssemblyPackages } from "../../../utils/export/package/storage";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
+import { fail } from "../../../utils/core/http";
+import { requestDriveSyncNow } from "../../../utils/drive/queue";
+import { driveRetractionPending } from "../../../utils/drive/service";
 
 /** Most events copied into the deletion's audit row (drafts hold few). */
 const DELETED_EVENTS_LIMIT = 1_000;
@@ -65,7 +69,11 @@ async function deletedAssemblyTrace(tx: Executor, assemblyId: string) {
 /**
  * Deletes a draft assembly with everything it holds. The audit row
  * `assembly.delete` keeps a summary, the counts and a compact copy of its
- * history (deletedAssemblyTrace).
+ * history (deletedAssemblyTrace). 409 `drive_copy_pending` while its copy
+ * in Drive has not retired its documents (driveRetractionPending): the
+ * request asks for that sync now, never calls Google itself (503 when it
+ * could not be queued); once it ran, or the copy is stopped («Dejar de
+ * copiar»), the deletion goes ahead.
  */
 export default defineEventHandler(async (event): Promise<{ success: true }> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
@@ -75,6 +83,18 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
       statusCode: 409,
       message: "Solo se pueden eliminar asambleas en borrador",
     });
+  }
+  if (await driveRetractionPending(assembly.id)) {
+    // The 409 says the sync was asked for: when it could not be, the
+    // generic error, as «Sincronizar ahora» answers.
+    if (!(await requestDriveSyncNow(assembly.id))) {
+      fail(503, "No se ha podido pedir la copia en Drive");
+    }
+    fail(
+      409,
+      "La copia en Drive aún tiene que retirar los documentos de esta asamblea",
+      { reason: DRIVE_COPY_PENDING_REASON },
+    );
   }
 
   // Its room's cached images go with it (the rows cascade).

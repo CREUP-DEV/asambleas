@@ -1,0 +1,1 @@
+ALTER TABLE "drive_assemblies" ADD CONSTRAINT "drive_assemblies_root_folder_unique" UNIQUE("root_folder_id");

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   DRIVE_FOLDER_AMBIGUOUS_REASON,
+  DRIVE_FOLDER_BOUND_REASON,
   DRIVE_FOLDER_NAME_INVALID_REASON,
+  DRIVE_FOLDER_NOT_ASSEMBLY_REASON,
   DRIVE_FOLDER_NOT_FOUND_REASON,
   DRIVE_FOLDER_PENDING_REASON,
   DRIVE_TYPE_FOLDER_MISSING_REASON,
@@ -17,6 +19,7 @@ import {
   driveLineState,
   drivePreviewGroups,
   driveRequestErrorKey,
+  driveRequestErrorParams,
 } from "./-drive";
 
 const drive = {
@@ -39,11 +42,26 @@ describe("driveLineState", () => {
       "unbound",
     );
     expect(driveLineState({ ...drive, failures: 2 }, "draft")).toBe("failing");
-    expect(driveLineState(drive, "draft")).toBe("draft");
+    expect(
+      driveLineState(
+        { ...drive, lastAttemptAt: null, syncedAt: null },
+        "draft",
+      ),
+    ).toBe("draft");
     expect(driveLineState({ ...drive, syncedAt: null }, "convened")).toBe(
       "first",
     );
     expect(driveLineState(drive, "closed")).toBe("synced");
+  });
+
+  it("says a draft copied before has its copy retired, on the overview too", () => {
+    expect(driveLineState(drive, "draft")).toBe("draftRetired");
+    // A sync that ran and failed before ever finishing: something may be there.
+    expect(driveLineState({ ...drive, syncedAt: null }, "draft")).toBe(
+      "draftRetired",
+    );
+    expect(driveLineOnOverview(drive, "draft")).toBe(true);
+    expect(driveLineMoment(drive, "draftRetired")).toBe(null);
   });
 
   it("leaves the overview alone when no copy is coming", () => {
@@ -113,6 +131,43 @@ describe("driveRequestErrorKey", () => {
     expect(
       driveRequestErrorKey({ reason: DRIVE_FOLDER_PENDING_REASON, data: {} }),
     ).toBe("assembly.drive.request.folderPending");
+  });
+
+  it("words a pasted folder that is not the assembly's, or another's binding", () => {
+    for (const kind of ["drive_root", "top_level", "other_assembly"]) {
+      expect(
+        driveRequestErrorKey({
+          reason: DRIVE_FOLDER_NOT_ASSEMBLY_REASON,
+          data: { kind },
+        }),
+      ).toBe("assembly.drive.request.folderNotAssembly");
+    }
+    expect(
+      driveRequestErrorKey({ reason: DRIVE_FOLDER_BOUND_REASON, data: {} }),
+    ).toBe("assembly.drive.request.folderBound");
+  });
+
+  it("names the assembly a bound folder belongs to when the server says it", () => {
+    const named = {
+      reason: DRIVE_FOLDER_BOUND_REASON,
+      data: { holder: { number: 79, type: "AGO" } },
+    };
+    expect(driveRequestErrorKey(named)).toBe(
+      "assembly.drive.request.folderBoundBy",
+    );
+    expect(driveRequestErrorParams(named)).toEqual({ number: 79, type: "AGO" });
+    // A holder half there is no holder: the general sentence, no parameters.
+    const half = {
+      reason: DRIVE_FOLDER_BOUND_REASON,
+      data: { holder: { number: 79 } },
+    };
+    expect(driveRequestErrorKey(half)).toBe(
+      "assembly.drive.request.folderBound",
+    );
+    expect(driveRequestErrorParams(half)).toEqual({});
+    expect(
+      driveRequestErrorParams({ reason: STALE_WRITE_REASON, data: named.data }),
+    ).toEqual({});
   });
 
   it("words the refusals of «Crear la carpeta»", () => {

@@ -127,9 +127,10 @@ export interface HomeWorkTask {
   /**
    * Where it is done: the document editor, the document workspace (with
    * the amendment open), the presenter's review of the amendments, or the
-   * consolidated text (a voted document to sign).
+   * consolidated text (a voted document to sign), or the acta de acuerdos'
+   * page (that one to sign).
    */
-  target: "edit" | "document" | "review" | "consolidated";
+  target: "edit" | "document" | "review" | "consolidated" | "agreements";
 }
 
 export interface HomeWorkUpdate {
@@ -293,7 +294,10 @@ export function homeWorkTasks(work: MeWorkDto, now: number): HomeWorkTask[] {
       note: null,
       dueAt: null,
       overdue: false,
-      target: entry.place === "consolidated" ? "consolidated" : "document",
+      target:
+        entry.place === "consolidated" || entry.place === "agreements"
+          ? entry.place
+          : "document",
     });
   }
   for (const entry of work.amendments) {
@@ -485,8 +489,9 @@ export interface HomeWorkNews {
    * reading the main presenter's answer to an amendment of someone else,
    * and where the main presenter answers a new amendment still waiting for
    * it (MeWorkNewsDto.awaitsAnswer); the consolidated text of an acta to
-   * sign again, or the acta de acuerdos' page for that one
-   * (document_signature_voided); the assembly's settings, where its copy in
+   * sign again, the acta de acuerdos' page for that one, or the document's
+   * own page for one nothing votes (document_signature_voided,
+   * `signedOnDocument`); the assembly's settings, where its copy in
    * Drive is, for the notice of that copy failing.
    */
   target: "document" | "review" | "consolidated" | "agreements" | "drive";
@@ -544,6 +549,9 @@ const SIGN_AGAIN_REASONS = new Map<string, string>([
   ["form_correction", "formCorrection"],
   ["final_vote_annulled", "finalVoteAnnulled"],
   ["unanimity_changed", "unanimityChanged"],
+  ["record_regenerated", "recordRegenerated"],
+  ["signer_changed", "signerChanged"],
+  ["kind_changed", "kindChanged"],
 ]);
 
 /**
@@ -819,7 +827,11 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
         null,
         null,
         {},
-        news.agreementsRecord ? "agreements" : "consolidated",
+        news.agreementsRecord
+          ? "agreements"
+          : news.signedOnDocument
+            ? "document"
+            : "consolidated",
       );
     default:
       return amendment

@@ -7,7 +7,10 @@ import {
   applyPointerEvents,
   pointerStateActive,
   prunePointerState,
+  queuePointerEvent,
 } from "./pointerState";
+import type { LivePoint, LivePointerEvent } from "~~/shared/types/api";
+import { LIVE_POINTER_MAX_POINTS } from "~~/shared/utils/schemas/assembly";
 
 const p = (x: number, y = 0.5) => ({ page: 1, x, y });
 
@@ -154,5 +157,46 @@ describe("prunePointerState", () => {
   it("is active while something moves or fades", () => {
     expect(pointerStateActive(EMPTY_POINTER_STATE)).toBe(false);
     expect(pointerStateActive(drawn)).toBe(true);
+  });
+});
+
+describe("queuePointerEvent", () => {
+  const piece = (
+    points: LivePoint[],
+    end = false,
+    id = "s",
+  ): LivePointerEvent => ({ type: "stroke", id, points, end, pinned: false });
+
+  it("keeps only the latest move", () => {
+    const queue: LivePointerEvent[] = [];
+    queuePointerEvent(queue, { type: "move", point: p(0.1) });
+    queuePointerEvent(queue, { type: "move", point: p(0.2) });
+    expect(queue).toEqual([{ type: "move", point: p(0.2) }]);
+  });
+
+  it("joins the pieces of one stroke, its end included", () => {
+    const queue: LivePointerEvent[] = [];
+    queuePointerEvent(queue, piece([p(0.1)]));
+    queuePointerEvent(queue, piece([p(0.2)]));
+    queuePointerEvent(queue, piece([p(0.3)], true));
+    expect(queue).toEqual([piece([p(0.1), p(0.2), p(0.3)], true)]);
+    queuePointerEvent(queue, piece([p(0.4)], false, "t"));
+    expect(queue).toHaveLength(2);
+  });
+
+  it("starts a new piece of the stroke past the points one may carry", () => {
+    const queue: LivePointerEvent[] = [];
+    const total = LIVE_POINTER_MAX_POINTS + 10;
+    for (let i = 0; i < total; i += 1) {
+      queuePointerEvent(queue, piece([p(i / total)]));
+    }
+    expect(queue).toHaveLength(2);
+    const counts = queue.map((event) =>
+      event.type === "stroke" ? event.points.length : 0,
+    );
+    expect(counts).toEqual([LIVE_POINTER_MAX_POINTS, 10]);
+    // Nothing lost: the projection joins the pieces by id.
+    const state = applyPointerEvents(EMPTY_POINTER_STATE, queue, 0);
+    expect(state.strokes[0]!.points).toHaveLength(total);
   });
 });

@@ -106,6 +106,10 @@
       "voteUnanimityRefused": "Solo se marca por unanimidad una votación por asentimiento de un punto o la votación final de un documento.",
       "itemIsContainer": "En este punto presentan documentos los miembros: cada uno se vota en su propio subpunto.",
       "itemTakesNoVote": "Este punto no admite ahora una votación propia.",
+      "itemVoteChanged": "Se ha registrado otra votación de este punto mientras tanto. Revísala antes de registrar esta.",
+      "signingPreparedMismatch": "El PDF no es el que se preparó para firmar: descarga el último preparado, fírmalo sin modificarlo y vuelve a subirlo.",
+      "signingUnsigned": "El PDF no lleva ninguna firma digital.",
+      "driveCopyPending": "La copia en Drive aún tiene que retirar los documentos de esta asamblea, y ya se le ha pedido. Inténtalo de nuevo en unos minutos o elige «Dejar de copiar» en «Copia en Drive».",
       "amendmentDecided": "Esta enmienda ya está decidida.",
       "amendmentNotValidated": "La Secretaría aún no ha validado esta enmienda.",
       "amendmentAdmissionPending": "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata.",
@@ -703,6 +707,7 @@
         "unbound": "Sin carpeta de Drive: la documentación no se copia",
         "failing": "La copia en Drive falló {when}",
         "draft": "Copia en Drive: empezará cuando se convoque la asamblea",
+        "draftRetired": "Copia en Drive: lo copiado pasa a «Retirados» hasta que se vuelva a convocar la asamblea",
         "first": "Copia en Drive: preparando la primera copia",
         "synced": "Copia en Drive actualizada {when}"
       },
@@ -742,6 +747,9 @@
         "folderAmbiguous": "Ya hay más de una carpeta de esta asamblea en Drive. Pega el enlace de la que se usa.",
         "folderNameInvalid": "El nombre tiene que empezar por la fecha, el número y el tipo de la asamblea.",
         "folderPending": "Se pidió crear esta carpeta hace un momento y Google aún no la muestra. Espera unos minutos y vuelve a intentarlo: si ya está hecha, se usará esa.",
+        "folderNotAssembly": "Esa carpeta no es la de esta asamblea. Pega el enlace de su propia carpeta, la que está dentro de «01. AGO», «02. AGE» o «03. AGET».",
+        "folderBound": "Esa carpeta ya es la de otra asamblea de la plataforma.",
+        "folderBoundBy": "Esa carpeta ya es la de la {type} con el número {number}. Para usarla aquí, elige «Dejar de copiar» en «Copia en Drive» de esa asamblea.",
         "retryLater": "Google Drive no ha respondido como se esperaba. Inténtalo de nuevo en unos minutos."
       },
       "failure": {
@@ -1161,6 +1169,8 @@
       "signed": "Se firma",
       "signedDescription": "Se genera un PDF para firmar con la firma de quien lo presenta (en un acta, la Secretaría Ejecutiva).",
       "fileNotSigned": "Los documentos en PDF no se firman.",
+      "voidsSignature": "El documento está firmado: al guardar este cambio se retira el PDF firmado y habrá que volver a firmarlo.",
+      "dropsSignature": "El documento está firmado: al guardar se retira el PDF firmado y deja de firmarse.",
       "majority": "Mayoría necesaria",
       "windowOverride": "Plazo de enmiendas propio",
       "windowOverrideDescription": "Sin activarlo, se sigue el calendario de la asamblea.",
@@ -3463,12 +3473,17 @@
           "formCorrection": "Hay que volver a firmar el acta: se ha corregido su texto.",
           "finalVoteAnnulled": "Hay que volver a firmar el acta: se ha anulado su votación final.",
           "unanimityChanged": "Hay que volver a firmar el acta: ha cambiado la unanimidad de su votación final.",
+          "recordRegenerated": "Hay que volver a firmar el acta: se ha regenerado con sus correcciones.",
+          "signerChanged": "Hay que volver a firmar el acta: ha cambiado quién la firma.",
+          "kindChanged": "Hay que volver a firmar el acta: ha cambiado su tipo.",
           "other": "Hay que volver a firmar el acta: se ha retirado el PDF firmado."
         },
         "signAgainDocument": {
           "formCorrection": "Hay que volver a firmar el documento: se ha corregido su texto.",
           "finalVoteAnnulled": "Hay que volver a firmar el documento: se ha anulado su votación final.",
           "unanimityChanged": "Hay que volver a firmar el documento: ha cambiado la unanimidad de su votación final.",
+          "signerChanged": "Hay que volver a firmar el documento: ha cambiado quién lo firma.",
+          "kindChanged": "Hay que volver a firmar el documento: ha cambiado su tipo.",
           "other": "Hay que volver a firmar el documento: se ha retirado el PDF firmado."
         }
       },
@@ -5069,7 +5084,29 @@
       },
       "attending": "Ninguna sectorial ni invitado en la sala | 1 sectorial o invitado en la sala, sin voto | {count} sectoriales o invitados en la sala, sin voto",
       "requiredDay": "Quórum: {required} · Recuento: {moment}",
-      "correctTitleDay": "Corregir el recuento ({moment})"
+      "correctTitleDay": "Corregir el recuento ({moment})",
+      "history": {
+        "corrected": "Corregido a las {time}",
+        "correctedDay": "Corregido: {moment}",
+        "open": "Ver cambios",
+        "title": "Cambios del recuento de las {time}",
+        "titleDay": "Cambios del recuento ({moment})",
+        "original": "Recuento de las {time} · {name}",
+        "originalDay": "Recuento ({moment}) · {name}",
+        "absent": "No estaba",
+        "present": "En la sala",
+        "delegated": "Delega en {member}",
+        "member": "{member}: {from} → {to}",
+        "guestAdded": "{name}: se marca en la sala",
+        "guestRemoved": "{name}: se quita de la sala",
+        "note": "Nota: «{from}» → «{to}»",
+        "figures": "{from} → {to}",
+        "untracked": "Este recuento se corrigió antes de que la plataforma guardara los cambios: solo se sabe cómo quedó.",
+        "untrackedBefore": "Antes, este recuento ya se había corregido sin que la plataforma guardara los cambios: no se sabe cómo era al tomarse.",
+        "loading": "Cargando los cambios",
+        "loadError": "No se han podido cargar los cambios del recuento",
+        "empty": "Este recuento no se ha corregido."
+      }
     },
     "transactionalOver": {
       "line": "Hay una transaccional en curso sobre ella: {list}. | Hay transaccionales en curso sobre ella: {list}.",
@@ -5096,6 +5133,11 @@
       "voidConfirm": "Anular votación",
       "markUnanimous": "Marcar por unanimidad",
       "unmarkUnanimous": "Quitar la unanimidad",
+      "changed": {
+        "title": "Ya hay otra votación de este punto",
+        "description": "Se ha registrado mientras tenías abierto este formulario. Comprueba que no sea esta misma antes de registrarla.",
+        "acknowledge": "Registrar esta también"
+      },
       "status": {
         "approved": "Aprobado",
         "rejected": "Rechazado",
@@ -5129,6 +5171,8 @@
       "tieTitle": "Empate entre las opciones",
       "shortTitle": "Ninguna opción alcanza la mayoría",
       "undecidedDescription": "Decide qué hacer: rechazar todas las enmiendas, repetir la votación o dejarlas sin decidir.",
+      "presentFixed": "Para cambiar los presentes, corrige el recuento.",
+      "noHeadcount": "Todavía no hay recuento: haz uno antes de votar para contar la mayoría sobre los presentes.",
       "repeat": "Repetir la votación",
       "noEffect": "Dejarlas sin decidir",
       "rejectAll": "Rechazarlas todas",
@@ -5984,6 +6028,7 @@
     "notReadyTitle": "La sala aún no está preparada",
     "notReadyDescription": "Cuando alguien coloque las mesas, aquí se verá quién se sienta dónde.",
     "more": "Más",
+    "photosRemoved": "Las fotos de los asistentes se borraron el {date}, {days} días después de cerrarse la asamblea.",
     "counts": {
       "people": "{count} persona | {count} personas",
       "seated": "{count} sentada | {count} sentadas",
@@ -7451,6 +7496,7 @@
       "seating_person_updated": "Persona de la sala cambiada",
       "seating_person_deleted": "Persona quitada de la sala",
       "seating_source_changed": "Asamblea de la que la sala lee los inscritos cambiada",
+      "seating_photos_removed": "Fotos de los asistentes de la sala borradas",
       "document_created": "Documento creado",
       "document_updated": "Datos del documento cambiados",
       "document_status_changed": "Estado del documento cambiado",
@@ -7614,7 +7660,7 @@
       "document_signing_prepared": "Acta preparada para firmar",
       "document_signed": "Acta firmada publicada",
       "document_signature_removed": "Acta firmada retirada",
-      "document_signature_voided": "Firma del acta retirada por un cambio en su texto o su aprobación"
+      "document_signature_voided": "PDF firmado retirado por un cambio en el documento"
     },
     "changes": {
       "milestoneNote": "Nota de «{milestone}»",

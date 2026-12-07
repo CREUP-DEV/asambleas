@@ -229,9 +229,17 @@ export function toSeatingGroupDto(
   };
 }
 
+/**
+ * A person as the page reads it. `photosRemoved` is whether the retention
+ * stamped the plan (`photos_removed_at`): then no photo is named whatever
+ * the row says, as a row of a stamped plan can name a file only the
+ * previous release fetched after a rollback, which the next run clears and
+ * deletes (seating/retention.ts).
+ */
 export function toSeatingPersonDto(
   assemblyId: string,
   row: PersonRow,
+  photosRemoved: boolean,
 ): SeatingPersonDto {
   return {
     id: row.id,
@@ -244,12 +252,14 @@ export function toSeatingPersonDto(
     needsSeat: row.needsSeat,
     goneAt: iso(row.goneAt),
     userId: row.userId,
-    photoUrl: currentImageUrl(
-      assemblyId,
-      row.photoFile,
-      row.photoVersion,
-      row.goneAt,
-    ),
+    photoUrl: photosRemoved
+      ? null
+      : currentImageUrl(
+          assemblyId,
+          row.photoFile,
+          row.photoVersion,
+          row.goneAt,
+        ),
     position: row.position,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -300,6 +310,7 @@ function emptyPlanDto(actor: Actor): SeatingPlanDto {
     assignments: [],
     sync: { status: null, at: null, eventName: null },
     sourceAssemblyId: null,
+    photosRemovedAt: null,
     can: { edit: canEditSeating(actor) },
   };
 }
@@ -337,7 +348,9 @@ async function buildPlanDto(
     groups: groupRows.map(({ group, member }) =>
       toSeatingGroupDto(actor, assemblyId, group, member?.id ? member : null),
     ),
-    people: peopleRows.map((row) => toSeatingPersonDto(assemblyId, row)),
+    people: peopleRows.map((row) =>
+      toSeatingPersonDto(assemblyId, row, plan.photosRemovedAt !== null),
+    ),
     assignments,
     sync: {
       status: plan.syncStatus,
@@ -345,6 +358,11 @@ async function buildPlanDto(
       eventName: plan.intranetEventName,
     },
     sourceAssemblyId: plan.sourceAssemblyId,
+    // Only for a room where the Intranet had someone's photo (the version
+    // stays after the purge): a room of people added by hand lost none.
+    photosRemovedAt: peopleRows.some((row) => row.photoVersion !== null)
+      ? iso(plan.photosRemovedAt)
+      : null,
     can: { edit: canEditSeating(actor) },
   };
 }
@@ -859,6 +877,7 @@ export async function syncSeating(
         ),
         now: new Date(),
         newId: cuid,
+        photosRemoved: plan.photosRemovedAt !== null,
       });
       for (let i = 0; i < changes.groupInserts.length; i += INSERT_CHUNK) {
         await tx
@@ -1333,7 +1352,7 @@ export async function createSeatingPerson(
       },
       actor,
     });
-    return toSeatingPersonDto(assembly.id, row!);
+    return toSeatingPersonDto(assembly.id, row!, plan.photosRemovedAt !== null);
   });
 }
 
@@ -1377,7 +1396,11 @@ export async function updateSeatingPerson(
     if (!sameInstant(row.updatedAt, body.updatedAt)) {
       fail(409, "Alguien ha cambiado esta persona mientras la editabas", {
         reason: SEATING_STALE_REASON,
-        person: toSeatingPersonDto(assembly.id, row),
+        person: toSeatingPersonDto(
+          assembly.id,
+          row,
+          plan.photosRemovedAt !== null,
+        ),
       });
     }
 
@@ -1408,7 +1431,14 @@ export async function updateSeatingPerson(
       set.source = "manual";
     }
     if (Object.keys(set).length === 0) {
-      return { person: toSeatingPersonDto(assembly.id, row), released: [] };
+      return {
+        person: toSeatingPersonDto(
+          assembly.id,
+          row,
+          plan.photosRemovedAt !== null,
+        ),
+        released: [],
+      };
     }
 
     const released =
@@ -1450,7 +1480,14 @@ export async function updateSeatingPerson(
       },
       actor,
     });
-    return { person: toSeatingPersonDto(assembly.id, updated!), released };
+    return {
+      person: toSeatingPersonDto(
+        assembly.id,
+        updated!,
+        plan.photosRemovedAt !== null,
+      ),
+      released,
+    };
   });
 }
 
@@ -1518,7 +1555,9 @@ function imageNotFound(): never {
  * The file behind GET .../seating/images/[file]: a name of the pattern
  * that a group (logo) or a person (photo) of this assembly's plan names
  * now, of the version the row has now, and is not gone, so nothing the
- * Intranet no longer gives is served.
+ * Intranet no longer gives is served. No photo of a plan the retention
+ * stamped, whatever a row names: one the previous release fetched after a
+ * rollback is not served until the next run deletes it.
  */
 export async function resolveSeatingImage(
   actor: Actor,
@@ -1532,6 +1571,7 @@ export async function resolveSeatingImage(
   if (!parsed) imageNotFound();
   const plan = await findPlan(assembly.id);
   if (!plan) imageNotFound();
+  if (parsed.kind === "photo" && plan.photosRemovedAt) imageNotFound();
   const [row] =
     parsed.kind === "logo"
       ? await db

@@ -3,23 +3,52 @@ import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import type { HeadcountDto, VoteInput } from "~~/shared/types/api";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
 import { db } from "../../db";
-import { headcounts } from "../../db/schema";
+import {
+  headcountEntries,
+  headcountGuests,
+  headcountRevisions,
+  headcounts,
+  members,
+  users,
+} from "../../db/schema";
 import { canManageDocuments, canModerate, type Actor } from "./actor";
+import { recordEvent } from "./events";
+import { loadImpersonators } from "./impersonators";
 import {
   attendedGuests,
   attendedMemberIds,
   fillPresent,
+  headcountSnapshot,
+  headcountVersions,
   headcountsForReader,
   loadAttendance,
+  loadHeadcountHistory,
   requireAttendanceReader,
+  updateHeadcount,
   withHeadcount,
+  type HeadcountRevisionRead,
+  type HeadcountSnapshot,
 } from "./headcounts";
+import type { AssemblyRow } from "./assemblies";
 
-vi.mock("../../db", () => ({ db: { select: vi.fn() } }));
+vi.mock("../../db", () => ({
+  db: { select: vi.fn(), transaction: vi.fn() },
+}));
 vi.mock("./events", () => ({ recordEvent: vi.fn() }));
 vi.mock("./actor", () => ({
   canManageDocuments: vi.fn(),
   canModerate: vi.fn(),
+}));
+vi.mock("./agendaWrites", () => ({
+  lockAssembly: vi.fn(async () => ({ status: "in_session", type: "AGO" })),
+}));
+vi.mock("./calendarRules", () => ({
+  loadCalendarRules: vi.fn(async () => ({})),
+}));
+// impersonatedByFor stays real: who may see the Admin is what is tested.
+vi.mock("./impersonators", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./impersonators")>()),
+  loadImpersonators: vi.fn(async () => new Map()),
 }));
 
 const latest = { id: "count-1", present: 30 };
@@ -167,7 +196,8 @@ describe("headcountsForReader", () => {
     quorum: true,
     note: null,
     takenAt: "2026-11-20T10:00:00.000Z",
-    updatedAt: "2026-11-20T10:00:00.000Z",
+    updatedAt: "2026-11-20T10:05:00.000Z",
+    correctedAt: "2026-11-20T10:05:00.000Z",
     entries: [
       {
         member: {
@@ -200,8 +230,13 @@ describe("headcountsForReader", () => {
     for (const item of view.headcounts) {
       expect(item.entries).toEqual([]);
       expect(item.guests).toEqual([]);
-      // The figures stay, attending included.
-      expect(item).toMatchObject({ present: 30, attending: 3, quorum: true });
+      // The figures stay, attending and when it was corrected included.
+      expect(item).toMatchObject({
+        present: 30,
+        attending: 3,
+        quorum: true,
+        correctedAt: "2026-11-20T10:05:00.000Z",
+      });
     }
   });
 
@@ -415,5 +450,565 @@ describe("loadAttendance", () => {
     });
     // The entries and the guests: no member is looked up.
     expect(db.select).toHaveBeenCalledTimes(2);
+  });
+});
+
+const asociado = (id: string, acronym: string) => ({
+  id,
+  acronym,
+  name: `Consejo ${acronym}`,
+  kind: "asociado" as const,
+  university: null,
+});
+
+describe("headcountSnapshot", () => {
+  it("copies the figures, the note, every entry and every guest", () => {
+    expect(
+      headcountSnapshot(
+        { inRoom: 2, delegated: 1, present: 3, note: "Inicio" },
+        [
+          {
+            memberId: "a1",
+            mark: "present",
+            delegateMemberId: null,
+            voting: true,
+          },
+          {
+            memberId: "a3",
+            mark: "delegated",
+            delegateMemberId: "a1",
+            voting: true,
+          },
+          {
+            memberId: "s1",
+            mark: "present",
+            delegateMemberId: null,
+            voting: false,
+          },
+        ],
+        [
+          { userId: "u1", name: "Guest" },
+          { userId: null, name: "Deleted" },
+        ],
+      ),
+    ).toEqual({
+      inRoom: 2,
+      delegated: 1,
+      present: 3,
+      note: "Inicio",
+      entries: [
+        {
+          memberId: "a1",
+          mark: "present",
+          delegateMemberId: null,
+          voting: true,
+        },
+        {
+          memberId: "a3",
+          mark: "delegated",
+          delegateMemberId: "a1",
+          voting: true,
+        },
+        {
+          memberId: "s1",
+          mark: "present",
+          delegateMemberId: null,
+          voting: false,
+        },
+      ],
+      guests: [
+        { userId: "u1", name: "Guest" },
+        { userId: null, name: "Deleted" },
+      ],
+    });
+  });
+});
+
+describe("headcountVersions", () => {
+  const row = { takenAt: new Date("2026-11-20T10:00:00Z"), required: 2 };
+  const refs = new Map(
+    [asociado("a1", "AAA"), asociado("a2", "BBB"), asociado("a3", "CCC")].map(
+      (member) => [member.id, member],
+    ),
+  );
+  const snapshot = (
+    present: number,
+    entries: HeadcountSnapshot["entries"],
+  ): HeadcountSnapshot => ({
+    inRoom: present,
+    delegated: 0,
+    present,
+    note: null,
+    entries,
+    guests: [],
+  });
+  const here = (memberId: string) => ({
+    memberId,
+    mark: "present" as const,
+    delegateMemberId: null,
+    voting: true,
+  });
+  const revision = (
+    state: HeadcountSnapshot,
+    createdAt: string,
+    byName: string,
+  ): HeadcountRevisionRead => ({
+    ...state,
+    createdAt: new Date(createdAt),
+    byName,
+    impersonatedBy: null,
+  });
+
+  it("has one version in force, from the count taken, without corrections", () => {
+    const versions = headcountVersions(
+      row,
+      "Mesa One",
+      [],
+      snapshot(2, [here("a1"), here("a2")]),
+      refs,
+    );
+    expect(versions).toHaveLength(1);
+    expect(versions[0]).toMatchObject({
+      from: "2026-11-20T10:00:00.000Z",
+      until: null,
+      byName: "Mesa One",
+      impersonatedBy: null,
+      present: 2,
+      quorum: true,
+    });
+    expect(versions[0]!.entries.map((entry) => entry.member.id)).toEqual([
+      "a2",
+      "a1",
+    ]);
+  });
+
+  it("chains each revision's window to the correction that replaced it", () => {
+    const versions = headcountVersions(
+      row,
+      "Mesa One",
+      [
+        revision(snapshot(1, [here("a1")]), "2026-11-20T10:05:00Z", "Mesa Two"),
+        revision(
+          snapshot(2, [here("a1"), here("a2")]),
+          "2026-11-20T10:09:00Z",
+          "Mesa Three",
+        ),
+      ],
+      snapshot(3, [here("a1"), here("a2"), here("a3")]),
+      refs,
+    );
+    expect(
+      versions.map(({ from, until, byName, present, quorum }) => ({
+        from,
+        until,
+        byName,
+        present,
+        quorum,
+      })),
+    ).toEqual([
+      {
+        from: "2026-11-20T10:00:00.000Z",
+        until: "2026-11-20T10:05:00.000Z",
+        byName: "Mesa One",
+        present: 1,
+        quorum: false,
+      },
+      {
+        from: "2026-11-20T10:05:00.000Z",
+        until: "2026-11-20T10:09:00.000Z",
+        byName: "Mesa Two",
+        present: 2,
+        quorum: true,
+      },
+      {
+        from: "2026-11-20T10:09:00.000Z",
+        until: null,
+        byName: "Mesa Three",
+        present: 3,
+        quorum: true,
+      },
+    ]);
+  });
+
+  it("names the Admin behind a correction made while impersonating", () => {
+    const admin = { id: "admin", name: "Admin" };
+    const versions = headcountVersions(
+      row,
+      null,
+      [
+        {
+          ...revision(
+            snapshot(1, [here("a1")]),
+            "2026-11-20T10:05:00Z",
+            "Mesa",
+          ),
+          impersonatedBy: admin,
+        },
+      ],
+      snapshot(2, [here("a1"), here("a2")]),
+      refs,
+    );
+    expect(versions[0]!.impersonatedBy).toBeNull();
+    expect(versions[1]!.impersonatedBy).toEqual(admin);
+  });
+});
+
+/** A query builder whose every step returns itself and awaits to `rows`. */
+function chain(rows: unknown[]) {
+  const node: Record<string, unknown> = {};
+  for (const step of [
+    "from",
+    "innerJoin",
+    "leftJoin",
+    "where",
+    "orderBy",
+    "limit",
+  ]) {
+    node[step] = () => node;
+  }
+  node.then = (resolve: (value: unknown[]) => unknown) => resolve(rows);
+  return node;
+}
+
+describe("loadHeadcountHistory", () => {
+  const actor = { user: { id: "u-mesa" }, isAdmin: false } as Actor;
+
+  it("refuses anyone but the readers of «Asistencia», before reading", async () => {
+    vi.mocked(db.select).mockClear();
+    vi.mocked(canManageDocuments).mockReturnValue(false);
+    vi.mocked(canModerate).mockReturnValue(false);
+    await expect(
+      loadHeadcountHistory(actor, { id: "as1" }, "h1"),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("finds no count of another assembly", async () => {
+    vi.mocked(canManageDocuments).mockReturnValue(true);
+    vi.mocked(db.select).mockReturnValueOnce(chain([]) as never);
+    await expect(
+      loadHeadcountHistory(actor, { id: "as1" }, "h1"),
+    ).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  const takenAt = new Date("2026-11-20T10:00:00Z");
+  const keptAt = new Date("2026-11-20T10:05:00Z");
+  const present = (memberId: string) => ({
+    memberId,
+    mark: "present",
+    delegateMemberId: null,
+    voting: true,
+  });
+  const member = (id: string) => ({
+    id,
+    acronym: id.toUpperCase(),
+    name: `Council ${id}`,
+    kind: "asociado",
+    university: null,
+  });
+
+  /**
+   * Answers loadHeadcountHistory's reads in order: the count, its revisions,
+   * entries and guests, the first correction without a kept version, the
+   * accounts it names and the members it lists.
+   */
+  function mockHistory(options: {
+    untracked?: boolean;
+    revisions?: unknown[];
+    keyless?: Date[];
+  }) {
+    vi.mocked(canManageDocuments).mockReturnValue(true);
+    vi.mocked(db.select).mockReset();
+    for (const rows of [
+      [
+        {
+          id: "h1",
+          assemblyId: "as1",
+          eligible: 3,
+          inRoom: 1,
+          delegated: 0,
+          present: 1,
+          required: 2,
+          note: null,
+          takenAt,
+          takenByUserId: "u-taker",
+          updatedAt: keptAt,
+          correctedAt: keptAt,
+          correctedUntracked: options.untracked ?? false,
+        },
+      ],
+      options.revisions ?? [],
+      [present("a1")],
+      [{ userId: "u-guest", name: "Guest" }],
+      (options.keyless ?? []).map((createdAt) => ({ createdAt })),
+      // The account of u-gone no longer exists.
+      [
+        { id: "u-taker", name: "Taker" },
+        { id: "u-guest", name: "Guest" },
+      ],
+      [member("a1"), member("a2")],
+    ]) {
+      vi.mocked(db.select).mockReturnValueOnce(chain(rows) as never);
+    }
+  }
+
+  const revision = {
+    inRoom: 2,
+    delegated: 0,
+    present: 2,
+    note: "Inicio",
+    entries: [present("a1"), present("a2")],
+    guests: [
+      { userId: "u-gone", name: "Gone" },
+      { userId: "u-guest", name: "Guest" },
+    ],
+    createdAt: keptAt,
+    correctedByUserId: "u-mesa",
+    impersonationId: "imp-1",
+    byName: "Mesa",
+  };
+  const admin = { id: "u-admin", name: "Admin" };
+
+  it("names who took and who corrected, the Admin only for whoever may see it", async () => {
+    vi.mocked(loadImpersonators).mockResolvedValue(
+      new Map([["imp-1", { adminUserId: "u-admin", admin }]]),
+    );
+    const secretary = { user: { id: "u-sec" }, isAdmin: false } as Actor;
+    mockHistory({ untracked: true, revisions: [revision] });
+    const history = await loadHeadcountHistory(secretary, { id: "as1" }, "h1");
+    expect(loadImpersonators).toHaveBeenCalledWith(["imp-1"]);
+    expect(history.untracked).toBe(true);
+    expect(history.versions.map((version) => version.byName)).toEqual([
+      "Taker",
+      "Mesa",
+    ]);
+    expect(history.versions[1]!.impersonatedBy).toBeNull();
+    // A guest whose account is gone reads a null userId, as headcount_guests.
+    expect(history.versions[0]!.guests).toEqual(
+      expect.arrayContaining([
+        { userId: null, name: "Gone" },
+        { userId: "u-guest", name: "Guest" },
+      ]),
+    );
+    expect(history.versions[0]!.entries.map((e) => e.member.id)).toEqual(
+      expect.arrayContaining(["a1", "a2"]),
+    );
+
+    const adminReader = { user: { id: "u-root" }, isAdmin: true } as Actor;
+    mockHistory({ revisions: [revision] });
+    const forAdmin = await loadHeadcountHistory(
+      adminReader,
+      { id: "as1" },
+      "h1",
+    );
+    expect(forAdmin.untracked).toBe(false);
+    expect(forAdmin.versions[1]!.impersonatedBy).toEqual(admin);
+  });
+
+  it("reads a correction the previous release made before any kept version as untracked", async () => {
+    vi.mocked(loadImpersonators).mockResolvedValue(new Map());
+    // Deploy window: no version kept at all.
+    mockHistory({ keyless: [new Date("2026-11-20T10:02:00Z")] });
+    expect(
+      (await loadHeadcountHistory(actor, { id: "as1" }, "h1")).untracked,
+    ).toBe(true);
+    // Before the first kept version: what the count was taken as is lost.
+    mockHistory({
+      revisions: [revision],
+      keyless: [new Date("2026-11-20T10:02:00Z")],
+    });
+    expect(
+      (await loadHeadcountHistory(actor, { id: "as1" }, "h1")).untracked,
+    ).toBe(true);
+    // After it, the count as taken is still the first version.
+    mockHistory({
+      revisions: [revision],
+      keyless: [new Date("2026-11-20T10:07:00Z")],
+    });
+    expect(
+      (await loadHeadcountHistory(actor, { id: "as1" }, "h1")).untracked,
+    ).toBe(false);
+  });
+});
+
+describe("updateHeadcount", () => {
+  const takenAt = new Date("2026-11-20T10:00:00Z");
+  const stored = {
+    id: "h1",
+    assemblyId: "as1",
+    eligible: 3,
+    inRoom: 2,
+    delegated: 1,
+    present: 3,
+    required: 2,
+    note: "Inicio",
+    takenAt,
+    takenByUserId: "u-mesa",
+    updatedAt: takenAt,
+    correctedAt: null,
+    correctedUntracked: false,
+  };
+  const listed = [
+    { memberId: "a1", mark: "present", delegateMemberId: null, voting: true },
+    { memberId: "a2", mark: "present", delegateMemberId: null, voting: true },
+    { memberId: "a3", mark: "delegated", delegateMemberId: "a1", voting: true },
+  ];
+  const listedGuests = [
+    { userId: "u-guest", name: "Guest" },
+    { userId: null, name: "Deleted" },
+  ];
+  const actor = {
+    user: { id: "u-mesa" },
+    isAdmin: false,
+    impersonation: null,
+  } as unknown as Actor;
+  const assembly = {
+    id: "as1",
+    status: "in_session",
+    type: "AGO",
+  } as AssemblyRow;
+
+  /**
+   * A transaction that answers each select by the table it reads and
+   * notes every write, in order.
+   */
+  function recordingTx() {
+    const writes: { op: string; table: unknown; values?: unknown }[] = [];
+    const reads = new Map<unknown, unknown[]>([
+      [headcounts, [stored]],
+      [headcountEntries, listed],
+      [
+        members,
+        [asociado("a1", "AAA"), asociado("a2", "BBB"), asociado("a3", "CCC")],
+      ],
+      [users, [{ userId: "u-guest", name: "Guest" }]],
+      [headcountGuests, listedGuests],
+    ]);
+    const select = () => {
+      let rows: unknown[] = [];
+      const node: Record<string, unknown> = {
+        from: (table: unknown) => {
+          rows = reads.get(table) ?? [];
+          return node;
+        },
+        innerJoin: () => node,
+        where: () => node,
+        then: (resolve: (value: unknown[]) => unknown) => resolve(rows),
+      };
+      return node;
+    };
+    const tx = {
+      select,
+      insert: (table: unknown) => ({
+        values: (values: unknown) => {
+          writes.push({ op: "insert", table, values });
+          const node = {
+            returning: async () => [{ id: "rev-1" }],
+            then: (resolve: (value: unknown) => unknown) => resolve(undefined),
+          };
+          return node;
+        },
+      }),
+      update: (table: unknown) => ({
+        set: (values: Record<string, unknown>) => {
+          writes.push({ op: "update", table, values });
+          return {
+            where: () => ({
+              returning: async () => [{ ...stored, ...values }],
+            }),
+          };
+        },
+      }),
+      delete: (table: unknown) => {
+        writes.push({ op: "delete", table });
+        return { where: async () => undefined };
+      },
+    };
+    return { tx, writes };
+  }
+
+  async function correct(body: Parameters<typeof updateHeadcount>[3]) {
+    const { tx, writes } = recordingTx();
+    vi.mocked(canModerate).mockReturnValue(true);
+    vi.mocked(recordEvent).mockClear();
+    vi.mocked(db.transaction).mockImplementation((async (
+      run: (tx: unknown) => Promise<unknown>,
+    ) => run(tx)) as never);
+    // What it reads back afterwards (loadHeadcounts): nothing.
+    vi.mocked(db.select).mockImplementation(() => chain([]) as never);
+    await updateHeadcount(actor, assembly, "h1", body);
+    return writes;
+  }
+
+  const sameBody = {
+    // The stored count, in another order.
+    entries: [
+      { memberId: "a3", mark: "delegated" as const, delegateId: "a1" },
+      { memberId: "a2", mark: "present" as const },
+      { memberId: "a1", mark: "present" as const },
+    ],
+    guests: ["u-guest"],
+    note: "Inicio",
+    updatedAt: takenAt.toISOString(),
+  };
+
+  it("keeps the version a changed delegation replaces, before rewriting it", async () => {
+    const writes = await correct({
+      ...sameBody,
+      entries: [
+        { memberId: "a1", mark: "present" },
+        { memberId: "a2", mark: "present" },
+        { memberId: "a3", mark: "delegated", delegateId: "a2" },
+      ],
+    });
+    const revisionAt = writes.findIndex(
+      (write) => write.op === "insert" && write.table === headcountRevisions,
+    );
+    const entriesDeletedAt = writes.findIndex(
+      (write) => write.op === "delete" && write.table === headcountEntries,
+    );
+    expect(revisionAt).toBeGreaterThanOrEqual(0);
+    expect(revisionAt).toBeLessThan(entriesDeletedAt);
+    const revision = writes[revisionAt]!.values as Record<string, unknown>;
+    expect(revision).toMatchObject({
+      assemblyId: "as1",
+      headcountId: "h1",
+      inRoom: 2,
+      delegated: 1,
+      present: 3,
+      note: "Inicio",
+      entries: listed,
+      guests: listedGuests,
+      correctedByUserId: "u-mesa",
+      impersonationId: null,
+    });
+    const update = writes.find((write) => write.op === "update")!
+      .values as Record<string, unknown>;
+    expect(update.correctedAt).toBeInstanceOf(Date);
+    expect(update.correctedAt).toBe(revision.createdAt);
+
+    const payload = vi.mocked(recordEvent).mock.calls[0]![1].payload!;
+    expect(payload.revisionId).toBe("rev-1");
+    // Who was there never goes in the event.
+    const text = JSON.stringify(payload);
+    for (const id of ["a1", "a2", "a3", "u-guest"]) {
+      expect(text).not.toContain(id);
+    }
+  });
+
+  it("keeps no version of a correction that changes nothing", async () => {
+    const writes = await correct(sameBody);
+    expect(
+      writes.some(
+        (write) => write.op === "insert" && write.table === headcountRevisions,
+      ),
+    ).toBe(false);
+    const update = writes.find((write) => write.op === "update")!
+      .values as Record<string, unknown>;
+    expect(update).not.toHaveProperty("correctedAt");
+    const call = vi.mocked(recordEvent).mock.calls[0]![1];
+    expect(call.type).toBe("headcount_corrected");
+    // Null, never left out: a missing key marks a release without versions.
+    expect(call.payload).toHaveProperty("revisionId", null);
   });
 });

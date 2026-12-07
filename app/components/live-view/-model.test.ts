@@ -111,6 +111,7 @@ const amendment = (
     validate: false,
     publish: false,
     unvalidate: false,
+    revise: false,
   },
   ...over,
 });

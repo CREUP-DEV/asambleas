@@ -156,6 +156,43 @@ export function latestItemVote<T extends SheetItemVote>(
 }
 
 /**
+ * The newest vote recorded on the item, voided ones included, ordered as
+ * latestItemVote orders (by the time it was recorded, then by id), or null
+ * when it has none. What a vote form saw when it opened (CON-8): a void
+ * records nothing new, so it never moves it.
+ */
+export function newestItemVoteId(
+  votes: readonly { id: string; recordedAt: string }[],
+): string | null {
+  let newest: { id: string; recordedAt: string } | null = null;
+  for (const vote of votes) {
+    if (
+      !newest ||
+      vote.recordedAt > newest.recordedAt ||
+      (vote.recordedAt === newest.recordedAt && vote.id > newest.id)
+    ) {
+      newest = vote;
+    }
+  }
+  return newest?.id ?? null;
+}
+
+/**
+ * Whether no other vote was recorded on the item since a form saw `seen`
+ * (newestItemVoteId when it opened, null for none) (CON-8). `undefined`
+ * checks nothing: a page from before the check. The server (409
+ * `item_vote_changed`), the console's dialog and the sheet's apply only
+ * this, over ISO instants (`toISOString`), so all three read one order.
+ */
+export function itemVoteSeenHolds(
+  seen: string | null | undefined,
+  votes: readonly { id: string; recordedAt: string }[],
+): boolean {
+  if (seen === undefined) return true;
+  return newestItemVoteId(votes) === seen;
+}
+
+/**
  * The items the sheet lists for their own vote: «Se vota el punto», or a
  * vote on them in force.
  */

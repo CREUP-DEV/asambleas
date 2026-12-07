@@ -195,8 +195,9 @@ export const PACKAGE_QUEUE_NAME = "assembly-package";
 /**
  * The queues whose worker must be up on the export instance: the document
  * export and the package (server/plugins/export-worker.ts), the room's
- * images (seating/images.ts), the accounts' photos (auth/avatars.ts) and the
- * images' clean-up (domain/imageCleanup.ts). Written out, not imported:
+ * images (seating/images.ts), the accounts' photos (auth/avatars.ts), the
+ * images' clean-up (domain/imageCleanup.ts) and the retention of the room's
+ * photos (seating/retention.ts). Written out, not imported:
  * seating/images.ts and auth/avatars.ts import this module.
  */
 const REQUIRED_WORKER_QUEUES = [
@@ -205,6 +206,7 @@ const REQUIRED_WORKER_QUEUES = [
   "seating-images",
   "user-avatars",
   "document-images-cleanup",
+  "seating-photo-retention",
 ] as const;
 
 export type ExportQueueName =

@@ -633,10 +633,13 @@ const canSend = computed(
  */
 const nextNotice = computed(() => {
   if (props.revise) {
-    // Every party of the new version answers it again.
+    // Every party of the new version answers it again; the Mesa's or the
+    // Secretaría's (amendment:review) accepts for nobody, as the server.
     const toAsk = transactionalAuthorsToAsk(
       sources.value,
-      isMesa.value ? null : (member.value?.id ?? null),
+      isMesa.value || props.revise.can.review
+        ? null
+        : (member.value?.id ?? null),
       byId.value,
     );
     return toAsk.length === 0

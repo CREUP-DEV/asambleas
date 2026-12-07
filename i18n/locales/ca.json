@@ -106,6 +106,10 @@
       "voteUnanimityRefused": "Només es marca per unanimitat una votació per assentiment d'un punt o la votació final d'un document.",
       "itemIsContainer": "En aquest punt els membres presenten documents: cadascun es vota en el seu propi subpunt.",
       "itemTakesNoVote": "Aquest punt ara no admet una votació pròpia.",
+      "itemVoteChanged": "Mentrestant s'ha registrat una altra votació d'aquest punt. Revisa-la abans de registrar aquesta.",
+      "signingPreparedMismatch": "El PDF no és el que es va preparar per signar: descarrega l'últim preparat, signa'l sense modificar-lo i torna a pujar-lo.",
+      "signingUnsigned": "El PDF no porta cap signatura digital.",
+      "driveCopyPending": "La còpia a Drive encara ha de retirar els documents d'aquesta assemblea, i ja se li ha demanat. Torna-ho a provar d'aquí a uns minuts o tria «Deixa de copiar» a «Còpia a Drive».",
       "amendmentDecided": "Aquesta esmena ja està decidida.",
       "amendmentNotValidated": "La Secretaria encara no ha validat aquesta esmena.",
       "amendmentAdmissionPending": "Aquesta esmena va arribar fora de termini i l'assemblea encara no ha decidit si la tracta.",
@@ -703,6 +707,7 @@
         "unbound": "Sense carpeta de Drive: la documentació no es copia",
         "failing": "La còpia a Drive va fallar {when}",
         "draft": "Còpia a Drive: començarà quan es convoqui l'assemblea",
+        "draftRetired": "Còpia a Drive: el que s'havia copiat passa a «Retirados» fins que es torni a convocar l'assemblea",
         "first": "Còpia a Drive: preparant la primera còpia",
         "synced": "Còpia a Drive actualitzada {when}"
       },
@@ -742,6 +747,9 @@
         "folderAmbiguous": "Ja hi ha més d'una carpeta d'aquesta assemblea a Drive. Enganxa l'enllaç de la que es fa servir.",
         "folderNameInvalid": "El nom ha de començar per la data, el número i el tipus de l'assemblea.",
         "folderPending": "Es va demanar crear aquesta carpeta fa un moment i Google encara no la mostra. Espera uns minuts i torna-ho a provar: si ja està feta, es farà servir aquella.",
+        "folderNotAssembly": "Aquesta carpeta no és la d'aquesta assemblea. Enganxa l'enllaç de la seva pròpia carpeta, la que és dins de «01. AGO», «02. AGE» o «03. AGET».",
+        "folderBound": "Aquesta carpeta ja és la d'una altra assemblea de la plataforma.",
+        "folderBoundBy": "Aquesta carpeta ja és la de la {type} amb el número {number}. Per fer-la servir aquí, tria «Deixa de copiar» a «Còpia a Drive» d'aquella assemblea.",
         "retryLater": "Google Drive no ha respost com s'esperava. Torna-ho a provar d'aquí a uns minuts."
       },
       "failure": {
@@ -1161,6 +1169,8 @@
       "signed": "Es signa",
       "signedDescription": "Es genera un PDF per signar amb la signatura de qui el presenta (en una acta, la Secretaria Executiva).",
       "fileNotSigned": "Els documents en PDF no es signen.",
+      "voidsSignature": "El document està signat: en desar aquest canvi es retira el PDF signat i caldrà tornar-lo a signar.",
+      "dropsSignature": "El document està signat: en desar es retira el PDF signat i deixa de signar-se.",
       "majority": "Majoria necessària",
       "windowOverride": "Termini d'esmenes propi",
       "windowOverrideDescription": "Si no l'actives, es segueix el calendari de l'assemblea.",
@@ -3463,12 +3473,17 @@
           "formCorrection": "Cal tornar a signar l'acta: se n'ha corregit el text.",
           "finalVoteAnnulled": "Cal tornar a signar l'acta: se n'ha anul·lat la votació final.",
           "unanimityChanged": "Cal tornar a signar l'acta: ha canviat la unanimitat de la seva votació final.",
+          "recordRegenerated": "Cal tornar a signar l'acta: s'ha regenerat amb les seves correccions.",
+          "signerChanged": "Cal tornar a signar l'acta: ha canviat qui la signa.",
+          "kindChanged": "Cal tornar a signar l'acta: ha canviat el seu tipus.",
           "other": "Cal tornar a signar l'acta: s'ha retirat el PDF signat."
         },
         "signAgainDocument": {
           "formCorrection": "Cal tornar a signar el document: se n'ha corregit el text.",
           "finalVoteAnnulled": "Cal tornar a signar el document: se n'ha anul·lat la votació final.",
           "unanimityChanged": "Cal tornar a signar el document: ha canviat la unanimitat de la seva votació final.",
+          "signerChanged": "Cal tornar a signar el document: ha canviat qui el signa.",
+          "kindChanged": "Cal tornar a signar el document: ha canviat el seu tipus.",
           "other": "Cal tornar a signar el document: s'ha retirat el PDF signat."
         }
       },
@@ -5069,7 +5084,29 @@
       },
       "attending": "Cap sectorial ni convidat a la sala | 1 sectorial o convidat a la sala, sense vot | {count} sectorials o convidats a la sala, sense vot",
       "requiredDay": "Quòrum: {required} · Recompte: {moment}",
-      "correctTitleDay": "Corregeix el recompte ({moment})"
+      "correctTitleDay": "Corregeix el recompte ({moment})",
+      "history": {
+        "corrected": "Corregit a les {time}",
+        "correctedDay": "Corregit: {moment}",
+        "open": "Mostra els canvis",
+        "title": "Canvis del recompte de les {time}",
+        "titleDay": "Canvis del recompte ({moment})",
+        "original": "Recompte de les {time} · {name}",
+        "originalDay": "Recompte ({moment}) · {name}",
+        "absent": "No hi era",
+        "present": "A la sala",
+        "delegated": "Delega en {member}",
+        "member": "{member}: {from} → {to}",
+        "guestAdded": "{name}: es marca a la sala",
+        "guestRemoved": "{name}: es treu de la sala",
+        "note": "Nota: «{from}» → «{to}»",
+        "figures": "{from} → {to}",
+        "untracked": "Aquest recompte es va corregir abans que la plataforma desés els canvis: només se sap com va quedar.",
+        "untrackedBefore": "Abans, aquest recompte ja s'havia corregit sense que la plataforma desés els canvis: no se sap com era quan es va prendre.",
+        "loading": "Carregant els canvis",
+        "loadError": "No s'han pogut carregar els canvis del recompte",
+        "empty": "Aquest recompte no s'ha corregit."
+      }
     },
     "transactionalOver": {
       "line": "Hi ha una transaccional en curs sobre aquesta esmena: {list}. | Hi ha transaccionals en curs sobre aquesta esmena: {list}.",
@@ -5096,6 +5133,11 @@
       "voidConfirm": "Anul·la la votació",
       "markUnanimous": "Marca per unanimitat",
       "unmarkUnanimous": "Treu la unanimitat",
+      "changed": {
+        "title": "Ja hi ha una altra votació d'aquest punt",
+        "description": "S'ha registrat mentre tenies obert aquest formulari. Comprova que no sigui aquesta mateixa abans de registrar-la.",
+        "acknowledge": "Registra aquesta també"
+      },
       "status": {
         "approved": "Aprovat",
         "rejected": "Rebutjat",
@@ -5129,6 +5171,8 @@
       "tieTitle": "Empat entre les opcions",
       "shortTitle": "Cap opció no assoleix la majoria",
       "undecidedDescription": "Decideix què cal fer: rebutjar totes les esmenes, repetir la votació o deixar-les sense decidir.",
+      "presentFixed": "Per canviar els presents, corregeix el recompte.",
+      "noHeadcount": "Encara no hi ha recompte: fes-ne un abans de votar perquè la majoria es compti sobre els presents.",
       "repeat": "Repeteix la votació",
       "noEffect": "Deixa-les sense decidir",
       "rejectAll": "Rebutja-les totes",
@@ -5984,6 +6028,7 @@
     "notReadyTitle": "La sala encara no està preparada",
     "notReadyDescription": "Quan algú col·loqui les taules, aquí es veurà qui seu on.",
     "more": "Més",
+    "photosRemoved": "Les fotos dels assistents es van esborrar el {date}, {days} dies després que es tanqués l'assemblea.",
     "counts": {
       "people": "{count} persona | {count} persones",
       "seated": "{count} asseguda | {count} assegudes",
@@ -7451,6 +7496,7 @@
       "seating_person_updated": "Persona de la sala canviada",
       "seating_person_deleted": "Persona treta de la sala",
       "seating_source_changed": "Canvi de l'assemblea de la qual la sala llegeix els inscrits",
+      "seating_photos_removed": "Fotos dels assistents de la sala esborrades",
       "document_created": "Document creat",
       "document_updated": "Dades del document canviades",
       "document_status_changed": "Estat del document canviat",
@@ -7614,7 +7660,7 @@
       "document_signing_prepared": "Acta preparada per signar",
       "document_signed": "Acta signada publicada",
       "document_signature_removed": "Acta signada retirada",
-      "document_signature_voided": "Signatura de l'acta retirada per un canvi en el seu text o en la seva aprovació"
+      "document_signature_voided": "PDF signat retirat per un canvi en el document"
     },
     "changes": {
       "milestoneNote": "Nota de «{milestone}»",

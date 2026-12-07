@@ -1016,10 +1016,14 @@ function startTransactional(ids: string[]): void {
 
 /**
  * Include amendments in an existing transactional (user's decision of
- * 2026-11-19): the composer in inclusion mode, starting from `ids` if any.
+ * 2026-11-19): the composer in inclusion mode, starting from `ids` if any,
+ * for whoever the transactional's `can.revise` lets (its main author, the
+ * Mesa, the Secretaría), never `canTransact`, which governs proposing a new
+ * one. Read from `listed`, as the composer's `revise` is.
  */
 function startInclusion(transactionalId: string, ids: string[] = []): void {
-  if (!canTransact.value) return;
+  const target = list.listed.value.find((item) => item.id === transactionalId);
+  if (!target?.can.revise) return;
   composer.value = null;
   transactional.value = {
     key: (composerSeq += 1),

@@ -62,22 +62,39 @@ export function cleanDriveFolderName(name: string): string {
 }
 
 /**
- * Whether a folder name is this assembly's: «YYYYMMDD NN TYPE» at its
- * start, whatever follows («ULE», «ULE - SIN ACTA»). The day may differ
- * from the platform's (set by hand, or the session moved); the number and
- * type, unique to the assembly, may not. «80 AGO» is not «80 AGET».
+ * The assembly an assembly folder's name says: «YYYYMMDD NN TYPE» at its
+ * start, whatever follows («ULE», «ULE - SIN ACTA»), the type upper-cased.
+ * Null for any other name («01. AGO», «Pruebas plataforma»).
+ */
+export function parseDriveAssemblyFolderName(
+  name: string,
+): { day: string; number: number; type: string } | null {
+  const match = /^(\d{8})\s+(-?\d+)\s+([A-Za-z]+)(?![A-Za-z])/.exec(
+    cleanDriveFolderName(name),
+  );
+  if (!match) return null;
+  return {
+    day: match[1]!,
+    number: Number(match[2]),
+    type: match[3]!.toUpperCase(),
+  };
+}
+
+/**
+ * Whether a folder name is this assembly's (parseDriveAssemblyFolderName).
+ * The day may differ from the platform's (set by hand, or the session
+ * moved); the number and type, unique to the assembly, may not. «80 AGO»
+ * is not «80 AGET».
  */
 export function isDriveAssemblyFolderName(
   name: string,
   assembly: { number: number; type: string },
 ): boolean {
-  const match = /^(\d{8})\s+(-?\d+)\s+([A-Za-z]+)(?![A-Za-z])/.exec(
-    cleanDriveFolderName(name),
-  );
+  const parsed = parseDriveAssemblyFolderName(name);
   return (
-    match !== null &&
-    Number(match[2]) === assembly.number &&
-    match[3]!.toUpperCase() === assembly.type.toUpperCase()
+    parsed !== null &&
+    parsed.number === assembly.number &&
+    parsed.type === assembly.type.toUpperCase()
   );
 }
 

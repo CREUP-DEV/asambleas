@@ -1,8 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fail } from "../core/http";
 import { eq, sql } from "drizzle-orm";
+import {
+  SIGNING_PREPARED_MISMATCH_REASON,
+  SIGNING_UNSIGNED_REASON,
+} from "~~/shared/constants/errorReasons";
 import type {
   AgreementsRecordDto,
   AgreementsRecordSigningDto,
@@ -32,8 +36,14 @@ import {
   loadAgreementsRecordDto,
   requireRecordManager,
 } from "./agreementsRecord";
+import { signingChange } from "~~/shared/utils/signingChange";
 import {
   AGREEMENTS_URL_PREFIX,
+  checkSignedPdf,
+  hasDigitalSignature,
+  hasSigning,
+  preparedFileName,
+  readPreparedFile,
   removeStoredSigningFile as removeStored,
   signedRecordStoredName,
   signedTextVersionId,
@@ -63,13 +73,20 @@ import { recordEvent, type Executor } from "./events";
  *    Without it (none uploaded, no Intranet), the space stays blank.
  * 2. The Secretaría signs that PDF with AutoFirma from the page (PAdES, an
  *    incremental revision) or outside the platform, and uploads it. It must
- *    be a PDF carrying a digital signature; nothing else is checked of it,
- *    as in the Intranet.
+ *    be the PDF prepared, byte for byte, with a digital signature appended
+ *    after it as a new revision (user's decision of 2026-12-06,
+ *    `checkSignedPdf`): an older download, or a PDF signed for a text
+ *    since corrected, is refused (422 `signing_prepared_mismatch`), and one
+ *    with no signature after the prepared bytes too (422
+ *    `signing_unsigned`). Its SHA-256 goes in the event.
  * 3. The signed PDF is published: it leads the document's page and stands
  *    for the generated PDF in the documentation package.
  *
  * A record regenerated with a correction (regenerateApprovedRecord) loses
- * both PDFs: it is prepared and signed again. Files live in the upload
+ * both PDFs through voidSigning, which leaves `document_signature_voided`
+ * (`record_regenerated`) for «Avisos»: it is prepared and signed again. The
+ * PDF prepared downloads with the moment it was prepared in its name
+ * (preparedFileName). Files live in the upload
  * directory under random names; the prepared one is served only to the
  * Secretaría, the signed one by /api/uploads/agreements/[filename].
  */
@@ -83,8 +100,6 @@ const SIGNATURE_MAX_BYTES = 3_000_000;
 const SIGNATURE_MAX_INPUT_PIXELS = 25_000_000;
 /** The signature is drawn at most 200 × 72 pt: twice that is plenty. */
 const SIGNATURE_BOX = { width: 800, height: 320 };
-/** What a PDF needs to carry a digital signature. */
-const SIGNATURE_DICTIONARY = /\/ByteRange\s*\[/;
 const STALE_MESSAGE =
   "El documento ha cambiado mientras tanto. Recarga e inténtalo de nuevo";
 
@@ -239,6 +254,15 @@ const RECORD_EVENTS: SigningSubject["events"] = {
   removed: "agreements_record_signature_removed",
 };
 
+/** What decides who signs a document, as signingChange compares it. */
+function signingFieldsOf(document: DocumentRow) {
+  return {
+    kind: document.kind,
+    proponentMemberId: document.proponentMemberId,
+    signed: hasSigning(document),
+  };
+}
+
 /**
  * Makes the PDF to sign from the text in force, with the visible signature
  * when the Intranet has one, and keeps it for the Secretaría to download.
@@ -290,6 +314,16 @@ export async function prepareForSigning(
   try {
     previous = await db.transaction(async (tx) => {
       const current = await lockDocument(tx, document.id);
+      // Who signs it, its kind or «Se firma» changed while this rendered
+      // (updateDocument voided the signing, signingChange): the PDF names
+      // the signer and the kind read before, with that signer's image, and
+      // must never land after the void, for the new signer to sign.
+      if (
+        !hasSigning(current) ||
+        signingChange(signingFieldsOf(document), signingFieldsOf(current))
+      ) {
+        fail(409, STALE_MESSAGE, STALE_WRITE_DATA);
+      }
       if (
         signedTextVersionId(current) !== versionId ||
         current.finalVoteId !== document.finalVoteId ||
@@ -386,7 +420,7 @@ export async function preparedSigningFile(
   }
   return {
     path: join(getUploadDir(), row.preparedFile),
-    filename: `${document.title} (${suffix}).pdf`,
+    filename: preparedFileName(document.title, suffix, row.preparedAt),
   };
 }
 
@@ -400,11 +434,6 @@ export async function preparedRecordFile(
   return preparedSigningFile(await findAgreementsRecord(assembly.id), suffix);
 }
 
-/** Whether a PDF carries a digital signature (a signature dictionary). */
-export function hasDigitalSignature(pdf: Buffer): boolean {
-  return SIGNATURE_DICTIONARY.test(pdf.toString("latin1"));
-}
-
 function readUpdatedAt(value: string | undefined): string | null {
   const updatedAt = value?.trim() || null;
   if (updatedAt && Number.isNaN(new Date(updatedAt).getTime())) {
@@ -413,11 +442,13 @@ function readUpdatedAt(value: string | undefined): string | null {
   return updatedAt;
 }
 
+const UNSIGNED_MESSAGE = "El PDF no lleva ninguna firma digital";
+
 /**
- * Publishes the signed PDF: one with a digital signature, uploaded for the
- * version prepared (it must still be the one in force). Replaces the
- * signed one before, whose file goes once this commits. `updatedAt` is the
- * signing's lock.
+ * Publishes the signed PDF: the PDF prepared with a digital signature
+ * appended (checkSignedPdf), uploaded for the version prepared (it
+ * must still be the one in force). Replaces the signed one before, whose
+ * file goes once this commits. `updatedAt` is the signing's lock.
  */
 export async function attachSigned(
   actor: Actor,
@@ -431,8 +462,9 @@ export async function attachSigned(
   // is not a PDF, by storePdf.
   const isPdf = file.data.subarray(0, 5).toString("ascii") === "%PDF-";
   if (isPdf && !hasDigitalSignature(file.data)) {
-    fail(422, "El PDF no lleva ninguna firma digital");
+    fail(422, UNSIGNED_MESSAGE, { reason: SIGNING_UNSIGNED_REASON });
   }
+  const sha256 = createHash("sha256").update(file.data).digest("hex");
   const stored = await storePdf(file);
   const storedName = stored.fileUrl.split("/").pop()!;
   const fileUrl = `${AGREEMENTS_URL_PREFIX}${storedName}`;
@@ -457,6 +489,25 @@ export async function attachSigned(
       assertOptimisticLock(updatedAt, row.updatedAt, STALE_MESSAGE, {
         optional: true,
       });
+      // The PDF prepared, read under the row's lock: a re-preparation by
+      // someone else answered the 409 above first.
+      const prepared = await readPreparedFile(row.preparedFile);
+      if (!prepared) {
+        fail(
+          409,
+          "Prepara de nuevo el documento para firmar",
+          STALE_WRITE_DATA,
+        );
+      }
+      const verdict = checkSignedPdf(file.data, prepared);
+      if (verdict === "mismatch") {
+        fail(422, "El PDF no es el preparado para firmar", {
+          reason: SIGNING_PREPARED_MISMATCH_REASON,
+        });
+      }
+      if (verdict === "unsigned") {
+        fail(422, UNSIGNED_MESSAGE, { reason: SIGNING_UNSIGNED_REASON });
+      }
       await tx
         .update(agreementRecordSignings)
         .set({
@@ -477,6 +528,8 @@ export async function attachSigned(
         payload: {
           fileName: stored.fileName,
           replaced: row.signedFileUrl !== null,
+          // For audit: which bytes were published.
+          sha256,
         },
         actor,
       });

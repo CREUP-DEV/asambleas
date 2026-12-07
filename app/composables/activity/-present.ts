@@ -137,6 +137,7 @@ export const ACTIVITY_ACTION_ICONS = {
   seating_person_updated: "i-lucide-user-round-pen",
   seating_person_deleted: "i-lucide-user-round-minus",
   seating_source_changed: "i-lucide-arrow-left-right",
+  seating_photos_removed: "i-lucide-image-off",
   document_created: "i-lucide-file-plus",
   document_updated: "i-lucide-pencil",
   document_status_changed: "i-lucide-flag",

@@ -39,6 +39,8 @@ const icon = computed(() => {
       return "i-lucide-cloud-check";
     case "unbound":
       return "i-lucide-cloud-off";
+    case "draftRetired":
+      return "i-lucide-archive";
     default:
       return "i-lucide-cloud";
   }

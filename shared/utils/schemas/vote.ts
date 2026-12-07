@@ -22,7 +22,7 @@ import type {
   VoteVoidBody,
 } from "../../types/api";
 import { normalizeText } from "./content";
-import { updatedAtSchema } from "./primitives";
+import { entityIdSchema, updatedAtSchema } from "./primitives";
 
 /**
  * The one vote input every vote body takes (a document's final vote, an
@@ -237,6 +237,7 @@ export const itemVoteBodySchema = z
       .transform((value) => normalizeText(value).trim())
       .pipe(z.string().min(1)),
     vote: voteInputSchema,
+    expectedLatestVoteId: entityIdSchema.nullable().optional(),
     election: electionSchema.optional(),
     project: z.boolean().optional(),
   })

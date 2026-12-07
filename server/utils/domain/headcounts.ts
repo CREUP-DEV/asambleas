@@ -1,9 +1,20 @@
 import { fail } from "../core/http";
-import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import { db } from "../../db";
 import {
+  events,
   headcountEntries,
   headcountGuests,
+  headcountRevisions,
   headcounts,
   members,
   roles,
@@ -15,9 +26,12 @@ import type {
   HeadcountBody,
   HeadcountDto,
   HeadcountGuestDto,
+  HeadcountHistoryDto,
   HeadcountMemberDto,
   HeadcountsDto,
   HeadcountUpdateBody,
+  HeadcountVersionDto,
+  UserRef,
   VoteInput,
 } from "~~/shared/types/api";
 import type { AssemblySettings } from "~~/shared/constants/domain";
@@ -28,10 +42,13 @@ import {
   ROLL_CALL_KINDS,
   compareGuests,
   compareRollCall,
+  headcountUnchanged,
   quorumRequired,
   rollCallOrder,
   tallyHeadcount,
   votesInHeadcount,
+  type HeadcountRevisionEntry,
+  type HeadcountRevisionGuest,
   type QuorumThreshold,
 } from "~~/shared/utils/headcount";
 import {
@@ -50,6 +67,8 @@ import { loadCalendarRules } from "./calendarRules";
 import { diffChanges } from "./changes";
 import type { Executor } from "./events";
 import { recordEvent } from "./events";
+import { correctionWithoutVersions } from "./headcountUntracked";
+import { impersonatedByFor, loadImpersonators } from "./impersonators";
 import { assertSessionOpen } from "./sessionOpen";
 
 /**
@@ -181,22 +200,31 @@ function toHeadcountDto(
     note: row.note,
     takenAt: row.takenAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
-    entries: entries.flatMap((entry) => {
-      const member = refs.get(entry.memberId);
-      if (!member) return [];
-      return [
-        {
-          member,
-          mark: entry.mark,
-          delegate: entry.delegateMemberId
-            ? (refs.get(entry.delegateMemberId) ?? null)
-            : null,
-          voting: entry.voting,
-        },
-      ];
-    }),
+    correctedAt: row.correctedAt?.toISOString() ?? null,
+    entries: toEntryDtos(entries, refs),
     guests: [...guests].sort(compareGuests),
   };
+}
+
+/** Entries as a count lists them; a member no longer found is skipped. */
+function toEntryDtos(
+  entries: readonly StoredEntry[],
+  refs: Map<string, HeadcountMemberDto>,
+): HeadcountDto["entries"] {
+  return entries.flatMap((entry) => {
+    const member = refs.get(entry.memberId);
+    if (!member) return [];
+    return [
+      {
+        member,
+        mark: entry.mark,
+        delegate: entry.delegateMemberId
+          ? (refs.get(entry.delegateMemberId) ?? null)
+          : null,
+        voting: entry.voting,
+      },
+    ];
+  });
 }
 
 /**
@@ -484,7 +512,11 @@ export async function recordHeadcount(
  * turns a sectorial into a vote. The guests are the accounts with the role
  * Invitado now plus those it already listed. Its `eligible` and `required`
  * stay those of the moment it was taken. Optimistic lock on `updatedAt`
- * (409 when stale).
+ * (409 when stale). When it changes anything (who, delegations, guests or
+ * note) it keeps the version it replaces in headcount_revisions, with who
+ * corrected it, and stamps `correctedAt`; one that changes nothing keeps no
+ * version and leaves `correctedAt` alone, though its event is recorded
+ * (with a null `revisionId`).
  */
 export async function updateHeadcount(
   actor: Actor,
@@ -497,6 +529,9 @@ export async function updateHeadcount(
   await db.transaction(async (tx) => {
     const locked = await lockAssembly(tx, assembly.id);
     assertCountable(locked);
+    // The correction's moment: when the replaced version ends and the new
+    // one starts, so the windows of the versions agree.
+    const at = new Date();
     const [row] = await tx
       .select()
       .from(headcounts)
@@ -511,9 +546,11 @@ export async function updateHeadcount(
       fail(409, "El recuento ha cambiado. Recarga la página", STALE_WRITE_DATA);
     }
 
-    const listed = await tx
+    const listed: StoredEntry[] = await tx
       .select({
         memberId: headcountEntries.memberId,
+        mark: headcountEntries.mark,
+        delegateMemberId: headcountEntries.delegateMemberId,
         voting: headcountEntries.voting,
       })
       .from(headcountEntries)
@@ -547,9 +584,40 @@ export async function updateHeadcount(
       present: tally.present,
       note: body.note ?? null,
     };
+    // The version this correction replaces is kept when anything changes
+    // (who, delegations, guests or note; the figures follow the entries),
+    // before the rows are rewritten. Who was there never goes in the event.
+    const snapshot = headcountSnapshot(row, listed, listedGuests);
+    const changed = !headcountUnchanged(snapshot, {
+      entries: body.entries.map((entry) => ({
+        memberId: entry.memberId,
+        mark: entry.mark,
+        delegateMemberId:
+          entry.mark === "delegated" ? (entry.delegateId ?? null) : null,
+      })),
+      // A deleted account's guest stays, as the rewrite below keeps it.
+      guests: [
+        ...guests,
+        ...listedGuests.filter((guest) => guest.userId === null),
+      ],
+      note: next.note,
+    });
+    const [revision] = changed
+      ? await tx
+          .insert(headcountRevisions)
+          .values({
+            assemblyId: assembly.id,
+            headcountId: row.id,
+            ...snapshot,
+            correctedByUserId: actor.user.id,
+            impersonationId: actor.impersonation?.id ?? null,
+            createdAt: at,
+          })
+          .returning({ id: headcountRevisions.id })
+      : [];
     const [updated] = await tx
       .update(headcounts)
-      .set(next)
+      .set(changed ? { ...next, correctedAt: at } : next)
       .where(eq(headcounts.id, row.id))
       .returning();
     await tx
@@ -576,11 +644,266 @@ export async function updateHeadcount(
         changes: diffChanges(row, next, {
           keys: ["inRoom", "delegated", "present", "note"],
         }),
+        // Only the Admin log shows it (not in EVENT_PAYLOAD_KEYS); who was
+        // there is read in the revision, through the count's history. Null
+        // when nothing changed, never left out: an event without the key was
+        // recorded by a release that kept no versions (loadHeadcountHistory).
+        revisionId: revision?.id ?? null,
       },
       actor,
     });
   });
   return loadHeadcounts(actor, assembly);
+}
+
+/** A version of a count as headcount_revisions keeps it. */
+export interface HeadcountSnapshot {
+  inRoom: number;
+  delegated: number;
+  present: number;
+  note: string | null;
+  entries: HeadcountRevisionEntry[];
+  guests: HeadcountRevisionGuest[];
+}
+
+/**
+ * The version of a count a correction is about to replace: its figures and
+ * note, every entry (mark, delegate, vote) and every guest, a deleted
+ * account's (null userId) included.
+ */
+export function headcountSnapshot(
+  row: Pick<HeadcountRow, "inRoom" | "delegated" | "present" | "note">,
+  listed: readonly StoredEntry[],
+  listedGuests: readonly HeadcountRevisionGuest[],
+): HeadcountSnapshot {
+  return {
+    inRoom: row.inRoom,
+    delegated: row.delegated,
+    present: row.present,
+    note: row.note,
+    entries: listed.map(({ memberId, mark, delegateMemberId, voting }) => ({
+      memberId,
+      mark,
+      delegateMemberId,
+      voting,
+    })),
+    guests: listedGuests.map(({ userId, name }) => ({ userId, name })),
+  };
+}
+
+/** A replaced version as the history reads it: who replaced it, and when. */
+export interface HeadcountRevisionRead extends HeadcountSnapshot {
+  createdAt: Date;
+  byName: string | null;
+  impersonatedBy: UserRef | null;
+}
+
+/**
+ * The versions of a count, oldest first: each revision (the version a
+ * correction replaced), then the count as it is now. A version starts when
+ * the count was taken (by whoever took it) or when the correction before it
+ * replaced the previous one (by whoever corrected it), and lasts until the
+ * next correction (null for the one in force). Entries follow entryOrder
+ * and guests the roll call; a member no longer found is skipped.
+ */
+export function headcountVersions(
+  row: Pick<HeadcountRow, "takenAt" | "required">,
+  takenByName: string | null,
+  revisions: readonly HeadcountRevisionRead[],
+  current: HeadcountSnapshot,
+  refs: Map<string, HeadcountMemberDto>,
+): HeadcountVersionDto[] {
+  const states = [...revisions, current];
+  const order = entryOrder(refs);
+  return states.map((state, index) => {
+    const previous = index > 0 ? revisions[index - 1]! : null;
+    const next = revisions[index];
+    return {
+      from: (previous?.createdAt ?? row.takenAt).toISOString(),
+      until: next ? next.createdAt.toISOString() : null,
+      byName: previous ? previous.byName : takenByName,
+      impersonatedBy: previous?.impersonatedBy ?? null,
+      inRoom: state.inRoom,
+      delegated: state.delegated,
+      present: state.present,
+      quorum: state.present >= row.required,
+      note: state.note,
+      entries: toEntryDtos([...state.entries].sort(order), refs),
+      guests: state.guests
+        .map(({ userId, name }) => ({ userId, name }))
+        .sort(compareGuests),
+    };
+  });
+}
+
+/** How an account is named in a history: never an email. */
+const userName = sql<string>`coalesce(${users.externalName}, ${users.name})`;
+
+/**
+ * GET .../headcounts/[headcount]/history: every version of a count, from
+ * the one taken to the one in force, with who corrected each and when (the
+ * Admin behind an impersonation, as impersonatedByFor lets the reader see
+ * it). Who was there in earlier versions is read here, so only the readers
+ * of «Asistencia» (requireAttendanceReader). `untracked`: corrected before
+ * the platform kept the versions, so the first version is not the one
+ * taken: before migration 0069 (`corrected_untracked`), or by the previous
+ * release while a deploy applies it or after a rollback, which records its
+ * `headcount_corrected` event without the `revisionId` key
+ * (correctionWithoutVersions), before the count's first kept version. A
+ * count with no kept version gets `corrected_untracked` (and its
+ * `corrected_at`, which the panel's «Ver cambios» needs) at the next boot
+ * (backfillUntrackedCorrections); the event covers it until then and, for
+ * a count with kept versions, for good. One such correction after a kept
+ * version still reads as part of the next kept one (an open gap: rare, and
+ * no screen says so yet).
+ */
+export async function loadHeadcountHistory(
+  actor: Actor,
+  assembly: Pick<AssemblyRow, "id">,
+  headcountId: string,
+): Promise<HeadcountHistoryDto> {
+  requireAttendanceReader(actor);
+  const [row] = await db
+    .select()
+    .from(headcounts)
+    .where(
+      and(
+        eq(headcounts.id, headcountId),
+        eq(headcounts.assemblyId, assembly.id),
+      ),
+    );
+  if (!row) fail(404, "Recuento no encontrado");
+
+  const [revisionRows, entries, guestRows, [firstUntracked]] =
+    await Promise.all([
+      db
+        .select({
+          inRoom: headcountRevisions.inRoom,
+          delegated: headcountRevisions.delegated,
+          present: headcountRevisions.present,
+          note: headcountRevisions.note,
+          entries: headcountRevisions.entries,
+          guests: headcountRevisions.guests,
+          createdAt: headcountRevisions.createdAt,
+          correctedByUserId: headcountRevisions.correctedByUserId,
+          impersonationId: headcountRevisions.impersonationId,
+          byName: userName,
+        })
+        .from(headcountRevisions)
+        .leftJoin(users, eq(users.id, headcountRevisions.correctedByUserId))
+        .where(eq(headcountRevisions.headcountId, row.id))
+        .orderBy(asc(headcountRevisions.createdAt), asc(headcountRevisions.id)),
+      db
+        .select({
+          memberId: headcountEntries.memberId,
+          mark: headcountEntries.mark,
+          delegateMemberId: headcountEntries.delegateMemberId,
+          voting: headcountEntries.voting,
+        })
+        .from(headcountEntries)
+        .where(eq(headcountEntries.headcountId, row.id)),
+      db
+        .select({ userId: headcountGuests.userId, name: headcountGuests.name })
+        .from(headcountGuests)
+        .where(eq(headcountGuests.headcountId, row.id)),
+      // The first correction a release without versions made: its event has
+      // no `revisionId` key (this release writes null when nothing changed).
+      db
+        .select({ createdAt: events.createdAt })
+        .from(events)
+        .where(
+          and(
+            eq(events.entityType, "headcount"),
+            eq(events.entityId, row.id),
+            eq(events.type, "headcount_corrected"),
+            correctionWithoutVersions,
+          ),
+        )
+        .orderBy(asc(events.createdAt))
+        .limit(1),
+    ]);
+  const firstKept = revisionRows[0]?.createdAt ?? null;
+  const untracked =
+    row.correctedUntracked ||
+    (firstUntracked !== undefined &&
+      (firstKept === null || firstUntracked.createdAt < firstKept));
+
+  // A revision keeps the account ids it had: one deleted since reads null,
+  // as headcount_guests does. The account that took the count is named too.
+  const accountIds = [
+    ...new Set(
+      [
+        row.takenByUserId,
+        ...revisionRows.flatMap((revision) =>
+          revision.guests.map((guest) => guest.userId),
+        ),
+      ].filter((id): id is string => id !== null),
+    ),
+  ];
+  const memberIds = [
+    ...new Set(
+      [
+        ...revisionRows.flatMap((revision) => revision.entries),
+        ...entries,
+      ].flatMap((entry) =>
+        entry.delegateMemberId
+          ? [entry.memberId, entry.delegateMemberId]
+          : [entry.memberId],
+      ),
+    ),
+  ];
+  const [accounts, counted, impersonators] = await Promise.all([
+    accountIds.length > 0
+      ? db
+          .select({ id: users.id, name: userName })
+          .from(users)
+          .where(inArray(users.id, accountIds))
+      : Promise.resolve([] as { id: string; name: string }[]),
+    memberIds.length > 0
+      ? db
+          .select(MEMBER_COLUMNS)
+          .from(members)
+          .where(inArray(members.id, memberIds))
+      : Promise.resolve([] as MemberColumns[]),
+    loadImpersonators(revisionRows.map((revision) => revision.impersonationId)),
+  ]);
+  const names = new Map(accounts.map((account) => [account.id, account.name]));
+  const refs = new Map<string, HeadcountMemberDto>(
+    counted.map((member) => [member.id, toHeadcountMember(member)]),
+  );
+  const revisions = revisionRows.map((revision): HeadcountRevisionRead => ({
+    inRoom: revision.inRoom,
+    delegated: revision.delegated,
+    present: revision.present,
+    note: revision.note,
+    entries: revision.entries,
+    guests: revision.guests.map((guest) => ({
+      userId: guest.userId && names.has(guest.userId) ? guest.userId : null,
+      name: guest.name,
+    })),
+    createdAt: revision.createdAt,
+    byName: revision.byName ?? null,
+    impersonatedBy: impersonatedByFor(
+      actor,
+      {
+        actorUserId: revision.correctedByUserId,
+        impersonationId: revision.impersonationId,
+      },
+      impersonators,
+    ),
+  }));
+  return {
+    eligible: row.eligible,
+    required: row.required,
+    untracked,
+    versions: headcountVersions(
+      row,
+      row.takenByUserId ? (names.get(row.takenByUserId) ?? null) : null,
+      revisions,
+      headcountSnapshot(row, entries, guestRows),
+      refs,
+    ),
+  };
 }
 
 /**

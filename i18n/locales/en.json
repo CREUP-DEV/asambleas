@@ -106,6 +106,10 @@
       "voteUnanimityRefused": "Only a vote by assent on an item, or a document's final vote, can be marked unanimous.",
       "itemIsContainer": "In this item, members submit documents: each one is voted on in its own sub-item.",
       "itemTakesNoVote": "This item cannot take a vote of its own right now.",
+      "itemVoteChanged": "Another vote was recorded on this item meanwhile. Check it before recording this one.",
+      "signingPreparedMismatch": "This PDF is not the one prepared for signing: download the latest prepared PDF, sign it without changing it and upload it again.",
+      "signingUnsigned": "The PDF carries no digital signature.",
+      "driveCopyPending": "The copy in Drive still has to retire this assembly's documents, and it has been asked to. Try again in a few minutes or choose “Stop copying” under “Copy in Drive”.",
       "amendmentDecided": "This amendment has already been decided.",
       "amendmentNotValidated": "The Secretariat has not validated this amendment yet.",
       "amendmentAdmissionPending": "This amendment arrived late and the assembly has not yet decided whether to consider it.",
@@ -703,6 +707,7 @@
         "unbound": "No Drive folder: the documentation is not copied",
         "failing": "The copy in Drive failed {when}",
         "draft": "Copy in Drive: it will start when the assembly is convened",
+        "draftRetired": "Copy in Drive: what was copied goes to “Retirados” until the assembly is convened again",
         "first": "Copy in Drive: preparing the first copy",
         "synced": "Copy in Drive updated {when}"
       },
@@ -742,6 +747,9 @@
         "folderAmbiguous": "This assembly already has more than one folder in Drive. Paste the link of the one in use.",
         "folderNameInvalid": "The name must start with the date, number and type of the assembly.",
         "folderPending": "This folder was requested a moment ago and Google does not show it yet. Wait a few minutes and try again: if it was made, it will be used.",
+        "folderNotAssembly": "That folder is not this assembly's. Paste the link of its own folder, the one inside “01. AGO”, “02. AGE” or “03. AGET”.",
+        "folderBound": "That folder already belongs to another assembly on the platform.",
+        "folderBoundBy": "That folder already belongs to the {type} with number {number}. To use it here, choose “Stop copying” under “Copy in Drive” in that assembly.",
         "retryLater": "Google Drive did not answer as expected. Try again in a few minutes."
       },
       "failure": {
@@ -1161,6 +1169,8 @@
       "signed": "To be signed",
       "signedDescription": "A PDF is generated to be signed with the presenter's signature (for minutes, the Executive Secretariat's).",
       "fileNotSigned": "PDF documents are not signed.",
+      "voidsSignature": "This document is signed: saving this change withdraws the signed PDF and it will have to be signed again.",
+      "dropsSignature": "This document is signed: saving withdraws the signed PDF and it will no longer be signed.",
       "majority": "Required majority",
       "windowOverride": "Custom amendment period",
       "windowOverrideDescription": "When off, the assembly calendar applies.",
@@ -3463,12 +3473,17 @@
           "formCorrection": "The minutes must be signed again: their text was corrected.",
           "finalVoteAnnulled": "The minutes must be signed again: their final vote was annulled.",
           "unanimityChanged": "The minutes must be signed again: the unanimity of their final vote changed.",
+          "recordRegenerated": "The minutes must be signed again: they were regenerated with their corrections.",
+          "signerChanged": "The minutes must be signed again: who signs them changed.",
+          "kindChanged": "The minutes must be signed again: their type changed.",
           "other": "The minutes must be signed again: the signed PDF was withdrawn."
         },
         "signAgainDocument": {
           "formCorrection": "The document must be signed again: its text was corrected.",
           "finalVoteAnnulled": "The document must be signed again: its final vote was annulled.",
           "unanimityChanged": "The document must be signed again: the unanimity of its final vote changed.",
+          "signerChanged": "The document must be signed again: who signs it changed.",
+          "kindChanged": "The document must be signed again: its type changed.",
           "other": "The document must be signed again: the signed PDF was withdrawn."
         }
       },
@@ -5069,7 +5084,29 @@
       },
       "attending": "No sectorial association or guest in the room | 1 sectorial association or guest in the room, without a vote | {count} sectorial associations or guests in the room, without a vote",
       "requiredDay": "Quorum: {required} · Headcount: {moment}",
-      "correctTitleDay": "Correct the headcount ({moment})"
+      "correctTitleDay": "Correct the headcount ({moment})",
+      "history": {
+        "corrected": "Corrected at {time}",
+        "correctedDay": "Corrected: {moment}",
+        "open": "See changes",
+        "title": "Changes to the headcount at {time}",
+        "titleDay": "Changes to the headcount ({moment})",
+        "original": "Headcount at {time} · {name}",
+        "originalDay": "Headcount ({moment}) · {name}",
+        "absent": "Not there",
+        "present": "In the room",
+        "delegated": "Delegates to {member}",
+        "member": "{member}: {from} → {to}",
+        "guestAdded": "{name}: marked in the room",
+        "guestRemoved": "{name}: taken out of the room",
+        "note": "Note: “{from}” → “{to}”",
+        "figures": "{from} → {to}",
+        "untracked": "This headcount was corrected before the platform kept the changes: only how it ended up is known.",
+        "untrackedBefore": "Before that, this headcount had already been corrected without the platform keeping the changes: how it was when taken is not known.",
+        "loading": "Loading the changes",
+        "loadError": "The changes to the headcount could not be loaded",
+        "empty": "This headcount has not been corrected."
+      }
     },
     "transactionalOver": {
       "line": "A compromise amendment on it is under way: {list}. | Compromise amendments on it are under way: {list}.",
@@ -5096,6 +5133,11 @@
       "voidConfirm": "Annul vote",
       "markUnanimous": "Mark as unanimous",
       "unmarkUnanimous": "Remove unanimity",
+      "changed": {
+        "title": "This item already has another vote",
+        "description": "It was recorded while this form was open. Make sure it is not this same vote before recording it.",
+        "acknowledge": "Record this one too"
+      },
       "status": {
         "approved": "Approved",
         "rejected": "Rejected",
@@ -5129,6 +5171,8 @@
       "tieTitle": "Tie between the options",
       "shortTitle": "No option reaches the majority",
       "undecidedDescription": "Choose what to do: reject every amendment, repeat the vote, or leave them undecided.",
+      "presentFixed": "To change the members present, correct the headcount.",
+      "noHeadcount": "There is no headcount yet: take one before voting so the majority is counted on the members present.",
       "repeat": "Repeat the vote",
       "noEffect": "Leave them undecided",
       "rejectAll": "Reject them all",
@@ -5984,6 +6028,7 @@
     "notReadyTitle": "The room is not ready yet",
     "notReadyDescription": "Once someone lays out the tables, this page will show who sits where.",
     "more": "More",
+    "photosRemoved": "The attendees' photos were deleted on {date}, {days} days after the assembly closed.",
     "counts": {
       "people": "{count} person | {count} people",
       "seated": "{count} seated | {count} seated",
@@ -7451,6 +7496,7 @@
       "seating_person_updated": "Person in the room changed",
       "seating_person_deleted": "Person removed from the room",
       "seating_source_changed": "Assembly the room reads its registered attendees from changed",
+      "seating_photos_removed": "Room attendees' photos deleted",
       "document_created": "Document created",
       "document_updated": "Document details changed",
       "document_status_changed": "Document status changed",
@@ -7614,7 +7660,7 @@
       "document_signing_prepared": "Minutes prepared for signing",
       "document_signed": "Signed minutes published",
       "document_signature_removed": "Signed minutes withdrawn",
-      "document_signature_voided": "Minutes signature withdrawn after a change to their text or approval"
+      "document_signature_voided": "Signed PDF withdrawn after a change to the document"
     },
     "changes": {
       "milestoneNote": "Note on “{milestone}”",

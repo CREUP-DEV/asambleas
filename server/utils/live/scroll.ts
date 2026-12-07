@@ -14,7 +14,9 @@ import { LIVE_TALLY_TTL_MS } from "~~/shared/utils/schemas/assembly";
  * editors' presence) and goes to the SSE streams of the assembly as a
  * `scroll` event of their own, never as a `change` (which would make every
  * client refetch). A restart forgets it; the projection then stays where
- * it is until the Mesa scrolls again.
+ * it is until the Mesa scrolls again. Positions publish in the order they
+ * arrive (takeLiveScrollTicket), so one the handler was slow on never
+ * lands after a newer one and stays as the last.
  */
 
 const emitter = new EventEmitter();
@@ -22,13 +24,41 @@ emitter.setMaxListeners(0);
 
 const latest = new Map<string, LiveScrollDto>();
 
-/** Keeps the position and sends it to the assembly's streams. */
+/**
+ * The order pushes arrive in, shared by positions and counts: each kind
+ * keeps the last ticket it published per assembly (lastScrollTicket,
+ * lastTicket), so one never refuses the other.
+ */
+let nextTicket = 0;
+function issueTicket(): number {
+  nextTicket += 1;
+  return nextTicket;
+}
+
+const lastScrollTicket = new Map<string, number>();
+
+/** Taken when a position arrives, before anything is awaited. */
+export function takeLiveScrollTicket(): number {
+  return issueTicket();
+}
+
+/**
+ * Keeps the position and sends it to the assembly's streams. `ticket`
+ * (takeLiveScrollTicket) drops a position older than one already
+ * published; false when it was dropped.
+ */
 export function publishLiveScroll(
   assemblyId: string,
   scroll: LiveScrollDto,
-): void {
+  ticket?: number,
+): boolean {
+  if (ticket !== undefined) {
+    if (ticket <= (lastScrollTicket.get(assemblyId) ?? 0)) return false;
+    lastScrollTicket.set(assemblyId, ticket);
+  }
   latest.set(assemblyId, scroll);
   emitter.emit(assemblyId, scroll);
+  return true;
 }
 
 /** The last position the Mesa sent for this assembly, if any. */
@@ -89,13 +119,11 @@ const tallies = new Map<string, KeptTally>();
  * publishing, longer for a count that names an agenda item), so a late
  * count never lands after the null that ended it. Never reset by a null.
  */
-let nextTicket = 0;
 const lastTicket = new Map<string, number>();
 
 /** Taken when a push arrives, before anything is awaited. */
 export function takeLiveTallyTicket(): number {
-  nextTicket += 1;
-  return nextTicket;
+  return issueTicket();
 }
 
 function forgetTally(assemblyId: string): void {
@@ -167,5 +195,6 @@ export function clearLiveScrollForTests(): void {
   for (const kept of tallies.values()) clearTimeout(kept.timer);
   tallies.clear();
   lastTicket.clear();
+  lastScrollTicket.clear();
   emitter.removeAllListeners();
 }

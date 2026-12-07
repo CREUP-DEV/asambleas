@@ -139,8 +139,10 @@ import {
  *   presenter's accounts for any other signed document (user's decisions
  *   of 2026-11-28; an account that only manages documents is not told). A document whose signed PDF was taken
  *   away (document_signature_voided: a correction of form, its final vote
- *   annulled or that vote's unanimity changed) must be signed again. Read
- *   apart (NEWS_SIGNING_CANDIDATES), once per document (signingRowsOnce),
+ *   annulled, that vote's unanimity changed, the acta de acuerdos
+ *   regenerated, another signer or kind) must be signed again; «Se firma»
+ *   turned off tells nobody, its row hiding the document's older ones.
+ *   Read apart (NEWS_SIGNING_CANDIDATES), once per document (signingRowsOnce),
  *   only while it is not signed again for its text in force
  *   (signatureVoidStands), and also when the account's own act caused it:
  *   it is a pending task, not news of someone else's act. Never by email.
@@ -939,18 +941,26 @@ export function signatureVoidStands(
 
 /**
  * The signers' rows once per document (rows newest first): the latest
- * stays, whose reason is the last change that took the signature away.
- * Other rows pass.
+ * stays, whose reason is the last change that took the signature away,
+ * unless that change turned «Se firma» off (`signing_disabled`): it tells
+ * nobody, not even once «Se firma» is on again, when the «Firmar» task
+ * asks for the signature and its signer (perhaps another presenter by
+ * then) never had one taken away; an older row of the document never
+ * stands in for it. Other rows pass.
  */
 export function signingRowsOnce<
-  T extends { entityId: string; signing: boolean },
+  T extends {
+    entityId: string;
+    signing: boolean;
+    payload?: Record<string, unknown>;
+  },
 >(rows: readonly T[]): T[] {
   const seen = new Set<string>();
   return rows.filter((row) => {
     if (!row.signing) return true;
     if (seen.has(row.entityId)) return false;
     seen.add(row.entityId);
-    return true;
+    return row.payload?.reason !== "signing_disabled";
   });
 }
 
@@ -1158,8 +1168,9 @@ export function newsValue(
     case "document_status_changed":
       return text(payload.to);
     case NEWS_SIGNATURE_VOIDED:
-      // Why the signature went: form_correction, final_vote_annulled or
-      // unanimity_changed (SignatureVoidReason).
+      // Why the signature went: form_correction, final_vote_annulled,
+      // unanimity_changed, record_regenerated, signer_changed, kind_changed
+      // or signing_disabled (SignatureVoidReason).
       return text(payload.reason);
     default:
       return null;
@@ -1996,6 +2007,14 @@ export async function loadWorkNews(
       ...(row.mesa !== null ? { asMesa: true } : {}),
       ...(row.signing && document.generated === "agreements_record"
         ? { agreementsRecord: true }
+        : {}),
+      // A document nothing votes (a report) is signed on its own page, as
+      // its «Firmar» task leads (loadWorkSigning's `place`): it has no
+      // consolidated text. A voted one without it is hidden above.
+      ...(row.signing &&
+      document.generated !== "agreements_record" &&
+      document.consolidatedVersionId === null
+        ? { signedOnDocument: true }
         : {}),
       // Any document but an acta: its presenter signs it, as a document.
       ...(row.signing && document.kind !== "minutes"

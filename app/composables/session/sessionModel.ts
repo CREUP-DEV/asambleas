@@ -26,6 +26,7 @@ import type {
   AssemblyStatus,
   DocumentStatus,
   Majority,
+  VoteMethod,
 } from "~~/shared/constants/domain";
 import {
   amendmentAcceptBlocked,
@@ -67,6 +68,7 @@ import {
   type TransactionalSeed,
 } from "~~/shared/utils/content/transactionalSeed";
 import { findOverlaps } from "~~/shared/utils/content/overlaps";
+import { rollCallVoters } from "~~/shared/utils/rollCall";
 import {
   ballotKeysOf,
   computeVoteOutcome,
@@ -2076,6 +2078,56 @@ export function sessionFillPresent(
   return settings.denominator === "present" && vote.present == null
     ? { ...vote, present: headcount.present }
     : vote;
+}
+
+/**
+ * The voters of a roll call being called in the vote between alternatives:
+ * the latest headcount's voting delegations while the method is a roll call
+ * and there are any, else null, so leaving the roll call (or a headcount
+ * with nobody voting) gives the count's figure back in
+ * sessionAlternativesBase; nothing the roll call showed is kept.
+ */
+export function sessionRollCallPresent(
+  method: Exclude<VoteMethod, "assent">,
+  headcount:
+    | { entries: Parameters<typeof rollCallVoters>[0] }
+    | null
+    | undefined,
+): number | null {
+  if (method !== "roll_call" || !headcount) return null;
+  return rollCallVoters(headcount.entries).length || null;
+}
+
+/**
+ * The members present of a vote between alternatives (M-118), never typed,
+ * as in every vote form (user's decision of 2026-11-18): to change them the
+ * Mesa corrects the headcount. `shown` is the figure on screen: a roll
+ * call's voters, else the latest count's (null without one). `counted` is
+ * what the server stores and counts the majority on, so the preview gives
+ * its result: a roll call's voters whatever the denominator (the server
+ * takes them from the ballots), else the count's figure only with
+ * majorities on the members present (sessionFillPresent, as fillPresent in
+ * withHeadcount). The form sends no `present`.
+ */
+export function sessionAlternativesBase(input: {
+  method: Exclude<VoteMethod, "assent">;
+  /** The voters of a roll call being called (its ballots' length), else null. */
+  rollCallPresent: number | null;
+  headcount: { present: number } | null | undefined;
+  settings: Pick<AssemblySettings, "denominator">;
+}): { shown: number | null; counted: number | null } {
+  if (input.rollCallPresent !== null) {
+    return { shown: input.rollCallPresent, counted: input.rollCallPresent };
+  }
+  return {
+    shown: input.headcount?.present ?? null,
+    counted:
+      sessionFillPresent(
+        { method: input.method, present: null },
+        input.headcount,
+        input.settings,
+      ).present ?? null,
+  };
 }
 
 /**

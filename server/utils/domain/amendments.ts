@@ -591,6 +591,12 @@ export interface CapabilityInput {
   assemblyClosed?: boolean;
   /** A transactional groups it: it never goes back to review. */
   grouped?: boolean;
+  /** documentAmendable(document); absent reads as false (no `revise`). */
+  documentAmendable?: boolean;
+  /** The actor acts for the main author of this amendment (real ids). */
+  actsForMainAuthor?: boolean;
+  /** An inclusion in this transactional is open (pending_parties or pending_validation). */
+  openRevision?: boolean;
 }
 
 /** 409 to an author withdrawing what withdrawNeedsMesa keeps for the Mesa. */
@@ -707,6 +713,19 @@ export function amendmentCapabilities(
       positionBlocker(input, input.rule, input.voted) === null,
     moderate: input.moderate,
     review: input.review,
+    // The rule of proposeTransactionalRevision, which re-checks it (and
+    // the open inclusion under its lock).
+    revise:
+      submitted &&
+      input.kind === "transactional" &&
+      input.documentAmendable === true &&
+      !input.assemblyClosed &&
+      !input.openRevision &&
+      canReviseTransactional({
+        moderate: input.moderate,
+        review: input.review,
+        actsForMainAuthor: input.actsForMainAuthor === true,
+      }),
   };
 }
 
@@ -1885,19 +1904,25 @@ export function projectAmendmentDtos(
   const moderate = canModerate(ctx.actor);
   const review = canReviewAmendments(ctx.actor);
   const voted = documentVoted(ctx.document);
+  const amendable = documentAmendable(ctx.document);
   const keep = (id: string) => !visibleIds || visibleIds.has(id);
   const openRevisions = projectOpenRevisions(ctx, data.openRevisions, keep);
+  // From the stored rows: what the reader sees never hides an open one.
+  const revising = new Set(
+    data.openRevisions.revisions.map((revision) => revision.transactionalId),
+  );
 
   return rows.map((row) => {
     const meta = readMeta(row);
     const approval = authorsApproval(row);
     const parties = partiesOf(row);
+    const mainAuthor = loadedMainAuthor(row);
     // An executive area reads as "CEA" to whoever may not see the areas:
     // the authors, the main author's id and the parties of a transactional.
     const { authors, mainAuthorId } = redactAuthors(
       ctx.actor,
       row.authors.map((author) => toMemberRef(author.member)),
-      loadedMainAuthor(row),
+      mainAuthor,
     );
     return {
       id: row.id,
@@ -1987,6 +2012,10 @@ export function projectAmendmentDtos(
         late: row.late,
         assemblyClosed: ctx.assembly.status === "closed",
         grouped: row.derived.length > 0,
+        documentAmendable: amendable,
+        // The real main author, never the redacted mainAuthorId.
+        actsForMainAuthor: !!mainAuthor && actsFor(ctx.actor, [mainAuthor]),
+        openRevision: revising.has(row.id),
       }),
     };
   });
@@ -8164,7 +8193,8 @@ type RevisionRow = typeof transactionalRevisions.$inferSelect;
 /**
  * Who may propose including amendments in an existing transactional (user's
  * decision of 2026-11-19): its main author (who proposed it), the Mesa and
- * the Secretaría (amendment:review).
+ * the Secretaría (amendment:review). amendmentCapabilities offers
+ * `can.revise` with it, so the button and the endpoint share one rule.
  */
 export function canReviseTransactional(input: {
   moderate: boolean;

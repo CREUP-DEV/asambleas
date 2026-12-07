@@ -245,12 +245,83 @@ describe("the signers' rules", () => {
     ]);
   });
 
+  it("tells nothing of a document whose latest change turned «Se firma» off", () => {
+    // Turned on again later: the «Firmar» task asks for it, and the older
+    // correction never stands in for the latest row.
+    const rows = [
+      {
+        id: "disabled",
+        entityId: "d1",
+        signing: true,
+        payload: { reason: "signing_disabled" },
+      },
+      {
+        id: "correction",
+        entityId: "d1",
+        signing: true,
+        payload: { reason: "form_correction" },
+      },
+      {
+        id: "other",
+        entityId: "d2",
+        signing: true,
+        payload: { reason: "signer_changed" },
+      },
+    ];
+    expect(signingRowsOnce(rows).map((row) => row.id)).toEqual(["other"]);
+    // A newer change after it tells again.
+    expect(
+      signingRowsOnce([
+        {
+          id: "kind",
+          entityId: "d1",
+          signing: true,
+          payload: { reason: "kind_changed" },
+        },
+        ...rows,
+      ]).map((row) => row.id),
+    ).toEqual(["kind", "other"]);
+  });
+
   it("says why as the value", () => {
     expect(
       newsValue("document_signature_voided", {
         reason: "unanimity_changed",
       }),
     ).toBe("unanimity_changed");
+    // The acta de acuerdos regenerated, and a change of who signs a
+    // document or of its kind (2026-12-06).
+    for (const reason of [
+      "record_regenerated",
+      "signer_changed",
+      "kind_changed",
+    ]) {
+      expect(newsValue("document_signature_voided", { reason })).toBe(reason);
+    }
+  });
+
+  it("stands for the acta de acuerdos regenerated until it is signed again", () => {
+    // voidSigning emptied the row, and the regeneration wrote a new
+    // consolidated version.
+    const record = {
+      consolidatedVersionId: "ver3",
+      baseVersionId: "ver0",
+      voted: true,
+    };
+    expect(
+      signatureVoidStands(record, {
+        url: null,
+        signedAt: null,
+        versionId: null,
+      }),
+    ).toBe(true);
+    expect(
+      signatureVoidStands(record, {
+        url: "/api/uploads/agreements/x.pdf",
+        signedAt: new Date("2026-12-06T11:00:00Z"),
+        versionId: "ver3",
+      }),
+    ).toBe(false);
   });
 });
 
@@ -371,12 +442,55 @@ describe("loadWorkNews, the signers' scope", () => {
       NOW,
     );
     expect(result.news.map((item) => item.id)).toEqual(["budget"]);
+    // Voted: signed from its «Consolidado».
+    expect(result.news[0]).not.toHaveProperty("signedOnDocument");
     expect(result.watchDocumentIds).toEqual(["d3"]);
     // Read only for its own documents.
     const query = reads.wheres
       .map((where) => render(where))
       .find((rendered) => rendered.params.includes(NEWS_SIGNATURE_VOIDED));
     expect(query!.params).toContain("d3");
+  });
+
+  it("sends a report nothing votes to its own page", async () => {
+    const report = {
+      ...budget,
+      id: "d4",
+      slug: "memoria",
+      title: "Memoria",
+      kind: "report",
+      voted: false,
+      finalVoteId: null,
+      consolidatedVersionId: null,
+    };
+    reads.queue = [
+      [{ id: "d4" }],
+      [],
+      [],
+      [],
+      [{ id: "d4" }],
+      [],
+      [
+        voided("report", 2, {
+          entityId: "d4",
+          payload: { reason: "signer_changed" },
+        }),
+      ],
+      [],
+      [report],
+    ];
+    const result = await loadWorkNews(
+      testActor({ memberId: "m-t" }),
+      [assembly],
+      NOW,
+    );
+    expect(result.news[0]).toMatchObject({
+      id: "report",
+      value: "signer_changed",
+      signedDocument: true,
+      signedOnDocument: true,
+    });
+    expect(result.news[0]).not.toHaveProperty("agreementsRecord");
   });
 
   it("reads nothing of it for an account that only manages documents", async () => {

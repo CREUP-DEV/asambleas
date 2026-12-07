@@ -1,13 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LiveTallyDto } from "~~/shared/types/api";
+import type { LiveScrollDto, LiveTallyDto } from "~~/shared/types/api";
 import { LIVE_TALLY_TTL_MS } from "~~/shared/utils/schemas/assembly";
 import { CONTROL_TTL_MS } from "./projectionControl";
 import {
   clearLiveScrollForTests,
   endLiveTally,
+  publishLiveScroll,
   publishLiveTally,
+  readLiveScroll,
   readLiveTally,
+  subscribeToLiveScroll,
   subscribeToLiveTally,
+  takeLiveScrollTicket,
   takeLiveTallyTicket,
 } from "./scroll";
 
@@ -115,5 +119,63 @@ describe("live tally order", () => {
     expect(publishLiveTally("as1", counting, second)).toBe(true);
     expect(publishLiveTally("as2", counting, first)).toBe(true);
     expect(readLiveTally("as2")).toEqual(counting);
+  });
+});
+
+describe("live scroll order", () => {
+  const at = (page: number): LiveScrollDto => ({
+    documentId: "d1",
+    anchor: { page, offset: 0 },
+    at: "2026-11-19T10:00:00.000Z",
+  });
+
+  it("drops a position that arrived before one already published", () => {
+    const seen: LiveScrollDto[] = [];
+    subscribeToLiveScroll("as1", (scroll) => seen.push(scroll));
+    const early = takeLiveScrollTicket();
+    const late = takeLiveScrollTicket();
+    expect(publishLiveScroll("as1", at(2), late)).toBe(true);
+    expect(publishLiveScroll("as1", at(1), early)).toBe(false);
+    expect(readLiveScroll("as1")).toEqual(at(2));
+    expect(seen).toEqual([at(2)]);
+  });
+
+  it("still publishes a position without a ticket", () => {
+    expect(publishLiveScroll("as1", at(1))).toBe(true);
+    expect(readLiveScroll("as1")).toEqual(at(1));
+  });
+
+  it("keeps the order per assembly", () => {
+    const first = takeLiveScrollTicket();
+    const second = takeLiveScrollTicket();
+    expect(publishLiveScroll("as2", at(2), second)).toBe(true);
+    expect(publishLiveScroll("as1", at(1), first)).toBe(true);
+    expect(readLiveScroll("as1")).toEqual(at(1));
+  });
+
+  it("is not blocked by a ticket never published", () => {
+    takeLiveScrollTicket();
+    const later = takeLiveScrollTicket();
+    expect(publishLiveScroll("as1", at(3), later)).toBe(true);
+  });
+
+  it("keeps positions and counts apart", () => {
+    const tally = takeLiveTallyTicket();
+    const scroll = takeLiveScrollTicket();
+    expect(publishLiveScroll("as1", at(1), scroll)).toBe(true);
+    expect(publishLiveTally("as1", counting, tally)).toBe(true);
+    const scrollAgain = takeLiveScrollTicket();
+    const tallyAgain = takeLiveTallyTicket();
+    expect(publishLiveTally("as1", counting, tallyAgain)).toBe(true);
+    expect(publishLiveScroll("as1", at(2), scrollAgain)).toBe(true);
+  });
+
+  it("forgets the tickets when cleared", () => {
+    const old = takeLiveScrollTicket();
+    const newer = takeLiveScrollTicket();
+    publishLiveScroll("as1", at(2), newer);
+    clearLiveScrollForTests();
+    expect(publishLiveScroll("as1", at(1), old)).toBe(true);
+    expect(readLiveScroll("as1")).toEqual(at(1));
   });
 });

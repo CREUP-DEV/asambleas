@@ -1,5 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  rename,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Job, PgBoss } from "pg-boss";
@@ -189,6 +196,41 @@ export async function removeSeatingImageFiles(
   }
 }
 
+/**
+ * Removes every attendee photo in a plan's folder, whatever row named it,
+ * and the temporaries a write left (`.photo-…`): the retention
+ * (seating/retention.ts). Logos and names that are not an image stay. How
+ * many it removed; a missing folder is none.
+ */
+export async function sweepSeatingPhotoFiles(planId: string): Promise<number> {
+  const dir = seatingImageDir(planId);
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
+      logError("seating.retention", error, { action: "list" });
+    }
+    return 0;
+  }
+  let removed = 0;
+  for (const name of names) {
+    const photo =
+      parseSeatingImageFileName(name)?.kind === "photo" ||
+      name.startsWith(".photo-");
+    if (!photo) continue;
+    try {
+      await unlink(join(dir, name));
+      removed += 1;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
+        logError("seating.retention", error, { action: "remove" });
+      }
+    }
+  }
+  return removed;
+}
+
 /** Removes every cached image of a plan (its assembly was deleted). */
 export async function removeSeatingPlanImages(planId: string): Promise<void> {
   try {
@@ -247,8 +289,16 @@ function noticeImages(assemblyId: string, planId: string): void {
   );
 }
 
-/** The row an image belongs to, with its version, file and whether it is gone. */
-async function loadImageRow(job: SeatingImageJob) {
+/**
+ * The row an image belongs to, with its version, file and whether it is
+ * gone; for a photo, also when the retention deleted the plan's photos.
+ */
+async function loadImageRow(job: SeatingImageJob): Promise<{
+  version: string | null;
+  file: string | null;
+  goneAt: Date | null;
+  photosRemovedAt: Date | null;
+} | null> {
   if (job.kind === "logo") {
     const [row] = await db
       .select({
@@ -260,15 +310,17 @@ async function loadImageRow(job: SeatingImageJob) {
       .where(
         and(eq(seatingGroups.id, job.id), eq(seatingGroups.planId, job.planId)),
       );
-    return row ?? null;
+    return row ? { ...row, photosRemovedAt: null } : null;
   }
   const [row] = await db
     .select({
       version: seatingPeople.photoVersion,
       file: seatingPeople.photoFile,
       goneAt: seatingPeople.goneAt,
+      photosRemovedAt: seatingPlans.photosRemovedAt,
     })
     .from(seatingPeople)
+    .innerJoin(seatingPlans, eq(seatingPlans.id, seatingPeople.planId))
     .where(
       and(eq(seatingPeople.id, job.id), eq(seatingPeople.planId, job.planId)),
     );
@@ -285,7 +337,9 @@ async function loadImageRow(job: SeatingImageJob) {
  * them, so a claim lands either before (the sync reads the file and removes
  * it with its version) or after (and finds the version changed). Unlocked,
  * a claim between the sync's read and its write would leave a file named on
- * a row whose image the Intranet no longer gives.
+ * a row whose image the Intranet no longer gives. A photo of a plan whose
+ * photos the retention deleted is never named (it stamps the plan FOR
+ * UPDATE, so a claim lands before its sweep or sees the stamp).
  */
 async function claimImageFile(
   job: SeatingImageJob,
@@ -293,11 +347,15 @@ async function claimImageFile(
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
     const [plan] = await tx
-      .select({ id: seatingPlans.id })
+      .select({
+        id: seatingPlans.id,
+        photosRemovedAt: seatingPlans.photosRemovedAt,
+      })
       .from(seatingPlans)
       .where(eq(seatingPlans.id, job.planId))
       .for("share");
     if (!plan) return false;
+    if (job.kind === "photo" && plan.photosRemovedAt) return false;
     return claimImageRow(tx, job, name);
   });
 }
@@ -365,7 +423,13 @@ export async function processSeatingImageJob(
   const job = parsed.data;
   const name = seatingImageFileName(job);
   const row = await loadImageRow(job);
-  if (!row || row.goneAt || row.version !== job.version || row.file === name) {
+  if (
+    !row ||
+    row.goneAt ||
+    row.photosRemovedAt ||
+    row.version !== job.version ||
+    row.file === name
+  ) {
     return "skipped";
   }
 
@@ -388,7 +452,8 @@ export async function processSeatingImageJob(
 
   await writeImageFile(job.planId, name, picture);
   if (!(await claimImageFile(job, name))) {
-    // A sync changed the version (or the person left) meanwhile.
+    // A sync changed the version (or the person left) meanwhile, or the
+    // retention deleted the plan's photos.
     await removeSeatingImageFiles(job.planId, [name]);
     return "stale";
   }

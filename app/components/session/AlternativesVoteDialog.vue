@@ -22,6 +22,10 @@ import {
 } from "~~/shared/utils/rollCall";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import { sessionTallyRepeatDue } from "~/composables/session/liveTally";
+import {
+  sessionAlternativesBase,
+  sessionRollCallPresent,
+} from "~/composables/session/sessionModel";
 import { sessionAlternativesCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 
@@ -36,7 +40,7 @@ import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
  * Mesa chooses: reject them all, repeat the vote, or leave them undecided.
  */
 const session = useSessionConsoleContext();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const toast = useToast();
 const alternativesText = useAlternativesVoteText();
 
@@ -55,7 +59,6 @@ const counts = ref<number[]>([0, 0]);
 const abstentions = ref(0);
 const blank = ref(0);
 const invalid = ref(0);
-const present = ref<number | null>(null);
 const note = ref("");
 /**
  * What a win does to the winning option (user's decision of 2026-11-21):
@@ -160,7 +163,6 @@ watch(
     );
     counts.value = tally.options;
     abstentions.value = tally.abstentions;
-    present.value = tally.present;
     serverUndecided.value = null;
   },
   { deep: true },
@@ -240,7 +242,7 @@ const announcement = computed<LiveTally | null>(() => {
         ? { inFavor: 0, against: 0, blank: blank.value, invalid: invalid.value }
         : null,
     options: reveal.value === "live" ? [...counts.value] : null,
-    present: presentForOutcome.value,
+    present: base.value.shown,
     majority: majority.value,
   };
 });
@@ -283,7 +285,6 @@ function resetCounts(): void {
   abstentions.value = 0;
   blank.value = 0;
   invalid.value = 0;
-  present.value = null;
   serverUndecided.value = null;
 }
 
@@ -340,9 +341,64 @@ const majority = computed(() =>
     ? amendmentVoteMajority(session.document.value.kind)
     : "simple",
 );
-const presentForOutcome = computed(
-  () => present.value ?? session.voteHeadcount.value?.present ?? null,
+/**
+ * The members present, never typed, as in every vote form (M-118, user's
+ * decision of 2026-11-18): a roll call's voters, else the latest count's
+ * figure; the preview counts on what the server will store
+ * (sessionAlternativesBase), and the form sends none.
+ */
+const rollCallPresent = computed(() =>
+  sessionRollCallPresent(method.value, session.voteHeadcount.value),
 );
+const base = computed(() =>
+  sessionAlternativesBase({
+    method: method.value,
+    rollCallPresent: rollCallPresent.value,
+    headcount: session.voteHeadcount.value,
+    settings: session.settings.value,
+  }),
+);
+const onPresent = computed(
+  () => session.settings.value.denominator === "present",
+);
+const now = useAppNow();
+/** When the latest count was taken, with its day when not today (Madrid). */
+const taken = computed(() =>
+  session.voteHeadcount.value
+    ? formatMoment(session.voteHeadcount.value.takenAt, {
+        locale: locale.value,
+        now: now.value,
+      })
+    : null,
+);
+/** What the form says about the base of majorities, as VoteFields. */
+const presentNote = computed<string | null>(() => {
+  if (!onPresent.value) return null;
+  const headcount = session.voteHeadcount.value;
+  if (headcount === undefined) return t("session.vote.presentFromHeadcount");
+  if (headcount === null || !taken.value) return null;
+  const { text, today } = taken.value;
+  const from = today
+    ? t("session.vote.presentFromCount", { time: text })
+    : t("session.vote.presentFromCountDay", { moment: text });
+  return `${from} ${t("session.alternatives.presentFixed")}`;
+});
+/** The count is from another day: the same line, with a warning icon. */
+const otherDay = computed(
+  () => presentNote.value !== null && taken.value?.today === false,
+);
+/** Warnings that never block: no headcount yet, or one without quorum. */
+const headcountWarning = computed<string | null>(() => {
+  const headcount = session.voteHeadcount.value;
+  if (!onPresent.value || headcount === undefined) return null;
+  if (headcount === null) return t("session.alternatives.noHeadcount");
+  return headcount.quorum
+    ? null
+    : t("session.vote.headcountNoQuorum", {
+        present: headcount.present,
+        required: headcount.required,
+      });
+});
 const outcome = computed(() =>
   computeAlternativesOutcome(
     {
@@ -350,7 +406,7 @@ const outcome = computed(() =>
       abstentions: method.value === "secret" ? 0 : abstentions.value,
       blank: method.value === "secret" ? blank.value : 0,
       invalid: method.value === "secret" ? invalid.value : 0,
-      present: presentForOutcome.value,
+      present: base.value.counted,
     },
     majority.value,
     session.settings.value,
@@ -406,7 +462,6 @@ async function record(tieResolution?: AlternativesTieResolution) {
       abstentions: abstentions.value,
       blank: blank.value,
       invalid: invalid.value,
-      present: present.value,
       note: note.value.trim() || null,
       tieResolution,
       winnerOutcome: winnerOutcome.value,
@@ -730,28 +785,46 @@ function amendmentLine(id: string): string {
                 class="w-full"
               />
             </UFormField>
-            <UFormField
-              :label="t('amendment.vote.present')"
-              :hint="
-                session.voteHeadcount.value
-                  ? String(session.voteHeadcount.value.present)
-                  : undefined
-              "
-            >
-              <UInputNumber
-                :model-value="present ?? undefined"
-                :min="0"
-                :max="100000"
-                :placeholder="
-                  session.voteHeadcount.value
-                    ? String(session.voteHeadcount.value.present)
-                    : ''
-                "
-                class="w-full"
-                @update:model-value="(value) => (present = value ?? null)"
-              />
-            </UFormField>
           </div>
+          <!-- Who votes comes from the latest headcount (or the roll call's
+               voters), never typed here (M-118), as in every vote form. -->
+          <template v-if="!revealPending">
+            <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+              <div class="border-default rounded-lg border px-3 py-2">
+                <dt class="text-muted text-xs">
+                  {{ t("session.vote.present") }}
+                </dt>
+                <dd class="text-highlighted text-lg font-semibold tabular-nums">
+                  {{ base.shown ?? "—" }}
+                </dd>
+              </div>
+            </dl>
+            <!-- A count from another day: the same line, with a warning icon
+                 and a hint to count again. It never blocks the vote. -->
+            <p
+              v-if="presentNote && otherDay"
+              class="text-default flex items-start gap-1.5 text-xs"
+            >
+              <UIcon
+                name="i-lucide-calendar-clock"
+                class="text-warning mt-px size-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                {{ presentNote }} {{ t("session.vote.headcountOtherDay") }}
+              </span>
+            </p>
+            <p v-else-if="presentNote" class="text-muted text-xs">
+              {{ presentNote }}
+            </p>
+            <UAlert
+              v-if="headcountWarning"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-users-round"
+              :description="headcountWarning"
+            />
+          </template>
           <UFormField :label="t('session.alternatives.note')">
             <UTextarea v-model="note" :rows="2" class="w-full" autoresize />
           </UFormField>

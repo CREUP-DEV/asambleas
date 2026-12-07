@@ -10,8 +10,9 @@ import type { SeatingImageKind } from "./intranet";
  * The cached images of the seating view: one 192 × 192 WebP per account
  * logo and per attendee photo, under UPLOAD_STORAGE_DIR/seating/<planId>/,
  * named by kind, row id and the Intranet's version (`photo-<id>-<v>.webp`),
- * so a new version is a new name and the browser may keep each one forever.
- * Pure but for the paths.
+ * so a new version is a new name: the browser may keep a logo for good, and
+ * a photo is fresh for a day (the retention deletes photos,
+ * seating/retention.ts). Pure but for the paths.
  */
 
 /** `logo-<group id>-<version>.webp` or `photo-<person id>-<version>.webp`. */

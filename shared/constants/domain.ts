@@ -426,6 +426,12 @@ export const SEATING_PERSON_STATUSES = [
 export type SeatingPersonStatus = (typeof SEATING_PERSON_STATUSES)[number];
 
 /**
+ * Days after the assembly closed when the room's attendee photos are
+ * deleted (server/utils/seating/retention.ts); logos stay.
+ */
+export const SEATING_PHOTO_RETENTION_DAYS = 30;
+
+/**
  * How the last read of the Intranet's attendees went:
  * - `ok`: the attendees were read;
  * - `not_found`: no Intranet event carries the assembly's type and number

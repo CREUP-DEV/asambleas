@@ -106,6 +106,10 @@
       "voteUnanimityRefused": "Só se marca por unanimidade unha votación por asentimento dun punto ou a votación final dun documento.",
       "itemIsContainer": "Neste punto presentan documentos os membros: cada un vótase no seu propio subpunto.",
       "itemTakesNoVote": "Este punto non admite agora unha votación propia.",
+      "itemVoteChanged": "Mentres tanto rexistrouse outra votación deste punto. Revísaa antes de rexistrar esta.",
+      "signingPreparedMismatch": "O PDF non é o que se preparou para asinar: descarga o último preparado, asínao sen modificalo e vólveo subir.",
+      "signingUnsigned": "O PDF non leva ningunha sinatura dixital.",
+      "driveCopyPending": "A copia en Drive aínda ten que retirar os documentos desta asemblea, e xa se lle pediu. Téntao de novo nuns minutos ou escolle «Deixar de copiar» en «Copia en Drive».",
       "amendmentDecided": "Esta emenda xa está decidida.",
       "amendmentNotValidated": "A Secretaría aínda non validou esta emenda.",
       "amendmentAdmissionPending": "Esta emenda chegou fóra de prazo e a asemblea aínda non decidiu se se trata.",
@@ -703,6 +707,7 @@
         "unbound": "Sen cartafol de Drive: a documentación non se copia",
         "failing": "A copia en Drive fallou {when}",
         "draft": "Copia en Drive: comezará cando se convoque a asemblea",
+        "draftRetired": "Copia en Drive: o copiado pasa a «Retirados» ata que se volva convocar a asemblea",
         "first": "Copia en Drive: preparando a primeira copia",
         "synced": "Copia en Drive actualizada {when}"
       },
@@ -742,6 +747,9 @@
         "folderAmbiguous": "Xa hai máis dun cartafol desta asemblea en Drive. Pega a ligazón do que se usa.",
         "folderNameInvalid": "O nome ten que comezar pola data, o número e o tipo da asemblea.",
         "folderPending": "Pediuse crear este cartafol hai un momento e Google aínda non o mostra. Agarda uns minutos e volve tentalo: se xa está feito, usarase ese.",
+        "folderNotAssembly": "Ese cartafol non é o desta asemblea. Pega a ligazón do seu propio cartafol, o que está dentro de «01. AGO», «02. AGE» ou «03. AGET».",
+        "folderBound": "Ese cartafol xa é o doutra asemblea da plataforma.",
+        "folderBoundBy": "Ese cartafol xa é o da {type} co número {number}. Para usalo aquí, escolle «Deixar de copiar» en «Copia en Drive» desa asemblea.",
         "retryLater": "Google Drive non respondeu como se esperaba. Téntao de novo nuns minutos."
       },
       "failure": {
@@ -1161,6 +1169,8 @@
       "signed": "Asínase",
       "signedDescription": "Xérase un PDF para asinar coa sinatura de quen o presenta (nunha acta, a Secretaría Executiva).",
       "fileNotSigned": "Os documentos en PDF non se asinan.",
+      "voidsSignature": "O documento está asinado: ao gardar este cambio retírase o PDF asinado e haberá que volver asinalo.",
+      "dropsSignature": "O documento está asinado: ao gardar retírase o PDF asinado e deixa de asinarse.",
       "majority": "Maioría necesaria",
       "windowOverride": "Prazo de emendas propio",
       "windowOverrideDescription": "Sen activalo, séguese o calendario da asemblea.",
@@ -3463,12 +3473,17 @@
           "formCorrection": "Hai que volver asinar a acta: corrixiuse o seu texto.",
           "finalVoteAnnulled": "Hai que volver asinar a acta: anulouse a súa votación final.",
           "unanimityChanged": "Hai que volver asinar a acta: cambiou a unanimidade da súa votación final.",
+          "recordRegenerated": "Hai que volver asinar a acta: rexenerouse coas súas correccións.",
+          "signerChanged": "Hai que volver asinar a acta: cambiou quen a asina.",
+          "kindChanged": "Hai que volver asinar a acta: cambiou o seu tipo.",
           "other": "Hai que volver asinar a acta: retirouse o PDF asinado."
         },
         "signAgainDocument": {
           "formCorrection": "Hai que volver asinar o documento: corrixiuse o seu texto.",
           "finalVoteAnnulled": "Hai que volver asinar o documento: anulouse a súa votación final.",
           "unanimityChanged": "Hai que volver asinar o documento: cambiou a unanimidade da súa votación final.",
+          "signerChanged": "Hai que volver asinar o documento: cambiou quen o asina.",
+          "kindChanged": "Hai que volver asinar o documento: cambiou o seu tipo.",
           "other": "Hai que volver asinar o documento: retirouse o PDF asinado."
         }
       },
@@ -5069,7 +5084,29 @@
       },
       "attending": "Ningunha sectorial nin convidado na sala | 1 sectorial ou convidado na sala, sen voto | {count} sectoriais ou convidados na sala, sen voto",
       "requiredDay": "Quórum: {required} · Reconto: {moment}",
-      "correctTitleDay": "Corrixir o reconto ({moment})"
+      "correctTitleDay": "Corrixir o reconto ({moment})",
+      "history": {
+        "corrected": "Corrixido ás {time}",
+        "correctedDay": "Corrixido: {moment}",
+        "open": "Ver cambios",
+        "title": "Cambios do reconto das {time}",
+        "titleDay": "Cambios do reconto ({moment})",
+        "original": "Reconto das {time} · {name}",
+        "originalDay": "Reconto ({moment}) · {name}",
+        "absent": "Non estaba",
+        "present": "Na sala",
+        "delegated": "Delega en {member}",
+        "member": "{member}: {from} → {to}",
+        "guestAdded": "{name}: márcase na sala",
+        "guestRemoved": "{name}: quítase da sala",
+        "note": "Nota: «{from}» → «{to}»",
+        "figures": "{from} → {to}",
+        "untracked": "Este reconto corrixiuse antes de que a plataforma gardase os cambios: só se sabe como quedou.",
+        "untrackedBefore": "Antes, este reconto xa se corrixira sen que a plataforma gardase os cambios: non se sabe como era ao tomarse.",
+        "loading": "Cargando os cambios",
+        "loadError": "Non se puideron cargar os cambios do reconto",
+        "empty": "Este reconto non se corrixiu."
+      }
     },
     "transactionalOver": {
       "line": "Hai unha transaccional en curso sobre ela: {list}. | Hai transaccionais en curso sobre ela: {list}.",
@@ -5096,6 +5133,11 @@
       "voidConfirm": "Anular votación",
       "markUnanimous": "Marcar por unanimidade",
       "unmarkUnanimous": "Quitar a unanimidade",
+      "changed": {
+        "title": "Xa hai outra votación deste punto",
+        "description": "Rexistrouse mentres tiñas aberto este formulario. Comproba que non sexa esta mesma antes de rexistrala.",
+        "acknowledge": "Rexistrar esta tamén"
+      },
       "status": {
         "approved": "Aprobado",
         "rejected": "Rexeitado",
@@ -5129,6 +5171,8 @@
       "tieTitle": "Empate entre as opcións",
       "shortTitle": "Ningunha opción alcanza a maioría",
       "undecidedDescription": "Decide que facer: rexeitar todas as emendas, repetir a votación ou deixalas sen decidir.",
+      "presentFixed": "Para cambiar os presentes, corrixe o reconto.",
+      "noHeadcount": "Aínda non hai reconto: fai un antes de votar para contar a maioría sobre os presentes.",
       "repeat": "Repetir a votación",
       "noEffect": "Deixalas sen decidir",
       "rejectAll": "Rexeitalas todas",
@@ -5984,6 +6028,7 @@
     "notReadyTitle": "A sala aínda non está preparada",
     "notReadyDescription": "Cando alguén coloque as mesas, aquí verase quen se senta onde.",
     "more": "Máis",
+    "photosRemoved": "As fotos das persoas asistentes borráronse o {date}, {days} días despois de pecharse a asemblea.",
     "counts": {
       "people": "{count} persoa | {count} persoas",
       "seated": "{count} sentada | {count} sentadas",
@@ -7451,6 +7496,7 @@
       "seating_person_updated": "Persoa da sala cambiada",
       "seating_person_deleted": "Persoa quitada da sala",
       "seating_source_changed": "Asemblea da que a sala le os inscritos cambiada",
+      "seating_photos_removed": "Fotos das persoas asistentes da sala borradas",
       "document_created": "Documento creado",
       "document_updated": "Datos do documento cambiados",
       "document_status_changed": "Estado do documento cambiado",
@@ -7614,7 +7660,7 @@
       "document_signing_prepared": "Acta preparada para asinar",
       "document_signed": "Acta asinada publicada",
       "document_signature_removed": "Acta asinada retirada",
-      "document_signature_voided": "Sinatura da acta retirada por un cambio no seu texto ou na súa aprobación"
+      "document_signature_voided": "PDF asinado retirado por un cambio no documento"
     },
     "changes": {
       "milestoneNote": "Nota de «{milestone}»",

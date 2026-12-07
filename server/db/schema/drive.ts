@@ -45,56 +45,64 @@ export interface DriveSyncSummary {
  * manager chose and the two the copy writes into, found by name under it
  * or created.
  */
-export const driveAssemblies = pgTable("drive_assemblies", {
-  assemblyId: text("assembly_id")
-    .primaryKey()
-    .references(() => assemblies.id, { onDelete: "cascade" }),
-  rootFolderId: text("root_folder_id").notNull(),
-  /** Its name in Drive when it was bound, to show beside its link. */
-  rootFolderName: text("root_folder_name"),
-  /** «01. Convocatoria(s)»: the convocatoria and the agenda. */
-  convocationFolderId: text("convocation_folder_id").notNull(),
-  /** «02. Documentación»: one folder per agenda item. */
-  documentationFolderId: text("documentation_folder_id").notNull(),
-  boundByUserId: text("bound_by_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  boundAt: timestamp("bound_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .notNull(),
-  /** The last sync that finished. */
-  syncedAt: timestamp("synced_at", { withTimezone: true, mode: "date" }),
-  /**
-   * The newest event of the assembly that sync had read: a newer one means
-   * the copy may be behind (the hourly reconcile).
-   */
-  syncedThrough: timestamp("synced_through", {
-    withTimezone: true,
-    mode: "date",
-  }),
-  lastSummary: jsonb("last_summary").$type<DriveSyncSummary>(),
-  lastAttemptAt: timestamp("last_attempt_at", {
-    withTimezone: true,
-    mode: "date",
-  }),
-  /** A code (DriveErrorCode), never Drive's message. */
-  lastError: text("last_error"),
-  /** Failed syncs in a row; 0 after one that finishes. */
-  failures: integer("failures").notNull().default(0),
-  /**
-   * When the first of those failures happened (null once one finishes):
-   * «Avisos» tells the managers after an hour of them, never from
-   * `failures`, which pg-boss's retries raise within minutes.
-   */
-  failingSince: timestamp("failing_since", {
-    withTimezone: true,
-    mode: "date",
-  }),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .notNull()
-    .$onUpdate(() => sql`now()`),
-});
+export const driveAssemblies = pgTable(
+  "drive_assemblies",
+  {
+    assemblyId: text("assembly_id")
+      .primaryKey()
+      .references(() => assemblies.id, { onDelete: "cascade" }),
+    rootFolderId: text("root_folder_id").notNull(),
+    /** Its name in Drive when it was bound, to show beside its link. */
+    rootFolderName: text("root_folder_name"),
+    /** «01. Convocatoria(s)»: the convocatoria and the agenda. */
+    convocationFolderId: text("convocation_folder_id").notNull(),
+    /** «02. Documentación»: one folder per agenda item. */
+    documentationFolderId: text("documentation_folder_id").notNull(),
+    boundByUserId: text("bound_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    boundAt: timestamp("bound_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+    /** The last sync that finished. */
+    syncedAt: timestamp("synced_at", { withTimezone: true, mode: "date" }),
+    /**
+     * The newest event of the assembly that sync had read: a newer one means
+     * the copy may be behind (the hourly reconcile).
+     */
+    syncedThrough: timestamp("synced_through", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    lastSummary: jsonb("last_summary").$type<DriveSyncSummary>(),
+    lastAttemptAt: timestamp("last_attempt_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    /** A code (DriveErrorCode), never Drive's message. */
+    lastError: text("last_error"),
+    /** Failed syncs in a row; 0 after one that finishes. */
+    failures: integer("failures").notNull().default(0),
+    /**
+     * When the first of those failures happened (null once one finishes):
+     * «Avisos» tells the managers after an hour of them, never from
+     * `failures`, which pg-boss's retries raise within minutes.
+     */
+    failingSince: timestamp("failing_since", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => sql`now()`),
+  },
+  // One assembly per folder: two bindings of one folder would copy two
+  // assemblies' documentation into the same «01»/«02» (drive_folder_bound).
+  (table) => [
+    unique("drive_assemblies_root_folder_unique").on(table.rootFolderId),
+  ],
+);
 
 /**
  * The folders the copy writes into below «02. Documentación», by what they

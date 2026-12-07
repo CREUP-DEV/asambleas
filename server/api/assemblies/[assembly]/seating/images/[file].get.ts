@@ -6,25 +6,28 @@ import {
   resolveSeatingImage,
 } from "../../../../../utils/domain/seating";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import { parseSeatingImageFileName } from "../../../../../utils/seating/files";
 
 /**
  * A cached logo or photo of the room (seating:view or seating:edit), never
- * as the room. Its name carries the Intranet's version, so the browser may
- * keep it for good; a new version is a new name.
+ * as the room. Its name carries the Intranet's version, so a new version is
+ * a new name: a logo may stay in the browser for good, a photo only a day,
+ * since the retention deletes it 30 days after the assembly closed and a
+ * browser must stop showing it soon after (seating/retention.ts).
  */
 export default defineEventHandler(async (event) => {
   const { actor, assembly } = await resolveAssemblyRoute(event, {
     viewer: true,
   });
   requireSeatingReader(actor);
-  const path = await resolveSeatingImage(
-    actor,
-    assembly,
-    getRouterParam(event, "file"),
-  );
+  const name = getRouterParam(event, "file");
+  const path = await resolveSeatingImage(actor, assembly, name);
+  const photo = parseSeatingImageFileName(name ?? "")?.kind === "photo";
   setResponseHeaders(event, {
     "Content-Type": "image/webp",
-    "Cache-Control": "private, max-age=31536000, immutable",
+    "Cache-Control": photo
+      ? "private, max-age=86400"
+      : "private, max-age=31536000, immutable",
     "X-Content-Type-Options": "nosniff",
     "Content-Disposition": "inline",
   });

@@ -186,7 +186,7 @@ const empty = (over: Partial<MeWorkDto> = {}): MeWorkDto => ({
 /** A signed document waiting for the user's signature. */
 const toSign = (
   id: string,
-  place: "consolidated" | "document" = "consolidated",
+  place: "consolidated" | "document" | "agreements" = "consolidated",
   assembly = ago,
 ) => ({
   assembly,
@@ -451,13 +451,19 @@ describe("home work", () => {
   it("asks to sign a document where it is signed", () => {
     const tasks = homeWorkTasks(
       empty({
-        signing: [toSign("budget"), toSign("report", "document")],
+        signing: [
+          toSign("budget"),
+          toSign("report", "document"),
+          toSign("acta-de-acuerdos", "agreements"),
+        ],
         amendments: [amend("e", { status: "draft", reviewState: null })],
       }),
       NOW,
     );
     const signs = tasks.filter((task) => task.kind === "document_sign");
+    // The acta de acuerdos on its own page (sorted by title, as the rest).
     expect(signs.map((task) => [task.document.id, task.target])).toEqual([
+      ["acta-de-acuerdos", "agreements"],
       ["budget", "consolidated"],
       ["report", "document"],
     ]);
@@ -1456,6 +1462,48 @@ describe("an acta to sign again", () => {
     const item = homeWorkNewsItem(news("n"));
     expect(homeWorkNewsPath(item)).toBe(
       `/asambleas/${ago.slug}/documentos/d1/revisar?enmienda=e2`,
+    );
+  });
+
+  it("says the acta de acuerdos was regenerated, on its own page", () => {
+    const item = voided({
+      value: "record_regenerated",
+      agreementsRecord: true,
+    });
+    expect(item.sentence.key).toBe(
+      "home.news.document.signAgain.recordRegenerated",
+    );
+    expect(item.target).toBe("agreements");
+  });
+
+  it("says who signs it or its kind changed, for an acta and a document", () => {
+    expect(voided({ value: "signer_changed" }).sentence.key).toBe(
+      "home.news.document.signAgain.signerChanged",
+    );
+    expect(voided({ value: "kind_changed" }).sentence.key).toBe(
+      "home.news.document.signAgain.kindChanged",
+    );
+    expect(
+      voided({ value: "signer_changed", signedDocument: true }).sentence.key,
+    ).toBe("home.news.document.signAgainDocument.signerChanged");
+    expect(
+      voided({ value: "kind_changed", signedDocument: true }).sentence.key,
+    ).toBe("home.news.document.signAgainDocument.kindChanged");
+  });
+
+  it("leads to the document's own page when nothing votes it", () => {
+    // A report signed on its own page, its presenter changed: the notice
+    // goes where its «Firmar» task does, never to a «Consolidado».
+    const item = voided({
+      value: "signer_changed",
+      signedDocument: true,
+      signedOnDocument: true,
+      document: { id: "d1", slug: "memoria", title: "Memoria" },
+    });
+    expect(item.target).toBe("document");
+    expect(homeWorkNewsLink(item)).toBe("");
+    expect(homeWorkNewsPath(item)).toBe(
+      `/asambleas/${ago.slug}/documentos/memoria`,
     );
   });
 });

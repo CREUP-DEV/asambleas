@@ -65,6 +65,24 @@ export interface FocusedField {
 }
 
 /**
+ * Whether the focus is in a field someone types in (an input, a textarea, a
+ * select or an editor): a notice that appears meanwhile is announced and
+ * leaves the focus there, never moving it out of what is being typed.
+ */
+export function isTypingInField(
+  focused: Pick<FocusedField, "tagName" | "isContentEditable"> | null,
+): boolean {
+  if (!focused) return false;
+  const tag = focused.tagName.toUpperCase();
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    focused.isContentEditable === true
+  );
+}
+
+/**
  * Commits what the Mesa is typing, before a dialog decides whether Escape
  * or a click outside may close it (useDirtyDialog's `onDismiss`): a number
  * field (UInputNumber, over Reka's NumberField) passes what was typed to

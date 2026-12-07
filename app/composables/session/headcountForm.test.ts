@@ -43,6 +43,7 @@ const previous: HeadcountDto = {
   note: null,
   takenAt: "2026-11-19T09:00:00.000Z",
   updatedAt: "2026-11-19T09:00:00.000Z",
+  correctedAt: null,
   entries: [
     { member: member("a"), mark: "present", delegate: null, voting: true },
     {

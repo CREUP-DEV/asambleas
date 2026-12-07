@@ -383,6 +383,7 @@ export const EVENT_TYPES = [
   "seating_person_updated",
   "seating_person_deleted",
   "seating_source_changed",
+  "seating_photos_removed",
   // Documents
   "document_created",
   "document_updated",
@@ -583,6 +584,7 @@ const EVENT_CATEGORIES: Record<EventType, ActivityCategory> = {
   seating_person_updated: "session",
   seating_person_deleted: "session",
   seating_source_changed: "session",
+  seating_photos_removed: "session",
   document_created: "document",
   document_updated: "document",
   document_status_changed: "document",

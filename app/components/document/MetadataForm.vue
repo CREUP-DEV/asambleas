@@ -16,6 +16,7 @@ import type {
   MemberRef,
 } from "~~/shared/types/api";
 import { itemAcceptsKind } from "~~/shared/utils/agendaSubmissions";
+import { signingChange } from "~~/shared/utils/signingChange";
 import { orderMembers } from "~~/shared/utils/memberOrder";
 import { memberMayPresent } from "~~/shared/utils/presenterKinds";
 import { formatDateTime, toDate } from "~/utils/format";
@@ -80,6 +81,10 @@ import {
  * will do (DocumentAcceptedRuleWarning), by the choice and, while
  * "Más opciones" is folded, by the save button. Once the text is
  * settled (final vote, consolidated text) the rule is shown but never sent.
+ * On a document with a signed PDF, a change of who signs it (the main
+ * presenter of anything but an acta), of its kind or of «Se firma» takes
+ * that PDF away, and one line above the buttons says so before saving
+ * (signingChange).
  *
  * Emits `saved` with the updated DocumentDto (store it), and `stale` after an
  * optimistic-lock conflict (refetch the document; the form then reloads).
@@ -302,6 +307,41 @@ function buildBody(): DocumentUpdateBody {
 const changedCount = computed(
   () => Object.keys(buildBody()).filter((key) => key !== "updatedAt").length,
 );
+
+/**
+ * Why saving takes the signed PDF away (user's decision of 2026-12-06,
+ * signingChange, as updateDocument decides it): another signer, another
+ * kind or «Se firma» turned off, read from what saving sends and what the
+ * server then writes (a presenter changing the kind gets its default «Se
+ * firma»). Only while a signed PDF leads the document; never the acta de
+ * acuerdos, signed on its own page.
+ */
+const signingLoss = computed(() => {
+  if (!props.document.signedFile || props.document.generated !== null) {
+    return null;
+  }
+  const body = buildBody();
+  const before = initial.value;
+  const presenter = presenterFields(choiceOf(before)).proponentMemberId;
+  const kind = body.kind ?? before.kind;
+  const signed = isFile.value
+    ? false
+    : (body.signed ??
+      (!manager.value && body.kind !== undefined
+        ? DOCUMENT_KIND_DEFAULTS[kind].signed
+        : before.signed));
+  return signingChange(
+    { kind: before.kind, proponentMemberId: presenter, signed: before.signed },
+    {
+      kind,
+      proponentMemberId:
+        body.proponentMemberId !== undefined
+          ? body.proponentMemberId
+          : presenter,
+      signed,
+    },
+  );
+});
 
 watch(
   changedCount,
@@ -1298,6 +1338,19 @@ defineExpose({ reset: resetForm, check, save, saving });
       :change="ruleChange"
       :member="mainPresenterAcronym"
     />
+
+    <!-- A signed document loses its signed PDF with this change: said
+         before saving, with or without the form's own buttons, and read
+         out when it appears (role="status", as DocumentAcceptedRuleWarning). -->
+    <p v-if="signingLoss" role="status" class="text-warning text-sm">
+      {{
+        t(
+          signingLoss === "signing_disabled"
+            ? "document.metadata.dropsSignature"
+            : "document.metadata.voidsSignature",
+        )
+      }}
+    </p>
 
     <div
       v-if="actions"

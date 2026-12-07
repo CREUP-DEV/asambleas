@@ -8,10 +8,14 @@ import { assemblyPath } from "~/components/shell/Navigation.vue";
 
 /**
  * Unlocalized path where a task is done: the document editor, the
- * presenter's review of the document's amendments, or the document with the
- * amendment (or the transactional to answer) open.
+ * presenter's review of the document's amendments, the document with the
+ * amendment (or the transactional to answer) open, or the acta de acuerdos'
+ * page, where that one is signed.
  */
 export function homeTaskPath(task: HomeWorkTask): string {
+  if (task.target === "agreements") {
+    return assemblyPath(task.assembly.slug, "agreements");
+  }
   const base = `${assemblyPath(task.assembly.slug, "documents")}/${encodeURIComponent(task.document.slug)}`;
   switch (task.target) {
     case "edit":

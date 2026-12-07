@@ -125,6 +125,7 @@ function amendment(
       validate: false,
       publish: false,
       unvalidate: false,
+      revise: false,
     },
     ...extra,
   };

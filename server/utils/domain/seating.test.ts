@@ -67,6 +67,7 @@ vi.mock("../seating/images", () => ({
 }));
 
 const { recordEvent } = await import("./events");
+const { enqueueSeatingImages } = await import("../seating/images");
 const { canSeeExecutiveMembers } = await import("./visibility");
 const { SEATING_NOT_FOUND_REASON } =
   await import("~~/shared/constants/errorReasons");
@@ -75,6 +76,7 @@ const {
   requireSeatingEditor,
   requireSeatingReader,
   requireSeatingRoom,
+  resolveSeatingImage,
   setSeatingSource,
   syncSeating,
   toSeatingGroupDto,
@@ -224,10 +226,17 @@ describe("seating DTOs", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    expect(toSeatingPersonDto(ASSEMBLY.id, person).photoUrl).toBeNull();
+    expect(toSeatingPersonDto(ASSEMBLY.id, person, false).photoUrl).toBeNull();
     expect(
-      toSeatingPersonDto(ASSEMBLY.id, { ...person, goneAt: null }).photoUrl,
+      toSeatingPersonDto(ASSEMBLY.id, { ...person, goneAt: null }, false)
+        .photoUrl,
     ).toBe(`/api/assemblies/${ASSEMBLY.id}/seating/images/${person.photoFile}`);
+    // A plan the retention stamped names no photo, even one of the row's
+    // version (fetched by the previous release after a rollback).
+    expect(
+      toSeatingPersonDto(ASSEMBLY.id, { ...person, goneAt: null }, true)
+        .photoUrl,
+    ).toBeNull();
   });
 
   it("serves no image of a version the row no longer has", () => {
@@ -263,6 +272,7 @@ describe("syncSeating", () => {
     sourceAssemblyId: null,
     syncedAt: new Date(),
     syncStatus: null,
+    photosRemovedAt: null as Date | null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -360,6 +370,87 @@ describe("syncSeating", () => {
     });
     expect(JSON.stringify(recorded)).not.toContain("Lucía");
     expect(JSON.stringify(recorded)).not.toContain("Inventada");
+  });
+
+  it("queues no photo of a plan whose photos the retention deleted", async () => {
+    const retired = { ...plan, photosRemovedAt: new Date("2026-12-01") };
+    const kept = {
+      id: "per1b2c3d4e5f6g7h8i9j0k1",
+      groupId: "grp1b2c3d4e5f6g7h8i9j0k1",
+      source: "intranet" as const,
+      firstName: "Lucía",
+      surname: "Inventada",
+      label: null,
+      status: "confirmed" as const,
+      needsSeat: true,
+      goneAt: null,
+      userId: null,
+      photoVersion: "bb22",
+      // Fetched again by the previous release after a rollback.
+      photoFile: "photo-per1b2c3d4e5f6g7h8i9j0k1-bb22.webp",
+      position: 0,
+      updatedAt: new Date(),
+    };
+    dbState.updates = [[retired]];
+    // The locked plan, its groups, its people, the members linked, the
+    // plan the answer reads, then its seats (loadAssignments resolves
+    // first), groups and people (the version stays).
+    dbState.selects = [[retired], [], [], [], [retired], [], [], [kept]];
+    const fetcher = vi.fn(async () => ({
+      outcome: "ok" as const,
+      data: {
+        event: {
+          id: 900,
+          name: "999.ª Asamblea General Ordinaria",
+          start_date: null,
+          end_date: null,
+        },
+        accounts: [
+          {
+            id: 41,
+            type: "Asociado",
+            category: "Multiusuario",
+            initials: "CEX",
+            designation: "Consejo de Estudiantes X",
+            university_acronym: null,
+            order: null,
+            logo_version: "aa11",
+          },
+        ],
+        attendees: [
+          {
+            id: 501,
+            account_id: 41,
+            name: "Lucía",
+            surname: "Inventada",
+            status: "Confirmada" as const,
+            photo_version: "bb22",
+          },
+        ],
+        generated_at: null,
+      },
+    }));
+    vi.mocked(enqueueSeatingImages).mockClear();
+    const result = await syncSeating(EDITOR, ASSEMBLY, fetcher);
+    expect(enqueueSeatingImages).toHaveBeenCalledWith([
+      expect.objectContaining({ kind: "logo", version: "aa11" }),
+    ]);
+    expect(result.plan.photosRemovedAt).toBe("2026-12-01T00:00:00.000Z");
+    expect(result.plan.people).toEqual([
+      expect.objectContaining({ id: kept.id, photoUrl: null }),
+    ]);
+
+    // A room where nobody had a photo lost none: the room says nothing.
+    const byHand = {
+      ...kept,
+      source: "manual" as const,
+      status: "manual" as const,
+      photoVersion: null,
+    };
+    dbState.updates = [[retired]];
+    dbState.selects = [[retired], [], [], [], [retired], [], [], [byHand]];
+    const quiet = await syncSeating(EDITOR, ASSEMBLY, fetcher);
+    expect(quiet.plan.photosRemovedAt).toBeNull();
   });
 
   it("refuses an account that may only read", async () => {
@@ -473,5 +564,74 @@ describe("linking a person to an account", () => {
       }),
     ).rejects.toMatchObject({ statusCode: 422 });
     expect(recordEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("photos of a plan the retention stamped", () => {
+  const PHOTO = "photo-per1b2c3d4e5f6g7h8i9j0k1-bb22.webp";
+  const retired = {
+    id: "pln1b2c3d4e5f6g7h8i9j0k1",
+    assemblyId: ASSEMBLY.id,
+    photosRemovedAt: new Date("2026-12-01"),
+  };
+
+  beforeEach(() => {
+    dbState.selects = [];
+    dbState.updates = [];
+  });
+
+  it("names no photo in a person's answer, even one the row names", async () => {
+    // A file the previous release fetched after a rollback, of the row's
+    // version: the next retention run clears it and deletes the file.
+    const person = {
+      id: "per1b2c3d4e5f6g7h8i9j0k1",
+      planId: retired.id,
+      groupId: "grp1b2c3d4e5f6g7h8i9j0k1",
+      source: "intranet" as const,
+      intranetAttendeeId: 501,
+      firstName: "Lucía",
+      surname: "Inventada",
+      label: null,
+      status: "confirmed" as const,
+      goneAt: null,
+      needsSeat: true,
+      userId: null,
+      photoVersion: "bb22",
+      photoFile: PHOTO,
+      position: 0,
+      createdAt: new Date(),
+      updatedAt: new Date("2026-11-15T10:00:00Z"),
+    };
+    dbState.selects = [[retired], [person]];
+    // Stale: the 409 carries the person as it is now.
+    await expect(
+      updateSeatingPerson(EDITOR, ASSEMBLY, person.id, {
+        updatedAt: "2026-11-15T09:00:00.000Z",
+        needsSeat: false,
+      }),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: { person: { id: person.id, photoUrl: null } },
+    });
+  });
+
+  it("serves no photo of it, but its logos still", async () => {
+    // The person's row would match: it is never read.
+    dbState.selects = [[retired], [{ id: "per1b2c3d4e5f6g7h8i9j0k1" }]];
+    await expect(
+      resolveSeatingImage(READER, ASSEMBLY, PHOTO),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(dbState.selects).toHaveLength(1);
+
+    // A logo goes on to its row (none here).
+    dbState.selects = [[retired], []];
+    await expect(
+      resolveSeatingImage(
+        READER,
+        ASSEMBLY,
+        "logo-grp1b2c3d4e5f6g7h8i9j0k1-aa11.webp",
+      ),
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(dbState.selects).toHaveLength(0);
   });
 });

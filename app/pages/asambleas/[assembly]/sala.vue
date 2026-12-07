@@ -25,6 +25,7 @@ import {
 import { seatingWalk } from "~~/shared/utils/seating/runs";
 import { seatingWarnings } from "~~/shared/utils/seating/warnings";
 import { SEATING_STALE_REASON } from "~~/shared/constants/errorReasons";
+import { SEATING_PHOTO_RETENTION_DAYS } from "~~/shared/constants/domain";
 import {
   SEATING_COLOUR_STYLES,
   searchSeating,
@@ -1555,6 +1556,15 @@ const failed = computed(() => Boolean(seating.error.value) && !plan.value);
           @sync="onSync"
           @read-other="sourceOpen = true"
         />
+        <!-- The retention deleted the photos: why the bubbles show initials -->
+        <p v-if="plan.photosRemovedAt" class="text-muted text-sm">
+          {{
+            t("seating.photosRemoved", {
+              date: formatDate(plan.photosRemovedAt),
+              days: SEATING_PHOTO_RETENTION_DAYS,
+            })
+          }}
+        </p>
       </div>
 
       <!-- First time: the gallery for editors, a calm note for readers -->

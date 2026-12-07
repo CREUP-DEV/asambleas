@@ -3,6 +3,7 @@ import type {
   LivePointerEvent,
   LiveTextSpan,
 } from "~~/shared/types/api";
+import { LIVE_POINTER_MAX_POINTS } from "~~/shared/utils/schemas/assembly";
 
 /**
  * What the Mesa's pointer shows on the document in debate, on its own
@@ -140,6 +141,39 @@ export function prunePointerState(
     return state;
   }
   return { ...state, strokes, ripples, pointer };
+}
+
+/**
+ * Queues an event for the next batch to the projection (the console's
+ * preview): moves keep only the latest, and pieces of one stroke join into
+ * one, up to what one piece may carry (`LIVE_POINTER_MAX_POINTS`); past
+ * that the event starts a new piece of the same stroke, which the
+ * projection appends by id, so a slow request never cuts a stroke short.
+ * Changes `queue`.
+ */
+export function queuePointerEvent(
+  queue: LivePointerEvent[],
+  event: LivePointerEvent,
+): void {
+  const last = queue.at(-1);
+  if (event.type === "move" && last?.type === "move") {
+    queue[queue.length - 1] = event;
+    return;
+  }
+  if (
+    event.type === "stroke" &&
+    last?.type === "stroke" &&
+    last.id === event.id &&
+    !last.end &&
+    last.points.length + event.points.length <= LIVE_POINTER_MAX_POINTS
+  ) {
+    queue[queue.length - 1] = {
+      ...event,
+      points: [...last.points, ...event.points],
+    };
+    return;
+  }
+  queue.push(event);
 }
 
 /** Whether anything is on show (the prune timer runs only then). */

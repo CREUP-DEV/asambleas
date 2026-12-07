@@ -107,6 +107,55 @@ const majorities = computed(() => {
   });
 });
 
+/**
+ * "Corregido a las 11:02", or with its day: the Mesa's discreet mark of a
+ * count a correction changed (the live view and the projection never show
+ * it); «Ver cambios» next to it opens SessionHeadcountHistory.
+ */
+function correctedLine(headcount: HeadcountDto): string | null {
+  if (!headcount.correctedAt) return null;
+  const { text, today } = formatMoment(headcount.correctedAt, {
+    locale: locale.value,
+    now: now.value,
+  });
+  return today
+    ? t("session.headcount.history.corrected", { time: text })
+    : t("session.headcount.history.correctedDay", { moment: text });
+}
+
+/**
+ * The accessible name of a count's «Ver cambios»: the visible label (so a
+ * voice command by it still works) and the dialog's title («Cambios del
+ * recuento de las 10:30»), so a screen reader tells the buttons of several
+ * corrected counts apart; the visible label stays short.
+ */
+function historyLabel(headcount: HeadcountDto): string {
+  const { text, today } = moment(headcount);
+  const title = today
+    ? t("session.headcount.history.title", { time: text })
+    : t("session.headcount.history.titleDay", { moment: text });
+  return `${t("session.headcount.history.open")} · ${title}`;
+}
+
+const historyApiBase = computed(() =>
+  session.assembly.value
+    ? `/api/assemblies/${encodeURIComponent(session.assembly.value.id)}`
+    : "",
+);
+/** The count whose changes are shown, by id: it follows the live list. */
+const historyId = ref<string | null>(null);
+const historyOpen = ref(false);
+const historyCount = computed(
+  () =>
+    (dto.value?.headcounts ?? []).find(
+      (headcount) => headcount.id === historyId.value,
+    ) ?? null,
+);
+function openHistory(headcount: HeadcountDto): void {
+  historyId.value = headcount.id;
+  historyOpen.value = true;
+}
+
 /** The title of the form that corrects a count. */
 function correctTitle(headcount: HeadcountDto): string {
   const { text, today } = moment(headcount);
@@ -655,6 +704,18 @@ async function save(): Promise<void> {
         <p class="text-muted text-xs tabular-nums">
           {{ requiredLine(latest) }}
           <template v-if="latest.note"> · {{ latest.note }}</template>
+          <template v-if="latest.correctedAt">
+            · {{ correctedLine(latest) }} ·
+            <UButton
+              variant="link"
+              size="xs"
+              color="neutral"
+              class="p-0 align-baseline"
+              :label="t('session.headcount.history.open')"
+              :aria-label="historyLabel(latest)"
+              @click="openHistory(latest)"
+            />
+          </template>
         </p>
       </div>
       <p v-else class="text-muted text-sm">
@@ -710,10 +771,28 @@ async function save(): Promise<void> {
                 : t("session.headcount.noQuorum")
             }}
             <template v-if="headcount.note"> · {{ headcount.note }}</template>
+            <span v-if="headcount.correctedAt" class="text-muted text-xs">
+              · {{ correctedLine(headcount) }} ·
+              <UButton
+                variant="link"
+                size="xs"
+                color="neutral"
+                class="p-0 align-baseline"
+                :label="t('session.headcount.history.open')"
+                :aria-label="historyLabel(headcount)"
+                @click="openHistory(headcount)"
+              />
+            </span>
           </li>
         </ul>
       </details>
     </template>
+
+    <SessionHeadcountHistory
+      v-model:open="historyOpen"
+      :api-base="historyApiBase"
+      :headcount="historyCount"
+    />
 
     <UModal
       v-model:open="open"

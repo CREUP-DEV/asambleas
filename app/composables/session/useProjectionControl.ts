@@ -2,6 +2,7 @@ import type { ComputedRef, MaybeRefOrGetter, Ref } from "vue";
 import type { ProjectionControlDto } from "~~/shared/types/api";
 import { errorStatus, isIdentityChanged, useApi } from "../api/useApi";
 import { resolveConsoleTabId, setConsoleTab } from "./consoleTab";
+import { controlAnswerOrder, controlChange } from "./controlOrder";
 
 /** Beat of an open console; the server forgets a tab after 90 s. */
 export const CONTROL_HEARTBEAT_MS = 15_000;
@@ -33,6 +34,14 @@ export interface ProjectionControl {
  * passes to the console open longest, which says so in a toast, as it does
  * when someone else takes it. Client only; a failed beat keeps the last
  * answer, and a refusal (no longer the Mesa) stops beating.
+ *
+ * Answers apply in the order their requests left, and a granted take
+ * supersedes every beat sent before its answer arrived (controlOrder.ts),
+ * so a late beat never takes control back nor raises the lost-control
+ * toast; when one sent while the take was in flight was superseded, the
+ * console beats once more after the take, in case it carried a real
+ * change. `refresh` still resolves when its answer is dropped; `inControl`
+ * then keeps the newer state.
  */
 export function useProjectionControl(
   apiBase: MaybeRefOrGetter<string>,
@@ -73,14 +82,14 @@ export function useProjectionControl(
   let stopped = false;
   /** Control changed by this tab's own «Tomar el control»: no toast. */
   let ownTake = false;
+  /** Which answers apply: never one sent before the newest applied. */
+  const order = controlAnswerOrder();
 
   function apply(answer: ProjectionControlDto): void {
     const before = state.value;
     state.value = answer;
-    if (!before || ownTake) return;
-    const had = before.holder?.you === true;
-    const has = answer.holder?.you === true;
-    if (!had && has) {
+    const change = controlChange(before, answer, ownTake);
+    if (change === "gained") {
       toast.add({
         id: "projection-control",
         title: t("session.control.gained"),
@@ -88,7 +97,7 @@ export function useProjectionControl(
         icon: "i-lucide-monitor-check",
         color: "success",
       });
-    } else if (had && !has) {
+    } else if (change === "lost") {
       toast.add({
         id: "projection-control",
         title: answer.holder
@@ -101,15 +110,18 @@ export function useProjectionControl(
     }
   }
 
+  /** The answer and the number its request took when it left (`order`). */
   async function post(
     action: "beat" | "take" | "leave",
     keepalive = false,
-  ): Promise<ProjectionControlDto | null> {
-    if (!tabId) return null;
-    return send<ProjectionControlDto>(url(), {
+  ): Promise<{ seq: number; answer: ProjectionControlDto | null }> {
+    if (!tabId) return { seq: 0, answer: null };
+    const seq = order.issue();
+    const answer = await send<ProjectionControlDto>(url(), {
       body: { tabId, action },
       ...(keepalive ? { keepalive: true } : {}),
     });
+    return { seq, answer };
   }
 
   function stop(): void {
@@ -121,8 +133,8 @@ export function useProjectionControl(
   async function beat(): Promise<void> {
     if (stopped || !tabId) return;
     try {
-      const answer = await post("beat");
-      if (answer && !stopped) apply(answer);
+      const { seq, answer } = await post("beat");
+      if (answer && !stopped && order.acceptBeat(seq)) apply(answer);
     } catch (error) {
       const status = errorStatus(error);
       if (
@@ -138,16 +150,26 @@ export function useProjectionControl(
     if (!tabId || taking.value) return false;
     taking.value = true;
     ownTake = true;
+    let beatAgain = false;
     try {
-      const answer = await post("take");
-      if (answer) apply(answer);
-      return answer?.holder?.you === true;
+      const { seq, answer } = await post("take");
+      const granted = answer?.holder?.you === true;
+      if (answer && granted) {
+        beatAgain = order.acceptTake(seq);
+        apply(answer);
+      } else if (answer && order.acceptBeat(seq)) {
+        apply(answer);
+      }
+      return granted;
     } catch (error) {
       notifyError(error, "session.control.errors.take");
       return false;
     } finally {
       ownTake = false;
       taking.value = false;
+      // A beat sent meanwhile was superseded, and it may have carried a
+      // real change (controlOrder.ts): ask again, now that the take landed.
+      if (beatAgain) void beat();
     }
   }
 

@@ -2,8 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import type { VoteInput } from "~~/shared/types/api";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
+import { computeAlternativesOutcome } from "~~/shared/utils/alternativesVote";
 import { fillPresent } from "~~/server/utils/domain/headcounts";
-import { sessionFillPresent, sessionVoteOutcome } from "./sessionModel";
+import {
+  sessionAlternativesBase,
+  sessionFillPresent,
+  sessionRollCallPresent,
+  sessionVoteOutcome,
+} from "./sessionModel";
 
 // The server module touches the database: only its pure part is used.
 vi.mock("~~/server/db", () => ({ db: {} }));
@@ -101,5 +107,125 @@ describe("the vote preview against the server's rule", () => {
     );
     // Not loaded yet: the preview counts on the valid votes.
     expect(sessionFillPresent(vote, undefined, settings)).toEqual(vote);
+  });
+});
+
+/**
+ * The vote between alternatives takes the members present as every vote
+ * form does (M-118): never typed, the latest count's figure or a roll
+ * call's voters, and the preview counts on what the server stores.
+ */
+describe("the members present of a vote between alternatives", () => {
+  const headcount = { id: "count-1", present: 40 };
+  const onPresent = { denominator: "present" as const };
+  const onValid = { denominator: "valid_votes" as const };
+
+  /** What the server stores: no `present` sent, filled by fillPresent. */
+  function serverPresent(
+    settings: { denominator: "present" | "valid_votes" },
+    latest: typeof headcount | null,
+  ): number | null {
+    return (
+      fillPresent({ method: "show_of_hands", present: null }, latest, settings)
+        .vote.present ?? null
+    );
+  }
+
+  it("shows and counts the count's figure with majorities on the present", () => {
+    const base = sessionAlternativesBase({
+      method: "show_of_hands",
+      rollCallPresent: null,
+      headcount,
+      settings: onPresent,
+    });
+    expect(base).toEqual({ shown: 40, counted: 40 });
+    expect(base.counted).toBe(serverPresent(onPresent, headcount));
+  });
+
+  it("shows the figure but counts on the valid votes otherwise", () => {
+    const base = sessionAlternativesBase({
+      method: "secret",
+      rollCallPresent: null,
+      headcount,
+      settings: onValid,
+    });
+    expect(base).toEqual({ shown: 40, counted: null });
+    expect(base.counted).toBe(serverPresent(onValid, headcount));
+    // So the preview never calls «impossible» a vote the server accepts:
+    // 45 votes over a count of 40, on the valid votes.
+    const counts = { options: [30, 10], abstentions: 5 };
+    const client = computeAlternativesOutcome(
+      { ...counts, present: base.counted },
+      "absolute",
+      onValid,
+    );
+    const server = computeAlternativesOutcome(
+      { ...counts, present: serverPresent(onValid, headcount) },
+      "absolute",
+      onValid,
+    );
+    expect(client).toEqual(server);
+    expect(client.inconsistent).toBe(false);
+  });
+
+  it("has nothing without a count, or before it loads", () => {
+    for (const latest of [null, undefined]) {
+      expect(
+        sessionAlternativesBase({
+          method: "show_of_hands",
+          rollCallPresent: null,
+          headcount: latest,
+          settings: onPresent,
+        }),
+      ).toEqual({ shown: null, counted: null });
+    }
+    expect(serverPresent(onPresent, null)).toBeNull();
+  });
+
+  it("takes a roll call's voters whatever the denominator", () => {
+    for (const settings of [onPresent, onValid]) {
+      expect(
+        sessionAlternativesBase({
+          method: "roll_call",
+          rollCallPresent: 37,
+          headcount,
+          settings,
+        }),
+      ).toEqual({ shown: 37, counted: 37 });
+    }
+  });
+
+  it("goes back to the count's figure once the roll call is left", () => {
+    // The dialog's base, as it computes it: the roll call's voters come from
+    // the method and the headcount alone, so nothing the roll call showed
+    // survives a change of method (the leak was a `present` the ballots
+    // wrote and nothing cleared).
+    const entry = (id: string, voting: boolean) => ({
+      member: { id, acronym: id.toUpperCase(), name: id },
+      mark: voting ? "present" : "absent",
+      delegate: null,
+      voting,
+    });
+    const counted = {
+      ...headcount,
+      entries: [entry("a", true), entry("b", true), entry("c", false)],
+    };
+    const dialogBase = (method: "roll_call" | "show_of_hands" | "secret") =>
+      sessionAlternativesBase({
+        method,
+        rollCallPresent: sessionRollCallPresent(method, counted),
+        headcount: counted,
+        settings: onPresent,
+      });
+    expect(dialogBase("roll_call")).toEqual({ shown: 2, counted: 2 });
+    expect(dialogBase("show_of_hands")).toEqual({ shown: 40, counted: 40 });
+    expect(dialogBase("secret")).toEqual({ shown: 40, counted: 40 });
+    // A roll call with nobody voting, or before the count loads, has none.
+    expect(
+      sessionRollCallPresent("roll_call", {
+        entries: [entry("c", false)],
+      }),
+    ).toBeNull();
+    expect(sessionRollCallPresent("roll_call", undefined)).toBeNull();
   });
 });

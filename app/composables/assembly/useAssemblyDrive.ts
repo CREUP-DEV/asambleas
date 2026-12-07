@@ -4,7 +4,7 @@ import type {
   AssemblyDrivePreviewDto,
 } from "~~/shared/types/api";
 import { errorPayload } from "../api/useApi";
-import { driveRequestErrorKey } from "./-drive";
+import { driveRequestErrorKey, driveRequestErrorParams } from "./-drive";
 
 /** After «Sincronizar ahora», how often the panel asks how the copy went. */
 const SYNC_POLL_MS = 15_000;
@@ -30,12 +30,13 @@ export function useDriveFolderRequests() {
 
   /** Toasts a refusal with the panel's own words, else notifyError's. */
   function notify(failure: unknown, titleKey: string): void {
-    const key = driveRequestErrorKey(errorPayload(failure));
+    const payload = errorPayload(failure);
+    const key = driveRequestErrorKey(payload);
     if (key) {
       toast.add({
         id: `assembly-drive-${key}`,
         title: t(titleKey),
-        description: t(key),
+        description: t(key, driveRequestErrorParams(payload)),
         color: "error",
         icon: "i-lucide-circle-alert",
       });

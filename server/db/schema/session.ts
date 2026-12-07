@@ -26,7 +26,11 @@ import {
   VOTE_SUBJECTS,
   SPEAKING_TURN_STATUSES,
 } from "../../../shared/constants/domain";
-import { ATTENDANCE_MARKS } from "../../../shared/utils/headcount";
+import {
+  ATTENDANCE_MARKS,
+  type HeadcountRevisionEntry,
+  type HeadcountRevisionGuest,
+} from "../../../shared/utils/headcount";
 import type {
   AlternativesTieResolution,
   AlternativesWinnerOutcome,
@@ -88,6 +92,28 @@ export const headcounts = pgTable(
       .defaultNow()
       .notNull()
       .$onUpdate(() => sql`now()`),
+    /**
+     * The last time a correction changed the count (who, delegations,
+     * guests or note); for a count corrected before migration 0069, or by
+     * the previous release without a kept version (`corrected_untracked`),
+     * the time of its last recorded correction, changed or not, until a new
+     * one changes it. null: never corrected, or corrected without changes
+     * since 0069.
+     */
+    correctedAt: timestamp("corrected_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    /**
+     * Corrected before the platform kept the versions a correction replaces:
+     * what it was before those corrections cannot be read. Set by migration
+     * 0069 and, at each boot, for a count with no kept version that the
+     * previous release corrected during a deploy or after a rollback
+     * (backfillUntrackedCorrections); never by a correction, never cleared.
+     * Such a correction after a kept version leaves it false and still reads
+     * as part of the next kept one (loadHeadcountHistory).
+     */
+    correctedUntracked: boolean("corrected_untracked").notNull().default(false),
   },
   (table) => [
     index("idx_headcounts_assembly").on(table.assemblyId, table.takenAt),
@@ -141,6 +167,51 @@ export const headcountGuests = pgTable(
     uniqueIndex("headcount_guests_user_unique").on(
       table.headcountId,
       table.userId,
+    ),
+  ],
+);
+
+/**
+ * The version of a headcount that a correction replaced, with who corrected
+ * it and when (`createdAt`), so who was in the room and who delegated before
+ * can still be read. Who was there lives only here and in
+ * headcount_entries/headcount_guests, never in an event. Goes with its
+ * count.
+ */
+export const headcountRevisions = pgTable(
+  "headcount_revisions",
+  {
+    id: text("id").primaryKey().$defaultFn(cuid),
+    assemblyId: text("assembly_id")
+      .notNull()
+      .references(() => assemblies.id, { onDelete: "cascade" }),
+    headcountId: text("headcount_id")
+      .notNull()
+      .references(() => headcounts.id, { onDelete: "cascade" }),
+    inRoom: integer("in_room").notNull(),
+    delegated: integer("delegated").notNull(),
+    present: integer("present").notNull(),
+    note: text("note"),
+    /** The headcount_entries of that version: member ids only. */
+    entries: jsonb("entries").$type<HeadcountRevisionEntry[]>().notNull(),
+    /** Every guest it listed, a deleted account's (null userId) included. */
+    guests: jsonb("guests").$type<HeadcountRevisionGuest[]>().notNull(),
+    correctedByUserId: text("corrected_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    impersonationId: text("impersonation_id").references(
+      () => impersonations.id,
+      { onDelete: "set null" },
+    ),
+    /** When the correction replaced this version. */
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("idx_headcount_revisions_headcount").on(
+      table.headcountId,
+      table.createdAt,
     ),
   ],
 );

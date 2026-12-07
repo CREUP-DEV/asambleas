@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -12,7 +12,10 @@ const state = vi.hoisted(() => ({
     version: string | null;
     file: string | null;
     goneAt: Date | null;
+    photosRemovedAt?: Date | null;
   } | null,
+  /** The plan's retention stamp as the claim reads it under its lock. */
+  claimPhotosRemovedAt: null as Date | null,
   claimed: true,
   sets: [] as Record<string, unknown>[],
   /** Locks taken, in order ("share" for the plan of a claim). */
@@ -33,16 +36,16 @@ vi.mock("../../db", () => {
       };
     },
   });
+  const where = () =>
+    Object.assign(Promise.resolve(rows()), {
+      for: async (strength: string) => {
+        state.locks.push(strength);
+        // The plan a claim locks, as the retention may have left it.
+        return [{ id: "plan", photosRemovedAt: state.claimPhotosRemovedAt }];
+      },
+    });
   const select = () => ({
-    from: () => ({
-      where: () =>
-        Object.assign(Promise.resolve(rows()), {
-          for: async (strength: string) => {
-            state.locks.push(strength);
-            return [{ id: "plan" }];
-          },
-        }),
-    }),
+    from: () => ({ where, innerJoin: () => ({ where }) }),
   });
   return {
     db: {
@@ -83,6 +86,7 @@ const {
   renderSeatingImage,
   sniffImageFormat,
   stopSeatingImages,
+  sweepSeatingPhotoFiles,
 } = await import("./images");
 const { SVG_RENDER_LIMITS } = await import("./svgRender");
 
@@ -120,6 +124,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "seating-images-"));
   vi.stubEnv("UPLOAD_STORAGE_DIR", dir);
   state.row = { version: "9f2c", file: null, goneAt: null };
+  state.claimPhotosRemovedAt = null;
   state.claimed = true;
   state.sets = [];
   state.locks = [];
@@ -254,6 +259,40 @@ describe("processSeatingImageJob", () => {
     expect(await planFiles()).toEqual([]);
   });
 
+  it("never fetches a photo of a plan whose photos the retention deleted", async () => {
+    state.row = {
+      version: "9f2c",
+      file: null,
+      goneAt: null,
+      photosRemovedAt: new Date(),
+    };
+    expect(await processSeatingImageJob(job)).toBe("skipped");
+    expect(fetchSeatingImage).not.toHaveBeenCalled();
+  });
+
+  it("never names a photo when the retention stamps the plan meanwhile", async () => {
+    vi.mocked(fetchSeatingImage).mockResolvedValue({
+      outcome: "ok",
+      data: await png(300, 300),
+    });
+    state.claimPhotosRemovedAt = new Date();
+    expect(await processSeatingImageJob(job)).toBe("stale");
+    expect(state.sets).toEqual([]);
+    expect(await planFiles()).toEqual([]);
+  });
+
+  it("still caches a logo of a plan whose photos were deleted", async () => {
+    vi.mocked(fetchSeatingImage).mockResolvedValue({
+      outcome: "ok",
+      data: await png(300, 300),
+    });
+    state.claimPhotosRemovedAt = new Date();
+    expect(await processSeatingImageJob({ ...job, kind: "logo" })).toBe(
+      "cached",
+    );
+    expect(await planFiles()).toEqual([`logo-${PERSON}-9f2c.webp`]);
+  });
+
   it("gives up an image the Intranet does not serve or sharp cannot read", async () => {
     vi.mocked(fetchSeatingImage).mockResolvedValue({
       outcome: "missing",
@@ -276,6 +315,34 @@ describe("processSeatingImageJob", () => {
     await expect(processSeatingImageJob(job)).rejects.toBeInstanceOf(
       IntranetUnavailableError,
     );
+  });
+});
+
+describe("sweepSeatingPhotoFiles", () => {
+  it("deletes the photos and their temporaries, never a logo", async () => {
+    const folder = join(dir, "seating", PLAN);
+    await mkdir(folder, { recursive: true });
+    const names = [
+      FILE,
+      `photo-${PERSON}-aaaa.webp`,
+      `.photo-${PERSON}-9f2c.webp.0a1b2c3d4e5f`,
+      `logo-${PERSON}-9f2c.webp`,
+      `.logo-${PERSON}-9f2c.webp.0a1b2c3d4e5f`,
+      "notes.txt",
+    ];
+    for (const name of names) await writeFile(join(folder, name), "x");
+    expect(await sweepSeatingPhotoFiles(PLAN)).toBe(3);
+    expect((await planFiles()).sort()).toEqual(
+      [
+        `.logo-${PERSON}-9f2c.webp.0a1b2c3d4e5f`,
+        `logo-${PERSON}-9f2c.webp`,
+        "notes.txt",
+      ].sort(),
+    );
+  });
+
+  it("counts none for a plan with no folder", async () => {
+    expect(await sweepSeatingPhotoFiles(PLAN)).toBe(0);
   });
 });
 

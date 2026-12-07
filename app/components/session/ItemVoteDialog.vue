@@ -10,15 +10,22 @@ import {
   sessionEmptyVote,
   sessionFinalVoteResult,
   sessionItemVotePlan,
+  sessionItemVotes,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
+import {
+  itemVoteSeenHolds,
+  newestItemVoteId,
+} from "~~/shared/utils/controlSheet";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { useVoteBaseText } from "~/composables/session/useVoteBaseText";
 import {
+  isTypingInField,
   sessionElectionCounted,
   sessionVoteCounted,
 } from "~/composables/session/dirtyDialog";
+import type { ComponentPublicInstance } from "vue";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import {
   computeElectionOutcome,
@@ -53,6 +60,18 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * result before confirming it, so Enter never records. It records on the
  * item it opened for (the console closes it when the debate moves to
  * another item) and asks the server to put the result on screen.
+ *
+ * It keeps the item's newest vote it saw when it opened (CON-8,
+ * newestItemVoteId; nothing while the console has not read the item votes
+ * yet). When another vote is recorded on the item meanwhile (the control
+ * sheet, another console), seen in the list or refused by the server (409
+ * `item_vote_changed`), it says so, keeps the counts and records only after
+ * «Registrar esta también». A void elsewhere never warns. A second round
+ * re-bases on the first round it just recorded. After a refusal that
+ * action waits until the list shows the other vote, so the dialog never
+ * re-bases on the token refused. The notice is announced (role="alert")
+ * and takes the focus unless the Mesa is typing in a field; acknowledging
+ * it hands the focus to «Registrar votación».
  */
 const session = useSessionConsoleContext();
 const { t } = useI18n();
@@ -99,6 +118,69 @@ const plan = computed(() =>
 );
 const takesVote = computed(() => plan.value?.takesVote ?? false);
 const canRecord = computed(() => plan.value?.canRecord ?? false);
+
+/** The votes on the item, voided ones too, as the console holds them. */
+const itemVoteList = computed(() =>
+  itemId.value ? sessionItemVotes(session.itemVotes.value, itemId.value) : [],
+);
+/**
+ * The item's newest vote when the dialog opened (null for none), or
+ * undefined while the console had not read the item votes: then nothing is
+ * checked.
+ */
+const seenVoteId = ref<string | null | undefined>(undefined);
+/** The server refused the recording: another vote came meanwhile. */
+const serverChanged = ref(false);
+/**
+ * Another vote was recorded on the item since the dialog opened. A
+ * computed, never state a watch writes: the dialog's own vote lands in the
+ * list before record() re-bases on it, in the same microtask drain.
+ */
+const changedMeanwhile = computed(
+  () =>
+    serverChanged.value ||
+    !itemVoteSeenHolds(seenVoteId.value, itemVoteList.value),
+);
+/**
+ * The server refused the recording and the console's list (read again, or
+ * kept as it was when that read failed) does not show the other vote yet:
+ * re-basing now would keep the token it refused, so «Registrar esta
+ * también» waits for it.
+ */
+const awaitingList = computed(
+  () =>
+    serverChanged.value &&
+    itemVoteSeenHolds(seenVoteId.value, itemVoteList.value),
+);
+const changedAlert = useTemplateRef<ComponentPublicInstance>("changedAlert");
+const voteForm = useTemplateRef<HTMLFormElement>("voteForm");
+/** «Registrar esta también»: the Mesa saw the other vote and goes on. */
+function acknowledgeChange(): void {
+  if (awaitingList.value) return;
+  seenVoteId.value = newestItemVoteId(itemVoteList.value);
+  serverChanged.value = false;
+  // The notice leaves: the focus goes to «Registrar votación», or to the
+  // question while something else still blocks it.
+  void nextTick(() => {
+    // Its submit button sits in the footer, outside the form element.
+    const button = document.querySelector<HTMLButtonElement>(
+      'button[type="submit"][form="session-item-vote-form"]',
+    );
+    if (button && !button.disabled) button.focus();
+    else voteForm.value?.querySelector("textarea")?.focus();
+  });
+}
+// The notice is announced (role="alert") and, unless the Mesa is typing in
+// a field, takes the focus: the confirm step it closes, or the button it
+// disables, keeps none.
+watch(changedMeanwhile, (now, before) => {
+  if (!now || before || !open.value) return;
+  void nextTick(() => {
+    if (!isTypingInField(document.activeElement)) {
+      (changedAlert.value?.$el as HTMLElement | undefined)?.focus();
+    }
+  });
+});
 
 /** Every counted method and assent; the voting portal only in an AGET. */
 const methods = computed<VoteMethod[]>(() => [
@@ -251,6 +333,10 @@ watch(open, (isOpen) => {
   // Filled once, when it opens: an agenda refresh never overwrites what
   // the Mesa is typing.
   itemId.value = session.itemVoteDialog.agendaItemId;
+  seenVoteId.value = session.itemVotesReady.value
+    ? newestItemVoteId(itemVoteList.value)
+    : undefined;
+  serverChanged.value = false;
   // The question goes to the room with the vote, so it starts with the
   // item's title only when someone who sees only what is public reads that
   // title (`publicTitleHidden`, worked out for that viewer whoever asks):
@@ -292,9 +378,17 @@ watch(open, (isOpen) => {
 });
 
 // Any change sends the Mesa back to the first step, and so does a new
-// headcount: with "present" empty it changes the base of the result.
+// headcount: with "present" empty it changes the base of the result, and
+// another vote recorded on the item meanwhile.
 watch(
-  [vote, question, isElection, election, () => session.voteHeadcount.value?.id],
+  [
+    vote,
+    question,
+    isElection,
+    election,
+    () => session.voteHeadcount.value?.id,
+    changedMeanwhile,
+  ],
   () => {
     confirming.value = false;
   },
@@ -341,6 +435,7 @@ const blocked = computed(
   () =>
     !row.value ||
     !canRecord.value ||
+    changedMeanwhile.value ||
     questionMissing.value ||
     (isElection.value
       ? electionProblem.value !== null
@@ -433,8 +528,12 @@ async function record(): Promise<void> {
     question: question.value,
     vote: vote.value,
     ...(isElection.value ? { election: election.value } : {}),
+    expectedLatestVoteId: seenVoteId.value,
   });
   if (result.ok) {
+    // Its own vote is the newest now: a second round recorded from here is
+    // not refused for the first.
+    seenVoteId.value = result.vote.id;
     const first = result.vote.election;
     if (first?.runoff && first.runoff.length > 0) {
       prepareRunoff(first);
@@ -445,6 +544,8 @@ async function record(): Promise<void> {
   }
   confirming.value = false;
   serverTie.value = result.tie;
+  // The counts stay: the Mesa checks the other vote and goes on, or not.
+  if (result.changed) serverChanged.value = true;
 }
 </script>
 
@@ -462,6 +563,7 @@ async function record(): Promise<void> {
       <form
         v-if="row"
         id="session-item-vote-form"
+        ref="voteForm"
         class="space-y-4"
         @submit.prevent="review"
       >
@@ -479,6 +581,28 @@ async function record(): Promise<void> {
           icon="i-lucide-scale"
           :title="t('session.vote.tieTitle')"
           :description="t('session.vote.tieRepeat')"
+        />
+        <UAlert
+          v-if="changedMeanwhile"
+          ref="changedAlert"
+          role="alert"
+          tabindex="-1"
+          class="outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-copy"
+          :title="t('session.itemVote.changed.title')"
+          :description="t('session.itemVote.changed.description')"
+          :actions="[
+            {
+              label: t('session.itemVote.changed.acknowledge'),
+              color: 'neutral',
+              variant: 'outline',
+              size: 'sm',
+              loading: awaitingList,
+              onClick: acknowledgeChange,
+            },
+          ]"
         />
 
         <UFormField

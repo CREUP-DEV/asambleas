@@ -130,10 +130,21 @@ async function prepare(): Promise<void> {
   }
 }
 
-async function upload(file: Blob, name: string): Promise<void> {
+/**
+ * Publishes a signed PDF with the signing's lock: the one read when the PDF
+ * to sign was fetched (`updatedAt`, signHere), so a preparation by someone
+ * else meanwhile answers 409; the one on the page for a file chosen. The
+ * server also checks that it is the PDF prepared (422
+ * `signing_prepared_mismatch`), which a download made earlier may not be.
+ */
+async function upload(
+  file: Blob,
+  name: string,
+  updatedAt: string = signing.value?.updatedAt ?? "",
+): Promise<void> {
   const body = new FormData();
   body.append("file", file, name);
-  body.append("updatedAt", signing.value?.updatedAt ?? "");
+  body.append("updatedAt", updatedAt);
   done(
     await api.send<T>(`${props.base}/signed`, {
       body,
@@ -146,6 +157,8 @@ async function signHere(): Promise<void> {
   if (busy.value || !prepared.value) return;
   busy.value = "sign";
   announcement.value = t(`${texts.value}.signing`);
+  // The lock of the PDF about to be signed, before it is fetched.
+  const lock = signing.value?.updatedAt ?? "";
   try {
     const pdf = await $fetch<ArrayBuffer>(`${props.base}/prepared`, {
       responseType: "arrayBuffer",
@@ -169,6 +182,7 @@ async function signHere(): Promise<void> {
     await upload(
       new Blob([result], { type: "application/pdf" }),
       `${props.title || "acta"}.pdf`,
+      lock,
     );
   } catch (error) {
     failed(error, `${texts.value}.uploadFailed`);

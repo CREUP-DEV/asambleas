@@ -41,7 +41,7 @@ import {
   type DocumentRow,
 } from "./documents";
 import { recordEvent, type Executor } from "./events";
-import { clearSigning, removeSigningFiles } from "./agreementsSignedFile";
+import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
 import { loadSigningDto } from "./agreementsSigning";
 
 /**
@@ -476,10 +476,12 @@ const CORRECTION_NOTE = "Corrección del acta de acuerdos";
  * Writes an approved record again from its corrections (user's decision of
  * 2026-11-23: the record is regenerated with a correction): a new
  * consolidated version replacing the one in force, as a correction of form
- * does, and its signed PDF goes, since it signs the text before; the
- * Secretaría prepares and signs it again. Only once frozen and approved
- * (before, every change writes it by itself). Nothing happens when the text
- * would be the same.
+ * does, and its signing goes, since it signs the text before (voidSigning:
+ * a published signature leaves `document_signature_voided`,
+ * `record_regenerated`, which the Secretaría Ejecutiva's accounts read in
+ * «Avisos»); the Secretaría prepares and signs it again. Only once frozen
+ * and approved (before, every change writes it by itself). Nothing happens
+ * when the text would be the same.
  */
 export async function regenerateApprovedRecord(
   actor: Actor,
@@ -527,7 +529,14 @@ export async function regenerateApprovedRecord(
       .update(documents)
       .set({ consolidatedVersionId: version!.id })
       .where(eq(documents.id, current.id));
-    const files = await clearSigning(tx, current.id);
+    // After the document's lock, as attachSigned and removeSigned take the
+    // signing row.
+    const files = await voidSigning(
+      tx,
+      { assemblyId: assembly.id, documentId: current.id },
+      actor,
+      "record_regenerated",
+    );
     await recordEvent(tx, {
       assemblyId: assembly.id,
       entityType: "document",
@@ -537,13 +546,13 @@ export async function regenerateApprovedRecord(
       payload: {
         contentHash,
         versionId: version!.id,
-        signatureRemoved: files.signed !== null,
+        signatureRemoved: Boolean(files?.signed),
       },
       actor,
     });
     return files;
   });
-  if (removed) await removeSigningFiles(removed);
+  await removeAllSigningFiles([removed]);
   return loadAgreementsRecordDto(assembly);
 }
 

@@ -1,6 +1,7 @@
-import { unlink } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { and, eq, sql } from "drizzle-orm";
+import { ASSEMBLY_TIME_ZONE } from "~~/shared/utils/calendar";
 import type {
   AgreementsRecordSignedFileDto,
   AgreementsRecordSigningDto,
@@ -277,6 +278,109 @@ export async function loadDocumentSigning(
   };
 }
 
+// The signed PDF uploaded ----------------------------------------------------
+
+/** What a PDF needs to carry a digital signature. */
+const SIGNATURE_DICTIONARY = /\/ByteRange\s*\[/;
+
+/** Whether a PDF carries a digital signature (a signature dictionary). */
+export function hasDigitalSignature(pdf: Uint8Array): boolean {
+  return SIGNATURE_DICTIONARY.test(
+    Buffer.from(pdf.buffer, pdf.byteOffset, pdf.byteLength).toString("latin1"),
+  );
+}
+
+/**
+ * Whether a signed PDF is the one prepared plus at least one revision
+ * appended to it (user's decision of 2026-12-06): a PAdES signature, as
+ * AutoFirma makes it (`alwaysCreateRevision`) and any signer that keeps the
+ * file, leaves the prepared bytes untouched at its start. Read only
+ * through checkSignedPdf, with the signature it wants in what was appended.
+ */
+export function startsWithPrepared(
+  uploaded: Uint8Array,
+  prepared: Uint8Array,
+): boolean {
+  return (
+    prepared.byteLength > 0 &&
+    uploaded.byteLength > prepared.byteLength &&
+    Buffer.from(
+      uploaded.buffer,
+      uploaded.byteOffset,
+      prepared.byteLength,
+    ).equals(
+      Buffer.from(prepared.buffer, prepared.byteOffset, prepared.byteLength),
+    )
+  );
+}
+
+/**
+ * How a PDF uploaded as signed stands against the one prepared (user's
+ * decision of 2026-12-06): "ok" when it is the prepared PDF with a
+ * revision appended that carries a digital signature (startsWithPrepared,
+ * then the signature dictionary in the appended bytes, never in the
+ * prepared ones: a text may hold "/ByteRange ["), "mismatch" when it is
+ * not that PDF, "unsigned" when nothing appended signs it. The one place
+ * the rule lives, both halves together, so relaxing it (a signer that
+ * rewrites the file) means changing this function alone; attachSigned
+ * (agreementsSigning.ts) answers its 422s from it.
+ */
+export function checkSignedPdf(
+  uploaded: Uint8Array,
+  prepared: Uint8Array,
+): "ok" | "mismatch" | "unsigned" {
+  if (!startsWithPrepared(uploaded, prepared)) return "mismatch";
+  return hasDigitalSignature(uploaded.subarray(prepared.byteLength))
+    ? "ok"
+    : "unsigned";
+}
+
+const PREPARED_AT_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: ASSEMBLY_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * The name the PDF prepared to sign downloads with (user's decision of
+ * 2026-12-06): the title, «para firmar» in the reader's language and when
+ * it was prepared, in Madrid time and with "." for ":" (a Windows file
+ * name), «Presupuesto 2027 (para firmar, 2026-12-06 10.42).pdf», so an old
+ * download never passes for the current one. Without that moment, the
+ * title and the suffix alone.
+ */
+export function preparedFileName(
+  title: string,
+  suffix: string,
+  preparedAt: Date | null,
+): string {
+  if (!preparedAt || Number.isNaN(preparedAt.getTime())) {
+    return `${title} (${suffix}).pdf`;
+  }
+  const part = Object.fromEntries(
+    PREPARED_AT_FORMAT.formatToParts(preparedAt).map((p) => [p.type, p.value]),
+  );
+  const at = `${part.year}-${part.month}-${part.day} ${part.hour}.${part.minute}`;
+  return `${title} (${suffix}, ${at}).pdf`;
+}
+
+/** The bytes of a stored prepared PDF, or null when it is gone. */
+export async function readPreparedFile(
+  name: string | null,
+): Promise<Buffer | null> {
+  if (!name || !STORED_PDF_NAME.test(name)) return null;
+  try {
+    return await readFile(join(getUploadDir(), name));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 // Clearing a signing ------------------------------------------------------
 
 /** Files a cleared signing leaves behind, removed once that commits. */
@@ -288,7 +392,9 @@ export interface SigningFiles {
 /**
  * Takes both PDFs away from a signing (a new version of the text, or of
  * its approval), inside the caller's transaction. Answers the files to
- * remove once that commits.
+ * remove once that commits. Called only from this file (voidSigning,
+ * discardSigning; signingWrites.test.ts): a path that takes a signature
+ * away goes through voidSigning, which tells whoever signs it.
  */
 export async function clearSigning(
   tx: Executor,
@@ -341,22 +447,49 @@ export async function removeSigningFiles(files: SigningFiles): Promise<void> {
   await removeStoredSigningFile(files.signed);
 }
 
-/** The event that tells the managers a signed acta must be signed again. */
+/**
+ * Takes away the leftovers of a signing nobody can see, with no event: a
+ * document whose «Se firma» was turned off before 2026-12-06 kept its
+ * signing row, and turning it on again must not bring that old signed PDF
+ * (or a PDF prepared for another signer) back (updateDocument). Answers the
+ * files to remove once the transaction commits.
+ */
+export function discardSigning(
+  tx: Executor,
+  documentId: string,
+): Promise<SigningFiles> {
+  return clearSigning(tx, documentId);
+}
+
+/** The event that tells whoever signs a document to sign it again. */
 export const SIGNATURE_VOIDED_EVENT = "document_signature_voided";
 
-/** Why a signed text lost its signature (SIGNATURE_VOIDED_EVENT). */
+/**
+ * Why a signed text lost its signature (SIGNATURE_VOIDED_EVENT): its text
+ * or its approval changed (a correction of form, the final vote annulled,
+ * its unanimity), the acta de acuerdos was regenerated, or the data that
+ * decide who signs it changed (`signingChange` in
+ * shared/utils/signingChange.ts: another signer, another kind, «Se firma»
+ * turned off).
+ */
 export type SignatureVoidReason =
   | "form_correction"
   | "final_vote_annulled"
-  | "unanimity_changed";
+  | "unanimity_changed"
+  | "record_regenerated"
+  | "signer_changed"
+  | "kind_changed"
+  | "signing_disabled";
 
 /**
  * Takes both PDFs away from a document's signing, inside the caller's
  * transaction, when what they were made of changed: its text in force or
- * its approval. A published signature leaves an event
- * (SIGNATURE_VOIDED_EVENT) the managers read in «Avisos». Answers the
- * files to remove once that commits (removeSigningFiles), or null when the
- * document had no signing.
+ * its approval, the acta de acuerdos regenerated, or who signs it, its kind
+ * or whether it is signed (SignatureVoidReason). A published signature
+ * leaves an event (SIGNATURE_VOIDED_EVENT) whoever signs it reads in
+ * «Avisos» (signedByMember; nobody, once it is no longer signed). Answers
+ * the files to remove once that commits (removeAllSigningFiles), or null
+ * when the document had nothing prepared nor signed.
  */
 export async function voidSigning(
   tx: Executor,

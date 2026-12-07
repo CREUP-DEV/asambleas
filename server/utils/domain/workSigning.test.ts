@@ -151,4 +151,43 @@ describe("loadWorkSigning", () => {
       (await loadWorkSigning(manager)).map((task) => task.document.id),
     ).toEqual(["acta"]);
   });
+
+  it("asks to sign the acta de acuerdos on its page once approved and frozen", async () => {
+    const record = (id: string) =>
+      doc(id, { kind: "minutes", generated: "agreements_record" });
+    const secretary = testActor({
+      memberId: "m-se",
+      permissions: [PERMISSION_KEYS.DOCUMENT_MANAGE],
+    });
+    reads.queue = [
+      [record("frozen"), record("open"), record("signed")],
+      // Signed for its text in force: no task.
+      [
+        {
+          documentId: "signed",
+          signedFileUrl: "/api/uploads/agreements/x.pdf",
+          signedAt: new Date(),
+          signedVersionId: "c-signed",
+        },
+      ],
+      [
+        { id: "v-frozen", result: "approved" },
+        { id: "v-open", result: "approved" },
+        { id: "v-signed", result: "approved" },
+      ],
+      // Frozen once its consolidated version replaces another (its last
+      // agreement written); not yet for the open one.
+      [
+        { id: "c-frozen", pending: null, replaces: "c-0" },
+        { id: "c-open", pending: null, replaces: null },
+        { id: "c-signed", pending: null, replaces: "c-1" },
+      ],
+      // No read of the roster's holder: the record never needs it.
+    ];
+    const tasks = await loadWorkSigning(secretary);
+    expect(tasks.map((task) => [task.document.id, task.place])).toEqual([
+      ["frozen", "agreements"],
+    ]);
+    expect(reads.count).toBe(4);
+  });
 });

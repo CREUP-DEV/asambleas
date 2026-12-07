@@ -353,8 +353,13 @@ export interface MeWorkProponentDto {
 export interface MeWorkSigningDto {
   assembly: MeWorkAssemblyRef;
   document: { id: string; slug: string; title: string };
-  /** Where it is signed: its «Consolidado» once voted, else its own page. */
-  place: "consolidated" | "document";
+  /**
+   * Where it is signed: its «Consolidado» once voted, else its own page;
+   * the acta de acuerdos on the assembly's «Acta de acuerdos» page
+   * (`agreements`, for the Secretaría Ejecutiva's accounts once approved
+   * and frozen).
+   */
+  place: "consolidated" | "document" | "agreements";
 }
 
 /** A transactional waiting for the user's member to accept or reject it. */
@@ -435,11 +440,22 @@ export interface MeWorkNewsDto {
   /**
    * On a `document_signature_voided` row (for the Secretaría Ejecutiva's
    * accounts: an acta lost its signed PDF and must be signed again,
-   * `value` saying why: form_correction, final_vote_annulled or
-   * unanimity_changed): the document is the acta de acuerdos, signed on its
-   * own page rather than on the consolidated text's. Absent otherwise.
+   * `value` saying why: form_correction, final_vote_annulled,
+   * unanimity_changed, record_regenerated (the acta de acuerdos written
+   * again), signer_changed or kind_changed; signing_disabled reaches nobody
+   * but the activity, also once «Se firma» is on again, and hides the
+   * document's older rows): the document is the acta de acuerdos, signed
+   * on its own page rather than on the consolidated text's. Absent
+   * otherwise.
    */
   agreementsRecord?: boolean;
+  /**
+   * On a `document_signature_voided` row: the document has no consolidated
+   * text (nothing votes it, a report), so it is signed on its own page, as
+   * its «Firmar» task (`MeWorkSigningDto.place: "document"`). Absent
+   * otherwise.
+   */
+  signedOnDocument?: boolean;
   /**
    * On a `document_signature_voided` row for its main presenter: the
    * document is not an acta (a budget, a report), so the notice names it
@@ -1593,6 +1609,15 @@ export interface AmendmentCapabilities {
    * one a pending transactional builds on.
    */
   unvalidate: boolean;
+  /**
+   * Propose including amendments in this transactional (POST
+   * .../revisions, «Incluir otra enmienda»): an undecided transactional of
+   * a text open to amendments, assembly not closed, not voted, no inclusion
+   * open, and the actor is the Mesa, the Secretaría (amendment:review) or
+   * acts for its main author (canReviseTransactional). Never the amendment
+   * window nor `transactionalProposers`, which the endpoint does not read.
+   */
+  revise: boolean;
 }
 
 /**
@@ -2154,13 +2179,22 @@ export interface VoteDto {
  * item itself (session:moderate or control_sheet:edit). Refused (422
  * `item_has_voted_documents`) while a document of the item is voted (422
  * `item_takes_no_vote` instead for a caller who sees none of them), on an
- * item where members present (422 `item_is_container`), and on a draft or
- * closed assembly. `project` (the Mesa only) puts it on screen
- * when the item is still the one in debate.
+ * item where members present (422 `item_is_container`), on a draft or
+ * closed assembly, and when another vote was recorded on the item since the
+ * form opened (409 `item_vote_changed`, `expectedLatestVoteId`). `project`
+ * (the Mesa only) puts it on screen when the item is still the one in
+ * debate.
  */
 export interface ItemVoteBody {
   question: string;
   vote: VoteInput;
+  /**
+   * The newest vote of the item (voided ones too) the form saw when it
+   * opened, null for none (newestItemVoteId, CON-8): 409
+   * `item_vote_changed` when another was recorded since. Left out checks
+   * nothing.
+   */
+  expectedLatestVoteId?: string | null;
   /**
    * An election instead of a vote in favour or against (user's decision of
    * 2026-11-21): the candidates and each one's votes; the vote keeps the
@@ -2235,6 +2269,11 @@ export interface AlternativesVoteBody {
   blank?: number;
   invalid?: number;
   notCast?: number;
+  /**
+   * No form sends it since M-118 (the members present are never typed);
+   * kept for one release. The server keeps a figure sent, as fillPresent
+   * does for every vote.
+   */
   present?: number | null;
   note?: string | null;
   tieResolution?: AlternativesTieResolution;
@@ -2485,9 +2524,55 @@ export interface HeadcountDto {
   note: string | null;
   takenAt: IsoDate;
   updatedAt: IsoDate;
+  /**
+   * When a correction last changed it (who, delegations, guests or note);
+   * for a count corrected before the platform kept the versions, its last
+   * recorded correction, changed or not. null if never. Figures-level, the
+   * same for every reader: only the Mesa's panel shows it.
+   */
+  correctedAt: IsoDate | null;
   entries: HeadcountEntryDto[];
   /** The guests in the room, in the order of the roll call. */
   guests: HeadcountGuestDto[];
+}
+
+/**
+ * One version of a headcount: from when it was taken, or from the
+ * correction that replaced the previous one (`byName` took or corrected it;
+ * `impersonatedBy`, the Admin acting as that account, for whoever may know
+ * it), until the next correction (null for the one in force).
+ */
+export interface HeadcountVersionDto {
+  from: IsoDate;
+  until: IsoDate | null;
+  byName: string | null;
+  impersonatedBy?: UserRef | null;
+  inRoom: number;
+  delegated: number;
+  present: number;
+  quorum: boolean;
+  note: string | null;
+  /** In the order of the count's entries (those with a vote first). */
+  entries: HeadcountEntryDto[];
+  /** In the order of the roll call. */
+  guests: HeadcountGuestDto[];
+}
+
+/**
+ * GET /api/assemblies/[assembly]/headcounts/[headcount]/history
+ * (document:manage or session:moderate, the readers of «Asistencia»): every
+ * version of a count, oldest first, the last one in force. `eligible` and
+ * `required` are the count's, which a correction never changes. `untracked`:
+ * it was corrected before the platform kept the versions a correction
+ * replaces (before migration 0069, or by the previous release during a
+ * deploy or after a rollback, before its first kept version), so the first
+ * version is not the count as taken.
+ */
+export interface HeadcountHistoryDto {
+  eligible: number;
+  required: number;
+  untracked: boolean;
+  versions: HeadcountVersionDto[];
 }
 
 /**
@@ -3025,7 +3110,10 @@ export interface SeatingPersonDto {
   goneAt: IsoDate | null;
   /** A platform account, for the Mesa. */
   userId: string | null;
-  /** The cached photo, served by this platform; null without one. */
+  /**
+   * The cached photo, served by this platform; null without one, and always
+   * once the retention deleted the plan's photos.
+   */
   photoUrl: string | null;
   /** Order inside the group. */
   position: number;
@@ -3063,6 +3151,13 @@ export interface SeatingPlanDto {
   sync: SeatingSyncDto;
   /** Another assembly whose Intranet attendees this plan reads; null: its own. */
   sourceAssemblyId: string | null;
+  /**
+   * When the attendees' photos were deleted (30 days after the assembly
+   * closed); null while they are kept, and for a plan where no person has
+   * a photo version (nothing was deleted). Every `photoUrl` is null after
+   * the purge.
+   */
+  photosRemovedAt: IsoDate | null;
   can: {
     /** seating:edit. */
     edit: boolean;

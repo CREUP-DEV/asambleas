@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Column, is, SQL } from "drizzle-orm";
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { ItemVoteBody } from "~~/shared/types/api";
@@ -11,6 +12,12 @@ const state = vi.hoisted(() => ({
   selects: [] as unknown[][],
   inserted: [] as Record<string, unknown>[],
   updated: [] as Record<string, unknown>[],
+  /** The raw statements run (the advisory lock), as drizzle `sql` objects. */
+  executed: [] as { queryChunks: unknown[] }[],
+  /** The order of the shared lock, the advisory lock, each select read and the insert. */
+  steps: [] as string[],
+  /** Each select's `where`, in the order they are read (undefined: none). */
+  wheres: [] as unknown[],
 }));
 
 vi.mock("h3", () => ({
@@ -21,14 +28,29 @@ vi.mock("h3", () => ({
   }) => Object.assign(new Error(input.message), input),
 }));
 vi.mock("../../db", () => {
-  /** A query builder: any chained call returns it, awaiting it answers. */
+  /**
+   * A query builder: any chained call returns it, awaiting it answers and
+   * logs a "select" step with the condition its `where` was given.
+   */
   const query = (): unknown => {
+    let where: unknown;
     const node: unknown = new Proxy(() => node, {
-      get: (_target, prop) =>
-        prop === "then"
-          ? (resolve: (value: unknown) => void) =>
-              resolve(state.selects.shift() ?? [])
-          : () => node,
+      get: (_target, prop) => {
+        if (prop === "then") {
+          return (resolve: (value: unknown) => void) => {
+            state.steps.push("select");
+            state.wheres.push(where);
+            resolve(state.selects.shift() ?? []);
+          };
+        }
+        if (prop === "where") {
+          return (condition: unknown) => {
+            where = condition;
+            return node;
+          };
+        }
+        return () => node;
+      },
     });
     return node;
   };
@@ -41,9 +63,15 @@ vi.mock("../../db", () => {
   });
   const tx = {
     select: () => query(),
+    execute: async (statement: { queryChunks: unknown[] }) => {
+      state.executed.push(statement);
+      state.steps.push("advisory");
+      return [];
+    },
     insert: () => ({
       values: (values: Record<string, unknown>) => ({
         returning: async () => {
+          state.steps.push("insert");
           state.inserted.push(values);
           return [stored(values)];
         },
@@ -147,17 +175,22 @@ const item = {
   titleWithheld: false,
 } as unknown as Parameters<typeof recordItemVote>[2];
 
-/** The selects of a recording: the item again, then its documents. */
+/**
+ * The selects of a recording: the item again, then its documents, then,
+ * when the body names the vote its form saw, the item's votes.
+ */
 function recording(
   status: string,
   itemDocuments: { voted: boolean; status: string }[] = [],
   current: Record<string, unknown> = item as never,
+  itemVotes?: { id: string; recordedAt: Date }[],
 ) {
-  vi.mocked(documents.shareLockAssembly).mockResolvedValueOnce({
-    status,
-    settings: DEFAULT_ASSEMBLY_SETTINGS,
-  } as never);
+  vi.mocked(documents.shareLockAssembly).mockImplementationOnce(async () => {
+    state.steps.push("assembly");
+    return { status, settings: DEFAULT_ASSEMBLY_SETTINGS } as never;
+  });
   state.selects.push([current], itemDocuments);
+  if (itemVotes) state.selects.push(itemVotes);
 }
 
 const body = (vote: ItemVoteBody["vote"], project?: boolean): ItemVoteBody => ({
@@ -170,6 +203,9 @@ beforeEach(() => {
   state.selects.length = 0;
   state.inserted.length = 0;
   state.updated.length = 0;
+  state.executed.length = 0;
+  state.steps.length = 0;
+  state.wheres.length = 0;
   vi.mocked(recordEvent).mockClear();
   vi.mocked(documents.projectItemVote).mockClear();
   vi.mocked(documents.clearLiveVote).mockClear();
@@ -379,6 +415,120 @@ describe("recordItemVote", () => {
     );
     expect(kept.projected).toBe(false);
     expect(documents.projectItemVote).not.toHaveBeenCalled();
+  });
+
+  describe("the vote its form saw (CON-8)", () => {
+    const OLDER = "olderaaaaaaaaaaaaaaaaaaa";
+    const NEWER = "neweraaaaaaaaaaaaaaaaaaa";
+    const older = { id: OLDER, recordedAt: new Date("2026-11-22T11:00:00Z") };
+    const newer = { id: NEWER, recordedAt: new Date("2026-11-22T11:30:00Z") };
+    const seen = (expectedLatestVoteId: string | null): ItemVoteBody => ({
+      ...body({ method: "assent" }),
+      expectedLatestVoteId,
+    });
+
+    it("refuses another vote recorded since, storing nothing", async () => {
+      recording("in_session", [], item as never, [older, newer]);
+      await expect(
+        recordItemVote(mesa, assembly, item, seen(OLDER)),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        data: { reason: "item_vote_changed" },
+      });
+      // A form that saw none, once the item has one.
+      recording("in_session", [], item as never, [older]);
+      await expect(
+        recordItemVote(editor, assembly, item, seen(null)),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        data: { reason: "item_vote_changed" },
+      });
+      expect(state.inserted).toEqual([]);
+      expect(recordEvent).not.toHaveBeenCalled();
+    });
+
+    /** The columns a drizzle condition names, by their database name. */
+    function columnsOf(condition: unknown): string[] {
+      if (is(condition, Column)) return [condition.name];
+      // A Param's encoder is its column, and a Column's table is circular:
+      // only SQL is walked into.
+      if (!is(condition, SQL)) return [];
+      return condition.queryChunks.flatMap((chunk) => columnsOf(chunk));
+    }
+
+    it("records when the newest vote by recordedAt is the one seen, whatever the row order", async () => {
+      recording("in_session", [], item as never, [newer, older]);
+      await recordItemVote(mesa, assembly, item, seen(NEWER));
+      recording("in_session", [], item as never, []);
+      await recordItemVote(editor, assembly, item, seen(null));
+      expect(state.inserted).toHaveLength(2);
+      expect(state.selects).toEqual([]);
+    });
+
+    it("reads every vote of the item, voided ones too: a void never moves the token", async () => {
+      recording("in_session", [], item as never, [older]);
+      await recordItemVote(mesa, assembly, item, seen(OLDER));
+      // The item, its documents, then its votes.
+      expect(state.wheres).toHaveLength(3);
+      expect(columnsOf(state.wheres[2]).sort()).toEqual([
+        "assembly_id",
+        "subject_id",
+        "subject_type",
+      ]);
+    });
+
+    it("checks nothing for a page that sends no token", async () => {
+      recording("in_session");
+      // Queued, but never read: no votes select without a token.
+      state.selects.push([older, newer]);
+      await recordItemVote(mesa, assembly, item, body({ method: "assent" }));
+      expect(state.inserted).toHaveLength(1);
+      expect(state.selects).toEqual([[older, newer]]);
+    });
+
+    it("takes the item's lock after the assembly's and before reading its votes", async () => {
+      recording("in_session", [], item as never, [older]);
+      await recordItemVote(mesa, assembly, item, seen(OLDER));
+      // The item, its documents and its votes are read under both locks: a
+      // recording that waited on the lock reads the vote the other stored.
+      expect(state.steps).toEqual([
+        "assembly",
+        "advisory",
+        "select",
+        "select",
+        "select",
+        "insert",
+      ]);
+      expect(state.executed).toHaveLength(1);
+      expect(state.executed[0]!.queryChunks).toContain("item_vote:item");
+    });
+
+    it("still refuses a container or a voted item before the token", async () => {
+      recording("in_session", [], { ...item, acceptsSubmissions: true }, [
+        older,
+        newer,
+      ]);
+      await expect(
+        recordItemVote(mesa, assembly, item, seen(OLDER)),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        data: { reason: "item_is_container" },
+      });
+      state.selects.length = 0;
+      recording(
+        "in_session",
+        [{ voted: true, status: "published" }],
+        item as never,
+        [older, newer],
+      );
+      await expect(
+        recordItemVote(mesa, assembly, item, seen(OLDER)),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        data: { reason: "item_has_voted_documents" },
+      });
+      expect(state.inserted).toEqual([]);
+    });
   });
 });
 

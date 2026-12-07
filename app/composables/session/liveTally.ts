@@ -8,6 +8,7 @@ import type {
 import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
 import type { ElectionInput } from "~~/shared/utils/election";
 import { SECRET_BALLOT_KEYS } from "~~/shared/utils/votes";
+import { latestSender } from "~/utils/latestSender";
 
 /**
  * What a vote form of the session console announces on the projection
@@ -169,35 +170,12 @@ export function sessionPendingTallyVote<T extends SecretBallots>(vote: T): T {
  * instead of every count it fell behind on. The null that ends a count
  * still goes after the POST in flight, never before it: a count sent after
  * it would put it back on screen. A failed POST is dropped; the next push
- * sends again.
+ * (or the form's repeat) sends again. The algorithm is `latestSender`'s.
  */
 export function latestTallySender(
   send: (tally: LiveTally | null) => Promise<unknown>,
 ): (tally: LiveTally | null) => void {
-  let latest: LiveTally | null = null;
-  /** A push not sent yet (the latest one). */
-  let waiting = false;
-  /** A POST is in flight, or about to be. */
-  let running = false;
-
-  async function drain(): Promise<void> {
-    running = true;
-    while (waiting) {
-      waiting = false;
-      try {
-        await send(latest);
-      } catch {
-        // Dropped: the next push (or the form's repeat) sends it again.
-      }
-    }
-    running = false;
-  }
-
-  return (tally) => {
-    latest = tally;
-    waiting = true;
-    if (!running) void drain();
-  };
+  return latestSender<LiveTally | null>(send);
 }
 
 /**

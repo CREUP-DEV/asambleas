@@ -30,6 +30,7 @@ const count = (id: string, present: number): HeadcountDto => ({
   note: null,
   takenAt: "2026-11-19T09:00:00.000Z",
   updatedAt: "2026-11-19T09:00:00.000Z",
+  correctedAt: null,
   // In the order of the roll call, as the server sends them.
   entries: [
     { member: member("b"), mark: "present", delegate: null, voting: true },

@@ -398,23 +398,31 @@ const standIn = computed(() => {
 });
 
 /**
- * Whether the viewer may include amendments in this transactional (user's
- * decision of 2026-11-19): its main author, the Mesa or the Secretaría,
- * while it is undecided and has no inclusion open.
+ * Whether the viewer may include amendments in this transactional: the
+ * server says so (`can.revise`: its main author, the Mesa or the Secretaría,
+ * user's decision of 2026-11-19, while it is undecided, the text is open
+ * and no inclusion is open), never `canTransact`, which governs proposing
+ * a new one.
  */
 function revisable(item: AmendmentDto): boolean {
-  return (
-    props.canTransact &&
-    item.kind === "transactional" &&
-    item.status === "submitted" &&
-    !item.openRevision &&
-    (item.can.moderate ||
-      item.can.review ||
-      (!!member.value?.id && item.mainAuthorId === member.value.id))
-  );
+  return item.can.revise;
 }
 /** «Incluir otra enmienda», on a transactional. */
 const includable = computed(() => revisable(props.amendment));
+/**
+ * The sticky footer, when some action in it applies. Every button in it has
+ * its own condition, so one shown for «Incluir otra enmienda» alone (the
+ * Mesa or the Secretaría on a transactional still waiting for its parties
+ * or its validation) reveals nothing else.
+ */
+const showFooter = computed(
+  () =>
+    props.amendment.can.edit ||
+    props.amendment.can.submit ||
+    props.amendment.can.withdraw ||
+    transactable.value ||
+    includable.value,
+);
 /**
  * The open transactionals this amendment may be included in, for
  * «Incluir en una transaccional».
@@ -1418,12 +1426,7 @@ async function remove(): Promise<void> {
     </div>
 
     <footer
-      v-if="
-        amendment.can.edit ||
-        amendment.can.submit ||
-        amendment.can.withdraw ||
-        transactable
-      "
+      v-if="showFooter"
       ref="footer"
       class="border-default bg-default sticky bottom-0 -mx-1 flex flex-col gap-2 border-t px-1 pt-3 pb-1"
     >

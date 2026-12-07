@@ -69,6 +69,10 @@ const ALLOWLIST: AllowlistEntry[] = [
     reason: "«+N» followed by the names: only placeholders and punctuation.",
   },
   {
+    pattern: /^session\.headcount\.history\.(member|figures)$/,
+    reason: "«A: B → C» and «A → B»: only placeholders and punctuation.",
+  },
+  {
     pattern: /^common\.no$/,
     reason: "Short negative answer is identical in Spanish and English.",
   },

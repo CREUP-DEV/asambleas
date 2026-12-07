@@ -7,7 +7,7 @@ import type { AssemblyRow } from "./assemblies";
 /**
  * Opt-in check of the seating SQL against a real database (locks, the
  * partial unique indexes, the batch's delete and insert, the sync's
- * writes and its throttle):
+ * writes and its throttle, the photo retention of its own plans only):
  *
  *   SEATING_DB_TEST=1 pnpm exec vitest run server/utils/domain/seating.db.test.ts
  *
@@ -718,6 +718,214 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       await db
         .delete(schema.assemblies)
         .where(drizzle.eq(schema.assemblies.id, other!.id));
+    }
+  });
+
+  it("deletes the photos 30 days after the close and never fetches them again", async () => {
+    // Only this test's own plan is retired (retireSeatingPlanPhotos and the
+    // sweep, never removeDueSeatingPhotos, which would reach every plan of
+    // the database).
+    const { db, schema, seating, drizzle } = await load();
+    const { mkdir, mkdtemp, readdir, rm, writeFile } =
+      await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const sharp = (await import("sharp")).default;
+    const intranet = await import("../seating/intranet");
+    const images = await import("../seating/images");
+    const retention = await import("../seating/retention");
+    const taken = await db
+      .select({ number: schema.assemblies.number })
+      .from(schema.assemblies)
+      .where(
+        drizzle.and(
+          drizzle.eq(schema.assemblies.type, "AGO"),
+          drizzle.gte(schema.assemblies.number, 990),
+        ),
+      );
+    const used = new Set(taken.map((row) => row.number));
+    const number = [990, 991, 992, 993, 994, 995, 996, 997, 998, 999].find(
+      (candidate) => !used.has(candidate),
+    );
+    expect(number).toBeDefined();
+    // Its end date is far ahead: only the close event makes it due.
+    const [closed] = await db
+      .insert(schema.assemblies)
+      .values({
+        type: "AGO",
+        number: number!,
+        status: "closed",
+        startDate: new Date("2099-11-18T09:00:00Z"),
+        endDate: new Date("2099-11-22T14:00:00Z"),
+        location: "Sala de pruebas",
+      })
+      .returning();
+    const dir = await mkdtemp(join(tmpdir(), "seating-retention-db-"));
+    vi.stubEnv("UPLOAD_STORAGE_DIR", dir);
+    try {
+      const [plan] = await db
+        .insert(schema.seatingPlans)
+        .values({ assemblyId: closed!.id })
+        .returning();
+      const [group] = await db
+        .insert(schema.seatingGroups)
+        .values({
+          planId: plan!.id,
+          source: "intranet",
+          intranetAccountId: 900_901,
+          kind: "asociado",
+          acronym: "CP901",
+          name: "Consejo de prueba 901",
+          logoVersion: "aa11",
+        })
+        .returning();
+      const [person] = await db
+        .insert(schema.seatingPeople)
+        .values({
+          planId: plan!.id,
+          groupId: group!.id,
+          source: "intranet",
+          intranetAttendeeId: 900_911,
+          firstName: "Nombre911",
+          surname: "Inventado",
+          status: "confirmed",
+          photoVersion: "ab12",
+        })
+        .returning();
+
+      // The photo comes through the worker; the logo is a file on its row.
+      const picture = await sharp({
+        create: {
+          width: 64,
+          height: 48,
+          channels: 3,
+          background: { r: 20, g: 90, b: 160 },
+        },
+      })
+        .png()
+        .toBuffer();
+      vi.mocked(intranet.fetchSeatingImage).mockResolvedValue({
+        outcome: "ok",
+        data: picture,
+      });
+      const job = {
+        assemblyId: closed!.id,
+        planId: plan!.id,
+        kind: "photo" as const,
+        id: person!.id,
+        intranetId: 900_911,
+        version: "ab12",
+      };
+      expect(await images.processSeatingImageJob(job)).toBe("cached");
+      const photo = `photo-${person!.id}-ab12.webp`;
+      const logo = `logo-${group!.id}-aa11.webp`;
+      const folder = join(dir, "seating", plan!.id);
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, logo), picture);
+      await db
+        .update(schema.seatingGroups)
+        .set({ logoFile: logo })
+        .where(drizzle.eq(schema.seatingGroups.id, group!.id));
+      const [before] = await db
+        .select()
+        .from(schema.seatingPeople)
+        .where(drizzle.eq(schema.seatingPeople.id, person!.id));
+      expect(before!.photoFile).toBe(photo);
+
+      // Closed 29 days ago: not yet.
+      const now = new Date();
+      const close = (daysAgo: number) =>
+        db.insert(schema.events).values({
+          assemblyId: closed!.id,
+          entityType: "assembly",
+          entityId: closed!.id,
+          type: "assembly_status_changed",
+          payload: { from: "in_session", to: "closed" },
+          createdAt: new Date(now.getTime() - daysAgo * 86_400_000),
+        });
+      await close(29);
+      expect(
+        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, now),
+      ).toBeNull();
+      // An earlier close does not count: the latest one does.
+      await close(45);
+      expect(
+        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, now),
+      ).toBeNull();
+
+      // 31 days after the latest close.
+      const later = new Date(now.getTime() + 2 * 86_400_000);
+      expect(
+        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, later),
+      ).toBe(1);
+      expect(await images.sweepSeatingPhotoFiles(plan!.id)).toBe(1);
+      expect(await readdir(folder)).toEqual([logo]);
+      const [after] = await db
+        .select()
+        .from(schema.seatingPeople)
+        .where(drizzle.eq(schema.seatingPeople.id, person!.id));
+      expect(after!.photoFile).toBeNull();
+      expect(after!.photoVersion).toBe("ab12");
+      expect(after!.updatedAt.toISOString()).toBe(
+        before!.updatedAt.toISOString(),
+      );
+      const [stamped] = await db
+        .select()
+        .from(schema.seatingPlans)
+        .where(drizzle.eq(schema.seatingPlans.id, plan!.id));
+      expect(stamped!.photosRemovedAt?.toISOString()).toBe(later.toISOString());
+      const [recorded] = await db
+        .select()
+        .from(schema.events)
+        .where(
+          drizzle.and(
+            drizzle.eq(schema.events.assemblyId, closed!.id),
+            drizzle.eq(schema.events.type, "seating_photos_removed"),
+          ),
+        );
+      expect(recorded!.payload).toEqual({ photos: 1 });
+      // Once stamped, never again.
+      expect(
+        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, later),
+      ).toBeNull();
+
+      // A job queued before the purge fetches nothing.
+      vi.mocked(intranet.fetchSeatingImage).mockClear();
+      expect(await images.processSeatingImageJob(job)).toBe("skipped");
+      expect(intranet.fetchSeatingImage).not.toHaveBeenCalled();
+
+      // Reopened, a sync writes the new version and still queues no photo:
+      // the row keeps no file and a job for it is skipped.
+      await db
+        .update(schema.assemblies)
+        .set({ status: "in_session" })
+        .where(drizzle.eq(schema.assemblies.id, closed!.id));
+      const reopened = { ...closed!, status: "in_session" as const };
+      const response = answer([900_901], [[900_911, 900_901]]);
+      response.attendees[0]!.photo_version = "cd34";
+      const synced = await seating.syncSeating(actor, reopened, async () => ({
+        outcome: "ok",
+        data: response,
+      }));
+      expect(synced.called).toBe(true);
+      expect(synced.plan.photosRemovedAt).toBe(later.toISOString());
+      const [resynced] = await db
+        .select()
+        .from(schema.seatingPeople)
+        .where(drizzle.eq(schema.seatingPeople.id, person!.id));
+      expect(resynced!.photoVersion).toBe("cd34");
+      expect(resynced!.photoFile).toBeNull();
+      expect(
+        await images.processSeatingImageJob({ ...job, version: "cd34" }),
+      ).toBe("skipped");
+      expect(intranet.fetchSeatingImage).not.toHaveBeenCalled();
+    } finally {
+      images.stopSeatingImages();
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+      await db
+        .delete(schema.assemblies)
+        .where(drizzle.eq(schema.assemblies.id, closed!.id));
     }
   });
 });

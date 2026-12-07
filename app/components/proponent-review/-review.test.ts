@@ -114,6 +114,7 @@ function amendment(id: string, overrides: Overrides = {}): AmendmentDto {
       validate: false,
       publish: false,
       unvalidate: false,
+      revise: false,
       ...can,
     },
   };

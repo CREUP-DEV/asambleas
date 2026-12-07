@@ -96,6 +96,12 @@ export const ITEM_TAKES_NO_VOTE_REASON = "item_takes_no_vote";
 /** The 422 for an item where members present. */
 export const ITEM_IS_CONTAINER_REASON = "item_is_container";
 
+/**
+ * The 409 when another vote was recorded on the item since the form opened
+ * (`ItemVoteBody.expectedLatestVoteId`, CON-8).
+ */
+export const ITEM_VOTE_CHANGED_REASON = "item_vote_changed";
+
 // Seating (server/utils/domain/seating.ts) -------------------------------------
 
 /** The room changed under a write; `data` carries the room as it is now. */
@@ -186,6 +192,18 @@ export const PRESENTER_KIND_REASON = "presenter_kind";
 /** A change of presenters only the main presenter may make (403). */
 export const PRESENTERS_MAIN_ONLY_REASON = "main_only";
 
+// Signing (server/utils/domain/agreementsSigning.ts) ---------------------------
+
+/**
+ * The 422 for a signed PDF that is not the one prepared: it must start with
+ * the prepared PDF's bytes, with the signature appended as a new revision
+ * (`checkSignedPdf`).
+ */
+export const SIGNING_PREPARED_MISMATCH_REASON = "signing_prepared_mismatch";
+
+/** The 422 for a PDF uploaded as signed that carries no digital signature. */
+export const SIGNING_UNSIGNED_REASON = "signing_unsigned";
+
 // Amendments in the room (server/utils/domain/amendments.ts) -------------------
 
 /**
@@ -265,6 +283,29 @@ export const DRIVE_FOLDER_PENDING_REASON = "drive_folder_pending";
 export const DRIVE_FOLDER_NAME_INVALID_REASON = "drive_folder_name_invalid";
 
 /**
+ * The 422 for a folder pasted for binding that is not an assembly's own:
+ * the drive's root, a folder at its top, one carrying the copy's marks, a
+ * «01»/«02»/«Retirados» by name or one the database knows inside a bound
+ * assembly's tree (an adopted item folder included), or another
+ * assembly's by name; `data.kind` says which (`assemblyFolderRefusal`,
+ * `assertFolderFree`).
+ */
+export const DRIVE_FOLDER_NOT_ASSEMBLY_REASON = "drive_folder_not_assembly";
+
+/**
+ * The 409 for a folder another assembly is bound to; `data.holder` (its
+ * `number` and `type`, while it exists) lets the sentence name it.
+ */
+export const DRIVE_FOLDER_BOUND_REASON = "drive_folder_bound";
+
+/**
+ * The 409 for deleting a bound draft whose copy in Drive has not retired
+ * its documents yet (`driveRetractionPending`): the request asks for a sync
+ * now; try again in a few minutes, or stop the copy («Dejar de copiar»).
+ */
+export const DRIVE_COPY_PENDING_REASON = "drive_copy_pending";
+
+/**
  * Every code of `data.reason`, and the i18n key `notifyError` words it with.
  * `null`: the form that causes it words it itself (or the interface keeps it
  * from happening), and `notifyError` falls back to the status. Giving one a
@@ -287,6 +328,7 @@ export const ERROR_REASONS = {
   [ITEM_HAS_VOTED_DOCUMENTS_REASON]: "common.errors.itemHasVotedDocuments",
   [ITEM_TAKES_NO_VOTE_REASON]: "common.errors.itemTakesNoVote",
   [ITEM_IS_CONTAINER_REASON]: "common.errors.itemIsContainer",
+  [ITEM_VOTE_CHANGED_REASON]: "common.errors.itemVoteChanged",
   [SEATING_STALE_REASON]: "common.errors.seatingStale",
   [SEATING_SEATS_OCCUPIED_REASON]: "common.errors.seatingSeatsOccupied",
   [SEATING_NOT_FOUND_REASON]: "common.errors.seatingNotFound",
@@ -305,6 +347,8 @@ export const ERROR_REASONS = {
   [WORDING_OUTSIDE_REASON]: null,
   [PRESENTER_KIND_REASON]: null,
   [PRESENTERS_MAIN_ONLY_REASON]: null,
+  [SIGNING_PREPARED_MISMATCH_REASON]: "common.errors.signingPreparedMismatch",
+  [SIGNING_UNSIGNED_REASON]: "common.errors.signingUnsigned",
   [AMENDMENT_DECIDED_REASON]: "common.errors.amendmentDecided",
   [AMENDMENT_NOT_VALIDATED_REASON]: "common.errors.amendmentNotValidated",
   [AMENDMENT_ADMISSION_PENDING_REASON]:
@@ -322,6 +366,10 @@ export const ERROR_REASONS = {
   [DRIVE_FOLDER_AMBIGUOUS_REASON]: null,
   [DRIVE_FOLDER_NAME_INVALID_REASON]: null,
   [DRIVE_FOLDER_PENDING_REASON]: null,
+  [DRIVE_FOLDER_NOT_ASSEMBLY_REASON]: null,
+  [DRIVE_FOLDER_BOUND_REASON]: null,
+  // Worded for the assembly's deletion, outside the Drive panel.
+  [DRIVE_COPY_PENDING_REASON]: "common.errors.driveCopyPending",
 } as const satisfies Record<string, string | null>;
 
 /** A code of `data.reason`. */

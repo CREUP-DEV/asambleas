@@ -1,0 +1,1 @@
+ALTER TABLE "seating_plans" ADD COLUMN "photos_removed_at" timestamp with time zone;

@@ -7,11 +7,13 @@ import {
   ne,
   notInArray,
   notLike,
+  or,
   sql,
 } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "../../db";
 import {
+  assemblies,
   driveAssemblies,
   driveFolders,
   driveItems,
@@ -19,7 +21,9 @@ import {
 } from "../../db/schema";
 import {
   DRIVE_FOLDER_AMBIGUOUS_REASON,
+  DRIVE_FOLDER_BOUND_REASON,
   DRIVE_FOLDER_NAME_INVALID_REASON,
+  DRIVE_FOLDER_NOT_ASSEMBLY_REASON,
   DRIVE_FOLDER_NOT_FOUND_REASON,
   DRIVE_FOLDER_OUTSIDE_REASON,
   DRIVE_FOLDER_PENDING_REASON,
@@ -34,6 +38,7 @@ import type {
   AssemblyDrivePreviewDto,
 } from "../../../shared/types/api";
 import { fail } from "../core/http";
+import { errorSummary } from "../errors";
 import { isStale, staleWriteError } from "../optimisticLock";
 import { logInfo } from "../core/logger";
 import type { Actor } from "../domain/actor";
@@ -54,8 +59,10 @@ import {
 import type { AssemblyType } from "../../../shared/constants/assemblyTypes";
 import { readDriveConfig, type DriveConfig } from "./config";
 import {
+  assemblyFolderRefusal,
   DRIVE_ROOT_SLOT,
   findOrMakeAssemblyFolder,
+  type DriveFolderRefusal,
   type DriveRootResult,
 } from "./root";
 import { driveFolderUrl, parseDriveFolderId } from "./link";
@@ -71,6 +78,7 @@ import {
   isConvocationFolderName,
   isDocumentationFolderName,
   planDrive,
+  type DrivePlan,
 } from "./plan";
 import {
   assertBoundFolders,
@@ -368,9 +376,11 @@ export function driveFailureAfterSync(
  * and public. A rendered piece missing on disk is asked of the package's
  * build (askForPackagePieces) while what is there is copied: its file in
  * Drive, if any, stays as it is (still planned, never retired), and the
- * copy is not up to date until it arrives (syncedThrough stays). A sync
- * that fails records it against the binding it ran for
- * (recordDriveFailure), never against one made since.
+ * copy is not up to date until it arrives (syncedThrough stays). A draft a
+ * sync ran for before (back in draft) is synced with an empty plan, so
+ * what the copy put in Drive goes to «Retirados» until it is convened
+ * again (syncBound). A sync that fails records it against the binding it
+ * ran for (recordDriveFailure), never against one made since.
  */
 export async function runDriveSync(
   assemblyId: string,
@@ -407,6 +417,29 @@ export async function runDriveSync(
   }
 }
 
+/** A retraction's plan: nothing wanted, so everything the copy made is retired. */
+const EMPTY_DRIVE_PLAN: DrivePlan = { folders: [], files: [] };
+
+/**
+ * Whether a package plan that came back null is a retraction: the assembly
+ * read explicitly as a draft, and a sync ran (or failed) for this binding
+ * before (`lastAttemptAt`, which a bind to another folder resets), so
+ * something of the copy may be in its folders. Never only
+ * because the plan is null (gone, or any other reason): that would retire
+ * a whole copy.
+ */
+async function isRetraction(
+  assemblyId: string,
+  binding: { lastAttemptAt: Date | null },
+): Promise<boolean> {
+  if (binding.lastAttemptAt === null) return false;
+  const [row] = await db
+    .select({ status: assemblies.status })
+    .from(assemblies)
+    .where(eq(assemblies.id, assemblyId));
+  return row?.status === "draft";
+}
+
 async function syncBound(
   assemblyId: string,
   binding: NonNullable<Awaited<ReturnType<typeof loadBinding>>>,
@@ -427,15 +460,22 @@ async function syncBound(
     DRIVE_PACKAGE,
     loadedSince,
   );
-  if (!planned) return { status: "hidden" };
-  const { source, plan } = planned;
-  // Null while a rendered piece is missing (an uploaded PDF lost is not the
-  // build's). The plan stays whole either way: a piece missing is still
-  // wanted, so its file in Drive is never retired.
-  const available = await availablePackageEntries(assemblyId, plan.entries);
+  // Back in draft after a copy: an empty plan retires what it put there,
+  // and a full one brings the same files back once it is convened again.
+  const retracted = !planned && (await isRetraction(assemblyId, binding));
+  if (!planned && !retracted) return { status: "hidden" };
   let pieces: DrivePackagePieces = "whole";
-  if (available) packageRetries.delete(assemblyId);
-  else if (!dryRun) pieces = await askForPackagePieces(assemblyId);
+  if (planned) {
+    // Null while a rendered piece is missing (an uploaded PDF lost is not
+    // the build's). The plan stays whole either way: a piece missing is
+    // still wanted, so its file in Drive is never retired.
+    const available = await availablePackageEntries(
+      assemblyId,
+      planned.plan.entries,
+    );
+    if (available) packageRetries.delete(assemblyId);
+    else if (!dryRun) pieces = await askForPackagePieces(assemblyId);
+  }
 
   const api = apiFactory(config);
   await assertBoundFolders(api, config.sharedDriveId, [
@@ -448,7 +488,9 @@ async function syncBound(
     sharedDriveId: config.sharedDriveId,
     convocationFolderId: binding.convocationFolderId,
     documentationFolderId: binding.documentationFolderId,
-    plan: planDrive(source, plan, createTranslator("es")),
+    plan: planned
+      ? planDrive(planned.source, planned.plan, createTranslator("es"))
+      : EMPTY_DRIVE_PLAN,
     api,
     store: syncStore(assemblyId, binding.rootFolderId),
     guard: dryRun ? undefined : bindingGuard(assemblyId, binding.rootFolderId),
@@ -478,7 +520,9 @@ async function syncBound(
     const updated = await tx
       .update(driveAssemblies)
       .set({
-        syncedAt: readAt,
+        // A retraction copies nothing: a copy never finished stays «never
+        // copied», so the first copy is told once the assembly is convened.
+        ...(retracted && binding.syncedAt === null ? {} : { syncedAt: readAt }),
         lastAttemptAt: new Date(),
         ...(complete
           ? {
@@ -523,16 +567,17 @@ async function syncBound(
   });
   logInfo("drive.sync", {
     assemblyId,
+    ...(retracted ? { retracted: true } : {}),
     ...result.summary,
     ...(complete ? {} : { pieces }),
   });
   // The job comes back for pieces being built; a build ahead brings its own
   // sync after it, and a failed one waits for the hourly check.
-  if (pieces === "building" && !complete) {
+  if (planned && pieces === "building" && !complete) {
     return {
       status: "waiting",
       rootFolderId: binding.rootFolderId,
-      fingerprint: plan.fingerprint,
+      fingerprint: planned.plan.fingerprint,
       result,
     };
   }
@@ -586,6 +631,38 @@ export async function recordDriveFailure(
         eq(driveAssemblies.rootFolderId, rootFolderId),
       ),
     );
+}
+
+/**
+ * Whether a bound draft's retraction has not run yet: a sync ran for this
+ * binding (`last_attempt_at`, reset by a bind to another folder), and no
+ * complete one since its latest move into draft (its `assembly_status_changed`
+ * event to `draft` after `synced_through`, which a complete sync moves to
+ * at least that event). Deleting it then would leave its files in place
+ * under an assembly that no longer exists. Only that move counts: an edit
+ * to the draft after its retraction publishes nothing, so it never blocks
+ * the deletion, and a draft never convened has no such event. False
+ * without the configuration or a binding.
+ */
+export async function driveRetractionPending(
+  assemblyId: string,
+): Promise<boolean> {
+  if (!readDriveConfig()) return false;
+  const rows = await db.execute<{ pending: boolean }>(sql`
+    select exists (
+      select 1 from drive_assemblies d
+      where d.assembly_id = ${assemblyId}
+        and d.last_attempt_at is not null
+        and exists (
+          select 1 from events e
+          where e.assembly_id = d.assembly_id
+            and e.type = 'assembly_status_changed'
+            and e.payload->>'to' = 'draft'
+            and e.created_at > coalesce(d.synced_through, '-infinity'::timestamptz)
+        )
+    ) as pending
+  `);
+  return rows.rows[0]?.pending === true;
 }
 
 // Endpoints ---------------------------------------------------------------------
@@ -678,13 +755,20 @@ function driveRefusal(error: unknown): never {
 
 /**
  * Binds the assembly to its folder in the shared drive: the folder must be
- * there and in the configured drive. Its «01. Convocatoria(s)» and «02.
- * Documentación» are found by name or made. Binding another folder forgets
- * the folders found under the old one. Audit `drive.bind`; a sync follows.
+ * there, in the configured drive, an assembly's own (never the drive's
+ * root, a folder at its top, one carrying the copy's marks, a «01»/«02»/
+ * «Retirados» by name, another assembly's by name, nor one the database
+ * knows inside an assembly's tree: 422 `drive_folder_not_assembly`,
+ * assemblyFolderRefusal and assertFolderFree) and no other assembly's
+ * binding (409 `drive_folder_bound`, `data.holder`), all before
+ * anything is made. Its «01. Convocatoria(s)» and «02. Documentación» are
+ * found by name or made. Binding another folder forgets the folders found
+ * under the old one and starts never synced (no `lastAttemptAt` either).
+ * Audit `drive.bind`; a sync follows.
  */
 export async function bindAssemblyDrive(
   actor: Actor,
-  assembly: { id: string; type: string },
+  assembly: { id: string; type: string; number: number },
   input: { folder: string; boundAt: string | null },
   event: H3Event,
 ): Promise<AssemblyDriveDto> {
@@ -712,12 +796,14 @@ export async function bindAssemblyDrive(
 
 /**
  * The bind itself, once the folder's id is known (pasted, or found or made
- * by createAssemblyDriveFolder): the checks on the folder, «01»/«02», the
- * binding and its audit.
+ * by createAssemblyDriveFolder): the checks on the folder (an assembly's
+ * own, bound to no other assembly: checked before «01»/«02» are made, and
+ * again in the transaction, under the unique `root_folder_id`), «01»/«02»,
+ * the binding and its audit.
  */
 async function bindFolder(
   actor: Actor,
-  assembly: { id: string; type: string },
+  assembly: { id: string; type: string; number: number },
   input: {
     config: DriveConfig;
     api: DriveApi;
@@ -742,6 +828,14 @@ async function bindFolder(
         reason: DRIVE_FOLDER_OUTSIDE_REASON,
       });
     }
+    // Before anything is made under it.
+    const refusal = assemblyFolderRefusal(
+      root!,
+      config.sharedDriveId,
+      assembly,
+    );
+    if (refusal) failNotAssembly(refusal);
+    await assertFolderFree(db, assembly.id, folderId);
     rootFolderName = root!.name;
     const children = (await api.listChildren(folderId)).filter(
       (file) => file.mimeType === DRIVE_FOLDER_MIME,
@@ -844,61 +938,170 @@ async function bindFolder(
     driveRefusal(error);
   }
 
-  await db.transaction(async (tx) => {
-    const [previous] = await tx
-      .select()
-      .from(driveAssemblies)
-      .where(eq(driveAssemblies.assemblyId, assembly.id))
-      .for("update");
-    assertBindingRead(previous, input.boundAt);
-    if (previous && previous.rootFolderId !== folderId) {
-      await tx
-        .delete(driveFolders)
-        .where(eq(driveFolders.assemblyId, assembly.id));
-    }
-    const values = {
-      rootFolderId: folderId,
-      rootFolderName: rootFolderName!,
-      convocationFolderId: convocationFolderId!,
-      documentationFolderId: documentationFolderId!,
-      boundByUserId: actor.user.id,
-      boundAt: new Date(),
-    };
-    if (previous) {
-      await tx
-        .update(driveAssemblies)
-        .set({
-          ...values,
-          ...(previous.rootFolderId !== folderId
-            ? {
-                syncedAt: null,
-                syncedThrough: null,
-                lastSummary: null,
-                lastError: null,
-                failures: 0,
-                failingSince: null,
-              }
-            : {}),
-        })
-        .where(eq(driveAssemblies.assemblyId, assembly.id));
-    } else {
-      await tx
-        .insert(driveAssemblies)
-        .values({ assemblyId: assembly.id, ...values });
-    }
-    await recordAudit(tx, {
-      actor,
-      event,
-      action: AUDIT_ACTIONS.DRIVE_BIND,
-      targetType: "assembly",
-      targetId: assembly.id,
-      assemblyId: assembly.id,
-      before: previous ? { folderId: previous.rootFolderId } : null,
-      after: { folderId },
-      recordUnchanged: true,
+  try {
+    await db.transaction(async (tx) => {
+      const [previous] = await tx
+        .select()
+        .from(driveAssemblies)
+        .where(eq(driveAssemblies.assemblyId, assembly.id))
+        .for("update");
+      assertBindingRead(previous, input.boundAt);
+      await assertFolderFree(tx, assembly.id, folderId);
+      if (previous && previous.rootFolderId !== folderId) {
+        await tx
+          .delete(driveFolders)
+          .where(eq(driveFolders.assemblyId, assembly.id));
+      }
+      const values = {
+        rootFolderId: folderId,
+        rootFolderName: rootFolderName!,
+        convocationFolderId: convocationFolderId!,
+        documentationFolderId: documentationFolderId!,
+        boundByUserId: actor.user.id,
+        boundAt: new Date(),
+      };
+      if (previous) {
+        await tx
+          .update(driveAssemblies)
+          .set({
+            ...values,
+            ...(previous.rootFolderId !== folderId
+              ? {
+                  // A new folder starts never synced: nothing of the copy is
+                  // in it, so a draft has nothing there to retract.
+                  syncedAt: null,
+                  syncedThrough: null,
+                  lastAttemptAt: null,
+                  lastSummary: null,
+                  lastError: null,
+                  failures: 0,
+                  failingSince: null,
+                }
+              : {}),
+          })
+          .where(eq(driveAssemblies.assemblyId, assembly.id));
+      } else {
+        await tx
+          .insert(driveAssemblies)
+          .values({ assemblyId: assembly.id, ...values });
+      }
+      await recordAudit(tx, {
+        actor,
+        event,
+        action: AUDIT_ACTIONS.DRIVE_BIND,
+        targetType: "assembly",
+        targetId: assembly.id,
+        assemblyId: assembly.id,
+        before: previous ? { folderId: previous.rootFolderId } : null,
+        after: { folderId },
+        recordUnchanged: true,
+      });
     });
-  });
+  } catch (error) {
+    // Another assembly bound the same folder meanwhile: the unique index
+    // answers what the check above could not see yet, read once the
+    // transaction is gone to name the assembly that holds it.
+    if (errorSummary(error).constraint === DRIVE_ROOT_FOLDER_UNIQUE) {
+      const holder = (await folderBindings(db, folderId)).find(
+        (row) =>
+          row.rootFolderId === folderId && row.assemblyId !== assembly.id,
+      );
+      await failFolderBound(db, holder?.assemblyId ?? null);
+    }
+    throw error;
+  }
   return loadAssemblyDrive(assembly.id);
+}
+
+/** The unique index on `drive_assemblies.root_folder_id` (migration 0068). */
+const DRIVE_ROOT_FOLDER_UNIQUE = "drive_assemblies_root_folder_unique";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** 422 `drive_folder_not_assembly`, `data.kind` saying why. */
+function failNotAssembly(kind: DriveFolderRefusal): never {
+  fail(422, "Esa carpeta no es la de una asamblea", {
+    reason: DRIVE_FOLDER_NOT_ASSEMBLY_REASON,
+    kind,
+  });
+}
+
+/**
+ * 409 `drive_folder_bound`, naming the assembly bound to the folder
+ * (`data.holder`: its number and type) while it is still there: «Dejar de
+ * copiar» on that assembly is the way to use the folder here, and the
+ * managers would otherwise have to open every assembly to find it.
+ */
+async function failFolderBound(
+  reader: typeof db | Tx,
+  holderId: string | null,
+): Promise<never> {
+  const [holder] = holderId
+    ? await reader
+        .select({ number: assemblies.number, type: assemblies.type })
+        .from(assemblies)
+        .where(eq(assemblies.id, holderId))
+    : [];
+  fail(409, "Esa carpeta ya es la de otra asamblea", {
+    reason: DRIVE_FOLDER_BOUND_REASON,
+    ...(holder ? { holder: { number: holder.number, type: holder.type } } : {}),
+  });
+}
+
+/** The bindings that name the folder as their root, «01» or «02». */
+function folderBindings(reader: typeof db | Tx, folderId: string) {
+  return reader
+    .select({
+      assemblyId: driveAssemblies.assemblyId,
+      rootFolderId: driveAssemblies.rootFolderId,
+      convocationFolderId: driveAssemblies.convocationFolderId,
+      documentationFolderId: driveAssemblies.documentationFolderId,
+    })
+    .from(driveAssemblies)
+    .where(
+      or(
+        eq(driveAssemblies.rootFolderId, folderId),
+        eq(driveAssemblies.convocationFolderId, folderId),
+        eq(driveAssemblies.documentationFolderId, folderId),
+      ),
+    );
+}
+
+/**
+ * What the database knows of the folder, with no call to Google: one inside
+ * an assembly's tree is refused (422 `drive_folder_not_assembly`, kind
+ * `inner_folder`): a bound assembly's «01» or «02», or a folder a copy
+ * writes into (`drive_folders`: an item's, a document's amendments', a
+ * «Retirados», and the «N. Título.» a person made and the sync adopted,
+ * which carries no marks for assemblyFolderRefusal to see), the caller's
+ * own included. One another assembly is bound to answers 409
+ * `drive_folder_bound`.
+ */
+async function assertFolderFree(
+  reader: typeof db | Tx,
+  assemblyId: string,
+  folderId: string,
+): Promise<void> {
+  const bindings = await folderBindings(reader, folderId);
+  const written = await reader
+    .select({ folderId: driveFolders.folderId })
+    .from(driveFolders)
+    .where(eq(driveFolders.folderId, folderId))
+    .limit(1);
+  if (
+    written.length > 0 ||
+    bindings.some(
+      (row) =>
+        row.convocationFolderId === folderId ||
+        row.documentationFolderId === folderId,
+    )
+  ) {
+    failNotAssembly("inner_folder");
+  }
+  const holder = bindings.find(
+    (row) => row.rootFolderId === folderId && row.assemblyId !== assemblyId,
+  );
+  if (holder) await failFolderBound(reader, holder.assemblyId);
 }
 
 /**
@@ -909,7 +1112,10 @@ async function bindFolder(
  * `drive_type_folder_missing`), two folders of the assembly (409
  * `drive_folder_ambiguous`, `data.names`), a make asked for lately with no
  * answer yet (409 `drive_folder_pending`), a name that does not say which
- * assembly it is (422 `drive_folder_name_invalid`). Audit
+ * assembly it is (422 `drive_folder_name_invalid`), and bindFolder's
+ * refusals of the folder found (409 `drive_folder_bound` when another
+ * assembly is bound to it, as an old mis-binding may be; 422
+ * `drive_folder_not_assembly`). Audit
  * `drive.folder_create` when made, then `drive.bind`.
  */
 export async function createAssemblyDriveFolder(

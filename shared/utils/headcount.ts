@@ -114,6 +114,151 @@ export interface AttendanceEntry {
   delegateId?: string | null;
 }
 
+/**
+ * One member of a version a correction replaced (headcount_revisions):
+ * exactly the headcount_entries columns, ids only, read as each member is
+ * named now.
+ */
+export interface HeadcountRevisionEntry {
+  memberId: string;
+  mark: AttendanceMark;
+  delegateMemberId: string | null;
+  voting: boolean;
+}
+
+/** One guest of a version a correction replaced; null once deleted. */
+export interface HeadcountRevisionGuest {
+  userId: string | null;
+  name: string;
+}
+
+/** What two versions of a count are compared on (headcountChanges). */
+export interface HeadcountVersionState {
+  entries: readonly {
+    memberId: string;
+    mark: AttendanceMark;
+    delegateMemberId: string | null;
+  }[];
+  guests: readonly HeadcountRevisionGuest[];
+  note: string | null;
+}
+
+/** How a member took part in one version: null when it was not counted. */
+export interface HeadcountMemberState {
+  mark: AttendanceMark;
+  delegateMemberId: string | null;
+}
+
+/** What a correction changed between two versions of a count. */
+export interface HeadcountChanges {
+  /** The members whose mark or delegate changed, by member id. */
+  members: {
+    memberId: string;
+    from: HeadcountMemberState | null;
+    to: HeadcountMemberState | null;
+  }[];
+  guestsAdded: HeadcountRevisionGuest[];
+  guestsRemoved: HeadcountRevisionGuest[];
+  note: { from: string | null; to: string | null } | null;
+}
+
+/** A guest's key: its account, or its name once the account is deleted. */
+function guestKey(guest: HeadcountRevisionGuest): string {
+  return guest.userId ?? `name:${guest.name}`;
+}
+
+function memberStates(
+  entries: HeadcountVersionState["entries"],
+): Map<string, HeadcountMemberState> {
+  return new Map(
+    entries.map((entry) => [
+      entry.memberId,
+      {
+        mark: entry.mark,
+        // Only a delegation names a delegate, as the server stores it.
+        delegateMemberId:
+          entry.mark === "delegated" ? (entry.delegateMemberId ?? null) : null,
+      },
+    ]),
+  );
+}
+
+function sameMemberState(
+  a: HeadcountMemberState | null,
+  b: HeadcountMemberState | null,
+): boolean {
+  if (!a || !b) return a === b;
+  return a.mark === b.mark && a.delegateMemberId === b.delegateMemberId;
+}
+
+function byKey<T>(key: (item: T) => string): (a: T, b: T) => number {
+  return (a, b) => {
+    const first = key(a);
+    const second = key(b);
+    return first < second ? -1 : first > second ? 1 : 0;
+  };
+}
+
+/**
+ * What changed from one version of a count to the next: the members whose
+ * mark or delegate changed (by member id, so the result is stable), the
+ * guests marked and unmarked, and the note. The figures follow the entries.
+ */
+export function headcountChanges(
+  before: HeadcountVersionState,
+  after: HeadcountVersionState,
+): HeadcountChanges {
+  const from = memberStates(before.entries);
+  const to = memberStates(after.entries);
+  const members: HeadcountChanges["members"] = [];
+  for (const memberId of new Set([...from.keys(), ...to.keys()])) {
+    const was = from.get(memberId) ?? null;
+    const is = to.get(memberId) ?? null;
+    if (!sameMemberState(was, is))
+      members.push({ memberId, from: was, to: is });
+  }
+  members.sort(byKey((change) => change.memberId));
+
+  const guestsBefore = new Map(
+    before.guests.map((guest) => [guestKey(guest), guest]),
+  );
+  const guestsAfter = new Map(
+    after.guests.map((guest) => [guestKey(guest), guest]),
+  );
+  const guestsAdded = [...guestsAfter]
+    .filter(([key]) => !guestsBefore.has(key))
+    .map(([, guest]) => ({ userId: guest.userId, name: guest.name }))
+    .sort(byKey(guestKey));
+  const guestsRemoved = [...guestsBefore]
+    .filter(([key]) => !guestsAfter.has(key))
+    .map(([, guest]) => ({ userId: guest.userId, name: guest.name }))
+    .sort(byKey(guestKey));
+
+  // An empty note is no note, as the form sends it.
+  const noteBefore = before.note || null;
+  const noteAfter = after.note || null;
+  return {
+    members,
+    guestsAdded,
+    guestsRemoved,
+    note: noteBefore === noteAfter ? null : { from: noteBefore, to: noteAfter },
+  };
+}
+
+/** True when a correction changes nothing (headcountChanges is empty). */
+export function headcountUnchanged(
+  before: HeadcountVersionState,
+  after: HeadcountVersionState,
+): boolean {
+  const changes = headcountChanges(before, after);
+  return (
+    changes.members.length === 0 &&
+    changes.guestsAdded.length === 0 &&
+    changes.guestsRemoved.length === 0 &&
+    changes.note === null
+  );
+}
+
 export const HEADCOUNT_PROBLEMS = [
   /** A member is listed twice. */
   "duplicate",

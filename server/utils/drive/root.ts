@@ -1,9 +1,14 @@
+import { ALL_ASSEMBLY_TYPES } from "~~/shared/constants/assemblyTypes";
 import {
+  cleanDriveFolderName,
   isDriveAssemblyFolderName,
   isDriveTypeFolderName,
+  parseDriveAssemblyFolderName,
 } from "~~/shared/utils/driveFolderName";
 import type { DriveApi, DriveFile } from "./client";
 import { DRIVE_FOLDER_MIME, DriveError } from "./client";
+import { isConvocationFolderName, isDocumentationFolderName } from "./plan";
+import { PROPERTY_ASSEMBLY, RETIRED_FOLDER_NAME } from "./sync";
 
 /**
  * The assembly's own folder in the shared drive, found or made inside its
@@ -49,6 +54,66 @@ export type DriveRootResult =
 
 const isLiveFolder = (file: DriveFile | null): file is DriveFile =>
   file !== null && !file.trashed && file.mimeType === DRIVE_FOLDER_MIME;
+
+/**
+ * Why a folder pasted for binding is not an assembly's own (`data.kind` of
+ * the 422 `drive_folder_not_assembly`):
+ * - `drive_root`: the shared drive itself (its id, or no parent at all);
+ * - `top_level`: any folder at the drive's top («01. AGO», «02. AGE»,
+ *   «03. AGET» or another): an assembly's sits at least one level down;
+ * - `platform_folder`: one carrying the copy's marks, which an assembly's
+ *   own folder never does («01»/«02» made by a bind, an item folder, a
+ *   «Retirados»);
+ * - `inner_folder`: a person's «01. Convocatoria(s)», «02. Documentación»
+ *   or «Retirados», a link pasted one level too deep; also, from the
+ *   database (assertFolderFree in service.ts), a bound assembly's «01» or
+ *   «02» or a folder its copy writes into (`drive_folders`, an adopted
+ *   «N. Título.» included, which carries no marks);
+ * - `other_assembly`: a name that says another assembly («YYYYMMDD NN
+ *   TYPE» with another number or an assembly's other type).
+ */
+export type DriveFolderRefusal =
+  | "drive_root"
+  | "top_level"
+  | "platform_folder"
+  | "inner_folder"
+  | "other_assembly";
+
+/**
+ * Null when the folder may be the assembly's own: its name, or a free one
+ * (a test folder, an unusual layout), anywhere below the drive's top. The
+ * type's folder is not required as parent: a pasted link is the way out of
+ * the usual layout.
+ */
+export function assemblyFolderRefusal(
+  folder: DriveFile,
+  sharedDriveId: string,
+  assembly: { number: number; type: string },
+): DriveFolderRefusal | null {
+  if (folder.id === sharedDriveId || folder.parents.length === 0) {
+    return "drive_root";
+  }
+  if (folder.parents.includes(sharedDriveId)) return "top_level";
+  if (folder.appProperties[PROPERTY_ASSEMBLY]) return "platform_folder";
+  if (
+    isConvocationFolderName(folder.name) ||
+    isDocumentationFolderName(folder.name) ||
+    cleanDriveFolderName(folder.name) === RETIRED_FOLDER_NAME
+  ) {
+    return "inner_folder";
+  }
+  // Only an assembly's type makes it another assembly's: «20261119 80
+  // Ordinaria ULE» is a free name.
+  const named = parseDriveAssemblyFolderName(folder.name);
+  if (
+    named &&
+    (ALL_ASSEMBLY_TYPES as readonly string[]).includes(named.type) &&
+    !isDriveAssemblyFolderName(folder.name, assembly)
+  ) {
+    return "other_assembly";
+  }
+  return null;
+}
 
 export async function findOrMakeAssemblyFolder(input: {
   api: DriveApi;

@@ -12,7 +12,9 @@ import {
 } from "~~/shared/constants/drive";
 import {
   DRIVE_FOLDER_AMBIGUOUS_REASON,
+  DRIVE_FOLDER_BOUND_REASON,
   DRIVE_FOLDER_NAME_INVALID_REASON,
+  DRIVE_FOLDER_NOT_ASSEMBLY_REASON,
   DRIVE_FOLDER_NOT_FOUND_REASON,
   DRIVE_FOLDER_OUTSIDE_REASON,
   DRIVE_FOLDER_PENDING_REASON,
@@ -31,6 +33,8 @@ import type {
  * - `unbound`: no folder yet;
  * - `failing`: the last syncs failed (failures in a row);
  * - `draft`: bound, but a draft publishes nothing, so nothing is copied;
+ * - `draftRetired`: back in draft after a sync ran (`lastAttemptAt`): what
+ *   was copied goes to «Retirados» until it is convened again;
  * - `first`: bound, its first copy still to finish;
  * - `synced`: the last sync finished (`syncedAt`), whatever changed since.
  * Null without the server's Drive account: nothing is said.
@@ -39,20 +43,21 @@ export type DriveLineState =
   | "unbound"
   | "failing"
   | "draft"
+  | "draftRetired"
   | "first"
   | "synced";
 
 export function driveLineState(
   drive: Pick<
     AssemblyDriveDto,
-    "configured" | "bound" | "failures" | "syncedAt"
+    "configured" | "bound" | "failures" | "syncedAt" | "lastAttemptAt"
   >,
   status: AssemblyStatus,
 ): DriveLineState | null {
   if (!drive.configured) return null;
   if (!drive.bound) return "unbound";
   if (drive.failures > 0) return "failing";
-  if (status === "draft") return "draft";
+  if (status === "draft") return drive.lastAttemptAt ? "draftRetired" : "draft";
   if (!drive.syncedAt) return "first";
   return "synced";
 }
@@ -64,7 +69,7 @@ export function driveLineState(
 export function driveLineOnOverview(
   drive: Pick<
     AssemblyDriveDto,
-    "configured" | "bound" | "failures" | "syncedAt"
+    "configured" | "bound" | "failures" | "syncedAt" | "lastAttemptAt"
   >,
   status: AssemblyStatus,
 ): boolean {
@@ -97,11 +102,6 @@ export function driveFailureKey(code: string | null | undefined): string {
   return `assembly.drive.failure.${known}`;
 }
 
-/**
- * The sentence of a refused bind, unbind, sync or preview whose reason the
- * catalog leaves to this panel; null for any other, which `notifyError`
- * words.
- */
 /** Failures that trying again later does not mend. */
 const LASTING_FAILURES = new Set<string>([
   "unauthorized",
@@ -111,6 +111,37 @@ const LASTING_FAILURES = new Set<string>([
   "folder_missing",
 ]);
 
+/**
+ * The assembly bound to a folder a 409 `drive_folder_bound` names
+ * (`data.holder`), or null when it does not (gone since, or an older
+ * server).
+ */
+function folderHolder(data: unknown): { number: number; type: string } | null {
+  const holder =
+    data && typeof data === "object"
+      ? (data as { holder?: unknown }).holder
+      : null;
+  if (!holder || typeof holder !== "object") return null;
+  const { number, type } = holder as { number?: unknown; type?: unknown };
+  return typeof number === "number" && typeof type === "string"
+    ? { number, type }
+    : null;
+}
+
+/** The parameters of driveRequestErrorKey's sentence: the holder of a bound folder. */
+export function driveRequestErrorParams(payload: {
+  reason: string | null;
+  data: unknown;
+}): Record<string, string | number> {
+  if (payload.reason !== DRIVE_FOLDER_BOUND_REASON) return {};
+  return folderHolder(payload.data) ?? {};
+}
+
+/**
+ * The sentence of a refused bind, unbind, sync or preview whose reason the
+ * catalog leaves to this panel; null for any other, which `notifyError`
+ * words. Its parameters come from driveRequestErrorParams.
+ */
 export function driveRequestErrorKey(payload: {
   reason: string | null;
   data: unknown;
@@ -130,6 +161,13 @@ export function driveRequestErrorKey(payload: {
       return "assembly.drive.request.folderNameInvalid";
     case DRIVE_FOLDER_PENDING_REASON:
       return "assembly.drive.request.folderPending";
+    // One sentence whatever `data.kind` says: the fix is the same link.
+    case DRIVE_FOLDER_NOT_ASSEMBLY_REASON:
+      return "assembly.drive.request.folderNotAssembly";
+    case DRIVE_FOLDER_BOUND_REASON:
+      return folderHolder(payload.data)
+        ? "assembly.drive.request.folderBoundBy"
+        : "assembly.drive.request.folderBound";
     case DRIVE_UNAVAILABLE_REASON: {
       const code =
         payload.data && typeof payload.data === "object"

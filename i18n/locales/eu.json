@@ -106,6 +106,10 @@
       "voteUnanimityRefused": "Puntu baten baiespenezko bozketa edo dokumentu baten azken bozketa bakarrik marka daiteke aho batez onartutzat.",
       "itemIsContainer": "Puntu honetan kideek aurkezten dituzte dokumentuak: bakoitza bere azpipuntuan bozkatzen da.",
       "itemTakesNoVote": "Puntu honetan ezin da orain bozketa propiorik egin.",
+      "itemVoteChanged": "Bitartean, puntu honen beste bozketa bat erregistratu da. Berrikusi ezazu hau erregistratu aurretik.",
+      "signingPreparedMismatch": "PDF hau ez da sinatzeko prestatutakoa: deskargatu prestatutako azkena, sinatu aldatu gabe eta igo berriro.",
+      "signingUnsigned": "PDFak ez darama sinadura digitalik.",
+      "driveCopyPending": "Drive-ko kopiak batzar honen dokumentuak erretiratu behar ditu oraindik, eta dagoeneko eskatu zaio. Saiatu berriro minutu batzuk barru edo aukeratu «Utzi kopiatzeari» «Drive-ko kopia» atalean.",
       "amendmentDecided": "Zuzenketa hau erabakita dago jada.",
       "amendmentNotValidated": "Idazkaritzak oraindik ez du zuzenketa hau balioztatu.",
       "amendmentAdmissionPending": "Zuzenketa hau epez kanpo iritsi zen, eta batzarrak oraindik ez du erabaki aztertuko den ala ez.",
@@ -703,6 +707,7 @@
         "unbound": "Drive karpetarik gabe: dokumentazioa ez da kopiatzen",
         "failing": "Drive-ko kopiak huts egin zuen {when}",
         "draft": "Drive-ko kopia: batzarrerako deia egitean hasiko da",
+        "draftRetired": "Drive-ko kopia: kopiatutakoa «Retirados» karpetara doa batzarrerako deia berriro egin arte",
         "first": "Drive-ko kopia: lehen kopia prestatzen",
         "synced": "Drive-ko kopia eguneratuta {when}"
       },
@@ -742,6 +747,9 @@
         "folderAmbiguous": "Batzar honek karpeta bat baino gehiago ditu Driven. Itsatsi erabiltzen denaren esteka.",
         "folderNameInvalid": "Izenak batzarraren data, zenbakia eta motarekin hasi behar du.",
         "folderPending": "Karpeta hau sortzeko eskatu da duela une bat, eta Googlek ez du oraindik erakusten. Itxaron minutu batzuk eta saiatu berriro: eginda badago, hori erabiliko da.",
+        "folderNotAssembly": "Karpeta hori ez da batzar honena. Itsatsi bere karpetaren esteka, «01. AGO», «02. AGE» edo «03. AGET» barruan dagoena.",
+        "folderBound": "Karpeta hori plataformako beste batzar batena da jada.",
+        "folderBoundBy": "Karpeta hori {number} zenbakia duen {type} batzarrarena da jada. Hemen erabiltzeko, aukeratu «Utzi kopiatzeari» batzar horren «Drive-ko kopia» atalean.",
         "retryLater": "Google Drivek ez du espero bezala erantzun. Saiatu berriro minutu batzuk barru."
       },
       "failure": {
@@ -1161,6 +1169,8 @@
       "signed": "Sinatzen da",
       "signedDescription": "Sinatzeko PDF bat sortzen da, aurkezten duenaren sinadurarekin (akta batean, Idazkaritza Exekutiboarenarekin).",
       "fileNotSigned": "PDF dokumentuak ez dira sinatzen.",
+      "voidsSignature": "Dokumentua sinatuta dago: aldaketa hau gordetzean, sinatutako PDFa kendu egingo da, eta berriro sinatu beharko da.",
+      "dropsSignature": "Dokumentua sinatuta dago: gordetzean, sinatutako PDFa kendu egingo da, eta ez da gehiago sinatuko.",
       "majority": "Behar den gehiengoa",
       "windowOverride": "Zuzenketa-epe propioa",
       "windowOverrideDescription": "Aktibatzen ez bada, batzarraren egutegia aplikatzen da.",
@@ -3463,12 +3473,17 @@
           "formCorrection": "Akta berriro sinatu behar da: haren testua zuzendu da.",
           "finalVoteAnnulled": "Akta berriro sinatu behar da: haren azken bozketa baliogabetu da.",
           "unanimityChanged": "Akta berriro sinatu behar da: haren azken bozketaren ahobatasuna aldatu da.",
+          "recordRegenerated": "Akta berriro sinatu behar da: zuzenketekin berriro sortu da.",
+          "signerChanged": "Akta berriro sinatu behar da: nork sinatzen duen aldatu da.",
+          "kindChanged": "Akta berriro sinatu behar da: haren mota aldatu da.",
           "other": "Akta berriro sinatu behar da: sinatutako PDFa kendu da."
         },
         "signAgainDocument": {
           "formCorrection": "Dokumentua berriro sinatu behar da: haren testua zuzendu da.",
           "finalVoteAnnulled": "Dokumentua berriro sinatu behar da: haren azken bozketa baliogabetu da.",
           "unanimityChanged": "Dokumentua berriro sinatu behar da: haren azken bozketaren ahobatasuna aldatu da.",
+          "signerChanged": "Dokumentua berriro sinatu behar da: nork sinatzen duen aldatu da.",
+          "kindChanged": "Dokumentua berriro sinatu behar da: haren mota aldatu da.",
           "other": "Dokumentua berriro sinatu behar da: sinatutako PDFa kendu da."
         }
       },
@@ -5069,7 +5084,29 @@
       },
       "attending": "Ez dago sektorialik ez gonbidaturik aretoan | Sektorial edo gonbidatu 1 aretoan, botorik gabe | {count} sektorial edo gonbidatu aretoan, botorik gabe",
       "requiredDay": "Quoruma: {required} · Zenbaketa: {moment}",
-      "correctTitleDay": "Zuzendu zenbaketa ({moment})"
+      "correctTitleDay": "Zuzendu zenbaketa ({moment})",
+      "history": {
+        "corrected": "Zuzenduta: {time}",
+        "correctedDay": "Zuzenduta: {moment}",
+        "open": "Ikusi aldaketak",
+        "title": "Zenbaketaren aldaketak ({time})",
+        "titleDay": "Zenbaketaren aldaketak ({moment})",
+        "original": "Zenbaketa: {time} · {name}",
+        "originalDay": "Zenbaketa ({moment}) · {name}",
+        "absent": "Ez zegoen",
+        "present": "Aretoan",
+        "delegated": "{member}(r)i delegatzen dio",
+        "member": "{member}: {from} → {to}",
+        "guestAdded": "{name}: aretoan dagoela markatu da",
+        "guestRemoved": "{name}: aretotik kendu da",
+        "note": "Oharra: «{from}» → «{to}»",
+        "figures": "{from} → {to}",
+        "untracked": "Zenbaketa hau plataformak aldaketak gorde baino lehen zuzendu zen: nola geratu zen bakarrik dakigu.",
+        "untrackedBefore": "Lehenago, zenbaketa hau zuzenduta zegoen plataformak aldaketak gorde gabe: ez dakigu nolakoa zen egin zenean.",
+        "loading": "Aldaketak kargatzen",
+        "loadError": "Ezin izan dira zenbaketaren aldaketak kargatu",
+        "empty": "Zenbaketa hau ez da zuzendu."
+      }
     },
     "transactionalOver": {
       "line": "Zuzenketa honi buruzko transakzio-zuzenketa bat dago abian: {list}. | Zuzenketa honi buruzko transakzio-zuzenketak daude abian: {list}.",
@@ -5096,6 +5133,11 @@
       "voidConfirm": "Baliogabetu bozketa",
       "markUnanimous": "Markatu ahobatasuna",
       "unmarkUnanimous": "Kendu ahobatasuna",
+      "changed": {
+        "title": "Puntu honek badu beste bozketa bat",
+        "description": "Inprimaki hau irekita zenuen bitartean erregistratu da. Egiaztatu ez dela bozketa bera erregistratu aurretik.",
+        "acknowledge": "Erregistratu hau ere"
+      },
       "status": {
         "approved": "Onartuta",
         "rejected": "Baztertuta",
@@ -5129,6 +5171,8 @@
       "tieTitle": "Berdinketa aukeren artean",
       "shortTitle": "Aukera batek ere ez du gehiengoa lortzen",
       "undecidedDescription": "Erabaki zer egin: zuzenketa guztiak baztertu, bozketa errepikatu edo erabaki gabe utzi.",
+      "presentFixed": "Bertan daudenak aldatzeko, zuzendu zenbaketa.",
+      "noHeadcount": "Oraindik ez dago zenbaketarik: egin bat bozkatu aurretik, gehiengoa bertan daudenen gainean kontatzeko.",
       "repeat": "Errepikatu bozketa",
       "noEffect": "Utzi erabaki gabe",
       "rejectAll": "Baztertu guztiak",
@@ -5984,6 +6028,7 @@
     "notReadyTitle": "Aretoa ez dago prestatuta oraindik",
     "notReadyDescription": "Norbaitek mahaiak kokatzen dituenean, hemen ikusiko da nor non esertzen den.",
     "more": "Gehiago",
+    "photosRemoved": "Bertaratuen argazkiak batzarra itxi eta {days} egunera ezabatu ziren ({date}).",
     "counts": {
       "people": "{count} pertsona | {count} pertsona",
       "seated": "{count} eserita | {count} eserita",
@@ -7451,6 +7496,7 @@
       "seating_person_updated": "Aretoko pertsona aldatuta",
       "seating_person_deleted": "Pertsona aretotik kenduta",
       "seating_source_changed": "Aretoak izena emandakoak zein batzarretatik irakurtzen dituen aldatuta",
+      "seating_photos_removed": "Aretoko bertaratuen argazkiak ezabatuta",
       "document_created": "Dokumentua sortuta",
       "document_updated": "Dokumentuaren datuak aldatuta",
       "document_status_changed": "Dokumentuaren egoera aldatuta",
@@ -7614,7 +7660,7 @@
       "document_signing_prepared": "Akta sinatzeko prestatuta",
       "document_signed": "Sinatutako akta argitaratuta",
       "document_signature_removed": "Sinatutako akta erretiratuta",
-      "document_signature_voided": "Aktaren sinadura erretiratuta, haren testua edo onarpena aldatu delako"
+      "document_signature_voided": "Sinatutako PDFa kenduta, dokumentuan aldaketa bat egin delako"
     },
     "changes": {
       "milestoneNote": "«{milestone}» mugarriaren oharra",

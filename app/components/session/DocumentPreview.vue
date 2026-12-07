@@ -7,11 +7,15 @@ import type {
   DocumentDto,
   LivePoint,
   LivePointerEvent,
+  LiveScrollBody,
 } from "~~/shared/types/api";
+import { LIVE_POINTER_MAX_EVENTS } from "~~/shared/utils/schemas/assembly";
+import { latestSender } from "~/utils/latestSender";
 import { useApi } from "~/composables/api/useApi";
 import {
   EMPTY_POINTER_STATE,
   applyPointerEvents,
+  queuePointerEvent,
   type PointerState,
 } from "~/composables/session/pointerState";
 import { usePointerFade } from "~/composables/session/usePointerFade";
@@ -38,10 +42,13 @@ import { spanOfRange } from "~/utils/textSpan";
  * - where the Mesa has it in view is where the projection shows it: each
  *   scroll of the column sends the block or page at the top of the view
  *   (below the debate bar stuck over it, `[data-sticky-now]`) to POST
- *   .../live-scroll, at most every SEND_MS, the last one always;
+ *   .../live-scroll, at most every SEND_MS, the last one always, one POST
+ *   in flight and the newest position waiting (latestSender), so a slow
+ *   one never lands after a newer one;
  * - «Puntero» turns the mouse into a pointer the projection shows: moves,
  *   clicks (ripples) and strokes drawn by dragging, each placed on its
- *   block or page (pointAt), sent to POST .../live-pointer in batches.
+ *   block or page (pointAt), sent to POST .../live-pointer in batches, one
+ *   in flight, the events meanwhile queued for the next.
  *   Strokes fade a few seconds after they end unless «Fijar trazos» is on;
  *   «Borrar» clears them. This preview draws the same (SessionPointerLayer).
  *   On a text, «Seleccionar texto» instead lets the Mesa select words as
@@ -101,6 +108,11 @@ const assemblyUrl = computed(() => {
 let scroller: HTMLElement | null = null;
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 let lastScrollSent = 0;
+/** One POST in flight, the newest position waiting (latestSender). */
+const pushScroll = latestSender(
+  (value: { url: string; body: LiveScrollBody }) =>
+    api.send(`${value.url}/live-scroll`, { method: "POST", body: value.body }),
+);
 
 /** The top of what the Mesa sees: the column's, below the debate bar. */
 function viewTop(): number {
@@ -121,12 +133,7 @@ function sendScroll(): void {
   const anchor = readViewAnchor(scope, kind.value, viewTop());
   if (!anchor) return;
   lastScrollSent = Date.now();
-  void api
-    .send(`${url}/live-scroll`, {
-      method: "POST",
-      body: { documentId: props.document.id, anchor },
-    })
-    .catch(() => undefined);
+  pushScroll({ url, body: { documentId: props.document.id, anchor } });
 }
 function onScroll(): void {
   if (!follows.value || scrollTimer) return;
@@ -169,20 +176,36 @@ const pinned = computed({
 });
 const pointerState = shallowRef<PointerState>(EMPTY_POINTER_STATE);
 
+/** Events not sent yet; a batch in flight is no longer in it. */
 let queue: LivePointerEvent[] = [];
 let pointerTimer: ReturnType<typeof setTimeout> | undefined;
+/** A batch is in flight: the next waits for it, so batches never cross. */
+let pointerSending = false;
+let disposed = false;
 function flushPointer(): void {
   pointerTimer = undefined;
+  if (pointerSending) return;
   const url = assemblyUrl.value;
-  const events = queue;
-  queue = [];
-  if (!url || events.length === 0 || !follows.value) return;
-  void api
+  if (!url || queue.length === 0 || !follows.value) {
+    queue = [];
+    return;
+  }
+  // At most what the server takes; the rest goes next, never dropped (a
+  // stroke's end included).
+  const events = queue.splice(0, LIVE_POINTER_MAX_EVENTS);
+  pointerSending = true;
+  api
     .send(`${url}/live-pointer`, {
       method: "POST",
-      body: { documentId: props.document.id, events: events.slice(0, 60) },
+      body: { documentId: props.document.id, events },
     })
-    .catch(() => undefined);
+    .catch(() => undefined)
+    .finally(() => {
+      pointerSending = false;
+      if (!disposed && queue.length > 0 && !pointerTimer) {
+        pointerTimer = setTimeout(flushPointer, POINTER_SEND_MS);
+      }
+    });
 }
 
 /** Shows an event here and queues it for the projection. */
@@ -193,26 +216,16 @@ function emitPointer(event: LivePointerEvent): void {
     Date.now(),
   );
   // Moves only keep the latest; stroke pieces of one stroke merge.
-  const last = queue.at(-1);
-  if (event.type === "move" && last?.type === "move")
-    queue[queue.length - 1] = event;
-  else if (
-    event.type === "stroke" &&
-    last?.type === "stroke" &&
-    last.id === event.id &&
-    !last.end
-  ) {
-    queue[queue.length - 1] = {
-      ...event,
-      points: [...last.points, ...event.points].slice(-400),
-    };
-  } else queue.push(event);
+  queuePointerEvent(queue, event);
   if (!pointerTimer) pointerTimer = setTimeout(flushPointer, POINTER_SEND_MS);
 }
 
 // Fading on this screen too.
 usePointerFade(pointerState);
-onBeforeUnmount(() => clearTimeout(pointerTimer));
+onBeforeUnmount(() => {
+  disposed = true;
+  clearTimeout(pointerTimer);
+});
 
 let strokeSeq = 0;
 let drawing: {

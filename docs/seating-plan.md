@@ -9,8 +9,9 @@ of the design. The rules in force are in `AGENTS.md` («Seating»),
 covers the Intranet routes. Where they disagree with the sections below,
 they win.
 
-- **Phases.** Phases 1 to 6 are done. Phases 7, 9 and 10 are not built.
-  Phase 8 is reduced to the level of detail by zoom.
+- **Phases.** Phases 1 to 6 are done. Phases 7 and 9 are not built; of
+  phase 10 only the retention job is (2026-12-07, §6). Phase 8 is reduced
+  to the level of detail by zoom.
 - **Where the code departs from this plan.**
   - «Colocar» never drags, by decision (WCAG 2.5.7): pick in the tray or on
     a seat, then tap or Enter. So the dragging in §7 and in phase 8 is
@@ -24,17 +25,7 @@ they win.
   - SVG logos are rasterised in a separate process, GIF logos are accepted,
     and versions that fail for good are not queued again.
 - **What is left.**
-  1. **Retention of attendee photos (phase 10), high.** §6 promises that
-     cached photos go 30 days after the assembly closes, and
-     `AGENTS.md` says it is not built. The photos of the 80.ª AGO, the
-     first assembly with a seating plan, are due to go 30 days after it
-     closes. The job should:
-     - run daily, on the pattern of the image cleanup;
-     - delete only the `photo-*` files of plans whose assembly closed more
-       than 30 days ago, keeping logos and names;
-     - clear `photoFile`;
-     - keep the sync from fetching those photos again for that plan.
-  2. **Low priority**, in this order:
+  1. **Low priority**, in this order:
      - copying a room from another assembly and the print page (phase 9);
      - the level of detail by zoom in `Plan.vue` (phase 8);
      - free editing and other templates (phase 7);
@@ -354,14 +345,23 @@ it).
   serves an image the Intranet no longer gives.
 - `GET /api/assemblies/[assembly]/seating/images/[file]`: `requireSeatingReader`,
   file name pattern, `Cache-Control: private, max-age=31536000, immutable`
-  (the name carries the version), `nosniff`, `Content-Disposition: inline`.
+  for a logo (the name carries the version) and `private, max-age=86400`
+  for a photo (the retention deletes it), `nosniff`,
+  `Content-Disposition: inline`.
   Its own `rateLimiter` rule in `nuxt.config.ts` (the prefix inherits
   `false`), mirrored in `server/securityRules.test.ts`.
 - Same origin, so the CSP does not change, the token never reaches a browser
   and print includes the images.
-- **Retention:** a daily job removes the cached photos of attendees (not the
-  logos) 30 days after the assembly closes. Names stay with the plan as the
-  record of the room.
+- **Retention:** a daily job (`seating-photo-retention`, 04:30 Madrid,
+  `server/utils/seating/retention.ts`) removes the cached photos of
+  attendees (not the logos) 30 days after the assembly last closed (its
+  latest `assembly_status_changed` to `closed` while it is still closed,
+  else its `end_date`). It stamps the plan (`photos_removed_at`), after
+  which no photo of it is fetched, named or served again, even if the
+  assembly reopens; each run first clears again any photo a stamped plan
+  names (one the previous release fetched after a rollback) before it
+  deletes the files. Names and logos stay with the plan as the record of
+  the room.
 - The development server reads the production Intranet: real names and
   photos land in the local database and in `private/`, never in git.
 
@@ -569,7 +569,7 @@ before it.
 8. Dragging with the N-seat preview and swaps by dragging; level of detail by
    zoom.
 9. Print (A3 plan with index) and "Copiar la sala de otra asamblea".
-10. Retention job, presence notice, undo in Colocar.
+10. Retention job (built 2026-12-07), presence notice, undo in Colocar.
 
 ## Known limits
 

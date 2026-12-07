@@ -943,6 +943,7 @@ export const EVENT_PAYLOAD_KEYS: Record<EventType, readonly string[]> = {
   seating_person_updated: ["source", "fields", "needsSeat", "released"],
   seating_person_deleted: ["source", "released"],
   seating_source_changed: ["own"],
+  seating_photos_removed: ["photos"],
   speaking_turn_added: ["position", "limitSeconds", "priority"],
   speaking_turn_started: ["from", "to", "position", "renamed"],
   speaking_turn_finished: ["from", "to", "reason"],

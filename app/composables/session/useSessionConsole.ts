@@ -58,7 +58,10 @@ import {
   liveStateClearsOnly,
 } from "~~/shared/utils/sessionGate";
 import { errorPayload, useApi } from "../api/useApi";
-import { ITEM_HAS_VOTED_DOCUMENTS_REASON } from "~~/shared/constants/errorReasons";
+import {
+  ITEM_HAS_VOTED_DOCUMENTS_REASON,
+  ITEM_VOTE_CHANGED_REASON,
+} from "~~/shared/constants/errorReasons";
 import { useAlternativesVoteText } from "../vote/useAlternativesVoteText";
 import type {
   AlternativesTieResolution,
@@ -188,6 +191,11 @@ export type SessionItemVoteResult =
       ok: false;
       /** A tie the tie rule sends back to the vote: the dialog says so. */
       tie: boolean;
+      /**
+       * Another vote was recorded on the item since the dialog opened (409
+       * `item_vote_changed`, CON-8): the dialog says so, no toast.
+       */
+      changed?: boolean;
     };
 
 /** A document's amendments, tagged with the document they were fetched for. */
@@ -903,6 +911,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     resetOn: param,
   });
   const itemVotes = computed<VoteDto[]>(() => itemVotesDto.value?.votes ?? []);
+  /**
+   * The list has come at least once: only then does a vote dialog know
+   * which vote of its item it saw (CON-8); before, it checks nothing.
+   */
+  const itemVotesReady = computed(() => itemVotesDto.value != null);
 
   function refreshItemVotes(): Promise<void> {
     return itemVotesFetch.refresh();
@@ -1423,6 +1436,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         confirmIcon: "i-lucide-eye",
       });
       if (!confirmed) return false;
+      // Control lost while asking (its toast already said so): nothing goes
+      // on screen, so nothing is published; only this console's cursor moves.
+      if (!inControl.value) return debateAmendment(fresh);
       if (!(await publishAmendments([fresh.id]))) return false;
     } else if (moveHint) {
       const confirmed = await confirm({
@@ -1431,6 +1447,8 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         confirmLabel: t("session.debateConfirm.moveDebate"),
         confirmIcon: "i-lucide-radio",
       });
+      // Lost control meanwhile: debateAmendment (moveDebate) then moves only
+      // this console's cursor.
       if (!confirmed) return false;
     }
     return debateAmendment(byId.value.get(fresh.id) ?? fresh);
@@ -1851,7 +1869,6 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     abstentions: number;
     blank: number;
     invalid: number;
-    present: number | null;
     note: string | null;
     tieResolution?: AlternativesTieResolution;
     winnerOutcome?: AlternativesWinnerOutcome;
@@ -1875,7 +1892,8 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       ...(input.method === "secret"
         ? { blank: input.blank, invalid: input.invalid }
         : { abstentions: input.abstentions }),
-      present: input.present,
+      // No `present` (M-118): the server takes the roll call's voters or
+      // fills the latest count's figure under its lock, as for every vote.
       note: input.note,
       ...(input.tieResolution ? { tieResolution: input.tieResolution } : {}),
       ...(input.winnerOutcome ? { winnerOutcome: input.winnerOutcome } : {}),
@@ -3044,18 +3062,28 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
    * and asks the server to put it on screen. `itemId` is the item the dialog
    * opened on, never the item in debate now: the server projects it only
    * while that item is still in debate and stores it anyway (`projected`
-   * false, and the toast says so). A tie the tie rule repeats goes back to
-   * the dialog; an item that turned out to be voted through its documents,
-   * or any other refusal, is a toast.
+   * false, and the toast says so). `expectedLatestVoteId` is the item's
+   * newest vote the dialog saw (CON-8): another recorded since goes back to
+   * the dialog (`changed`) with the list read again. A tie the tie rule
+   * repeats goes back to the dialog too; an item that turned out to be voted
+   * through its documents, or any other refusal, is a toast.
    */
   async function recordItemVote(
     itemId: string,
-    input: { question: string; vote: VoteInput; election?: ElectionInput },
+    input: {
+      question: string;
+      vote: VoteInput;
+      election?: ElectionInput;
+      expectedLatestVoteId?: string | null;
+    },
   ): Promise<SessionItemVoteResult> {
     if (!requireInSession()) return { ok: false, tie: false };
     const body: ItemVoteBody = {
       question: input.question.trim(),
       vote: sessionCleanVote(input.vote),
+      ...(input.expectedLatestVoteId !== undefined
+        ? { expectedLatestVoteId: input.expectedLatestVoteId }
+        : {}),
       ...(input.election
         ? {
             election: {
@@ -3093,6 +3121,12 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     } catch (error) {
       if (sessionErrorData(error)?.tie === true)
         return { ok: false, tie: true };
+      if (errorPayload(error).reason === ITEM_VOTE_CHANGED_REASON) {
+        // The dialog says so in place (one notice, no toast) once the list
+        // shows the other vote.
+        await refreshItemVotes();
+        return { ok: false, tie: false, changed: true };
+      }
       if (errorPayload(error).reason === ITEM_HAS_VOTED_DOCUMENTS_REASON) {
         toast.add({
           id: `session-item-vote-documents-${itemId}`,
@@ -3332,6 +3366,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     voteHeadcount,
     // agenda item votes
     itemVotes,
+    itemVotesReady,
     refreshItemVotes,
     // how far the session has gone
     projectedDocumentIds,

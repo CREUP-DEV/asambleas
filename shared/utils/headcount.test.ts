@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import { INITIAL_CALENDAR_RULES } from "../constants/calendarRules";
 import {
   compareGuests,
+  headcountChanges,
+  headcountUnchanged,
   quorumRequired,
   rollCallOrder,
   tallyHeadcount,
   type AttendanceEntry,
+  type HeadcountVersionState,
 } from "./headcount";
 
 const eligible = new Set(["a", "b", "c", "d", "e"]);
@@ -202,5 +205,155 @@ describe("compareGuests", () => {
         .sort(compareGuests)
         .map((guest) => guest.name),
     ).toEqual(["Zoe", "Ana", "Álvaro"]);
+  });
+});
+
+describe("headcountChanges", () => {
+  const present = (memberId: string) => ({
+    memberId,
+    mark: "present" as const,
+    delegateMemberId: null,
+  });
+  const delegated = (memberId: string, delegateMemberId: string) => ({
+    memberId,
+    mark: "delegated" as const,
+    delegateMemberId,
+  });
+  const state = (
+    patch: Partial<HeadcountVersionState> = {},
+  ): HeadcountVersionState => ({
+    entries: [present("a"), present("b"), delegated("c", "a")],
+    guests: [
+      { userId: "u1", name: "Guest One" },
+      { userId: null, name: "Deleted" },
+    ],
+    note: "Start",
+    ...patch,
+  });
+
+  it("finds a member that arrives and one that leaves", () => {
+    const changes = headcountChanges(
+      state(),
+      state({ entries: [present("a"), delegated("c", "a"), present("d")] }),
+    );
+    expect(changes.members).toEqual([
+      {
+        memberId: "b",
+        from: { mark: "present", delegateMemberId: null },
+        to: null,
+      },
+      {
+        memberId: "d",
+        from: null,
+        to: { mark: "present", delegateMemberId: null },
+      },
+    ]);
+    expect(changes.guestsAdded).toEqual([]);
+    expect(changes.guestsRemoved).toEqual([]);
+    expect(changes.note).toBeNull();
+  });
+
+  it("finds a delegation given, swapped and taken back", () => {
+    const changes = headcountChanges(
+      state({ entries: [present("a"), present("b"), delegated("c", "a")] }),
+      state({
+        entries: [
+          delegated("a", "d"),
+          present("b"),
+          delegated("c", "b"),
+          present("d"),
+        ],
+      }),
+    );
+    expect(changes.members).toEqual([
+      {
+        memberId: "a",
+        from: { mark: "present", delegateMemberId: null },
+        to: { mark: "delegated", delegateMemberId: "d" },
+      },
+      {
+        memberId: "c",
+        from: { mark: "delegated", delegateMemberId: "a" },
+        to: { mark: "delegated", delegateMemberId: "b" },
+      },
+      {
+        memberId: "d",
+        from: null,
+        to: { mark: "present", delegateMemberId: null },
+      },
+    ]);
+    expect(
+      headcountChanges(
+        state(),
+        state({ entries: [present("a"), present("b"), present("c")] }),
+      ).members,
+    ).toEqual([
+      {
+        memberId: "c",
+        from: { mark: "delegated", delegateMemberId: "a" },
+        to: { mark: "present", delegateMemberId: null },
+      },
+    ]);
+  });
+
+  it("finds the guests marked and unmarked, a deleted account's by name", () => {
+    const changes = headcountChanges(
+      state(),
+      state({
+        guests: [
+          { userId: "u2", name: "Guest Two" },
+          { userId: null, name: "Deleted" },
+          { userId: null, name: "Other Deleted" },
+        ],
+      }),
+    );
+    expect(changes.guestsAdded).toEqual([
+      { userId: null, name: "Other Deleted" },
+      { userId: "u2", name: "Guest Two" },
+    ]);
+    expect(changes.guestsRemoved).toEqual([
+      { userId: "u1", name: "Guest One" },
+    ]);
+    expect(changes.members).toEqual([]);
+  });
+
+  it("finds a note changed, and reads an empty one as none", () => {
+    expect(
+      headcountChanges(state(), state({ note: "Second day" })).note,
+    ).toEqual({ from: "Start", to: "Second day" });
+    expect(
+      headcountChanges(state({ note: "" }), state({ note: null })).note,
+    ).toBeNull();
+  });
+
+  it("finds nothing in the same count listed in another order", () => {
+    const before = state();
+    const after = state({
+      entries: [delegated("c", "a"), present("b"), present("a")],
+      guests: [
+        { userId: null, name: "Deleted" },
+        // A guest keeps its account: a new name is no change.
+        { userId: "u1", name: "Guest One Renamed" },
+      ],
+    });
+    expect(headcountUnchanged(before, after)).toBe(true);
+    expect(headcountChanges(before, after)).toEqual({
+      members: [],
+      guestsAdded: [],
+      guestsRemoved: [],
+      note: null,
+    });
+    expect(headcountUnchanged(before, state({ note: "Other" }))).toBe(false);
+  });
+
+  it("ignores a delegate left on a member in the room", () => {
+    expect(
+      headcountUnchanged(
+        state({
+          entries: [{ memberId: "a", mark: "present", delegateMemberId: "b" }],
+        }),
+        state({ entries: [present("a")] }),
+      ),
+    ).toBe(true);
   });
 });

@@ -707,7 +707,12 @@ A count stores a snapshot: the asociados with a vote at that moment
 (`eligible`), those in the room, those delegated, the total (`present`) and
 the members needed for quorum (`required`). Later roster syncs or rule
 changes never rewrite a count; a correction keeps `eligible` and
-`required`.
+`required`. A correction that changes who was there, a delegation, a guest
+or the note keeps the version it replaces (`headcount_revisions`, with who
+corrected it and when; never who was there in an event). Only the Mesa's
+panel marks the count «Corregido a las …» with «Ver cambios»; the history
+(`GET .../headcounts/[headcount]/history`) is open to the Mesa and the
+Secretaría, the readers of «Asistencia»; the room never sees the mark.
 
 The quorum is data, part of each type's calendar rules (`quorum`, edited at
 `/admin/calendario`): one share of the asociados with a vote, "at least" or
@@ -1358,6 +1363,10 @@ An AGET, held online, has none. The plan and its phases are
   or another export, and never through the room view. Photos and logos are
   fetched by the server from the Intranet and served from this origin as
   small WebP files; one the Intranet no longer gives goes at the next sync.
+  The attendees' photos go 30 days after the assembly closed (a daily job)
+  and are never fetched again for that room, even if the assembly reopens;
+  the room says so in one muted line, the bubbles show initials, and the
+  logos and names stay as the record of the room.
 - Seat changes travel as batches compared seat by seat with what the editor
   saw; a layout that removes occupied seats asks first, and the answer
   covers only the people it named.

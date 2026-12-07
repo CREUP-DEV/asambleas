@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Block } from "~~/shared/types/content";
 import {
   commitFocusedField,
+  isTypingInField,
   sessionAlternativesCounted,
   sessionElectionCounted,
   sessionVoteCounted,
@@ -146,5 +147,25 @@ describe("commitFocusedField", () => {
   it("does nothing without a focused element", () => {
     expect(commitFocusedField(null)).toBeNull();
     expect(commitFocusedField(undefined)).toBeNull();
+  });
+});
+
+describe("isTypingInField", () => {
+  it("is a field typed in: an input, a textarea, a select or an editor", () => {
+    for (const tagName of ["INPUT", "textarea", "SELECT"]) {
+      expect(isTypingInField({ tagName })).toBe(true);
+    }
+    expect(isTypingInField({ tagName: "DIV", isContentEditable: true })).toBe(
+      true,
+    );
+  });
+
+  it("is not a button, the body, the dialog or nothing", () => {
+    for (const tagName of ["BUTTON", "BODY", "DIV"]) {
+      expect(isTypingInField({ tagName, isContentEditable: false })).toBe(
+        false,
+      );
+    }
+    expect(isTypingInField(null)).toBe(false);
   });
 });

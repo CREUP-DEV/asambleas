@@ -13,7 +13,6 @@ import { DriveError } from "./client";
 import { DriveSyncAborted } from "./sync";
 import {
   DRIVE_IGNORED_ENTITIES,
-  DRIVE_ITEM_FRESH_MINUTES,
   recordDriveFailure,
   runDriveSync,
 } from "./service";
@@ -28,16 +27,24 @@ import {
  *   sync, and it finds the pieces they changed being rendered by that
  *   build instead of asking for another. A session that never pauses that
  *   long is left to the hourly check.
+ * - A person's request («Sincronizar ahora», a bind, «Crear la carpeta»)
+ *   runs it now (requestDriveSyncNow): a job queued for later is brought
+ *   forward, never dropped.
  * - Every hour a check queues the assemblies whose copy may be behind: a
  *   change since the last sync that finished (the events table, so a
- *   restart or a lost notice loses nothing), a failure, the agenda turned
- *   final by its date (no event says so), never synced.
+ *   restart or a lost notice loses nothing), a failure, something asked of
+ *   Drive without an answer (a deferred item), the agenda turned final by
+ *   its date (no event says so), never synced (a draft only once it was
+ *   copied before: back in draft, its copy is retired).
  * - While the package still renders pieces the job copies what is there
- *   and comes back by itself; a piece the package failed to render is
- *   recorded as `package`, and asked for again with the hourly check.
+ *   and comes back by itself, carrying its count of waits onto a job
+ *   already queued; a piece the package failed to render is recorded as
+ *   `package`, and asked for again with the hourly check. It never comes
+ *   back by itself for a deferred item: the hourly check does.
  *
  * `stately` with the assembly as singletonKey: one sync per assembly
  * running and one waiting, which reads the latest state when it starts.
+ * A plain `send` while one is waiting is dropped (pg-boss answers null).
  */
 
 export const DRIVE_SYNC_QUEUE = "drive-sync";
@@ -68,7 +75,10 @@ type DriveSyncJobData = z.infer<typeof driveSyncJobSchema>;
 
 /**
  * Queues a sync of the assembly. Never throws: a sync that could not be
- * queued comes with the hourly check.
+ * queued comes with the hourly check (logged). A job of the assembly
+ * already queued (stately: pg-boss answers null) runs instead and keeps its
+ * start time; with `carry` (the job's own wait for the package) it takes
+ * this one's data, so the count of waits survives the collision.
  */
 export async function enqueueDriveSync(
   assemblyId: string,
@@ -77,27 +87,59 @@ export async function enqueueDriveSync(
     waits?: number;
     rootFolderId?: string;
     fingerprint?: string;
+    carry?: boolean;
     boss?: PgBoss;
   } = {},
 ): Promise<void> {
   if (!readDriveConfig()) return;
   try {
     const boss = options.boss ?? (await getExportQueue());
-    await boss.send(
-      DRIVE_SYNC_QUEUE,
-      {
-        assemblyId,
-        waits: options.waits ?? 0,
-        ...(options.rootFolderId ? { rootFolderId: options.rootFolderId } : {}),
-        ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
-      } satisfies DriveSyncJobData,
-      {
-        singletonKey: assemblyId,
-        startAfter: options.delaySeconds ?? 0,
-      },
-    );
+    const data = {
+      assemblyId,
+      waits: options.waits ?? 0,
+      ...(options.rootFolderId ? { rootFolderId: options.rootFolderId } : {}),
+      ...(options.fingerprint ? { fingerprint: options.fingerprint } : {}),
+    } satisfies DriveSyncJobData;
+    const id = await boss.send(DRIVE_SYNC_QUEUE, data, {
+      singletonKey: assemblyId,
+      startAfter: options.delaySeconds ?? 0,
+    });
+    // No startAfter: the queued job keeps when it runs.
+    if (!id && options.carry) {
+      await boss.update(DRIVE_SYNC_QUEUE, data, { singletonKey: assemblyId });
+    }
   } catch (error) {
     logError("drive.queue", errorSummary(error), { action: "enqueue" });
+  }
+}
+
+/**
+ * A person's request for a sync now («Sincronizar ahora», a bind, «Crear la
+ * carpeta»): pg-boss's `upsert` on the assembly's singletonKey with
+ * `startAfter: 0` (12.38 or later honours a 0 there; `send` drops it). A job
+ * already queued for later (a wait for the package, a retry's backoff) is
+ * brought forward and reset, never dropped: no waits, no binding or plan
+ * carried, since the job reads the latest state and a folder from before a
+ * rebind must not travel on. One running gets a second queued behind it
+ * (stately: one created, one active). False when nothing could be queued
+ * (logged), or without the configuration.
+ */
+export async function requestDriveSyncNow(
+  assemblyId: string,
+  options: { boss?: PgBoss } = {},
+): Promise<boolean> {
+  if (!readDriveConfig()) return false;
+  try {
+    const boss = options.boss ?? (await getExportQueue());
+    const result = await boss.upsert(
+      DRIVE_SYNC_QUEUE,
+      { assemblyId, waits: 0 } satisfies DriveSyncJobData,
+      { singletonKey: assemblyId, startAfter: 0 },
+    );
+    return result.inserted + result.updated > 0;
+  } catch (error) {
+    logError("drive.queue", errorSummary(error), { action: "request" });
+    return false;
   }
 }
 
@@ -142,7 +184,13 @@ export function stopDriveKicks(): void {
 
 // Hourly check --------------------------------------------------------------------
 
-/** The bound assemblies whose copy may be behind. */
+/**
+ * The bound assemblies whose copy may be behind. A draft no sync ran for
+ * has nothing in Drive to copy or retire: convening it emits the event
+ * that queues its first sync. One copied before is behind until its copy
+ * is retired (its events after syncedThrough), never only for having no
+ * syncedAt, which a retraction leaves as it was.
+ */
 export async function assembliesBehind(): Promise<string[]> {
   const ignoredList = sql.join(
     DRIVE_IGNORED_ENTITIES.map((entity) => sql`${entity}`),
@@ -151,7 +199,10 @@ export async function assembliesBehind(): Promise<string[]> {
   const rows = await db.execute<{ assembly_id: string }>(sql`
     select d.assembly_id
     from drive_assemblies d
-    where d.synced_at is null
+    join assemblies a on a.id = d.assembly_id
+    where not (a.status = 'draft' and d.last_attempt_at is null)
+    and (
+      (d.synced_at is null and a.status <> 'draft')
       or d.failures > 0
       or exists (
         select 1 from events e
@@ -174,6 +225,7 @@ export async function assembliesBehind(): Promise<string[]> {
           and m.at <= now()
           and m.at > d.synced_at
       )
+    )
   `);
   return rows.rows.map((row) => row.assembly_id);
 }
@@ -210,15 +262,13 @@ export async function processDriveSyncJob(
     throw error;
   }
   if (outcome.status === "done" && outcome.result.deferred.length > 0) {
-    // Something a sync before may have made without an answer: once
-    // Drive's search can show it, this comes back for it.
+    // Something a sync before may have made without an answer: the hourly
+    // check comes back for it (its intent, and syncedThrough left behind).
+    // Never a job queued for later here, which would swallow every change
+    // queued meanwhile (stately).
     logInfo("drive.sync", {
       assemblyId: data.assemblyId,
       deferred: outcome.result.deferred.length,
-    });
-    await enqueueDriveSync(data.assemblyId, {
-      boss,
-      delaySeconds: (DRIVE_ITEM_FRESH_MINUTES + 1) * 60,
     });
     return;
   }
@@ -240,12 +290,15 @@ export async function processDriveSyncJob(
       });
       return;
     }
+    // A job already queued (a change, the hourly check, a request) runs
+    // when it was due, with this count of waits.
     await enqueueDriveSync(data.assemblyId, {
       boss,
       delaySeconds: PACKAGE_WAIT_SECONDS,
       waits: samePlan ? waits + 1 : waits,
       rootFolderId: outcome.rootFolderId,
       fingerprint: outcome.fingerprint,
+      carry: true,
     });
   }
 }

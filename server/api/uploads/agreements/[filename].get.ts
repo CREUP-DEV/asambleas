@@ -24,7 +24,10 @@ import {
 } from "../../../utils/core/fileValidators";
 import { getUploadDir } from "../../../utils/core/uploadPaths";
 import { requireActor } from "../../../utils/domain/actor";
-import { AGREEMENTS_URL_PREFIX } from "../../../utils/domain/agreementsSignedFile";
+import {
+  AGREEMENTS_URL_PREFIX,
+  hasSigning,
+} from "../../../utils/domain/agreementsSignedFile";
 import { signedTextVersionId } from "../../../utils/domain/signedText";
 import {
   cleanFileName,
@@ -66,6 +69,8 @@ export default defineEventHandler(async (event) => {
       id: documents.id,
       status: documents.status,
       format: documents.format,
+      generated: documents.generated,
+      signed: documents.signed,
       proponentMemberId: documents.proponentMemberId,
       submittedByUserId: documents.submittedByUserId,
       consolidatedVersionId: documents.consolidatedVersionId,
@@ -86,8 +91,11 @@ export default defineEventHandler(async (event) => {
     )
     .limit(1);
 
+  // A document no longer signed never serves a signed PDF left from before
+  // (updateDocument voids it since 2026-12-06).
   if (
     !row ||
+    !hasSigning(row) ||
     row.signedVersionId !== signedTextVersionId(row) ||
     !canSeeAssembly(actor, { status: row.assemblyStatus }) ||
     !canSeeDocument(actor, (await withCoProponentIds([row]))[0]!)

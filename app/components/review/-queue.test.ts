@@ -78,6 +78,7 @@ function amendment(
       validate: reviewState === "pending_validation",
       publish: reviewState === "validated",
       unvalidate: false,
+      revise: false,
     },
     ...overrides,
   };

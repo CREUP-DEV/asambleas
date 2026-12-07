@@ -11,6 +11,7 @@ import {
   documentCreateSchema,
   documentUpdateSchema,
 } from "./document";
+import { itemVoteBodySchema } from "./vote";
 
 /**
  * z.object drops keys it does not know, so a field missing from a schema
@@ -162,6 +163,33 @@ describe("amendment correction body", () => {
         note: "",
         updatedAt: at,
         correctable: true,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("item vote body", () => {
+  const recorded = {
+    question: "Ratificación de la Mesa",
+    vote: { method: "assent" },
+  };
+
+  it("keeps the vote its form saw, null for none, and lets it out (CON-8)", () => {
+    expect(
+      itemVoteBodySchema.parse({ ...recorded, expectedLatestVoteId: id(1) })
+        .expectedLatestVoteId,
+    ).toBe(id(1));
+    expect(
+      itemVoteBodySchema.parse({ ...recorded, expectedLatestVoteId: null })
+        .expectedLatestVoteId,
+    ).toBeNull();
+    expect(itemVoteBodySchema.parse(recorded)).not.toHaveProperty(
+      "expectedLatestVoteId",
+    );
+    expect(
+      itemVoteBodySchema.safeParse({
+        ...recorded,
+        expectedLatestVoteId: "not an id",
       }).success,
     ).toBe(false);
   });

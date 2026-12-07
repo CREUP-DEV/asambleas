@@ -5,6 +5,7 @@ import {
   driveFolderDay,
   isDriveAssemblyFolderName,
   isDriveTypeFolderName,
+  parseDriveAssemblyFolderName,
 } from "./driveFolderName";
 
 describe("driveFolderDay", () => {
@@ -107,6 +108,27 @@ describe("isDriveAssemblyFolderName", () => {
         type: "AGET",
       }),
     ).toBe(true);
+  });
+});
+
+describe("parseDriveAssemblyFolderName", () => {
+  it("reads the day, the number and the type, whatever follows", () => {
+    expect(parseDriveAssemblyFolderName("20261119 80 AGO ULE")).toEqual({
+      day: "20261119",
+      number: 80,
+      type: "AGO",
+    });
+    expect(parseDriveAssemblyFolderName("20261014 33 aget")).toEqual({
+      day: "20261014",
+      number: 33,
+      type: "AGET",
+    });
+  });
+
+  it("answers null for a name that is no assembly's", () => {
+    expect(parseDriveAssemblyFolderName("Pruebas plataforma")).toBe(null);
+    expect(parseDriveAssemblyFolderName("01. AGO")).toBe(null);
+    expect(parseDriveAssemblyFolderName("80 AGO ULE")).toBe(null);
   });
 });
 

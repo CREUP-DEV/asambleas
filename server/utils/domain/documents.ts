@@ -68,12 +68,15 @@ import { recordEvent } from "./events";
 import {
   hasSigning,
   canSignDocument,
+  discardSigning,
   isSignedDocument,
   loadDocumentSigning,
   loadSignedRecordFile,
   removeAllSigningFiles,
   voidSigning,
+  type SigningFiles,
 } from "./agreementsSignedFile";
+import { signingChange } from "~~/shared/utils/signingChange";
 import { assertSessionOpen } from "./sessionOpen";
 import { stampDebateStarted } from "./positionsPublication";
 import { applyOnScreenMarks } from "./sessionProgress";
@@ -1781,7 +1784,7 @@ export async function updateDocument(
       body.agendaItemId !== ctx.document.agendaItemId) ||
     (body.title !== undefined && body.title !== ctx.document.title);
 
-  await db.transaction(async (tx) => {
+  const voided = await db.transaction(async (tx) => {
     // Agenda writes take the assembly before the document ("Row locks"), as
     // the agenda endpoints do, so the two serialize: an agenda delete then
     // finds the document under its new item and takes it into account, or
@@ -1796,7 +1799,7 @@ export async function updateDocument(
     requireDocumentEditor(actor, current);
 
     let changed = changedFields(current, body);
-    if (changed.length === 0) return;
+    if (changed.length === 0) return null;
     // The row changed since it was resolved in a way the optimistic lock
     // did not catch: never write the agenda without the assembly lock.
     if (
@@ -1871,7 +1874,7 @@ export async function updateDocument(
         // submissions, picking it moves the document up to it, and the
         // sub-item goes as after any move away.
         changed = changed.filter((key) => key !== "agendaItemId");
-        if (changed.length === 0) return;
+        if (changed.length === 0) return null;
       } else {
         if (target.acceptsSubmissions) {
           newItem = await insertAutoItem(tx, {
@@ -2058,6 +2061,41 @@ export async function updateDocument(
     }
 
     await tx.update(documents).set(patch).where(eq(documents.id, current.id));
+    // Who signs it, its kind or whether it is signed changed: the signing
+    // goes, and whoever signs it now is told (user's decision of
+    // 2026-12-06, signingChange). The acta de acuerdos signs on its own
+    // page whatever its fields say.
+    let dropped: SigningFiles | null = null;
+    if (current.generated === null) {
+      const signs = (signed: boolean, documentFormat: string) =>
+        signed && documentFormat === "structured";
+      const before = {
+        kind: current.kind,
+        proponentMemberId: current.proponentMemberId,
+        signed: signs(current.signed, current.format),
+      };
+      const after = {
+        kind: patch.kind ?? current.kind,
+        proponentMemberId:
+          patch.proponentMemberId !== undefined
+            ? patch.proponentMemberId
+            : current.proponentMemberId,
+        signed: signs(patch.signed ?? current.signed, format),
+      };
+      const reason = signingChange(before, after);
+      if (reason) {
+        dropped = await voidSigning(
+          tx,
+          { assemblyId: assembly.id, documentId: current.id },
+          actor,
+          reason,
+        );
+      } else if (!before.signed && after.signed) {
+        // A signing left from when it stopped being signed (before
+        // 2026-12-06) never comes back with it.
+        dropped = await discardSigning(tx, current.id);
+      }
+    }
     if (presenters) {
       await saveCoProponents(tx, current.id, presenters.coProponentMemberIds);
     }
@@ -2166,7 +2204,9 @@ export async function updateDocument(
         actor,
       });
     }
+    return dropped;
   });
+  await removeAllSigningFiles([voided]);
 
   return loadDocumentDto(assembly, ctx.document.id, actor);
 }
@@ -2757,6 +2797,11 @@ type LivePointer = LivePointerFields;
  * unanimity, itemVotes.ts) is locked NO KEY UPDATE after the assembly and
  * the document it decides (FOR SHARE, the documents of an agenda item in id
  * order), and before live_state.
+ *
+ * recordItemVote (itemVotes.ts) takes a transaction advisory lock per agenda
+ * item (`item_vote:<id>`, lockItemVotes) right after the assembly's share
+ * lock and before the item's documents, so two recordings of one item take
+ * turns (CON-8); nothing else takes it.
  *
  * Explicit locks are NO KEY UPDATE or FOR SHARE, never FOR UPDATE, except on
  * a row the transaction deletes (deleteDocument, and the agenda delete, which

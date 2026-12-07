@@ -16,7 +16,11 @@ import {
   type DriveUpload,
 } from "./client";
 import { readDriveConfig } from "./config";
-import { findOrMakeAssemblyFolder, type DriveRootStore } from "./root";
+import {
+  assemblyFolderRefusal,
+  findOrMakeAssemblyFolder,
+  type DriveRootStore,
+} from "./root";
 import { driveFolderUrl, parseDriveFolderId } from "./link";
 import {
   CONVOCATION_FOLDER,
@@ -1186,6 +1190,74 @@ describe("syncDrive", () => {
     expect((await run(drivePlan())).operations).toEqual([]);
   });
 
+  it("retires the whole copy with an empty plan (back in draft), and brings the same files back", async () => {
+    const { api, root, convocation, documentation, store, run } = setup();
+    const theirs = api.folder(
+      "1. Aprobacion de resoluciones",
+      documentation.id,
+    );
+    await run(drivePlan());
+    const ours = () =>
+      new Map(
+        [...api.files.values()]
+          .filter((file) => file.appProperties[PROPERTY_SLOT])
+          .filter(
+            (file) =>
+              !file.appProperties[PROPERTY_SLOT]!.startsWith("retired:"),
+          )
+          .map((file) => [file.id, file.appProperties[PROPERTY_SLOT]!]),
+      );
+    const before = ours();
+    const placed = api.tree(root.id);
+
+    const retired = await run({ folders: [], files: [] });
+    // The only folders made are the three «Retirados».
+    expect(retired.summary).toMatchObject({
+      created: 0,
+      foldersCreated: 3,
+      retired: 2,
+      foldersRetired: 2,
+    });
+    expect(api.tree(root.id)).toEqual([
+      "01. Convocatorias/",
+      `  ${RETIRED_FOLDER_NAME}/`,
+      "    80AGO_Convocatoria_202611.pdf",
+      "    80AGO_ODD_202611.pdf",
+      "02. Documentación/",
+      // A person's folder stays where it is, with what the platform put in
+      // it in a «Retirados» of its own.
+      "  1. Aprobacion de resoluciones/",
+      `    ${RETIRED_FOLDER_NAME}/`,
+      `      ${RETIRED_ITEM_FOLDER_NAME}/`,
+      "        80AGO_RES_4_Resolución_sobre_becas.docx",
+      "        80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "        Enmiendas/",
+      "          1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+      `  ${RETIRED_FOLDER_NAME}/`,
+      `    ${RETIRED_ITEM_FOLDER_NAME}/`,
+    ]);
+    // «01» and «02» are the bind's: never moved.
+    expect(api.files.get(convocation.id)!.parents).toEqual([root.id]);
+    expect(api.files.get(documentation.id)!.parents).toEqual([root.id]);
+    expect(api.files.get(theirs.id)!.parents).toEqual([documentation.id]);
+    expect(store.bindings.size).toBe(0);
+    expect((await run({ folders: [], files: [] })).operations).toEqual([]);
+
+    // Convened again: the same files and folders, back in place.
+    api.calls = [];
+    const back = await run(drivePlan());
+    expect(back.summary).toMatchObject({ created: 0, foldersCreated: 0 });
+    expect(api.calls.filter((call) => /^(upload|mkdir):/.test(call))).toEqual(
+      [],
+    );
+    expect(ours()).toEqual(before);
+    expect(
+      api
+        .tree(root.id)
+        .filter((line) => !line.trim().startsWith(RETIRED_FOLDER_NAME)),
+    ).toEqual(placed);
+  });
+
   it("shows in a dry run the files it would move into a folder still to make", async () => {
     const { api, run } = setup();
     await run(drivePlan());
@@ -2280,6 +2352,78 @@ describe("findOrMakeAssemblyFolder", () => {
       store: api,
     });
     expect(result).toEqual({ kind: "found", folderId: made.id, name });
+  });
+});
+
+describe("assemblyFolderRefusal", () => {
+  const ago80 = { number: 80, type: "AGO" };
+  const folder = (
+    name: string,
+    parents: string[] = ["ago"],
+    appProperties: Record<string, string> = {},
+    id = "pasted",
+  ): DriveFile => ({
+    id,
+    name,
+    mimeType: DRIVE_FOLDER_MIME,
+    parents,
+    trashed: false,
+    driveId: DRIVE,
+    appProperties,
+  });
+  const refusal = (file: DriveFile) =>
+    assemblyFolderRefusal(file, DRIVE, ago80);
+
+  it("refuses the drive's root, by its id or with no parent", () => {
+    expect(refusal(folder("Asamblea General", [], {}, DRIVE))).toBe(
+      "drive_root",
+    );
+    expect(refusal(folder("Asamblea General", []))).toBe("drive_root");
+  });
+
+  it("refuses any folder at the drive's top, not only the type folders", () => {
+    expect(refusal(folder("01. AGO", [DRIVE]))).toBe("top_level");
+    expect(refusal(folder("02. AGE", [DRIVE]))).toBe("top_level");
+    expect(refusal(folder("Plantillas", [DRIVE]))).toBe("top_level");
+    // Even one named for the assembly: its folder is never at the top.
+    expect(refusal(folder("20261119 80 AGO ULE", [DRIVE]))).toBe("top_level");
+  });
+
+  it("refuses a folder the platform made, for any assembly", () => {
+    expect(
+      refusal(
+        folder("02. Documentación", ["root"], { [PROPERTY_ASSEMBLY]: "other" }),
+      ),
+    ).toBe("platform_folder");
+    expect(
+      refusal(
+        folder("1. Aprobación del orden del día", ["documentation"], {
+          [PROPERTY_ASSEMBLY]: "a1",
+          [PROPERTY_SLOT]: "item:i1",
+        }),
+      ),
+    ).toBe("platform_folder");
+  });
+
+  it("refuses a person's «01»/«02»/«Retirados»: a link one level too deep", () => {
+    expect(refusal(folder("02. Documentación", ["root"]))).toBe("inner_folder");
+    expect(refusal(folder("01. Convocatoria", ["root"]))).toBe("inner_folder");
+    expect(refusal(folder(RETIRED_FOLDER_NAME, ["root"]))).toBe("inner_folder");
+  });
+
+  it("refuses another assembly's folder by its name", () => {
+    expect(refusal(folder("20251120 79 AGO UVA"))).toBe("other_assembly");
+    expect(refusal(folder("20261119 80 AGET"))).toBe("other_assembly");
+  });
+
+  it("takes the assembly's folder, and a free name anywhere below the top", () => {
+    expect(refusal(folder("20261119 80 AGO ULE"))).toBe(null);
+    expect(refusal(folder("20261118 80 ago León - SIN ACTA"))).toBe(null);
+    expect(refusal(folder("Pruebas plataforma"))).toBe(null);
+    expect(refusal(folder("Pruebas plataforma", ["tests"]))).toBe(null);
+    // A day and a number, but no assembly's type after them: a free name.
+    expect(refusal(folder("20261119 80 Ordinaria ULE"))).toBe(null);
+    expect(refusal(folder("20261119 80 Asamblea General"))).toBe(null);
   });
 });
 

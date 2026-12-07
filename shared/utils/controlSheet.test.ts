@@ -7,7 +7,9 @@ import {
   itemHasVotedDocuments,
   itemTakesOwnVote,
   itemOutcome,
+  itemVoteSeenHolds,
   latestItemVote,
+  newestItemVoteId,
   ownVoteItemIds,
   sheetSpeakers,
   voteSheetResult,
@@ -306,6 +308,42 @@ describe("the item's own vote", () => {
         ],
       ),
     ]).toEqual(["i1", "i2"]);
+  });
+
+  describe("what a vote form saw (CON-8)", () => {
+    const older = itemVote({ id: "a", recordedAt: "2026-11-20T10:00:00.000Z" });
+    const newer = itemVote({ id: "b", recordedAt: "2026-11-20T11:00:00.000Z" });
+
+    it("names the newest vote recorded, voided ones included", () => {
+      expect(newestItemVoteId([])).toBeNull();
+      expect(newestItemVoteId([newer, older])).toBe("b");
+      expect(
+        newestItemVoteId([
+          older,
+          { ...newer, voidedAt: "2026-11-20T11:05:00.000Z" },
+        ]),
+      ).toBe("b");
+      // The same instant breaks by id, as latestItemVote does.
+      const twin = itemVote({ id: "c", recordedAt: newer.recordedAt });
+      expect(newestItemVoteId([twin, newer, older])).toBe("c");
+      expect(latestItemVote([twin, newer, older])?.id).toBe("c");
+    });
+
+    it("holds while no other vote was recorded since", () => {
+      // Left out: a page from before the check, which checks nothing.
+      expect(itemVoteSeenHolds(undefined, [older, newer])).toBe(true);
+      expect(itemVoteSeenHolds(null, [])).toBe(true);
+      expect(itemVoteSeenHolds(null, [older])).toBe(false);
+      expect(itemVoteSeenHolds("b", [older, newer])).toBe(true);
+      expect(itemVoteSeenHolds("a", [older, newer])).toBe(false);
+      // A void elsewhere records nothing new.
+      expect(
+        itemVoteSeenHolds("b", [
+          older,
+          { ...newer, voidedAt: "2026-11-20T11:05:00.000Z" },
+        ]),
+      ).toBe(true);
+    });
   });
 });
 

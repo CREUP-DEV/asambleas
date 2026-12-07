@@ -9,7 +9,13 @@ import type {
   VoteUnanimityBody,
   VoteVoidBody,
 } from "~~/shared/types/api";
-import { latestItemVote } from "~~/shared/utils/controlSheet";
+import {
+  itemVoteSeenHolds,
+  latestItemVote,
+  newestItemVoteId,
+} from "~~/shared/utils/controlSheet";
+import { ITEM_VOTE_CHANGED_REASON } from "~~/shared/constants/errorReasons";
+import { errorPayload } from "~/composables/api/useApi";
 import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
 import {
   isSessionFinalVoteReady,
@@ -18,6 +24,8 @@ import {
   sessionErrorData,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
+import { isTypingInField } from "~/composables/session/dirtyDialog";
+import type { ComponentPublicInstance } from "vue";
 import type { GeneralSheetRow, ItemVoteContext } from "./-model";
 
 /**
@@ -33,6 +41,16 @@ import type { GeneralSheetRow, ItemVoteContext } from "./-model";
  * Every write hands the vote it answered with to the page (`changed`),
  * which puts it in place and fetches the sheet again; a failed one hands
  * null, so the page fetches what is there now.
+ *
+ * The recording form keeps the item's newest vote it saw when it opened
+ * (CON-8, newestItemVoteId): when another is recorded meanwhile (the
+ * Mesa's console, another editor), seen in the sheet or refused by the
+ * server (409 `item_vote_changed`), it says so, keeps the counts and
+ * records only after «Registrar esta también». A void never warns. After
+ * a refusal that action waits until the sheet, fetched again, shows the
+ * other vote, so the form never re-bases on the token refused. The notice
+ * is announced (role="alert") and takes the focus unless the reader is
+ * typing in a field; acknowledging it hands the focus to recording.
  */
 const props = defineProps<{
   row: GeneralSheetRow;
@@ -112,6 +130,53 @@ const ready = computed(
     isSessionFinalVoteReady(vote.value, outcome.value),
 );
 
+/** The item's newest vote, voided ones too, when the form opened. */
+const seenVoteId = ref<string | null>(null);
+/** The server refused the recording: another vote came meanwhile. */
+const serverChanged = ref(false);
+/** Another vote was recorded on the item since the form opened. */
+const changedMeanwhile = computed(
+  () =>
+    recordOpen.value &&
+    (serverChanged.value || !itemVoteSeenHolds(seenVoteId.value, votes.value)),
+);
+/**
+ * The server refused the recording and the sheet, fetched again in the
+ * background, does not show the other vote yet: re-basing now would keep
+ * the token it refused, so «Registrar esta también» waits for it.
+ */
+const awaitingSheet = computed(
+  () => serverChanged.value && itemVoteSeenHolds(seenVoteId.value, votes.value),
+);
+const changedAlert = useTemplateRef<ComponentPublicInstance>("changedAlert");
+const recordFooter = useTemplateRef<HTMLElement>("recordFooter");
+const recordForm = useTemplateRef<HTMLElement>("recordForm");
+/** «Registrar esta también»: the reader saw the other vote and goes on. */
+function acknowledgeChange(): void {
+  if (awaitingSheet.value) return;
+  seenVoteId.value = newestItemVoteId(votes.value);
+  serverChanged.value = false;
+  // The notice leaves: the focus goes to recording, or to the question
+  // while something else still blocks it. The record button is the
+  // footer's last.
+  void nextTick(() => {
+    const buttons = recordFooter.value?.querySelectorAll("button");
+    const button = buttons?.[buttons.length - 1];
+    if (button && !button.disabled) button.focus();
+    else recordForm.value?.querySelector("textarea")?.focus();
+  });
+}
+// The notice is announced (role="alert") and, unless the reader is typing
+// in a field, takes the focus: the record button it disables keeps none.
+watch(changedMeanwhile, (now, before) => {
+  if (!now || before) return;
+  void nextTick(() => {
+    if (!isTypingInField(document.activeElement)) {
+      (changedAlert.value?.$el as HTMLElement | undefined)?.focus();
+    }
+  });
+});
+
 function openRecord(): void {
   // A repeated round asks the same; a first one starts from the item. The
   // question goes to every reader of the sheet, and to the room once the
@@ -123,11 +188,21 @@ function openRecord(): void {
   question.value = guarded ? "" : (latest.value?.question ?? props.row.title);
   vote.value = sessionEmptyVote("simple");
   unanimous.value = false;
+  // The sheet holds every vote of the item, voided ones too.
+  seenVoteId.value = newestItemVoteId(votes.value);
+  serverChanged.value = false;
   recordOpen.value = true;
 }
 
 async function record(): Promise<void> {
-  if (!canRecord.value || !ready.value || busy.value) return;
+  if (
+    !canRecord.value ||
+    !ready.value ||
+    changedMeanwhile.value ||
+    busy.value
+  ) {
+    return;
+  }
   const assent = vote.value.method === "assent";
   const body: ItemVoteBody = {
     question: question.value.trim(),
@@ -135,6 +210,7 @@ async function record(): Promise<void> {
       ...sessionCleanVote(vote.value),
       ...(assent && unanimous.value ? { unanimous: true } : {}),
     },
+    expectedLatestVoteId: seenVoteId.value,
   };
   busy.value = "record";
   try {
@@ -158,6 +234,11 @@ async function record(): Promise<void> {
         color: "warning",
         icon: "i-lucide-scale",
       });
+    } else if (errorPayload(error).reason === ITEM_VOTE_CHANGED_REASON) {
+      // The form says so in place and keeps its counts; the page fetches
+      // the sheet, which then shows the other vote.
+      serverChanged.value = true;
+      emit("changed", null);
     } else {
       api.notifyError(error, "controlSheet.itemVotes.recordFailed");
       emit("changed", null);
@@ -363,7 +444,29 @@ async function setUnanimous(target: VoteDto, value: boolean): Promise<void> {
       :ui="{ content: 'sm:max-w-xl' }"
     >
       <template #body>
-        <div class="space-y-4">
+        <div ref="recordForm" class="space-y-4">
+          <UAlert
+            v-if="changedMeanwhile"
+            ref="changedAlert"
+            role="alert"
+            tabindex="-1"
+            class="outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-copy"
+            :title="t('session.itemVote.changed.title')"
+            :description="t('session.itemVote.changed.description')"
+            :actions="[
+              {
+                label: t('session.itemVote.changed.acknowledge'),
+                color: 'neutral',
+                variant: 'outline',
+                size: 'sm',
+                loading: awaitingSheet,
+                onClick: acknowledgeChange,
+              },
+            ]"
+          />
           <UFormField
             :label="t('controlSheet.itemVotes.question')"
             :help="t('controlSheet.itemVotes.questionHint')"
@@ -394,7 +497,7 @@ async function setUnanimous(target: VoteDto, value: boolean): Promise<void> {
         </div>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div ref="recordFooter" class="flex w-full justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"
@@ -405,7 +508,7 @@ async function setUnanimous(target: VoteDto, value: boolean): Promise<void> {
             icon="i-lucide-gavel"
             :label="t('session.vote.submit')"
             :loading="busy === 'record'"
-            :disabled="!ready"
+            :disabled="!ready || changedMeanwhile"
             @click="record"
           />
         </div>

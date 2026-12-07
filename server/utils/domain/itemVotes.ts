@@ -53,11 +53,13 @@ import { isPublicDocumentStatus } from "~~/shared/utils/agendaSubmissions";
 import {
   isItemVotedDocument,
   itemHasVotedDocuments,
+  itemVoteSeenHolds,
 } from "~~/shared/utils/controlSheet";
 import {
   ITEM_HAS_VOTED_DOCUMENTS_REASON,
   ITEM_IS_CONTAINER_REASON,
   ITEM_TAKES_NO_VOTE_REASON,
+  ITEM_VOTE_CHANGED_REASON,
 } from "~~/shared/constants/errorReasons";
 import type { SigningFiles } from "./agreementsSignedFile";
 import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
@@ -67,7 +69,10 @@ import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
  * `agenda_item`: recorded by the Mesa or the control sheet's editors, put
  * on screen only by the Mesa, voided (never deleted: a voided vote stays for
  * the record) and marked unanimous. The latest one not voided gives the
- * item's result (latestItemVote in shared/utils/controlSheet.ts). An item
+ * item's result (latestItemVote in shared/utils/controlSheet.ts). Several
+ * are allowed, but a form recording one names the newest it saw, and the
+ * server refuses it when another was recorded since (CON-8,
+ * itemVoteSeenHolds). An item
  * voted through its documents' final votes takes none
  * (itemHasVotedDocuments). Every write records its event (entity `vote`)
  * with no top-level documentId: the item's document, if it carries one's
@@ -168,12 +173,28 @@ async function itemTitlePayload(
 }
 
 /**
+ * Serializes the recordings of one agenda item's votes ("Row locks" in
+ * documents.ts): the assembly's lock is FOR SHARE, so two of them would
+ * not queue behind each other, and each must read the votes the other
+ * stored before it checks what its form saw (CON-8).
+ */
+async function lockItemVotes(tx: Executor, itemId: string): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`item_vote:${itemId}`}))`,
+  );
+}
+
+/**
  * Records a vote on the agenda item (POST .../agenda/[item]/votes). Refused
  * on a draft or closed assembly (409), and while a document of the item is
  * voted (422 `item_has_voted_documents`: the item is voted through their
  * final votes; `item_takes_no_vote` for a sheet editor who is neither the
  * Mesa nor a document manager while none of them is public, so nothing
- * tells it such a document exists). It needs no «Se vota el punto». Counted
+ * tells it such a document exists). With `expectedLatestVoteId` it answers
+ * 409 `item_vote_changed` and stores nothing when the item's newest vote,
+ * voided ones included, is no longer the one the form saw: recordings of
+ * one item take turns (lockItemVotes), so two forms opened on the same
+ * state never both store. It needs no «Se vota el punto». Counted
  * votes take the latest headcount as any vote (fillPresent) and a simple
  * majority unless the body names one; a tie under tieRule "repeat" answers
  * 409 `{ tie: true }` and stores nothing. Only an assent may be unanimous. With
@@ -203,6 +224,9 @@ export async function recordItemVote(
     const locked = await shareLockAssembly(tx, assembly.id);
     if (!locked) fail(404, "Asamblea no encontrada");
     assertSessionOpen(locked.status);
+    // One recording of the item at a time: the votes read below include
+    // any another one stored.
+    await lockItemVotes(tx, item.id);
     // Agenda writes wait for the assembly lock: the item is there until
     // this commits.
     const [current] = await tx
@@ -248,6 +272,35 @@ export async function recordItemVote(
       fail(422, "Este punto se vota con la votación final de sus documentos", {
         reason: ITEM_HAS_VOTED_DOCUMENTS_REASON,
       });
+    }
+    // Another vote recorded on the item since the form opened (CON-8): the
+    // same vote typed on two surfaces would both stay, the later one
+    // deciding the item. Voided ones count, so a void never refuses it;
+    // the order is the clients' (itemVoteSeenHolds over ISO instants).
+    if (body.expectedLatestVoteId !== undefined) {
+      const recorded = await tx
+        .select({ id: votes.id, recordedAt: votes.recordedAt })
+        .from(votes)
+        .where(
+          and(
+            eq(votes.assemblyId, assembly.id),
+            eq(votes.subjectType, "agenda_item"),
+            eq(votes.subjectId, current.id),
+          ),
+        );
+      const seen = recorded.map((row) => ({
+        id: row.id,
+        recordedAt: row.recordedAt.toISOString(),
+      }));
+      if (!itemVoteSeenHolds(body.expectedLatestVoteId, seen)) {
+        fail(
+          409,
+          "Se ha registrado otra votación de este punto mientras tanto",
+          {
+            reason: ITEM_VOTE_CHANGED_REASON,
+          },
+        );
+      }
     }
 
     const settings = assemblySettings(locked);

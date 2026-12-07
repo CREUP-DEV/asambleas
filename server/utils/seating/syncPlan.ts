@@ -32,7 +32,9 @@ import type { SeatingImageKind } from "./intranet";
  *   back loses it. Assignments are never touched.
  * - Images: a new or changed version is queued; a version that changed,
  *   turned null or whose row is gone has its cached file removed. A version
- *   with no file yet (a fetch that failed) is queued again.
+ *   with no file yet (a fetch that failed) is queued again. Once the
+ *   retention deleted the plan's photos (`photosRemoved`), no photo is
+ *   queued; logos are as ever.
  */
 
 export interface SyncGroupRow {
@@ -132,6 +134,11 @@ export interface SeatingSyncInput {
   memberIdByIntranetId: ReadonlyMap<number, string>;
   now: Date;
   newId: () => string;
+  /**
+   * The retention deleted the plan's photos (`photos_removed_at`): no photo
+   * is queued again, the versions are still written.
+   */
+  photosRemoved?: boolean;
 }
 
 const clip = (value: string, max: number) => value.slice(0, max);
@@ -307,7 +314,7 @@ export function planSeatingSync(input: SeatingSyncInput): SeatingSyncPlan {
         position,
       });
       plan.counts.people.created += 1;
-      if (values.photoVersion) {
+      if (values.photoVersion && !input.photosRemoved) {
         plan.images.push({
           kind: "photo",
           id,
@@ -327,6 +334,7 @@ export function planSeatingSync(input: SeatingSyncInput): SeatingSyncPlan {
     }
     if (
       values.photoVersion &&
+      !input.photosRemoved &&
       (versionChanged || !existing.photoFile || existing.goneAt)
     ) {
       plan.images.push({

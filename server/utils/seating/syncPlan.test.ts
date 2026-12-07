@@ -395,6 +395,58 @@ describe("planSeatingSync", () => {
     ]);
   });
 
+  it("queues no photo once the retention deleted them, logos still", () => {
+    const plan = planSeatingSync({
+      groups: [{ ...synced.group, logoVersion: "aa11" }],
+      people: [
+        // No file and a version: would be queued again.
+        { ...synced.people[0]!, photoVersion: "bb22" },
+        // Its version changes.
+        { ...synced.people[1]!, photoVersion: "cc33" },
+      ],
+      response: response(
+        [account(1, { logo_version: "aa11" })],
+        [
+          attendee(11, 1, {
+            name: "Nombre11",
+            surname: "Apellido11",
+            photo_version: "bb22",
+          }),
+          attendee(12, 1, {
+            name: "Nombre12",
+            surname: "Apellido12",
+            photo_version: "dd44",
+          }),
+          attendee(13, 1, { photo_version: "ee55" }),
+        ],
+      ),
+      memberIdByIntranetId: new Map(),
+      now: NOW,
+      newId: ids(),
+      photosRemoved: true,
+    });
+    expect(plan.images).toEqual([
+      { kind: "logo", id: "g1", intranetId: 1, version: "aa11" },
+    ]);
+    expect(plan.peopleInserts).toEqual([
+      expect.objectContaining({
+        intranetAttendeeId: 13,
+        photoVersion: "ee55",
+        photoFile: null,
+      }),
+    ]);
+    // The version is still written, as without the retention.
+    expect(plan.peopleUpdates).toEqual([
+      { id: "p12", set: { photoVersion: "dd44", photoFile: null } },
+    ]);
+    expect(plan.counts.people).toEqual({
+      created: 1,
+      updated: 1,
+      gone: 0,
+      back: 0,
+    });
+  });
+
   it("never touches groups made by hand, people added by hand or placeholders", () => {
     const manualGroup = group({
       id: "gm",
