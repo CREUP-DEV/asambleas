@@ -338,7 +338,8 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       "rejected",
     ]);
     const lost = race.find((entry) => entry.status === "rejected") as
-      PromiseRejectedResult | undefined;
+      | PromiseRejectedResult
+      | undefined;
     expect(lost?.reason).toMatchObject({
       statusCode: 409,
       data: { reason: "seating_stale" },
@@ -706,7 +707,8 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
         "rejected",
       ]);
       const lost = race.find((entry) => entry.status === "rejected") as
-        PromiseRejectedResult | undefined;
+        | PromiseRejectedResult
+        | undefined;
       expect(lost?.reason).toMatchObject({
         statusCode: 409,
         data: { reason: "seating_stale", sourceAssemblyId: assembly.id },

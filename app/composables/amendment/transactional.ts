@@ -364,7 +364,9 @@ export function transactionalRejectedBy(
  * (transactionalRejectedBy).
  */
 export type TransactionalClosureReason =
-  "source_replaced" | "source_decided" | "closed";
+  | "source_replaced"
+  | "source_decided"
+  | "closed";
 
 export interface TransactionalClosure {
   reason: TransactionalClosureReason;

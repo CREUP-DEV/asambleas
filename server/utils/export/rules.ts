@@ -50,7 +50,10 @@ export function pickCleanVersion(
 }
 
 export type ExportRefusal =
-  "file_format" | "no_base" | "draft_only" | "no_text";
+  | "file_format"
+  | "no_base"
+  | "draft_only"
+  | "no_text";
 
 /** Why a document cannot be exported in the given variant, or null. */
 export function exportRefusal(

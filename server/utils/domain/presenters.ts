@@ -154,7 +154,10 @@ export interface Presenters {
 }
 
 export type PresentersError =
-  "presenter_required" | "main_required" | "own_member_required" | "main_only";
+  | "presenter_required"
+  | "main_required"
+  | "own_member_required"
+  | "main_only";
 
 /**
  * Messages for the errors of planPresenters. `main_only` is a 403 (who may

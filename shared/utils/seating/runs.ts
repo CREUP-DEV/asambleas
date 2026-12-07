@@ -24,7 +24,11 @@ export const LOOSE_CHAIRS_RUN = "loose";
 
 /** What a run is, for its name: the client words it. */
 export type SeatingRunKind =
-  "presiding" | "outer_u" | "inner_u" | "loose" | "other";
+  | "presiding"
+  | "outer_u"
+  | "inner_u"
+  | "loose"
+  | "other";
 
 export function seatingRunKind(runId: string): SeatingRunKind {
   switch (runId) {

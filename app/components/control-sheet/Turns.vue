@@ -255,9 +255,7 @@ const summary = computed(() =>
         <!-- Each turn, in the order it took the floor -->
         <table class="w-full min-w-[44rem] text-left text-sm">
           <caption class="sr-only">
-            {{
-              t("controlSheet.turns.views.list")
-            }}
+            {{ t("controlSheet.turns.views.list") }}
           </caption>
           <thead class="bg-elevated/50 text-muted text-xs">
             <tr>
@@ -333,9 +331,7 @@ const summary = computed(() =>
         <!-- The totals per member, longest first -->
         <table class="w-full min-w-[36rem] text-left text-sm">
           <caption class="sr-only">
-            {{
-              t("controlSheet.turns.views.totals")
-            }}
+            {{ t("controlSheet.turns.views.totals") }}
           </caption>
           <thead class="bg-elevated/50 text-muted text-xs">
             <tr>

@@ -19,7 +19,13 @@ import { SYSTEM_ROLES } from "~~/shared/constants/roles";
  * - `guest`: reads only.
  */
 export type WelcomeAudience =
-  "secretariat" | "mesa" | "cea" | "cas" | "asociado" | "sectorial" | "guest";
+  | "secretariat"
+  | "mesa"
+  | "cea"
+  | "cas"
+  | "asociado"
+  | "sectorial"
+  | "guest";
 
 /** What the welcome needs of GET /api/me. */
 export interface WelcomeAccount {

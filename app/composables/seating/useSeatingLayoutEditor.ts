@@ -43,7 +43,11 @@ import { useCurrentAssembly } from "../assembly/useCurrentAssembly";
  */
 
 export type SeatingSaveOutcome =
-  "saved" | "unchanged" | "occupied" | "stale" | "failed";
+  | "saved"
+  | "unchanged"
+  | "occupied"
+  | "stale"
+  | "failed";
 
 export function useSeatingLayoutEditor(options: {
   plan: Ref<SeatingPlanDto | null | undefined>;

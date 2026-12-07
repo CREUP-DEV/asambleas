@@ -326,7 +326,8 @@ if (import.meta.client) {
       if (mine !== turn) return;
       const body = hubBody();
       const element = to.matched.at(-1)?.instances.default?.$el as
-        Node | undefined;
+        | Node
+        | undefined;
       if (!body || !element || !body.contains(element)) {
         if (tries-- > 0) window.setTimeout(step, 16);
         return;

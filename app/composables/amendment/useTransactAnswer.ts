@@ -34,7 +34,9 @@ export function useTransactAnswer() {
         destroyOnClose: true,
       });
       const result = (await modal.open(question)) as
-        TransactAnswerResult | undefined | null;
+        | TransactAnswerResult
+        | undefined
+        | null;
       return result ?? { action: "cancel" };
     } finally {
       asking.value = false;

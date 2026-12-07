@@ -50,7 +50,8 @@ import { inadmissibleWording } from "./wording";
  */
 
 export type ComposeResult =
-  { notice: EmailNotice; reason: string } | { skip: EmailSkipReason };
+  | { notice: EmailNotice; reason: string }
+  | { skip: EmailSkipReason };
 
 interface MemberLite {
   id: string;

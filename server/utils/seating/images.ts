@@ -344,7 +344,11 @@ async function claimImageRow(
 }
 
 export type SeatingImageOutcome =
-  "cached" | "skipped" | "missing" | "unreadable" | "stale";
+  | "cached"
+  | "skipped"
+  | "missing"
+  | "unreadable"
+  | "stale";
 
 /**
  * One job: skips a row that moved on, fetches, draws, writes and names the

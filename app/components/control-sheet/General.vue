@@ -245,9 +245,7 @@ const itemRows = computed(() =>
         ]"
       >
         <caption class="sr-only">
-          {{
-            t("controlSheet.tabs.general")
-          }}
+          {{ t("controlSheet.tabs.general") }}
         </caption>
         <thead class="bg-elevated/50 text-muted text-xs">
           <tr>

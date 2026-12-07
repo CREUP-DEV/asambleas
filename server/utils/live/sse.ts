@@ -38,7 +38,11 @@ export function serializeOnce<T extends object>(
 
 /** The pushes a live stream may leave out (LIVE_PUSH_CHANNELS). */
 export type LivePushChannel =
-  "scroll" | "pointer" | "tally" | "state" | "amendments";
+  | "scroll"
+  | "pointer"
+  | "tally"
+  | "state"
+  | "amendments";
 
 export const LIVE_PUSH_CHANNELS: readonly LivePushChannel[] = [
   "scroll",

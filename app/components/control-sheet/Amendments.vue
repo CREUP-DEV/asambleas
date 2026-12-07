@@ -255,9 +255,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
         ]"
       >
         <caption class="sr-only">
-          {{
-            t("controlSheet.tabs.amendments")
-          }}
+          {{ t("controlSheet.tabs.amendments") }}
         </caption>
         <thead class="bg-elevated/50 text-muted text-xs">
           <tr>

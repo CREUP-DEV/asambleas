@@ -141,7 +141,10 @@ export function changedLiveFields(
 }
 
 export type LivePointerError =
-  "bloc_with_pointer" | "foreign_document" | "bloc_options" | "bloc_purpose";
+  | "bloc_with_pointer"
+  | "foreign_document"
+  | "bloc_options"
+  | "bloc_purpose";
 
 /**
  * What a PUT .../live-state body points at next, once the server has

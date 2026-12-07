@@ -34,7 +34,8 @@ export interface TableGroup<T> {
 }
 
 export type BlockRun<T> =
-  { kind: "blocks"; items: T[] } | { kind: "table"; table: TableGroup<T> };
+  | { kind: "blocks"; items: T[] }
+  | { kind: "table"; table: TableGroup<T> };
 
 /**
  * Splits blocks into runs of plain blocks and tables: consecutive blocks of

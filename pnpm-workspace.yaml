@@ -12,7 +12,7 @@
 #   Nitro (nitropack) itself resolves.
 # - sharp (`~`): only its prebuilt binaries are installed (allowBuilds below),
 #   and each minor moves to another libvips and set of them.
-# - prettier and @nuxt/eslint (exact): a new release reformats or flags code,
+# - oxfmt and @nuxt/eslint (exact): a new release reformats or flags code,
 #   and `pnpm format:check` and `pnpm lint` must answer the same everywhere.
 # - @nuxt/a11y (exact): a pre-release, which may break in any version.
 

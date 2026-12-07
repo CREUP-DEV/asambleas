@@ -16,7 +16,9 @@ const DAY = 24 * HOUR;
  * across a clock change) or exact hours (the regulation's "96 horas").
  */
 export type MilestoneOffset =
-  { days: number } | { hours: number } | { months: number };
+  | { days: number }
+  | { hours: number }
+  | { months: number };
 
 /**
  * The calendar rules of one assembly type, stored in `calendar_rules` and

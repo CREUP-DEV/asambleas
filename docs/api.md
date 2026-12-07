@@ -349,7 +349,7 @@ handler that does not), Admin holding every key:
   without access (`access_revoked_at`) does not count. The Admin accounts
   are locked in id order, so two Admins leaving at once cannot both go;
 - the role of an account without access never changes: `PUT
-.../users/[id]/role` answers 409 with `data.messageKey`
+  .../users/[id]/role` answers 409 with `data.messageKey`
   `admin.users.errors.targetRevoked`, also when the account lost access
   while the request ran. Access, and with it the role, comes back only from
   the Intranet;
@@ -1069,7 +1069,7 @@ otherwise.
   and accepted), replaces the added parents now (`replaceSources`; a late
   one awaiting the assembly stays linked).
 - `AmendmentDto.proposer` (`{ member: MemberRef; at: IsoDate | null;
-presentsDocument: boolean } | null`): for a transactional a member
+  presentsDocument: boolean } | null`): for a transactional a member
   presented (never the Mesa in session), that member (redacted like the
   authors) and when (`submittedAt`); null otherwise, and when that member is
   no longer among its authors. `presentsDocument` says that member presents
@@ -1198,7 +1198,7 @@ becomes visible to everyone when validating it or later.
   `publishedAt`; a transactional is published whatever `publish` says
   (`publishOnValidation`), since it replaces published amendments and
   cannot stay private. Records `amendment_validated` (`{ publish,
-admission }`, `publish` being what happened to that amendment, plus
+  admission }`, `publish` being what happened to that amendment, plus
   `method: "secretaria"` when it admits) per amendment. Validating a
   transactional makes it replace what it groups: those amendments must
   still be open (409, saying which one still needs the Secretaría's
@@ -1235,7 +1235,7 @@ admission }`, `publish` being what happened to that amendment, plus
   validated has its presenter's answer reset. It records a `decisions` row
   (`inadmission`, method `secretaria`, the note), `decision_recorded` and
   `amendment_inadmissible` (`{ decisionId, method: "secretaria", note,
-onReview: true }`, plus `afterValidation`, `published`, `afterCorrection`
+  onReview: true }`, plus `afterValidation`, `published`, `afterCorrection`
   and `positionReset` when they apply). The Mesa may readmit it
   (`POST .../admission`). Same locks and optimistic lock as the correction.
 - `POST .../[amendment]/unvalidate` (`UndoValidationBody`: the amendment's
@@ -1431,7 +1431,7 @@ reject, transact, or back to pending, with an optional comment). Returns the
 - Under the document's `incorporate` rule, accepting approves the amendment
   at once: `status: "approved"`, `approvalMethod: "proponent"`, `decidedAt`,
   with `amendment_approved` (`{ method: "proponent", byPosition: true,
-memberId }`, the main presenter) after `position_changed`, and closes the
+  memberId }`, the main presenter) after `position_changed`, and closes the
   pending transactionals over it (see transactionals). Changing the answer
   of an amendment approved that way to anything but `accept` reopens it
   (`submitted`, `amendment_reopened` with `reason: "position_changed"`)
@@ -1466,7 +1466,7 @@ memberId }`, the main presenter) after `position_changed`, and closes the
   `position_changed` with `by: "auto"` (and `memberId`, the main
   presenter) and, as a formal one follows `incorporate`, the approval
   (`amendment_approved` with `{ method: "proponent", byPosition: true,
-memberId, reason: "formal" }`) that closes the pending transactionals
+  memberId, reason: "formal" }`) that closes the pending transactionals
   over it. It runs at the end of the transaction that made it answerable,
   under that path's locks plus the transactionals over it, their
   acceptances and its position row: validating it with `publish`,
@@ -1487,7 +1487,7 @@ memberId, reason: "formal" }`) that closes the pending transactionals
   that presenter's answer (`acceptProposedTransactionals`, through
   `recordPosition`): `decidedByUserId` the account that presented it,
   `position_changed` with `{ position: "accept", by: "proponent", memberId,
-reason: "proposed" }` (so `recordedBy: "presenter"` and `answeredBy` that
+  reason: "proposed" }` (so `recordedBy: "presenter"` and `answeredBy` that
   presenter; `reason: "proposed"` says the answer came from presenting it),
   and under `incorporate` the approval with `reason: "proposed"` and what it
   closes. It runs at the end of `POST .../validate` and of an admission under
@@ -1510,7 +1510,7 @@ reason: "proposed" }` (so `recordedBy: "presenter"` and `answeredBy` that
   (`positionEffect` "reject":
   `status: rejected` with no vote, `amendment_rejected` with
   `{ method: "proponent", byPosition: true, reason: "formal_rejected",
-memberId }`, what waited on it closed). Rejected that way
+  memberId }`, what waited on it closed). Rejected that way
   (`rejectedByAnswer`: formal, rejected, no `outcomeVoteId`), its answer
   stays open until the final vote: any other answer reopens it
   (`amendment_reopened` with `reason: "position_changed"`), and under
@@ -1553,7 +1553,7 @@ memberId }`, what waited on it closed). Rejected that way
   admitted amendment undecided, so one that keeps it (given after the
   assembly approved it, or before the rule changed) is incorporated again
   at once (`amendment_approved` with `{ method: "proponent", byPosition:
-true }`, `incorporateOnAdmission`); not a transactional. Clients do not
+  true }`, `incorporateOnAdmission`); not a transactional. Clients do not
   offer reopening one the acceptance incorporated while that answer can
   be changed: changing it is what takes it out (`isSessionReopenable`).
 - `approve` and `vote` require the amendment to be admitted and published
@@ -1671,7 +1671,7 @@ propose one over published amendments, before or during the session
   transactionals its settling closed come back: `submitted` again,
   `decidedAt` cleared, and `amendment_reopened` with
   `{ previousStatus: "withdrawn", reason: "source_reopened", sourceId,
-sourceCode }`, read in the notices like the closure (nobody named, its
+  sourceCode }`, read in the notices like the closure (nobody named, its
   parties too). Only one whose latest withdrawal is such a closure, whose
   amendments are all open again and that no main author rejected
   (`reopenTransactionalsClosedBy`); the others stay as they are. The order
@@ -2199,7 +2199,7 @@ assembly has a `live_state` row (the session started), the server sets
 - a final vote, which also points the projection at the document, with no
   amendment;
 - a vote on an agenda item, only when the console asks for it (`project:
-true`, the Mesa) and that item is still the one in debate: it replaces
+  true`, the Mesa) and that item is still the one in debate: it replaces
   only the vote (`ItemVoteResultDto.projected` says whether it did). The
   control sheet never projects.
 
@@ -2633,7 +2633,7 @@ types: the «Seating» section of `shared/types/api.ts`.
 - **Images.** `[file]` is `logo-<group>-<version>.webp` or
   `photo-<person>-<version>.webp` that a row of this assembly's plan names
   now, with that version (404 otherwise), served with `Cache-Control: private,
-max-age=31536000, immutable`, `nosniff` and `Content-Disposition: inline`.
+  max-age=31536000, immutable`, `nosniff` and `Content-Disposition: inline`.
   Its own rate limiter bucket (10,000 per 5 minutes per IP).
 - **Records and live.** Every write records an event of entity `seating`
   (entityId: the plan): `seating_synced`, `seating_layout_updated`,

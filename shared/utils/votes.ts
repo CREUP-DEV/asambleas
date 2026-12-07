@@ -26,7 +26,11 @@ export interface VoteCounts {
 
 /** What a voter may cast: every count but those who cast nothing. */
 export type BallotKey =
-  "inFavor" | "against" | "abstentions" | "blank" | "invalid";
+  | "inFavor"
+  | "against"
+  | "abstentions"
+  | "blank"
+  | "invalid";
 
 /** Blank and invalid ballots only exist in a secret vote. */
 export const SECRET_BALLOT_KEYS = [

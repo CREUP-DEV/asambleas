@@ -49,7 +49,8 @@ const {
 /** The actor's current role, if the server sends it (not in the contract yet). */
 function actorRole(item: ActivityItemDto): string | null {
   const actor = item.actor as
-    (ActivityItemDto["actor"] & { role?: unknown }) | null;
+    | (ActivityItemDto["actor"] & { role?: unknown })
+    | null;
   return typeof actor?.role === "string" && actor.role ? actor.role : null;
 }
 

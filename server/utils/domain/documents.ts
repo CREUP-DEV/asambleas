@@ -608,7 +608,9 @@ export function documentCapabilities(
 
 function memberRefOrNull(
   member:
-    Pick<MemberRow, "id" | "acronym" | "name" | "kind"> | null | undefined,
+    | Pick<MemberRow, "id" | "acronym" | "name" | "kind">
+    | null
+    | undefined,
 ): MemberRef | null {
   if (!member) return null;
   return {

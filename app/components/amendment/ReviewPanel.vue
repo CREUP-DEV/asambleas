@@ -119,7 +119,11 @@ const { member } = useMe();
 const { assembly } = useCurrentAssembly();
 
 type Busy =
-  "validate_publish" | "validate" | "publish" | "correction" | "admission";
+  | "validate_publish"
+  | "validate"
+  | "publish"
+  | "correction"
+  | "admission";
 const busy = ref<Busy | null>(null);
 const asking = ref(false);
 /** «¿Puede corregirla?»: yes unless the Secretaría says otherwise. */

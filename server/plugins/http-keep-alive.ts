@@ -39,7 +39,8 @@ export function raiseKeepAliveTimeouts(server: unknown): boolean {
 export default defineNitroPlugin((nitroApp) => {
   const unhook = nitroApp.hooks.hook("request", (event) => {
     const socket = event.node.req.socket as unknown as
-      { server?: unknown } | undefined;
+      | { server?: unknown }
+      | undefined;
     if (raiseKeepAliveTimeouts(socket?.server)) unhook();
   });
 });

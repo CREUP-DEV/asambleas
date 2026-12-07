@@ -120,7 +120,12 @@ const liveDocumentSummary = computed<DocumentSummaryDto | null>(() => {
 });
 
 type Mode =
-  "loading" | "idle" | "elsewhere" | "amendment" | "document" | "item";
+  | "loading"
+  | "idle"
+  | "elsewhere"
+  | "amendment"
+  | "document"
+  | "item";
 
 const mode = computed<Mode>(() => {
   const state = live.value;

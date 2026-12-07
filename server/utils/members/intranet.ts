@@ -254,7 +254,11 @@ const notFoundBodySchema = z.strictObject({ error: z.literal("not_found") });
 
 /** Why a role lookup failed, for logs. */
 export type IntranetLookupFailure =
-  "network" | "timeout" | "status" | "invalid_json" | "invalid_payload";
+  | "network"
+  | "timeout"
+  | "status"
+  | "invalid_json"
+  | "invalid_payload";
 
 /**
  * How a role lookup went:

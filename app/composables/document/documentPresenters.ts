@@ -300,7 +300,8 @@ export function stablePresenterOrder(
 // Showing a list of members -------------------------------------------------------
 
 export type ListSegment =
-  { kind: "item"; index: number } | { kind: "text"; value: string };
+  | { kind: "item"; index: number }
+  | { kind: "text"; value: string };
 
 /**
  * A list of `count` items as the locale joins them ("A, B y C", "A, B and

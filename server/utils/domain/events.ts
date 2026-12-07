@@ -9,7 +9,8 @@ import type { Actor } from "./actor";
 
 /** The database or an open transaction: what recordEvent and recordAudit write through. */
 export type Executor =
-  typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+  | typeof db
+  | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const LIVE_CHANNEL = "assembly_events";
 

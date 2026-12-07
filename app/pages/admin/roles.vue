@@ -607,9 +607,7 @@ useLeaveGuard(
         >
           <table class="w-full min-w-[36rem] text-sm">
             <caption class="sr-only">
-              {{
-                t("admin.roles.matrix")
-              }}
+              {{ t("admin.roles.matrix") }}
             </caption>
             <thead
               class="sticky top-0 z-2 bg-[color-mix(in_oklab,var(--ui-bg-elevated)_50%,var(--ui-bg))]"

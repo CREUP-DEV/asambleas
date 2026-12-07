@@ -1817,7 +1817,11 @@ export function sessionBlocToggle(
 
 /** A decision the console sends in one click (or one key). */
 export type SessionSettleAction =
-  "assent" | "formal" | "withdraw" | "lapse" | "incorporate";
+  | "assent"
+  | "formal"
+  | "withdraw"
+  | "lapse"
+  | "incorporate";
 
 export interface SessionSettleConfirm {
   /**

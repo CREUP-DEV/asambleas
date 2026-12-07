@@ -36,7 +36,11 @@ export type DocumentProgressState =
 export type DocumentAudience = "presenter" | "manager" | "other";
 
 export type DocumentProgressColor =
-  "neutral" | "info" | "success" | "warning" | "error";
+  | "neutral"
+  | "info"
+  | "success"
+  | "warning"
+  | "error";
 
 /** The presenter's next step on a draft. */
 export type DocumentProgressAction = "prepare" | "upload" | "continue" | "fix";

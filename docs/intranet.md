@@ -321,5 +321,5 @@ Lo que la Intranet podría dar para que la plataforma pida menos a mano:
   sin listas manuales.
 - **Aviso de cambios**: un webhook firmado (HMAC con un secreto distinto del
   token, con marca de tiempo) sin datos personales, `{"event":
-"members.changed"}`, tras el cual la plataforma vuelve a pedir el listado.
+  "members.changed"}`, tras el cual la plataforma vuelve a pedir el listado.
   La sincronización diaria cubre los avisos que se pierdan.

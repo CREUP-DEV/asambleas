@@ -316,7 +316,8 @@ export function useApi() {
       return await fetchJson(url, {
         method: options.method ?? "POST",
         body: (options.body ?? undefined) as
-          Record<string, unknown> | undefined,
+          | Record<string, unknown>
+          | undefined,
         query: options.query,
         headers,
         ...(options.keepalive ? { keepalive: true } : {}),

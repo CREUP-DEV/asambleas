@@ -26,7 +26,9 @@ export const DRAFT_COPY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The composer a copy belongs to. */
 export type DraftCopyComposer =
-  "amendment" | "transactional" | "session-transactional";
+  | "amendment"
+  | "transactional"
+  | "session-transactional";
 
 /** The parts of the storage the copy uses (localStorage has them). */
 export type DraftCopyStorage = Pick<

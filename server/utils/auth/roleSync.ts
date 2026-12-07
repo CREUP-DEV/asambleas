@@ -363,7 +363,10 @@ export function isProtectedRole(roleName: string | null | undefined): boolean {
  * - `revoke`: it loses access to the platform.
  */
 export type IntranetNotFoundDecision =
-  "already_revoked" | "unknown" | "protected" | "revoke";
+  | "already_revoked"
+  | "unknown"
+  | "protected"
+  | "revoke";
 
 export function decideIntranetNotFound(account: {
   accessRevokedAt: Date | null;
@@ -562,7 +565,8 @@ export async function restoreIntranetAccess(userId: string): Promise<boolean> {
 
 /** What checkSignInAccess decided; `lookup` goes on to syncUserRole. */
 export type SignInAccess =
-  { allowed: true; lookup: IntranetRoleLookup | null } | { allowed: false };
+  | { allowed: true; lookup: IntranetRoleLookup | null }
+  | { allowed: false };
 
 /**
  * Whether an account may sign in, decided before its session exists

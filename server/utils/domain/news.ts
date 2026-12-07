@@ -586,7 +586,11 @@ export function presenterClosureStands(type: string, status: string): boolean {
  * amendment withdrawn by its author.
  */
 export type MesaNewsKind =
-  "validated" | "ready" | "revision_ready" | "rejected" | "withdrawn";
+  | "validated"
+  | "ready"
+  | "revision_ready"
+  | "rejected"
+  | "withdrawn";
 
 /**
  * The Mesa's scope (stage 4 of «Avisos»): an account that moderates

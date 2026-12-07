@@ -346,7 +346,9 @@ export const SIGNATURE_VOIDED_EVENT = "document_signature_voided";
 
 /** Why a signed text lost its signature (SIGNATURE_VOIDED_EVENT). */
 export type SignatureVoidReason =
-  "form_correction" | "final_vote_annulled" | "unanimity_changed";
+  | "form_correction"
+  | "final_vote_annulled"
+  | "unanimity_changed";
 
 /**
  * Takes both PDFs away from a document's signing, inside the caller's

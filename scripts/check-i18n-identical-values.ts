@@ -38,7 +38,12 @@ const words = (value: string) =>
   );
 
 type JSONValue =
-  string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue };
+  | string
+  | number
+  | boolean
+  | null
+  | JSONValue[]
+  | { [key: string]: JSONValue };
 
 type IdenticalMatch = {
   key: string;

@@ -190,7 +190,7 @@ running on it.
   text can be brought back. Text never goes into an event.
 - `speaking_turns` gains `amendment_id` (set null).
 - Writes to sheet rows: `shareLockAssembly`, then `INSERT ... ON CONFLICT
-DO NOTHING` of an empty row (assembly taken from the item or amendment,
+  DO NOTHING` of an empty row (assembly taken from the item or amendment,
   never the route), then `SELECT ... FOR NO KEY UPDATE`, then compare the
   field's own token (a null token matches a row never written). Add the
   sheet rows to the documented lock order: after the assembly, and after the
@@ -367,8 +367,8 @@ DO NOTHING` of an empty row (assembly taken from the item or amendment,
   session is a Mesa act on its real status: «Retirar documento» and
   «Posponer a otra asamblea» in the console (document mode and the agenda
   row) and in the sheet's row panel, each confirmed in a dialog. `POST
-.../documents/[document]/session-status` `{ status: withdrawn | postponed,
-updatedAt }`, `session:moderate`, the same `assertStatusChange` checks
+  .../documents/[document]/session-status` `{ status: withdrawn | postponed,
+  updatedAt }`, `session:moderate`, the same `assertStatusChange` checks
   (published, no final vote; refused once the assembly is closed), the
   document's usual status event, live refresh for every reader of the
   document. The item it hangs from counts as treated. The Secretaría keeps
@@ -473,10 +473,10 @@ cancelling one from the sheet; notes after the assembly closes.
 ## 9. Server
 
 - `server/utils/domain/controlSheet.ts` `loadControlSheet(actor,
-assembly)` composes the existing readers: agenda items and
+  assembly)` composes the existing readers: agenda items and
   `agendaItemDtos`, visible documents with co-presenters, per amended
   document `buildDocumentAmendmentContext` and `buildAmendmentDtos(ctx,
-rows, visibleIds)` with a new exported finder (no drafts), final votes in
+  rows, visibleIds)` with a new exported finder (no drafts), final votes in
   one query, item votes, motions, ballots, sheet rows of visible items and
   amendments only, turns through `toTurnDto`. A document whose amendments
   are all hidden from the reader gets no entry.
@@ -513,7 +513,7 @@ rows, visibleIds)` with a new exported finder (no drafts), final votes in
     `control_sheet_result_changed`, `control_sheet_listed_changed`;
   - entity `procedural_motion`: `procedural_motion_recorded` and
     `procedural_motion_voided`, payload `{ motive, voteId,
-...titleDocumentPayload(item) }`, never the free texts;
+    ...titleDocumentPayload(item) }`, never the free texts;
   - votes: `vote_recorded`, `vote_unanimity_changed` and `vote_voided`
     always carry `subjectType` and `subjectId`, plus the item's
     `titleDocumentPayload` for item votes.

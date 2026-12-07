@@ -61,7 +61,9 @@ export function mergeUniqueBy<T>(
 // Actions ---------------------------------------------------------------------
 
 export type ActivityAction =
-  EventType | AuditAction | typeof IMPERSONATION_SESSION_ACTION;
+  | EventType
+  | AuditAction
+  | typeof IMPERSONATION_SESSION_ACTION;
 
 /** Every action an item may carry, each with its `activity.actions.*` sentence. */
 export const ACTIVITY_ACTIONS: readonly ActivityAction[] = [

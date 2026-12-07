@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    ".nuxt",
+    ".output",
+    "dist",
+    "pnpm-lock.yaml",
+    "drizzle/meta",
+    ".sim77",
+    "public/autofirma"
+  ]
+}

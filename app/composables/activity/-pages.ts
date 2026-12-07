@@ -14,7 +14,8 @@
  *   rows than a page: a gap would be left between them).
  */
 export type ActivityHeadMerge<T> =
-  { kind: "merge"; tail: T[] } | { kind: "reset" };
+  | { kind: "merge"; tail: T[] }
+  | { kind: "reset" };
 
 /**
  * Joins a fresh first page to the list on show. The fresh rows come first,

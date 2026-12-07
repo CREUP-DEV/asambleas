@@ -257,7 +257,11 @@ export async function dropUserAvatar(userId: string): Promise<boolean> {
 // Jobs -----------------------------------------------------------------------
 
 export type UserAvatarOutcome =
-  "stored" | "unusable" | "dropped" | "skipped" | "stale";
+  | "stored"
+  | "unusable"
+  | "dropped"
+  | "skipped"
+  | "stale";
 
 /**
  * One job: decides again from the account as it is now (a job queued

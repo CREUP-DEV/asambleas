@@ -156,7 +156,11 @@ export const ANSWER_STATUS_ICONS: Record<
  *   publishes it, whatever the document's rule.
  */
 export type PositionWaitReason =
-  "decided" | "authors" | "validation" | "admission" | "publication";
+  | "decided"
+  | "authors"
+  | "validation"
+  | "admission"
+  | "publication";
 
 export function positionWaitReason(
   amendment: AnswerableInput,
@@ -248,7 +252,11 @@ export function emptyReviewReason(
  * incorporated (its answer already says so).
  */
 export type AmendmentOutcome =
-  "approved" | "approvedFormal" | "rejected" | "withdrawn" | "lapsed";
+  | "approved"
+  | "approvedFormal"
+  | "rejected"
+  | "withdrawn"
+  | "lapsed";
 
 export function amendmentOutcome(
   amendment: Pick<AmendmentDto, "status" | "approvalMethod">,

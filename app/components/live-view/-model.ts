@@ -942,7 +942,12 @@ export function affectsLiveVote(
 }
 
 export type LiveVoteCountKey =
-  "inFavor" | "against" | "abstentions" | "blank" | "invalid" | "notCast";
+  | "inFavor"
+  | "against"
+  | "abstentions"
+  | "blank"
+  | "invalid"
+  | "notCast";
 
 /**
  * The counts to show (shownVoteCounts): abstentions, or blank ballots in a

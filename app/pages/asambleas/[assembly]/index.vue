@@ -134,7 +134,8 @@ const pendingReview = computed(
   () =>
     (assemblyWork.value
       ? homeWorkReviewPending(assemblyWork.value.review)
-      : [])[0] ?? null,
+      : []
+    )[0] ?? null,
 );
 
 /** Tasks shown here; the rest are on the home page. */

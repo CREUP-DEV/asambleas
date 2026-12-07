@@ -1113,7 +1113,10 @@ export interface DocumentCapabilities {
 
 /** Who made a correction of form, as the record names them. */
 export type FormCorrectionAuthor =
-  "secretaria" | "mesa" | "authorized" | "presenter";
+  | "secretaria"
+  | "mesa"
+  | "authorized"
+  | "presenter";
 
 /**
  * A correction of form to the approved text (GET .../form-corrections):
@@ -2544,7 +2547,11 @@ export interface AttendanceDto {
  * `unconfigured` (no Intranet URL).
  */
 export type HeadcountExpectedStatus =
-  "ok" | "not_found" | "unavailable" | "failed" | "unconfigured";
+  | "ok"
+  | "not_found"
+  | "unavailable"
+  | "failed"
+  | "unconfigured";
 
 /**
  * GET /api/assemblies/[assembly]/headcounts/expected (session:moderate):
@@ -3286,7 +3293,8 @@ export interface EventDto {
  * block or page, so screens of any size line up.
  */
 export type LiveScrollAnchor =
-  { block: string; offset: number } | { page: number; offset: number };
+  | { block: string; offset: number }
+  | { page: number; offset: number };
 
 /**
  * Where the Mesa has the document in debate scrolled: the `scroll` event of

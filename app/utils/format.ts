@@ -35,7 +35,8 @@ export function intlLocale(locale?: string): string {
 
 function activeLocale(): string {
   const i18n = tryUseNuxtApp()?.$i18n as
-    { locale?: { value?: string } } | undefined;
+    | { locale?: { value?: string } }
+    | undefined;
   return i18n?.locale?.value ?? DEFAULT_LOCALE;
 }
 

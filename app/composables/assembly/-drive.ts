@@ -36,7 +36,11 @@ import type {
  * Null without the server's Drive account: nothing is said.
  */
 export type DriveLineState =
-  "unbound" | "failing" | "draft" | "first" | "synced";
+  | "unbound"
+  | "failing"
+  | "draft"
+  | "first"
+  | "synced";
 
 export function driveLineState(
   drive: Pick<

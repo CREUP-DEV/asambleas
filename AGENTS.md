@@ -705,10 +705,14 @@ pg-boss v12 reminders:
 
 ## Formatting
 
-`eslint` runs Prettier over JS, TS and Vue. Everything else Prettier owns
-(Markdown, CSS, YAML, JSON) is covered only by `pnpm format:check`, so run it
-alongside `pnpm lint`. `.prettierignore` excludes generated output, the pnpm
-lockfile and `drizzle/meta`; do not reformat those by hand.
+oxfmt formats everything (JS, TS, Vue, Markdown, CSS, YAML, JSON), with
+Prettier's style at 80 columns: `pnpm format` writes, `pnpm format:check`
+checks, so run it alongside `pnpm lint` (ESLint no longer formats;
+eslint-config-prettier only turns off the rules that would fight oxfmt).
+`.oxfmtrc.json`'s `ignorePatterns` exclude generated output, the pnpm lockfile
+and `drizzle/meta`; do not reformat those by hand. It leaves `package.json`'s
+key order alone (`sortPackageJson: false`). ESLint stays until oxlint lints Vue
+templates.
 
 No HTML comment sits between the branches of a `v-if`/`v-else-if`/`v-else`
 chain: Vue's dev compiler folds it into the next branch on the client only
@@ -778,7 +782,7 @@ pnpm build
 
 The type check covers every `.ts` in the repository: `tsconfig.json` references Nuxt's four projects and `tsconfig.scripts.json` (`drizzle/*.ts`, `scripts/*.ts` and the root `*.config.ts`, on Nitro's project). A `.ts` that none of Nuxt's four projects includes (they take `app/`, `server/`, `shared/`, `i18n/`, `modules/`, `nuxt.config.ts` and the root `*.d.ts`) goes into `tsconfig.scripts.json`'s `include`, or nothing checks it: `tsx` and esbuild strip types without reading them.
 
-`pnpm verify` runs all of it except `pnpm build`, side by side after one `nuxt prepare` (`scripts/verify.mjs`: Vitest on half the cores, the type check through `vue-tsc -b` on incremental build info in `.nuxt`; `VERIFY_SERIAL=1` runs the steps one at a time), and stamps the tree it passed on (`node_modules/.cache/verify/tree`); deploy.sh asks it for the hash to compare (`node scripts/verify.mjs --tree-hash`), so only verify.mjs works it out. `scripts/deploy.sh` runs it while the image builds and pushes nothing unless both pass, and `.github/workflows/verify.yml` runs it (`VERIFY_SERIAL=1`, Node 22 with a 6 GB heap: `vue-tsc -b` runs out of its default 2 GB on Linux) on every pull request and push to `main`; deploy.sh skips it only for `DEPLOY_SKIP_VERIFY=1` or a tree that already passed unchanged (`DEPLOY_REVERIFY=1` runs it again; `DEPLOY_SKIP_BUILD=1` does not skip it). `pnpm lint` and `pnpm format:check` keep content caches in `node_modules/.cache`. Tests that spawn processes one after another go in several files, since Vitest runs files side by side (the DOCX converter's `docx*.test.ts` share `server/testing/docx.ts`, outside what Nitro scans). A test never asserts on how fast the machine is: `pnpm verify` runs the tests while it type-checks and lints, and deploy.sh builds the image beside it, which slows them several times over. Timeouts only catch a hang (`testTimeout` 30 s in `vitest.config.ts`; `DOCX_TEST_TIMEOUT`, `DOCX_LONG_TEST_TIMEOUT` and `renderTestTimeout` for tests that start processes); a child process gets more time than production's limit unless its limit is what the test checks (`convert` in `server/testing/docx.ts`, `RENDER_TEST_LIMITS` in `server/testing/pdfRender.ts`); an event-loop stall is measured as this thread's CPU (`convertTimed`), never by the clock alone.
+`pnpm verify` runs all of it except `pnpm build`, side by side after one `nuxt prepare` (`scripts/verify.mjs`: Vitest on half the cores, the type check through `vue-tsc -b` on incremental build info in `.nuxt`; `VERIFY_SERIAL=1` runs the steps one at a time), and stamps the tree it passed on (`node_modules/.cache/verify/tree`); deploy.sh asks it for the hash to compare (`node scripts/verify.mjs --tree-hash`), so only verify.mjs works it out. `scripts/deploy.sh` runs it while the image builds and pushes nothing unless both pass, and `.github/workflows/verify.yml` runs it (`VERIFY_SERIAL=1`, Node 22 with a 6 GB heap: `vue-tsc -b` runs out of its default 2 GB on Linux) on every pull request and push to `main`; deploy.sh skips it only for `DEPLOY_SKIP_VERIFY=1` or a tree that already passed unchanged (`DEPLOY_REVERIFY=1` runs it again; `DEPLOY_SKIP_BUILD=1` does not skip it). `pnpm lint` keeps a content cache in `node_modules/.cache` (ESLint); `pnpm format:check` (oxfmt) reads every file on each run, in well under a second. Tests that spawn processes one after another go in several files, since Vitest runs files side by side (the DOCX converter's `docx*.test.ts` share `server/testing/docx.ts`, outside what Nitro scans). A test never asserts on how fast the machine is: `pnpm verify` runs the tests while it type-checks and lints, and deploy.sh builds the image beside it, which slows them several times over. Timeouts only catch a hang (`testTimeout` 30 s in `vitest.config.ts`; `DOCX_TEST_TIMEOUT`, `DOCX_LONG_TEST_TIMEOUT` and `renderTestTimeout` for tests that start processes); a child process gets more time than production's limit unless its limit is what the test checks (`convert` in `server/testing/docx.ts`, `RENDER_TEST_LIMITS` in `server/testing/pdfRender.ts`); an event-loop stall is measured as this thread's CPU (`convertTimed`), never by the clock alone.
 
 Also verify manually when relevant:
 

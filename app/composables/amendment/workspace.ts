@@ -435,7 +435,10 @@ type PositionInput = Pick<
  * the assembly first.
  */
 export type AmendmentPositionBlocker =
-  "authors" | "validation" | "admission" | "publication";
+  | "authors"
+  | "validation"
+  | "admission"
+  | "publication";
 
 /**
  * Anything that settles every answer for good. With `finalVoted` (the
@@ -620,7 +623,11 @@ export function amendmentAcceptBlocked(
  * (amendmentPositionBlocker says why).
  */
 export type AmendmentPositionNext =
-  "incorporateIfAccepted" | "incorporated" | "vote" | "voteAnyway" | "decided";
+  | "incorporateIfAccepted"
+  | "incorporated"
+  | "vote"
+  | "voteAnyway"
+  | "decided";
 
 export function amendmentPositionNext(
   amendment: PositionInput & Pick<AmendmentDto, "position">,
@@ -1217,7 +1224,13 @@ export function filterAmendmentList(
  * own, not a filter.)
  */
 export type AmendmentQuickFilter =
-  "content" | "formal" | "all" | "pending" | "unread" | "late" | "withdrawn";
+  | "content"
+  | "formal"
+  | "all"
+  | "pending"
+  | "unread"
+  | "late"
+  | "withdrawn";
 
 export const AMENDMENT_QUICK_FILTERS: readonly AmendmentQuickFilter[] = [
   "content",
@@ -1560,7 +1573,11 @@ export function seedComposerFromDraft(
  * - `kind_missing`: content or form was not chosen.
  */
 export type ComposerIssue =
-  "no_changes" | "find_empty" | "same_term" | "no_matches" | "kind_missing";
+  | "no_changes"
+  | "find_empty"
+  | "same_term"
+  | "no_matches"
+  | "kind_missing";
 
 export function composerIssues(input: {
   mode: AmendmentComposerMode;
@@ -1710,7 +1727,10 @@ export function isNewerAmendmentVersion(
  *   document stopped admitting amendments (final vote, unpublished).
  */
 export type ComposerSyncState =
-  "in_sync" | "remote_newer" | "conflict" | "not_editable";
+  | "in_sync"
+  | "remote_newer"
+  | "conflict"
+  | "not_editable";
 
 export function composerSyncState(input: {
   draftId: string | null;
