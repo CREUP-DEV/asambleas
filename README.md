@@ -36,7 +36,7 @@ Sesiones, colas y datos persistentes usan PostgreSQL; la caché de permisos es e
 Requisitos:
 
 - Node.js 24 (la de la imagen; `engines` en `package.json`)
-- pnpm 12.10.1 (`packageManager`; con `corepack enable` se usa esa versión)
+- pnpm 12.27.0 (`packageManager`; con `corepack enable` se usa esa versión)
 - Docker y Docker Compose
 
 Arranque:
