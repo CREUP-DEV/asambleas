@@ -1,7 +1,11 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { getUploadDir } from "../../core/uploadPaths";
-import { createTranslator, type ExportLocale } from "../labels";
+import {
+  createTranslator,
+  loadExportLabels,
+  type ExportLocale,
+} from "../labels";
 import { loadPackageSource } from "./load";
 import {
   planPackage,
@@ -26,6 +30,7 @@ export async function planCurrentPackage(
 ): Promise<{ source: PackageSource; plan: PackagePlan } | null> {
   const source = await loadPackageSource(assemblyId);
   if (!source) return null;
+  await loadExportLabels(locale);
   return {
     source,
     plan: planPackage(source, { locale, ...format }, createTranslator(locale)),

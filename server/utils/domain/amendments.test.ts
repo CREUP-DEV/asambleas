@@ -880,7 +880,10 @@ describe("evaluateVoteInput", () => {
     } catch (caught) {
       error = caught;
     }
-    expect(error).toMatchObject({ statusCode: 409, data: { tie: true } });
+    expect(error).toMatchObject({
+      statusCode: 409,
+      data: { reason: "vote_tie", tie: true },
+    });
   });
 
   it("refuses more votes than members present", () => {
@@ -2165,5 +2168,43 @@ describe("an undecided vote between alternatives sent twice (VOT-2)", () => {
       statusCode: 409,
       message: "E3 ha cambiado. Recarga la página",
     });
+  });
+});
+
+describe("findAmendmentSummariesByIds", () => {
+  it("reads the amendments without the texts no notice reads", async () => {
+    const { findAmendmentSummariesByIds } = await import("./amendments");
+    const findMany = vi.fn(async () => []);
+    const stub = stubDb as unknown as { query?: unknown };
+    const before = stub.query;
+    stub.query = { amendments: { findMany } };
+    try {
+      expect(await findAmendmentSummariesByIds([])).toEqual([]);
+      expect(findMany).not.toHaveBeenCalled();
+      await findAmendmentSummariesByIds(["a1"]);
+      const [options] = findMany.mock.calls[0] as unknown as [
+        {
+          columns: Record<string, boolean>;
+          with: Record<string, unknown>;
+        },
+      ];
+      expect(options.columns).toEqual({
+        ops: false,
+        justification: false,
+        correctionNote: false,
+        outcomeNote: false,
+      });
+      expect(options.with.position).toEqual({ columns: { comment: false } });
+      // What the notices' checks read: authors, parties, sources.
+      expect(Object.keys(options.with).sort()).toEqual([
+        "acceptances",
+        "authors",
+        "derived",
+        "position",
+        "sources",
+      ]);
+    } finally {
+      stub.query = before;
+    }
   });
 });

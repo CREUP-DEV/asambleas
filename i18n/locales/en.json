@@ -110,10 +110,26 @@
       "signingPreparedMismatch": "This PDF is not the one prepared for signing: download the latest prepared PDF, sign it without changing it and upload it again.",
       "signingUnsigned": "The PDF carries no digital signature.",
       "driveCopyPending": "The copy in Drive still has to retire this assembly's documents, and it has been asked to. Try again in a few minutes or choose “Stop copying” under “Copy in Drive”.",
+      "controlSheetObservationsTooLong": "The sheet's observations are already too long to add this text. Shorten it or trim the observations first.",
+      "autoItem": "That sub-item belongs to another document. Choose another one.",
+      "fileKind": "This kind of document takes amendments and is presented as text on the platform. Only the Secretariat can upload it as a PDF.",
+      "formCorrectionStale": "Another correction has changed the text since this one was proposed. Make the change by hand on the current text.",
+      "formCorrectionPendingConciliation": "The pending amendments of the approved text must be reconciled first.",
+      "formCorrectionNoChange": "You haven't changed anything in the text.",
+      "passageChanged": "That passage has changed or is no longer pending reconciliation. The current version will load.",
+      "wordingOutside": "The wording can only change the text of that passage.",
+      "presenterKind": "Sectorial associations cannot present internal motions: remove them from the presenters.",
+      "presentersMainOnly": "Only the main presenter or the Secretariat can change who the main presenter is.",
+      "rollCallMismatch": "A roll-call vote does not match the latest headcount or this vote: a delegation no longer present, one voting twice, or an option that does not exist. Check the votes and record it again.",
+      "voteTie": "The vote ended in a tie and has not been saved. Repeat the vote.",
+      "assemblyNumberTaken": "An assembly of that type with that number already exists.",
+      "memberAcronymTaken": "A member with that acronym already exists.",
       "amendmentDecided": "This amendment has already been decided.",
       "amendmentNotValidated": "The Secretariat has not validated this amendment yet.",
       "amendmentAdmissionPending": "This amendment arrived late and the assembly has not yet decided whether to consider it.",
-      "documentVoted": "The document has already been voted on: its text and amendments no longer change."
+      "documentVoted": "The document has already been voted on: its text and amendments no longer change.",
+      "documentNotPublished": "The Secretariat has to publish the document before it is debated.",
+      "documentWithdrawn": "The document has been withdrawn: it is not debated."
     },
     "content": {
       "empty": "There is no content to show.",
@@ -2174,7 +2190,9 @@
       "copy": {
         "notice": "This browser kept a copy of what you were writing here ({when}).",
         "recover": "Recover",
-        "discard": "Discard"
+        "discard": "Discard",
+        "discarded": "Copy discarded.",
+        "undo": "Undo"
       },
       "sameParagraphs": {
         "notice": "There is already {count} amendment on what you are changing. See it | There are already {count} amendments on what you are changing. See them",
@@ -2534,7 +2552,7 @@
         "tooLong": "It is too long",
         "duplicate": "A member with that acronym already exists",
         "conflictTitle": "The changes were not saved",
-        "conflict": "Another member uses that acronym or someone else edited this member. Check the refreshed list.",
+        "conflict": "Someone else edited this member in the meantime. Check the refreshed list.",
         "saveFailed": "The member could not be saved"
       },
       "largeDeactivation": {
@@ -3180,7 +3198,6 @@
       "executive": "CEA",
       "other": "Other"
     },
-    "toastRegion": "Notifications (F8)",
     "impersonation": {
       "actingAs": "You are acting as {name}.",
       "actingAsMember": "You are acting as {name} ({member}).",
@@ -3439,6 +3456,11 @@
         "transactionals": "{count} compromise amendments",
         "codesMore": "{codes} and {rest} more",
         "codesNone": "no number",
+        "yourAmendments": "{count} of your amendments",
+        "yourTransactionals": "{count} of your compromise amendments",
+        "ownValidated": "{amendment} have been validated: {codes}. They can now be debated.",
+        "ownValidatedLate": "{amendment} that came in late have been validated: {codes}. The assembly still has to decide whether to consider them.",
+        "ownPublished": "{amendment} have been published: {codes}. The whole assembly can now read them.",
         "arrived": "{amendment} have arrived on your document: {codes}.",
         "arrivedAwaiting": "{amendment} have arrived on your document: {codes}. Some are awaiting an answer.",
         "withdrawn": "{amendment} have been withdrawn: {codes}. They will no longer be debated.",
@@ -3995,6 +4017,7 @@
     "loadError": "The document could not be loaded",
     "loadErrorDescription": "Check your connection and try again.",
     "retry": "Try again",
+    "editorLoadError": "The editor could not be opened",
     "editDraft": "Edit draft",
     "consolidatedPage": "Consolidated text",
     "detailDescription": "Amendment details",
@@ -4626,11 +4649,12 @@
       "title": "After deciding {code}",
       "titleBatch": "After the bloc approval",
       "descriptionApproved": "These amendments are linked to the approved one: incompatible, duplicate or absorbed by it. Mark them as lapsed?",
-      "descriptionRejected": "These amendments depended on the rejected one. Mark them as lapsed?",
       "candidates": "Affected amendments",
       "select": "Mark {code} as lapsed",
       "keep": "Keep them",
-      "submit": "Mark as lapsed | Mark 1 as lapsed | Mark {count} as lapsed"
+      "submit": "Mark as lapsed | Mark 1 as lapsed | Mark {count} as lapsed",
+      "descriptionDropped": "These amendments depended on one that no longer goes ahead. Mark them as lapsed?",
+      "titleInadmission": "After declaring them inadmissible"
     },
     "bloc": {
       "select": "Select for a bloc",
@@ -5195,6 +5219,7 @@
       "title": "How each delegation voted",
       "all": "All:",
       "notVoting": "Does not vote",
+      "abstention": "Abstention",
       "votedBy": "voted by {code}",
       "nameVotedBy": "{code} (voted by {by})",
       "unmarked": "None unmarked | Unmarked: 1 (does not vote) | Unmarked: {count} (do not vote)",
@@ -5342,7 +5367,9 @@
         "admitted": "Admitted to debate: {what} | Admitted to debate: {what}",
         "notAdmitted": "Not admitted: {what} | Not admitted: {what}",
         "amendments": "one amendment | {count} amendments",
-        "more": "{codes} and one more | {codes} and {count} more"
+        "more": "{codes} and one more | {codes} and {count} more",
+        "outcomeAdmitted": "Admitted | Admitted",
+        "outcomeNotAdmitted": "Not admitted | Not admitted"
       }
     },
     "stale": "Showing the last data received",
@@ -6008,7 +6035,17 @@
       "treatedAmendment": "Dealt with",
       "untreated": "Not dealt with",
       "item": "Item {number}",
-      "filePrefix": "control-sheet"
+      "filePrefix": "control-sheet",
+      "ballots": {
+        "sheet": "Roll-call votes",
+        "vote": "Vote",
+        "recordedAt": "Date and time",
+        "acronym": "Acronym",
+        "choice": "Ballot",
+        "delegate": "Voted by",
+        "abstention": "Abstention",
+        "finalVote": "Final vote"
+      }
     },
     "download": {
       "button": "Download",
@@ -6771,8 +6808,6 @@
         "accepted": "Accepts it",
         "rejected": "Rejects it"
       },
-      "accept": "Accepts",
-      "reject": "Rejects",
       "accepted": "Answer recorded: accepts it",
       "rejected": "Answer recorded: rejects it",
       "validate": "Validate the inclusion",
@@ -6781,7 +6816,10 @@
       "cancelled": "Inclusion withdrawn",
       "failed": "The inclusion could not be completed",
       "includeIn": "Include in a compromise amendment",
-      "includeMore": "Include another amendment"
+      "includeMore": "Include another amendment",
+      "rejectConfirm": "If you reject it, the inclusion is closed for every party and the compromise amendment stays as it was. This cannot be undone.",
+      "recordRejectConfirm": "If you record that {member} rejects it, the inclusion is closed for every party and the compromise amendment stays as it was. This cannot be undone.",
+      "recordCompleteConfirm": "This is the last answer missing: if you record that {member} accepts it, the inclusion is applied at once and changes the compromise amendment's text. This cannot be undone."
     },
     "composer": {
       "alreadyGrouped": "Already grouped",

@@ -1,4 +1,10 @@
 import { z } from "zod/v4";
+import {
+  VOTE_NOTE_MAX_LENGTH,
+  VOTE_QUESTION_MAX_LENGTH,
+  MAX_VOTE_COUNT,
+  MAX_VOTE_BALLOTS,
+} from "../../constants/vote";
 import { MAJORITIES, VOTE_METHODS } from "../../constants/domain";
 import { foreignBallotKeys } from "../votes";
 import { ROLL_CALL_CHOICES } from "../rollCall";
@@ -30,14 +36,7 @@ import { entityIdSchema, updatedAtSchema } from "./primitives";
  * of the votes on agenda items.
  */
 
-export const VOTE_NOTE_MAX_LENGTH = 2_000;
-export const VOTE_QUESTION_MAX_LENGTH = 500;
-export const MAX_VOTE_COUNT = 100_000;
-
 const count = z.number().int().min(0).max(MAX_VOTE_COUNT);
-
-/** The most delegations a registered vote lists. */
-export const MAX_VOTE_BALLOTS = 500;
 
 /** Each delegation's ballot of a registered vote (VoteBallotInput). */
 const ballotsSchema = z

@@ -1,4 +1,7 @@
-import { betterAuth } from "better-auth";
+// The minimal entry: the same betterAuth without Kysely, which only a direct
+// database connection needs; ours goes through drizzleAdapter, so the full
+// entry would load (and Nitro trace) Kysely for nothing.
+import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import {

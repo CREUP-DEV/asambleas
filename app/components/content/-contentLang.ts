@@ -1,4 +1,4 @@
-import { LOCALE_DEFINITIONS } from "~~/shared/constants/locales";
+import { htmlLangFor } from "~/composables/locale/-uiLocale";
 
 /**
  * The language of official text: the articles, the amendments' wording, the
@@ -18,10 +18,7 @@ const UI_LABELS = ".sr-only, .cx-fmt-label";
 
 /** The BCP 47 tag of an interface language, as `<html lang>` carries it. */
 export function uiLanguageTag(locale: string): string {
-  return (
-    LOCALE_DEFINITIONS.find((entry) => entry.code === locale)?.language ??
-    "es-ES"
-  );
+  return htmlLangFor(locale);
 }
 
 /**

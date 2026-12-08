@@ -49,6 +49,15 @@ export function isUniqueConstraintViolation(error: unknown): boolean {
   return causeChain(error).some((level) => level.code === "23505");
 }
 
+/**
+ * The unique index a Postgres unique violation hit (its constraint), through
+ * drizzle's wrapping; null for any other error, or one without a name.
+ */
+export function violatedUniqueConstraint(error: unknown): string | null {
+  const found = causeChain(error).find((level) => level.code === "23505");
+  return typeof found?.constraint === "string" ? found.constraint : null;
+}
+
 const MAX_FRAMES = 8;
 
 /**

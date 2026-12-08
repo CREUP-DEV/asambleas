@@ -8,7 +8,10 @@ import {
   setResponseHeaders,
 } from "h3";
 import { toLocaleCode } from "~~/shared/constants/locales";
-import { createAppTranslator } from "../../../../../utils/export/labels";
+import {
+  createAppTranslator,
+  loadExportLabels,
+} from "../../../../../utils/export/labels";
 import { requireRecordManager } from "../../../../../utils/domain/agreementsRecord";
 import { preparedRecordFile } from "../../../../../utils/domain/agreementsSigning";
 import { attachmentDisposition } from "../../../../../utils/export/package/http";
@@ -23,10 +26,12 @@ import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute"
  * The file name's «(para firmar)» in the language of the page that asks
  * (`?locale=`); the PDF itself is always Spanish.
  */
-function preparedFileSuffix(event: Parameters<typeof getQuery>[0]): string {
-  return createAppTranslator(toLocaleCode(getQuery(event).locale))(
-    "documentSigning.preparedFileSuffix",
-  );
+async function preparedFileSuffix(
+  event: Parameters<typeof getQuery>[0],
+): Promise<string> {
+  const locale = toLocaleCode(getQuery(event).locale);
+  await loadExportLabels(locale);
+  return createAppTranslator(locale)("documentSigning.preparedFileSuffix");
 }
 
 export default defineEventHandler(async (event) => {
@@ -35,7 +40,7 @@ export default defineEventHandler(async (event) => {
   const file = await preparedRecordFile(
     actor,
     assembly,
-    preparedFileSuffix(event),
+    await preparedFileSuffix(event),
   );
   const fileStat = await stat(file.path).catch(() => null);
   if (!fileStat?.isFile()) {

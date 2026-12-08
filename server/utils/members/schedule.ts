@@ -1,4 +1,4 @@
-import { PgBoss, type Job } from "pg-boss";
+import type { Job, PgBoss } from "pg-boss";
 import { logError, logInfo, logWarn } from "../core/logger";
 import {
   isAccessRecheckEnabled,
@@ -23,9 +23,8 @@ import { ASSEMBLY_TIME_ZONE } from "../../../shared/utils/calendar";
  *   runs whenever an authenticated role lookup is configured, whatever
  *   NUXT_INTRANET_ROSTER_SYNC says.
  *
- * Started by server/plugins/intranet-schedules.ts on its own pg-boss
- * instance, since Nitro does not await plugins and the export queue
- * memoizes its instance only once started.
+ * Set up by server/plugins/intranet-schedules.ts on the app's one pg-boss
+ * instance, the export queue's (startIntranetSchedules).
  */
 
 export const ROSTER_SYNC_QUEUE = "members-roster-sync";
@@ -40,15 +39,6 @@ export const ACCESS_RECHECK_QUEUE = "users-access-recheck";
 export const ACCESS_RECHECK_CRON = "30 5 * * *";
 /** Retries after a run the Intranet cut short. */
 export const ACCESS_RECHECK_RETRY_LIMIT = 2;
-
-/** Same schema as the export queue (server/utils/export/queue.ts). */
-const PG_BOSS_SCHEMA = "pgboss";
-/**
- * Start attempts at boot, like the export queue's: after a host reboot the
- * shared PostgreSQL may not accept connections yet, and a failed start is
- * cached, so the daily jobs would never run until the next restart.
- */
-const SCHEDULE_START_ATTEMPTS = 20;
 
 /**
  * NUXT_INTRANET_ROSTER_SYNC: only the word `false` (any case, spaces
@@ -219,57 +209,30 @@ export async function setupAccessRecheckSchedule(
   return "scheduled";
 }
 
-let starting: Promise<PgBoss | null> | null = null;
-
 /**
- * Starts the pg-boss instance of the daily intranet jobs and sets both up.
- * Never throws: problems are logged. Resolves to null when there is no
- * database, when both jobs are off (the instance is stopped again) or when
- * it could not start. Calling it again returns the same start.
+ * Sets both jobs up on the app's pg-boss instance (the export queue's,
+ * server/utils/export/queue.ts), as a starter of it (onExportQueueStart in
+ * server/plugins/intranet-schedules.ts): their workers come up with the
+ * instance whoever starts it. Never throws: problems are logged. With both
+ * jobs off, only their queues exist and nothing is scheduled.
  */
-export function startIntranetSchedules(): Promise<PgBoss | null> {
-  starting ??= (async () => {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) return null;
-
-    const boss = new PgBoss({
-      connectionString,
-      schema: PG_BOSS_SCHEMA,
-      max: 2,
+export async function startIntranetSchedules(
+  boss: RosterSyncBoss,
+): Promise<void> {
+  try {
+    const state = await setupRosterSyncSchedule(boss);
+    logInfo("members.schedule", {
+      state,
+      cron: ROSTER_SYNC_CRON,
+      timezone: ASSEMBLY_TIME_ZONE,
     });
-    boss.on("error", (error) => logError("members.schedule", error));
-    try {
-      await boss.start({ attempts: SCHEDULE_START_ATTEMPTS });
-      const state = await setupRosterSyncSchedule(boss);
-      logInfo("members.schedule", {
-        state,
-        cron: ROSTER_SYNC_CRON,
-        timezone: ASSEMBLY_TIME_ZONE,
-      });
-      const recheck = await setupAccessRecheckSchedule(boss);
-      logInfo("access.schedule", {
-        state: recheck,
-        cron: ACCESS_RECHECK_CRON,
-        timezone: ASSEMBLY_TIME_ZONE,
-      });
-      if (state === "disabled" && recheck === "disabled") {
-        await boss.stop({ graceful: false });
-        return null;
-      }
-      return boss;
-    } catch (error) {
-      logError("members.schedule", error);
-      await boss.stop({ graceful: false }).catch(() => undefined);
-      return null;
-    }
-  })();
-  return starting;
-}
-
-/** Stops the instance on shutdown (Nitro's `close` hook). */
-export async function stopIntranetSchedules(): Promise<void> {
-  const current = starting;
-  starting = null;
-  const boss = await current;
-  await boss?.stop();
+    const recheck = await setupAccessRecheckSchedule(boss);
+    logInfo("access.schedule", {
+      state: recheck,
+      cron: ACCESS_RECHECK_CRON,
+      timezone: ASSEMBLY_TIME_ZONE,
+    });
+  } catch (error) {
+    logError("members.schedule", error);
+  }
 }

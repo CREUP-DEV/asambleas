@@ -9,9 +9,11 @@ import { voteInputSchema } from "./schemas/vote";
 import {
   ballotKeysOf,
   computeVoteOutcome,
+  defaultVoteMethod,
   foreignBallotKeys,
   shownVoteCounts,
   thirdCount,
+  voteMethodsFor,
   voteTextKey,
   type VoteCounts,
 } from "./votes";
@@ -289,5 +291,82 @@ describe("the ballots each method takes (user's decision of 2026-11-19)", () => 
     expect(thirdCount({ abstentions: 3, blank: 4, method: "portal" })).toBe(3);
     expect(voteTextKey("a.b", "secret")).toBe("a.bSecret");
     expect(voteTextKey("a.b", "show_of_hands")).toBe("a.b");
+  });
+});
+
+describe("voteMethodsFor", () => {
+  it("offers the portal only in an AGET", () => {
+    expect(voteMethodsFor("AGET")).toEqual([
+      "assent",
+      "show_of_hands",
+      "secret",
+      "roll_call",
+      "portal",
+    ]);
+    for (const type of ["AGO", "AGE", null, undefined] as const) {
+      expect(voteMethodsFor(type)).not.toContain("portal");
+    }
+  });
+
+  it("leaves assent out when the form takes none", () => {
+    expect(voteMethodsFor("AGO", { assent: false })).toEqual([
+      "show_of_hands",
+      "secret",
+      "roll_call",
+    ]);
+  });
+
+  it("keeps the order and the methods the form passes", () => {
+    const methods = ["show_of_hands", "roll_call", "secret", "portal"] as const;
+    expect(voteMethodsFor("AGET", { methods })).toEqual([...methods]);
+    expect(voteMethodsFor("AGE", { methods })).toEqual([
+      "show_of_hands",
+      "roll_call",
+      "secret",
+    ]);
+  });
+});
+
+describe("defaultVoteMethod (ENM-12)", () => {
+  it("starts an AGET on the portal and the others on a show of hands", () => {
+    expect(defaultVoteMethod("AGET", voteMethodsFor("AGET"))).toBe("portal");
+    for (const type of ["AGO", "AGE", null, undefined] as const) {
+      expect(defaultVoteMethod(type, voteMethodsFor(type))).toBe(
+        "show_of_hands",
+      );
+    }
+  });
+
+  it("starts the final vote of minutes on assent, in any assembly", () => {
+    for (const type of ["AGO", "AGE", "AGET"] as const) {
+      expect(
+        defaultVoteMethod(type, voteMethodsFor(type), {
+          documentKind: "minutes",
+        }),
+      ).toBe("assent");
+    }
+    // Another kind of document keeps the assembly's method.
+    expect(
+      defaultVoteMethod("AGO", voteMethodsFor("AGO"), {
+        documentKind: "resolution",
+      }),
+    ).toBe("show_of_hands");
+  });
+
+  it("only picks a method the form offers", () => {
+    // Minutes in a form without assent: the assembly's method instead.
+    expect(
+      defaultVoteMethod("AGET", voteMethodsFor("AGET", { assent: false }), {
+        documentKind: "minutes",
+      }),
+    ).toBe("portal");
+    // An AGET form without the portal: a show of hands.
+    expect(
+      defaultVoteMethod("AGET", ["show_of_hands", "secret"], {
+        documentKind: "minutes",
+      }),
+    ).toBe("show_of_hands");
+    // Neither: the first method offered.
+    expect(defaultVoteMethod("AGO", ["secret", "roll_call"])).toBe("secret");
   });
 });

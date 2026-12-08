@@ -12,6 +12,7 @@ import {
 } from "~~/shared/constants/errorReasons";
 import {
   driveFailureKey,
+  driveFailureLasts,
   driveHostFromLocation,
   driveHostOptions,
   driveLineMoment,
@@ -26,46 +27,129 @@ const drive = {
   configured: true,
   bound: true,
   failures: 0,
+  lastError: null,
+  failingSince: null,
   syncedAt: "2026-12-04T10:00:00.000Z",
   lastAttemptAt: "2026-12-04T11:00:00.000Z",
   copyWritten: true,
 };
 
+const NOW = Date.parse("2026-12-04T11:05:00.000Z");
+const HOUR = 60 * 60 * 1000;
+
 describe("driveLineState", () => {
   it("says nothing without the server's Drive account", () => {
-    expect(driveLineState({ ...drive, configured: false }, "convened")).toBe(
-      null,
-    );
+    expect(
+      driveLineState({ ...drive, configured: false }, "convened", NOW),
+    ).toBe(null);
   });
 
   it("tells unbound, failing, draft, first copy and synced, in that order", () => {
-    expect(driveLineState({ ...drive, bound: false }, "convened")).toBe(
+    expect(driveLineState({ ...drive, bound: false }, "convened", NOW)).toBe(
       "unbound",
     );
-    expect(driveLineState({ ...drive, failures: 2 }, "draft")).toBe("failing");
     expect(
-      driveLineState({ ...drive, syncedAt: null, copyWritten: false }, "draft"),
+      driveLineState(
+        { ...drive, failures: 2, lastError: "forbidden", failingSince: null },
+        "draft",
+        NOW,
+      ),
+    ).toBe("failing");
+    expect(
+      driveLineState(
+        { ...drive, syncedAt: null, copyWritten: false },
+        "draft",
+        NOW,
+      ),
     ).toBe("draft");
-    expect(driveLineState({ ...drive, syncedAt: null }, "convened")).toBe(
+    expect(driveLineState({ ...drive, syncedAt: null }, "convened", NOW)).toBe(
       "first",
     );
-    expect(driveLineState(drive, "closed")).toBe("synced");
+    expect(driveLineState(drive, "closed", NOW)).toBe("synced");
   });
 
   it("says a draft copied before has its copy retired, on the overview too", () => {
-    expect(driveLineState(drive, "draft")).toBe("draftRetired");
+    expect(driveLineState(drive, "draft", NOW)).toBe("draftRetired");
     // A sync that ran and failed before ever finishing: something may be there.
-    expect(driveLineState({ ...drive, syncedAt: null }, "draft")).toBe(
+    expect(driveLineState({ ...drive, syncedAt: null }, "draft", NOW)).toBe(
       "draftRetired",
     );
     // Read from copyWritten only (the same folder bound again after «Dejar
     // de copiar» has no sync on this binding yet, and the copy wrote there):
     // a draft without it has nothing to retire, whatever lastAttemptAt says.
-    expect(driveLineState({ ...drive, copyWritten: false }, "draft")).toBe(
+    expect(driveLineState({ ...drive, copyWritten: false }, "draft", NOW)).toBe(
       "draft",
     );
     expect(driveLineOnOverview(drive, "draft")).toBe(true);
     expect(driveLineMoment(drive, "draftRetired")).toBe(null);
+  });
+
+  it("keeps a passing failure calm until it lasts as long as «Avisos» waits", () => {
+    const passing = {
+      ...drive,
+      failures: 3,
+      lastError: "unavailable" as const,
+      failingSince: new Date(NOW - 10 * 60 * 1000).toISOString(),
+    };
+    // A 5xx retried within minutes: the line goes on with the copy it has.
+    expect(driveFailureLasts(passing, NOW)).toBe(false);
+    expect(driveLineState(passing, "convened", NOW)).toBe("synced");
+    expect(
+      driveLineState({ ...passing, syncedAt: null }, "convened", NOW),
+    ).toBe("first");
+    expect(driveLineState(passing, "draft", NOW)).toBe("draftRetired");
+    // The same code, failing for an hour: told, as «Avisos» tells it.
+    const lasting = {
+      ...passing,
+      failingSince: new Date(NOW - HOUR).toISOString(),
+    };
+    expect(driveFailureLasts(lasting, NOW)).toBe(true);
+    expect(driveLineState(lasting, "convened", NOW)).toBe("failing");
+    expect(driveLineState(lasting, "convened", NOW - 1)).toBe("synced");
+    // A piece the platform could not render waits for the hour too.
+    expect(
+      driveLineState({ ...passing, lastError: "package" }, "convened", NOW),
+    ).toBe("synced");
+  });
+
+  it("tells at once a failure that waiting does not mend", () => {
+    for (const code of [
+      "unauthorized",
+      "forbidden",
+      "invalid",
+      "outside_drive",
+      "folder_missing",
+    ] as const) {
+      expect(
+        driveLineState(
+          {
+            ...drive,
+            failures: 1,
+            lastError: code,
+            failingSince: new Date(NOW - 1000).toISOString(),
+          },
+          "convened",
+          NOW,
+        ),
+      ).toBe("failing");
+    }
+  });
+
+  it("tells no passing failure without when it began, as «Avisos» does not", () => {
+    const unknown = {
+      ...drive,
+      failures: 4,
+      lastError: "rate_limited" as const,
+    };
+    expect(driveFailureLasts(unknown, NOW)).toBe(false);
+    expect(driveLineState(unknown, "convened", NOW)).toBe("synced");
+    // No failure in a row: nothing to tell, whatever was left behind.
+    expect(
+      driveFailureLasts(
+        { ...drive, lastError: "forbidden", failingSince: null },
+        NOW,
+      ),
+    ).toBe(false);
   });
 
   it("leaves the overview alone when no copy is coming", () => {

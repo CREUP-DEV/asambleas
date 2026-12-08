@@ -5,10 +5,15 @@ import {
   type LocaleCode,
 } from "~~/shared/constants/locales";
 
-type LocaleItem = {
+export type LocaleItem = {
   value: LocaleCode;
   label: string;
   icon: string;
+  /**
+   * The BCP 47 tag of the language named (`lang` on its name), so a screen
+   * reader says «Euskara» in Basque, not in the interface's language.
+   */
+  language: string;
 };
 
 /**
@@ -22,17 +27,25 @@ export function nativeLocaleName(
   return locales.find((entry) => entry.code === code)?.name ?? code;
 }
 
+/** The platform's languages, each named in itself and tagged with its own `lang`. */
+export function localeItemsOf(
+  locales: readonly { code: string; name?: string }[],
+): LocaleItem[] {
+  return LOCALE_DEFINITIONS.map((entry) => ({
+    value: entry.code,
+    label: nativeLocaleName(locales, entry.code),
+    icon: entry.icon,
+    language: entry.language,
+  }));
+}
+
 export const useLocaleSwitcher = () => {
   const { locale, locales, setLocaleCookie } = useI18n();
   const switchLocalePath = useSwitchLocalePath();
   const route = useRoute();
 
   const localeItems = computed<LocaleItem[]>(() =>
-    LOCALE_DEFINITIONS.map((entry) => ({
-      value: entry.code,
-      label: nativeLocaleName(locales.value, entry.code),
-      icon: entry.icon,
-    })),
+    localeItemsOf(locales.value),
   );
 
   const switchToLocale = (newLocale: string) => {
@@ -58,6 +71,8 @@ export const useLocaleSwitcher = () => {
     localeItems.value.map((item) => ({
       label: item.label,
       icon: item.icon,
+      // For a `#item-label` slot to tag the name (nothing renders it yet).
+      language: item.language,
       type: "checkbox",
       checked: item.value === locale.value,
       onSelect: () => switchToLocale(item.value),

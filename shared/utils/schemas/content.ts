@@ -1,4 +1,10 @@
 import { z } from "zod/v4";
+import {
+  BLOCK_TEXT_MAX_LENGTH,
+  DOCUMENT_MAX_BLOCKS,
+  BLOCK_ID_PATTERN,
+  IMAGE_ALT_MAX_LENGTH,
+} from "../../constants/content";
 import { CELL_FILL_NAMES } from "../../constants/cellFills";
 import {
   BLOCK_ALIGNMENTS,
@@ -20,11 +26,7 @@ import type {
   ReplaceOp,
 } from "../../types/content";
 import { normalizeBlockFormat } from "../content/format";
-import { isSafeHref } from "../content/render";
-
-export const BLOCK_TEXT_MAX_LENGTH = 20_000;
-export const DOCUMENT_MAX_BLOCKS = 3_000;
-export const BLOCK_ID_PATTERN = /^[a-zA-Z0-9_-]{4,40}$/;
+import { isSafeHref } from "../content/safeHref";
 
 const blockIdSchema = z.string().regex(BLOCK_ID_PATTERN);
 
@@ -158,9 +160,6 @@ const cellSchema = z
     }
     return result;
   });
-
-/** The longest description an image may carry. */
-export const IMAGE_ALT_MAX_LENGTH = 500;
 
 /** An image block's picture (BlockImage). */
 const imageSchema = z

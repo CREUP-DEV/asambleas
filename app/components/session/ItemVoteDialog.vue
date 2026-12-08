@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { voteTextKey } from "~~/shared/utils/votes";
+import {
+  defaultVoteMethod,
+  voteMethodsFor,
+  voteTextKey,
+} from "~~/shared/utils/votes";
 import type { VoteInput } from "~~/shared/types/api";
-import { ASSEMBLY_TYPES } from "~~/shared/constants/assemblyTypes";
 import type { VoteMethod } from "~~/shared/constants/domain";
-import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
+import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/constants/vote";
 import {
   isSessionFinalVoteReady,
   sessionElectionCandidates,
@@ -183,15 +186,11 @@ watch(changedMeanwhile, (now, before) => {
 });
 
 /** Every counted method and assent; the voting portal only in an AGET. */
-const methods = computed<VoteMethod[]>(() => [
-  "assent",
-  "show_of_hands",
-  "roll_call",
-  "secret",
-  ...(session.assembly.value?.type === ASSEMBLY_TYPES.AGET
-    ? (["portal"] as const)
-    : []),
-]);
+const methods = computed<VoteMethod[]>(() =>
+  voteMethodsFor(session.assembly.value?.type, {
+    methods: ["assent", "show_of_hands", "roll_call", "secret", "portal"],
+  }),
+);
 
 const question = ref("");
 const vote = ref<VoteInput>(sessionEmptyVote("simple"));
@@ -352,8 +351,13 @@ watch(open, (isOpen) => {
     item.publicTitleHidden === false
       ? itemLabel.value.slice(0, VOTE_QUESTION_MAX_LENGTH)
       : "";
-  // "Present" opens empty: the latest headcount fills it (VoteFields).
-  vote.value = sessionEmptyVote("simple");
+  // "Present" opens empty: the latest headcount fills it (VoteFields). The
+  // method is the assembly's usual one: the portal in an AGET (ENM-12).
+  vote.value = sessionEmptyVote(
+    "simple",
+    null,
+    defaultVoteMethod(session.assembly.value?.type, methods.value),
+  );
   isElection.value = false;
   election.value = emptyElection();
   electionProjected.value = false;
@@ -553,6 +557,7 @@ async function record(): Promise<void> {
   <UModal
     :open="open"
     :dismissible="false"
+    :content="session.menuDialogContent"
     :title="t('session.itemVote.title')"
     :description="itemLabel"
     :ui="{ content: 'sm:max-w-2xl' }"

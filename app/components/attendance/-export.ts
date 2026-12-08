@@ -3,7 +3,7 @@ import type {
   AttendanceGuestDto,
   HeadcountMemberDto,
 } from "~~/shared/types/api";
-import { assemblyDayKey } from "~~/shared/utils/dates";
+import { assemblyClockKey, assemblyDayKey } from "~~/shared/utils/dates";
 import type { XlsxWorkbook } from "~~/shared/utils/xlsx";
 
 /**
@@ -69,20 +69,39 @@ export function attendanceCells(rows: readonly AttendanceRow[]): string[][] {
 }
 
 /**
+ * A cell as pasted text: a tab or a line end inside it would split it, so
+ * it becomes a space; and one a spreadsheet would read as a formula (it
+ * starts with `=`, `+`, `-` or `@`, also after blanks a spreadsheet might
+ * trim, a tab included) gets an apostrophe first, which Excel, Sheets and
+ * Calc take as «this is text» and do not show. A guest's name is
+ * the one its Google account gave, which nothing here checks, so
+ * «=HYPERLINK(…)» must paste as a name. The .xlsx needs none of this: its
+ * cells are text already (inlineStr).
+ */
+export function attendanceTsvCell(cell: string): string {
+  const flat = cell.replace(/[\t\r\n]+/g, " ");
+  return /^\s*[=+\-@]/.test(flat) ? `'${flat}` : flat;
+}
+
+/**
  * Tab-separated text, a line per row, headers first: what a spreadsheet
- * (Excel, Sheets, Calc) pastes as columns. A tab or a line end inside a
- * cell would split it, so it becomes a space.
+ * (Excel, Sheets, Calc) pastes as columns, each cell as attendanceTsvCell
+ * writes it.
  */
 export function attendanceTsv(
   headers: readonly string[],
   rows: readonly (readonly string[])[],
 ): string {
   return [headers, ...rows]
-    .map((row) => row.map((cell) => cell.replace(/[\t\r\n]+/g, " ")).join("\t"))
+    .map((row) => row.map(attendanceTsvCell).join("\t"))
     .join("\n");
 }
 
-/** Characters a file name keeps: «asistencia-80-ago-2026-12-04.xlsx». */
+/**
+ * Characters a file name keeps, with the day and the time of the export in
+ * Madrid, so two downloads of one day never share a name:
+ * «asistencia-80-ago-2026-12-04-1640.xlsx».
+ */
 export function attendanceFileName(
   prefix: string,
   slug: string,
@@ -94,10 +113,13 @@ export function attendanceFileName(
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  return `${prefix}-${safe}-${assemblyDayKey(at)}.xlsx`;
+  return `${prefix}-${safe}-${assemblyDayKey(at)}-${assemblyClockKey(at)}.xlsx`;
 }
 
-/** The workbook: one sheet, its title and a line on what it lists above. */
+/**
+ * The workbook: one sheet, with its title and the lines above the list (what
+ * it lists and when it was exported, as the control sheet says it).
+ */
 export function attendanceWorkbook(input: {
   title: string;
   lines: string[];

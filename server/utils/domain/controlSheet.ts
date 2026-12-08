@@ -35,10 +35,10 @@ import {
 } from "~~/shared/utils/controlSheet";
 import {
   appendObservations,
-  CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH,
   type controlSheetAmendmentBodySchema,
   type controlSheetItemBodySchema,
 } from "~~/shared/utils/schemas/controlSheet";
+import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "~~/shared/constants/controlSheet";
 import { isStale } from "../optimisticLock";
 import { isEntityId } from "~~/shared/utils/schemas/primitives";
 import {
@@ -793,12 +793,14 @@ export function sheetItemBodyTreats(body: ItemBody): boolean {
 }
 
 /**
- * Changes what the sheet notes about an agenda item. Observations and
- * `listed` are the sheet's editors'; the result by hand and `treated` the
- * Mesa's, since a «Retirado» or «Decaído» counts as treated. A «Retirado» by
- * hand is only for an item without documents: a document is withdrawn for
- * real. Every field changed records its own event (entity `control_sheet`,
- * the row's id), never the observations' text.
+ * Changes what the sheet notes about an agenda item. Observations are the
+ * sheet's editors'; the result by hand and `treated` the Mesa's, since a
+ * «Retirado» or «Decaído» counts as treated. A «Retirado» by hand is only
+ * for an item without documents: a document is withdrawn for real. Every
+ * field changed records its own event (entity `control_sheet`, the row's
+ * id), never the observations' text. `listed` is accepted and ignored
+ * (controlSheetItemBodySchema): it still asks for the editors' key, as it
+ * always did, and changes nothing.
  */
 export async function updateSheetItem(
   actor: Actor,
@@ -871,9 +873,6 @@ export async function updateSheetItem(
     ) {
       stale.push("observations");
     }
-    if (body.listed && !sameToken(row.listedUpdatedAt, body.listed.updatedAt)) {
-      stale.push("listed");
-    }
     if (body.result && !sameToken(row.resultUpdatedAt, body.result.updatedAt)) {
       stale.push("result");
     }
@@ -914,14 +913,6 @@ export async function updateSheetItem(
       changes.push({
         type: "control_sheet_observations_updated",
         payload: { revisionId, cleared: text === "" },
-      });
-    }
-    if (body.listed && body.listed.value !== row.listed) {
-      set.listed = body.listed.value;
-      set.listedUpdatedAt = now;
-      changes.push({
-        type: "control_sheet_listed_changed",
-        payload: { listed: body.listed.value },
       });
     }
     if (body.result && body.result.value !== row.manualResult) {

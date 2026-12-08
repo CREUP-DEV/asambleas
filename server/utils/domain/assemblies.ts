@@ -25,7 +25,17 @@ import {
   liveState,
   votes,
 } from "../../db/schema";
-import { isUniqueConstraintViolation, throwMutationError } from "../errors";
+import {
+  isUniqueConstraintViolation,
+  throwMutationError,
+  violatedUniqueConstraint,
+} from "../errors";
+import {
+  AGENDA_FINAL_CONFLICT_REASON,
+  ASSEMBLY_NUMBER_TAKEN_REASON,
+  DOCUMENT_NOT_PUBLISHED_REASON,
+  DOCUMENT_WITHDRAWN_REASON,
+} from "~~/shared/constants/errorReasons";
 import { recordEvent, type Executor, type LiveMessage } from "./events";
 import { assertControlsProjection, assertSessionOpen } from "./sessionOpen";
 import {
@@ -49,6 +59,7 @@ import {
   MILESTONE_KEYS,
   REGULATION_DOCUMENT_KINDS,
   type AssemblyStatus,
+  type DocumentStatus,
 } from "~~/shared/constants/domain";
 import type { AssemblyType } from "~~/shared/constants/assemblyTypes";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
@@ -102,13 +113,12 @@ import {
 import {
   ASSEMBLY_LIST_PAGE_SIZE,
   DEFAULT_SPEAKING_LIMIT_SECONDS,
-} from "~~/shared/utils/schemas/assembly";
+} from "~~/shared/constants/assembly";
 import {
   agendaItemSlugs,
   buildAssemblySlug,
   formatAssemblyLabel,
 } from "~~/shared/utils/slug";
-import { AGENDA_FINAL_CONFLICT_REASON } from "~~/shared/constants/errorReasons";
 
 /**
  * Assembly, calendar, agenda, decisions and live-state helpers shared by the
@@ -125,17 +135,34 @@ function iso(value: Date | null | undefined): string | null {
   return value ? value.toISOString() : null;
 }
 
+/** The message of ASSEMBLY_NUMBER_TAKEN_REASON. */
+export const ASSEMBLY_NUMBER_TAKEN_MESSAGE =
+  "Ya existe una asamblea de ese tipo con ese número";
+
+/** The 409 of a type and number another assembly has (ERR-3). */
+export function assemblyNumberTaken(): never {
+  fail(409, ASSEMBLY_NUMBER_TAKEN_MESSAGE, {
+    reason: ASSEMBLY_NUMBER_TAKEN_REASON,
+  });
+}
+
 /**
  * Like throwMutationError, but a unique violation gets a specific message:
- * `uniqueMessage` describes the only unique index the write can hit.
+ * `uniqueMessage` describes the only unique index the write can hit. A
+ * violation of `assemblies_type_number_unique` (a create or renumbering that
+ * raced another) is `assembly_number_taken`, which the forms word on the
+ * number field.
  */
 export function throwAssemblyMutationError(
   scope: string,
   error: unknown,
   event: H3Event,
-  uniqueMessage = "Ya existe una asamblea de ese tipo con ese número",
+  uniqueMessage = ASSEMBLY_NUMBER_TAKEN_MESSAGE,
 ): never {
   if (error && typeof error === "object" && "statusCode" in error) throw error;
+  if (violatedUniqueConstraint(error) === "assemblies_type_number_unique") {
+    assemblyNumberTaken();
+  }
   if (isUniqueConstraintViolation(error)) fail(409, uniqueMessage);
   throwMutationError(scope, error, event);
 }
@@ -999,9 +1026,34 @@ function sameMoment(a: Date | null, b: Date | null): boolean {
 }
 
 /**
+ * Only a public document goes under debate (UXS-8, user's decision of
+ * 2026-12-08: «tiene que estar público primero»; isPublicDocumentStatus,
+ * published or postponed, what everyone reads). A withdrawn one is refused
+ * with 409 `document_withdrawn`; a draft, or one presented and not
+ * validated, with 409 `document_not_published`. Only a document that the
+ * change newly puts in debate is asked: one already live (from before the
+ * rule, or withdrawn while on screen) stays, and moving off it or clearing
+ * it never asks.
+ */
+export function assertDocumentDebatable(status: DocumentStatus): void {
+  if (isPublicDocumentStatus(status)) return;
+  if (status === "withdrawn") {
+    fail(409, "Un documento retirado no se debate", {
+      reason: DOCUMENT_WITHDRAWN_REASON,
+    });
+  }
+  fail(
+    409,
+    "La Secretaría tiene que publicar el documento antes de debatirlo",
+    { reason: DOCUMENT_NOT_PUBLISHED_REASON },
+  );
+}
+
+/**
  * Applies a partial live-state change: `undefined` keeps a field, `null`
  * clears it. Every id must belong to the assembly, and an amendment must be
- * published (everyone follows the projection). Choosing an amendment also
+ * published (everyone follows the projection), and a document newly put
+ * in debate public (assertDocumentDebatable). Choosing an amendment also
  * selects its document, choosing a document also selects its agenda item,
  * and switching documents clears an amendment of the previous one. A bloc
  * (`amendmentBloc`, user's decision of 2026-11-19) is published amendments
@@ -1181,8 +1233,13 @@ export async function updateLiveState(
     };
 
     if (next.documentId && next.documentId !== previous.documentId) {
+      // No row lock: a document withdrawn just after this read ends up as
+      // one withdrawn while on screen, which stays (assertDocumentDebatable).
       const [document] = await tx
-        .select({ agendaItemId: documents.agendaItemId })
+        .select({
+          agendaItemId: documents.agendaItemId,
+          status: documents.status,
+        })
         .from(documents)
         .where(
           and(
@@ -1191,6 +1248,7 @@ export async function updateLiveState(
           ),
         );
       if (!document) fail(422, "El documento no pertenece a esta asamblea");
+      assertDocumentDebatable(document.status);
       if (body.agendaItemId === undefined)
         next.agendaItemId = document.agendaItemId;
     }

@@ -2,6 +2,15 @@ import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
 import type { Block } from "../../../shared/types/content";
 import { buildDocumentDocx } from "./docxWriter";
+import { createTranslator } from "./labels";
+import {
+  documentLeadLines,
+  type ExportAssembly,
+  type ExportDocumentMeta,
+} from "./pdfBuilder";
+import { loadAllExportLabels } from "../../testing/labels";
+
+await loadAllExportLabels();
 
 const cellBlock = (table: string, row: string, cell: string): Block => ({
   id: `${table}-${row}-${cell}`,
@@ -106,5 +115,100 @@ describe("buildDocumentDocx", () => {
     expect(/<w:tcBorders>(.*?)<\/w:tcBorders>/.exec(blueXml)![1]).toMatch(
       /<w:top w:val="single" w:color="163866"/,
     );
+  });
+});
+
+describe("the lines under a text's title (PLA-5)", () => {
+  const assembly: ExportAssembly = {
+    label: "80.ª AGO",
+    number: 80,
+    type: "AGO",
+    startDate: new Date("2026-11-18T09:00:00Z"),
+    endDate: new Date("2026-11-22T14:00:00Z"),
+    location: "León",
+  };
+  const meta: ExportDocumentMeta = {
+    title: "Resolución sobre becas",
+    reference: null,
+    kind: "resolution",
+    format: "structured",
+    proponent: "UGR",
+    fileName: null,
+    agendaNumbering: null,
+    agendaTitle: null,
+    finalVote: {
+      inFavor: 30,
+      against: 2,
+      abstentions: 1,
+      blank: 0,
+      majority: "simple",
+      result: "approved",
+      method: "show_of_hands",
+      unanimous: false,
+      recordedAt: new Date("2026-11-21T10:00:00Z"),
+    },
+  };
+  const t = createTranslator("es");
+
+  it("say how the text was approved when its approval line does not", () => {
+    const lines = documentLeadLines(meta, assembly, 0, "es", t);
+    expect(lines).toEqual([
+      { text: expect.stringMatching(/^Aprobado en la 80\.ª AGO el /) },
+    ]);
+    expect(documentLeadLines(meta, assembly, 1, "es", t)).toEqual([]);
+    expect(
+      documentLeadLines(
+        { ...meta, generated: "agreements_record" },
+        assembly,
+        0,
+        "es",
+        t,
+      ),
+    ).toEqual([]);
+    expect(
+      documentLeadLines({ ...meta, finalVote: null }, assembly, 0, "es", t),
+    ).toEqual([]);
+  });
+
+  it("name the passages pending conciliation, also over a filled line", () => {
+    const pending = {
+      ...meta,
+      pendingConciliation: [{ blockId: "b1", codes: ["E3", "E5"] }],
+    };
+    expect(documentLeadLines(pending, assembly, 1, "es", t)).toEqual([
+      {
+        text: "Aprobado pendiente de conciliar las enmiendas E3 y E5.",
+        strong: true,
+      },
+    ]);
+  });
+
+  it("are written under the Word file's title", async () => {
+    const buffer = await buildDocumentDocx({
+      title: "Resolución sobre becas",
+      assemblyLabel: "80.ª AGO",
+      pageCount: "{page} de {total}",
+      lead: [
+        { text: "Aprobado en la 80.ª AGO por mayoría simple." },
+        { text: "Aprobado pendiente de conciliar E3.", strong: true },
+      ],
+      blocks: [
+        { id: "p", type: "paragraph", text: "Texto", marks: [] } as Block,
+      ],
+    });
+    const zip = await JSZip.loadAsync(buffer);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    const title = xml.indexOf("Resolución sobre becas");
+    const vote = xml.indexOf("Aprobado en la 80.ª AGO por mayoría simple.");
+    const pending = xml.indexOf("Aprobado pendiente de conciliar E3.");
+    const text = xml.indexOf(">Texto<");
+    expect(title).toBeGreaterThan(-1);
+    expect(vote).toBeGreaterThan(title);
+    expect(pending).toBeGreaterThan(vote);
+    expect(text).toBeGreaterThan(pending);
+    // The pending line in bold burgundy, as the PDF prints it.
+    const run = xml.slice(xml.lastIndexOf("<w:r>", pending), pending);
+    expect(run).toMatch(/<w:b\/>/);
+    expect(run).toMatch(/<w:color w:val="792225"\/>/i);
   });
 });

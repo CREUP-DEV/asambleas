@@ -72,6 +72,59 @@ export function keyedTrailingRefresh(): LiveRefresh {
   };
 }
 
+/** When the app is still hydrating, and how to run something once it is not. */
+export interface HydrationGate {
+  isHydrating: () => boolean;
+  /** Runs `run` once the app is ready (onNuxtReady). */
+  onReady: (run: () => void) => void;
+}
+
+/**
+ * The hub's live batches, held while the app hydrates and handed over, as
+ * one batch in the order they came, once it is ready. Even as a
+ * single-page app, Nuxt hydrates until the root Suspense resolves (the
+ * whole first load), and a refetch meanwhile reads the copy already loaded
+ * (useFetch's getCachedData answers with `payload.data`): the resync of
+ * the stream's `ready`, or an event right after the first read, would do
+ * nothing and the page would keep the old state until the next event of
+ * that key. `alive` says whether whoever delivers is still there (the hub
+ * may unmount first); nothing is handed over when it is not.
+ */
+export function holdWhileHydrating(
+  deliver: (events: LiveEventDto[]) => void,
+  gate: HydrationGate,
+  alive: () => boolean = () => true,
+): (events: LiveEventDto[]) => void {
+  let held: LiveEventDto[] | null = null;
+  return (events) => {
+    if (held) {
+      held.push(...events);
+      return;
+    }
+    if (!gate.isHydrating()) {
+      deliver(events);
+      return;
+    }
+    held = [...events];
+    gate.onReady(() => {
+      const batch = dedupeLiveEvents(held ?? []);
+      held = null;
+      if (batch.length > 0 && alive()) deliver(batch);
+    });
+  };
+}
+
+/** Each event once, in the order they came (as useAssemblyLive's batches). */
+function dedupeLiveEvents(events: LiveEventDto[]): LiveEventDto[] {
+  const seen = new Set<string>();
+  return events.filter((event) => {
+    const key = `${event.entityType}|${event.entityId}|${event.type}|${event.documentId ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Subscribes a live handler; returns the unsubscribe function. */
 type OnLive = (handler: (events: LiveEventDto[]) => void) => () => void;
 

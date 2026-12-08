@@ -17,7 +17,11 @@ import { loadBrand, loadPdfFonts } from "../assets";
 import type { ExportBrand } from "../brand";
 import { loadExportImages, loadVersionBlocks } from "../buildData";
 import { buildDocumentDocx } from "../docxWriter";
-import { createTranslator, type ExportLocale } from "../labels";
+import {
+  createTranslator,
+  loadExportLabels,
+  type ExportLocale,
+} from "../labels";
 import {
   amendmentLocations,
   amendmentTypology,
@@ -28,6 +32,7 @@ import {
   type PackagePdfAssembly as PdfAssembly,
 } from "../packagePdf";
 import {
+  documentLeadLines,
   pendingConciliationNotes,
   type ExportDocumentMeta,
 } from "../pdfBuilder";
@@ -239,6 +244,7 @@ class PieceRenderer {
   }
 
   async render(assemblyId: string, group: PackageEntry[]): Promise<void> {
+    await loadExportLabels(this.locale);
     const first = group[0]!;
     const piece = first.piece;
     if (piece.kind === "document" && piece.format === "docx") {
@@ -333,7 +339,7 @@ class PieceRenderer {
   private async text(
     document: PackageDocument,
     version: "base" | "consolidated",
-  ): Promise<Block[]> {
+  ): Promise<{ blocks: Block[]; filled: number }> {
     const versionId =
       version === "base"
         ? document.baseVersionId
@@ -354,7 +360,7 @@ class PieceRenderer {
             vote,
           }
         : null,
-    ).blocks;
+    );
   }
 
   private meta(
@@ -386,11 +392,13 @@ class PieceRenderer {
   ): Promise<Buffer> {
     const document = this.document(documentId);
     const t = createTranslator(this.locale);
+    const meta = this.meta(document, version);
+    const text = await this.text(document, version);
     // A passage pending conciliation opens with its note, as in the PDF.
     const blocks = withBlockNotes(
-      await this.text(document, version),
+      text.blocks,
       version === "consolidated"
-        ? pendingConciliationNotes(this.meta(document, version), this.locale, t)
+        ? pendingConciliationNotes(meta, this.locale, t)
         : new Map(),
     );
     return buildDocumentDocx(
@@ -398,6 +406,14 @@ class PieceRenderer {
         title: document.title || t("untitled"),
         assemblyLabel: formatAssemblyOrdinal(this.source.assembly, this.locale),
         pageCount: t("footer.page", { page: "{page}", total: "{total}" }),
+        // Under the title, what the PDF prints there.
+        lead: documentLeadLines(
+          meta,
+          this.pdfAssembly,
+          text.filled,
+          this.locale,
+          t,
+        ),
         blocks,
         images: await loadExportImages([document.id], blocks),
       },

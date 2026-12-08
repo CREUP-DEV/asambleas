@@ -7,7 +7,7 @@ import { deflateRawSync } from "node:zlib";
 import type { ZlibOptions } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
-import { BLOCK_ID_PATTERN } from "../../../shared/utils/schemas/content";
+import { BLOCK_ID_PATTERN } from "../../../shared/constants/content";
 import { DOCX_LIMITS, hasZipSignature } from "./docx";
 import {
   W,

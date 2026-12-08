@@ -19,7 +19,11 @@ import { keepUpdatedAt } from "../optimisticLock";
 import { seatingGroups, seatingPeople, seatingPlans } from "../../db/schema";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { notifyLive, type Executor } from "../domain/events";
-import { getExportQueue } from "../export/queue";
+import {
+  NOTIFIED_WORK_OPTIONS,
+  createNotifiedQueue,
+  getExportQueue,
+} from "../export/queue";
 import { IntranetUnavailableError } from "../members/intranet";
 import {
   rememberFailedSeatingImage,
@@ -133,8 +137,10 @@ export async function renderSeatingImage(
     // What came back must be the WebP asked for, nothing else.
     return drawn && sniffImageFormat(drawn) === "webp" ? drawn : null;
   }
+  // Outside the try: sharp failing to load throws (the job is retried), and
+  // the image is never taken for unreadable.
+  const sharp = await loadSharp();
   try {
-    const sharp = await loadSharp();
     const image = sharp(input, {
       limitInputPixels: SEATING_IMAGE_MAX_INPUT_PIXELS,
       failOn: "error",
@@ -466,7 +472,7 @@ export async function processSeatingImageJob(
  * queue's pg-boss instance. Started by server/plugins/seating-images.ts.
  */
 export async function startSeatingImages(boss: PgBoss): Promise<void> {
-  await boss.createQueue(SEATING_IMAGES_QUEUE, {
+  await createNotifiedQueue(boss, SEATING_IMAGES_QUEUE, {
     // One queued job per image and version (singletonKey).
     policy: "short",
     retryLimit: SEATING_IMAGE_RETRY_LIMIT,
@@ -477,7 +483,11 @@ export async function startSeatingImages(boss: PgBoss): Promise<void> {
   });
   await boss.work<unknown>(
     SEATING_IMAGES_QUEUE,
-    { batchSize: 1, localConcurrency: SEATING_IMAGE_CONCURRENCY },
+    {
+      batchSize: 1,
+      localConcurrency: SEATING_IMAGE_CONCURRENCY,
+      ...NOTIFIED_WORK_OPTIONS,
+    },
     async (jobs: Job<unknown>[]) => {
       for (const job of jobs) {
         try {

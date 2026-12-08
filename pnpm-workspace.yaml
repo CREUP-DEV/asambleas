@@ -3,10 +3,15 @@
 #
 # - @tiptap/* (exact, all the same version): one family, released together;
 #   the editor's extensions share ProseMirror state with @tiptap/core.
-# - @vueuse/core and @vueuse/nuxt (exact, the same version): one family.
+#   Nuxt UI brings more of them (starter-kit, vue-3, ...): after moving ours,
+#   `pnpm update "@tiptap/*"` moves those to the same version.
+# - @vueuse/core and @vueuse/nuxt (exact, the same version): one family, on
+#   the major Nuxt UI and reka-ui depend on (14), so the main bundle does not
+#   carry another copy (vaul-vue, behind UDrawer, already brings 10).
 # - pdfmake (exact): server/utils/export/pdfmake.ts patches its layout
-#   (installPdfLayoutPatches, pdfJustify.ts) and writes to its virtual file
-#   system, neither of them published API, which a patch release may move.
+#   (installPdfLayoutPatches, pdfJustify.ts, pdfToc.ts) and writes to its
+#   virtual file system, neither of them published API, which a patch
+#   release may move (0.3.14 renamed `virtualfs` to `sharedVirtualfs`).
 #   @types/pdfmake stays on `^`, which keeps it on 0.3, pdfmake's minor.
 # - h3 (`~`): server code imports it directly, so it stays on the 1.15 line
 #   Nitro (nitropack) itself resolves.
@@ -15,6 +20,12 @@
 # - oxfmt and @nuxt/eslint (exact): a new release reformats or flags code,
 #   and `pnpm format:check` and `pnpm lint` must answer the same everywhere.
 # - @nuxt/a11y (exact): a pre-release, which may break in any version.
+#
+# Held on an older major, on `^`:
+# - typescript (^6): vue-tsc 3.x resolves `typescript/lib/tsc`, which
+#   TypeScript 7 does not export, and typescript-eslint needs TypeScript's
+#   classic JS API. It moves when Vue's language tools (v4) and
+#   typescript-eslint support TypeScript 7.
 
 # Dependencies allowed to run install scripts. pnpm >= 11 fails on any undeclared one.
 allowBuilds:

@@ -20,7 +20,7 @@ vi.mock("./hub", () => ({
   },
 }));
 vi.mock("./liveState", () => ({ loadPublicLiveState: vi.fn() }));
-vi.mock("../core/logger", () => ({ logError: vi.fn() }));
+vi.mock("../core/logger", () => ({ logError: vi.fn(), logWarn: vi.fn() }));
 vi.mock("../../db/schema", () => ({
   assemblies: { id: "assemblies.id" },
   documents: { id: "documents.id" },
@@ -71,8 +71,13 @@ vi.mock("../domain/amendments", () => ({
   }),
 }));
 
-const { isAmendmentPushEvent, subscribeToAmendmentPushes } =
-  await import("./amendmentsPush");
+const {
+  isAmendmentPushEvent,
+  PUSH_BATCH,
+  SLOW_PUSH_MS,
+  subscribeToAmendmentPushes,
+} = await import("./amendmentsPush");
+const { logWarn } = await import("../core/logger");
 
 function actor(id: string): Actor {
   return { user: { id } } as unknown as Actor;
@@ -248,5 +253,131 @@ describe("subscribeToAmendmentPushes", () => {
     emit(event("a1"));
     await settle();
     expect(loadAmendmentsByIds).not.toHaveBeenCalled();
+  });
+
+  /** The reader the mocked load names in an answer (not part of the DTO). */
+  function readerOf(amendment: unknown): string {
+    return (amendment as { reader: string }).reader;
+  }
+
+  /** Until every pending setImmediate and microtask has run. */
+  async function drain(): Promise<void> {
+    for (let i = 0; i < 10; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      await settle();
+    }
+  }
+
+  it("answers a full room a batch at a time, never a stream closed meanwhile", async () => {
+    const count = PUSH_BATCH * 2 + 3;
+    const got: string[] = [];
+    const offs = Array.from({ length: count }, (_, i) =>
+      subscribeToAmendmentPushes("as1", actor(`r${i}`), (push) => {
+        got.push(readerOf(push.amendments[0]));
+      }),
+    );
+    emit(event("a1"));
+    await settle();
+    // The first batch, then the process is let go before the next one.
+    expect(got).toHaveLength(PUSH_BATCH);
+    // A stream of a later batch closes while the push waits.
+    offs[PUSH_BATCH + 1]!();
+    await drain();
+    expect(got).toHaveLength(count - 1);
+    expect(got).not.toContain(`r${PUSH_BATCH + 1}`);
+    expect(got[0]).toBe("r0");
+    expect(got.at(-1)).toBe(`r${count - 1}`);
+    for (const off of offs) off();
+  });
+
+  it("loads the document again only once a push has reached every stream", async () => {
+    const pushes: { reader: string; ids: string[] }[] = [];
+    const offs = Array.from({ length: PUSH_BATCH + 1 }, (_, i) =>
+      subscribeToAmendmentPushes("as1", actor(`r${i}`), (push) => {
+        pushes.push({
+          reader: readerOf(push.amendments[0]),
+          ids: push.ids,
+        });
+      }),
+    );
+    emit(event("a1"));
+    await settle();
+    // Mid-push: a new event waits for it to end.
+    emit(event("a2"));
+    await settle();
+    expect(loadAmendmentsByIds).toHaveBeenCalledTimes(1);
+    await drain();
+    expect(loadAmendmentsByIds).toHaveBeenCalledTimes(2);
+    // The last stream got the first push before the second one.
+    const last = pushes.filter((entry) => entry.reader === `r${PUSH_BATCH}`);
+    expect(last.map((entry) => entry.ids)).toEqual([["a1"], ["a2"]]);
+    for (const off of offs) off();
+  });
+
+  it("stops a push when one of its ids changes again mid-push, and the next load answers the rest", async () => {
+    const pushes: { reader: string; ids: string[]; load: number }[] = [];
+    const offs = Array.from({ length: PUSH_BATCH + 1 }, (_, i) =>
+      subscribeToAmendmentPushes("as1", actor(`r${i}`), (push) => {
+        pushes.push({
+          reader: readerOf(push.amendments[0]),
+          ids: [...push.ids].sort(),
+          load: loadAmendmentsByIds.mock.calls.length,
+        });
+      }),
+    );
+    try {
+      emit(event("a1"));
+      emit(event("b1"));
+      await settle();
+      const firstLoad = loadAmendmentsByIds.mock.calls.length;
+      expect(pushes).toHaveLength(PUSH_BATCH);
+      expect(pushes.every((entry) => entry.load === firstLoad)).toBe(true);
+      // Mid-push: a newer event for a1, which every stream is told of now.
+      emit(event("a1", { type: "amendment_lapsed" }));
+      await drain();
+      expect(loadAmendmentsByIds).toHaveBeenCalledTimes(firstLoad + 1);
+      expect([...loadAmendmentsByIds.mock.calls.at(-1)![1]].sort()).toEqual([
+        "a1",
+        "b1",
+      ]);
+      // The stream past the pause never got the first load's answer.
+      const last = pushes.filter((entry) => entry.reader === `r${PUSH_BATCH}`);
+      expect(last).toEqual([
+        { reader: `r${PUSH_BATCH}`, ids: ["a1", "b1"], load: firstLoad + 1 },
+      ]);
+      // The first ones got both, the newer last.
+      const first = pushes.filter((entry) => entry.reader === "r0");
+      expect(first.map((entry) => entry.load)).toEqual([
+        firstLoad,
+        firstLoad + 1,
+      ]);
+    } finally {
+      for (const off of offs) off();
+    }
+  });
+
+  it("logs a push that kept the process busy, with its streams and bytes", async () => {
+    vi.mocked(logWarn).mockClear();
+    let now = 0;
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockImplementation(() => (now += 2 * SLOW_PUSH_MS));
+    try {
+      const off = subscribeToAmendmentPushes("as1", actor("r1"), () => 1234);
+      emit(event("a1"));
+      await drain();
+      expect(logWarn).toHaveBeenCalledWith(
+        "live.amendments",
+        expect.objectContaining({
+          outcome: "slow_push",
+          streams: 1,
+          answered: 1,
+          bytes: 1234,
+        }),
+      );
+      off();
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

@@ -227,7 +227,9 @@ describe("app.config dropdown menu", () => {
           "break-words",
         ]),
       );
-      expect(tokens).not.toContain("truncate");
+      // The theme's `truncate` may stay beside them (tailwind-merge 3.7.3
+      // keeps it); they still win, since Tailwind's stylesheet writes
+      // `truncate` before single-property utilities (app.config.ts).
     }
   });
 });

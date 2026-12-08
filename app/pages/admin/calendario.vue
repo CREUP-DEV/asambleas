@@ -4,7 +4,12 @@ import {
   type AssemblyType,
 } from "~~/shared/constants/assemblyTypes";
 import { MILESTONE_KEYS, type MilestoneKey } from "~~/shared/constants/domain";
-import { INITIAL_CALENDAR_RULES } from "~~/shared/constants/calendarRules";
+import {
+  INITIAL_CALENDAR_RULES,
+  OFFSET_MAX,
+  QUORUM_DENOMINATOR_MAX,
+  REGULATION_WINDOW_MAX_DAYS,
+} from "~~/shared/constants/calendarRules";
 import type { CalendarRulesBody, CalendarRulesDto } from "~~/shared/types/api";
 import {
   milestoneOffsetBefore,
@@ -12,11 +17,6 @@ import {
   type MilestoneOffset,
 } from "~~/shared/utils/calendar";
 import type { QuorumThreshold } from "~~/shared/utils/headcount";
-import {
-  OFFSET_MAX,
-  QUORUM_DENOMINATOR_MAX,
-  REGULATION_WINDOW_MAX_DAYS,
-} from "~~/shared/utils/schemas/calendarRules";
 
 /**
  * Calendar rules of each assembly type: the default deadlines that fill a

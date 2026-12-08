@@ -6,9 +6,9 @@ import {
 } from "./amendmentNotes";
 import {
   appendObservations,
-  CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH,
   controlSheetAmendmentBodySchema,
 } from "./controlSheet";
+import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "../../constants/controlSheet";
 
 describe("amendment note bodies", () => {
   it("takes a text that is not blank, up to the limit", () => {

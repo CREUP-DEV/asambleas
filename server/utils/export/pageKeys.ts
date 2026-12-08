@@ -7,12 +7,20 @@ import { isPublicDocumentStatus } from "../../../shared/utils/agendaSubmissions"
 import { formatAssemblyOrdinal } from "../../../shared/utils/slug";
 import { logWarn } from "../core/logger";
 import {
+  isSignedDocument,
+  loadSignedRecordFile,
+} from "../domain/agreementsSignedFile";
+import {
   loadPendingConciliation,
   loadVotes,
   toExportAssembly,
   toExportVote,
 } from "./buildData";
-import type { ExportLocale } from "./labels";
+import {
+  exportLabelsFingerprint,
+  loadExportLabels,
+  type ExportLocale,
+} from "./labels";
 import { PACKAGE_RENDERER_VERSION, type PackageDocument } from "./package/plan";
 import { pagesJobStartAfter, pagesRetryAfter } from "./package/prebuild";
 import { pageLayoutKey, type PageLayoutInputs } from "./pageMap";
@@ -53,7 +61,33 @@ export type CleanDocumentSource = Pick<
   | "pendingConciliation"
   | "baseVersionId"
   | "consolidatedVersionId"
->;
+  | "generated"
+> & {
+  /**
+   * The text a signed PDF with the closing of its signing stands for
+   * (signedClosingVersion), null or absent when none: its annexes come
+   * after that closing, so their pages may lie one further on than in the
+   * clean PDF and their marks are left out (cleanDocumentDefinition).
+   */
+  signedVersion?: PageVersion | null;
+};
+
+/**
+ * Which text of a document an uploaded signed PDF with the closing of its
+ * signing stands for (documentSigning.ts; the acta de acuerdos carries its
+ * own closing, laid out alike in both PDFs): its text in force, or null
+ * when it carries none.
+ */
+export function signedClosingVersion(
+  document: Pick<
+    CleanDocumentSource,
+    "generated" | "baseVersionId" | "consolidatedVersionId"
+  >,
+  signed: boolean,
+): PageVersion | null {
+  if (!signed || document.generated) return null;
+  return document.consolidatedVersionId ? "consolidated" : "base";
+}
 
 export function cleanDocumentVersionId(
   document: CleanDocumentSource,
@@ -75,6 +109,7 @@ export function cleanDocumentPageKey(
   if (!versionId) return null;
   const inputs: PageLayoutInputs = {
     locale,
+    labels: exportLabelsFingerprint(locale),
     versionId,
     version,
     title: document.title,
@@ -88,6 +123,7 @@ export function cleanDocumentPageKey(
     finalVote: version === "consolidated" ? document.finalVote : null,
     pendingConciliation:
       version === "consolidated" ? (document.pendingConciliation ?? []) : [],
+    signedClosing: document.signedVersion === version,
   };
   return { versionId, key: pageLayoutKey(inputs, PACKAGE_RENDERER_VERSION) };
 }
@@ -108,9 +144,10 @@ export async function pageSource(
   ) {
     return null;
   }
-  const [votes, pending] = await Promise.all([
+  const [votes, pending, signed] = await Promise.all([
     loadVotes([document.finalVoteId]),
     loadPendingConciliation([document.consolidatedVersionId]),
+    isSignedDocument(document) ? loadSignedRecordFile(document) : null,
   ]);
   const vote = document.finalVoteId ? votes.get(document.finalVoteId) : null;
   return {
@@ -128,6 +165,8 @@ export async function pageSource(
         : [],
       baseVersionId: document.baseVersionId,
       consolidatedVersionId: document.consolidatedVersionId,
+      generated: document.generated ?? null,
+      signedVersion: signedClosingVersion(document, signed !== null),
     },
   };
 }
@@ -213,6 +252,7 @@ export async function loadDocumentPages(
   };
   const source = await pageSource(assembly, document);
   if (!source) return none;
+  await loadExportLabels(PAGE_MAP_LOCALE);
   const targets = VERSIONS.flatMap((version) => {
     const target = cleanDocumentPageKey(
       source.assembly,
@@ -247,6 +287,10 @@ export async function loadDocumentPages(
         versionId: row.versionId,
         total: row.totalPages,
         starts: row.starts,
+        // The key holds this too, so it always matches the map served.
+        ...(source.document.signedVersion === target.version
+          ? { annexesUnmapped: true }
+          : {}),
       };
       result[target.version] = map;
     } else {

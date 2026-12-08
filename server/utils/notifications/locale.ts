@@ -1,4 +1,8 @@
-import { createAppTranslator, type Translate } from "../export/labels";
+import {
+  createAppTranslator,
+  loadExportLabels,
+  type Translate,
+} from "../export/labels";
 import {
   DEFAULT_LOCALE,
   LOCALE_DEFINITIONS,
@@ -22,6 +26,14 @@ export type EmailTranslate = Translate;
 
 export function emailLocale(stored: string | null | undefined): LocaleCode {
   return toLocaleCode(stored);
+}
+
+/**
+ * Loads the strings of an email in `locale`, and Spanish's, once per
+ * process: await it before emailTranslator, which throws otherwise.
+ */
+export function loadEmailLabels(locale: LocaleCode): Promise<void> {
+  return loadExportLabels(locale);
 }
 
 export function emailTranslator(locale: LocaleCode): EmailTranslate {

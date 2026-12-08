@@ -228,7 +228,6 @@ export function useRetryFailed(
   sources: RetryableSource[],
   options: RetryFailedOptions = {},
 ): void {
-  if (import.meta.server) return;
   const baseDelay = options.baseDelay ?? RETRY_BASE_MS;
   const maxDelay = options.maxDelay ?? RETRY_MAX_MS;
   const anyFailed = computed(() =>
@@ -294,7 +293,6 @@ export const STALE_DATA_TOAST_ID = "stale-data";
  * refreshes all the page's data.
  */
 export function useStaleDataNotice(stale: WatchSource<boolean>): void {
-  if (import.meta.server) return;
   const toast = useToast();
   const { t } = useI18n();
   watch(stale, (isStale, wasStale) => {

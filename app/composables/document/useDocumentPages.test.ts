@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { Block } from "~~/shared/types/content";
 import {
+  contentPages,
   documentPagesTarget,
   pagesAskDelay,
   pagesRetryDelay,
@@ -139,5 +141,48 @@ describe("pagesAskDelay", () => {
     ).toBeNull();
     // Without a retryAfter, the schedule's asks run out with the window.
     expect(pagesAskDelay({ tries: 100, waited: 0, random: 0 })).toBeNull();
+  });
+});
+
+describe("contentPages", () => {
+  const block = (id: string, extra: Partial<Block> = {}): Block =>
+    ({ id, type: "paragraph", text: id, marks: [], ...extra }) as Block;
+  const version = {
+    id: "v-base",
+    blocks: [
+      block("a"),
+      block("b"),
+      block("annex", {
+        type: "heading",
+        level: 1,
+        annex: true,
+      } as Partial<Block>),
+      block("c"),
+    ],
+  };
+  const map = {
+    versionId: "v-base",
+    total: 4,
+    starts: [{ blockId: "a", page: 1, inside: false }],
+  };
+
+  it("ends at the first annex when the map stops before the annexes", () => {
+    expect(
+      contentPages({ ...map, annexesUnmapped: true }, version),
+    ).toMatchObject({ order: ["a", "b", "annex", "c"], until: "annex" });
+  });
+
+  it("has no end otherwise, nor for a text without annexes", () => {
+    expect(contentPages(map, version)).not.toHaveProperty("until");
+    expect(
+      contentPages(
+        { ...map, annexesUnmapped: true },
+        { id: "v-base", blocks: [block("a"), block("b")] },
+      ),
+    ).not.toHaveProperty("until");
+  });
+
+  it("is null for another version's map", () => {
+    expect(contentPages({ ...map, versionId: "v-other" }, version)).toBeNull();
   });
 });

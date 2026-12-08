@@ -4,7 +4,7 @@ import type {
   AmendmentDto,
   UndoValidationBody,
 } from "~~/shared/types/api";
-import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/document";
+import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/constants/document";
 import { amendmentInadmissibleOnReview } from "~/composables/amendment/workspace";
 
 /**

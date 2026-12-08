@@ -69,7 +69,10 @@ vi.mock("../core/logger", () => ({
 }));
 vi.mock("../domain/events", () => ({ notifyLive: vi.fn(async () => {}) }));
 const queueInsert = vi.fn(async () => []);
+const createNotifiedQueue = vi.fn(async () => undefined);
 vi.mock("../export/queue", () => ({
+  NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
+  createNotifiedQueue,
   getExportQueue: vi.fn(async () => ({ insert: queueInsert })),
 }));
 vi.mock("./intranet", async (original) => ({
@@ -85,6 +88,7 @@ const {
   processSeatingImageJob,
   renderSeatingImage,
   sniffImageFormat,
+  startSeatingImages,
   stopSeatingImages,
   sweepSeatingPhotoFiles,
 } = await import("./images");
@@ -394,5 +398,28 @@ describe("enqueueSeatingImages", () => {
     );
     await enqueueSeatingImages([job]);
     expect(queued()).toHaveLength(1);
+  });
+});
+
+// Someone waits for the room's images: their jobs start when queued, and
+// a room's batch drains at the base poll, not one per worker every 30 s.
+describe("startSeatingImages", () => {
+  it("creates its queue notified and starts its worker", async () => {
+    const work = vi.fn(async () => "worker");
+    const boss = { work };
+    await startSeatingImages(boss as never);
+    expect(createNotifiedQueue).toHaveBeenCalledWith(
+      boss,
+      "seating-images",
+      expect.objectContaining({ policy: "short" }),
+    );
+    expect(work).toHaveBeenCalledWith(
+      "seating-images",
+      expect.objectContaining({
+        localConcurrency: 4,
+        notifyPollingIntervalSeconds: 2,
+      }),
+      expect.any(Function),
+    );
   });
 });

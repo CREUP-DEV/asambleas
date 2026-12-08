@@ -8,7 +8,11 @@ import { userIdSchema } from "~~/shared/utils/schemas/primitives";
 import { db } from "../../db";
 import { userAvatars, users } from "../../db/schema";
 import { logError, logInfo, logWarn } from "../core/logger";
-import { getExportQueue } from "../export/queue";
+import {
+  NOTIFIED_WORK_OPTIONS,
+  createNotifiedQueue,
+  getExportQueue,
+} from "../export/queue";
 import { errorSummary } from "../errors";
 import { renderSeatingImage } from "../seating/images";
 import { isTooLarge, readCapped } from "../seating/intranet";
@@ -424,7 +428,7 @@ export async function backfillUserAvatars(boss?: PgBoss): Promise<{
  * server/plugins/user-avatars.ts.
  */
 export async function startUserAvatars(boss: PgBoss): Promise<void> {
-  await boss.createQueue(USER_AVATARS_QUEUE, {
+  await createNotifiedQueue(boss, USER_AVATARS_QUEUE, {
     // One queued job per account (singletonKey).
     policy: "short",
     retryLimit: AVATAR_RETRY_LIMIT,
@@ -435,7 +439,11 @@ export async function startUserAvatars(boss: PgBoss): Promise<void> {
   });
   await boss.work<unknown>(
     USER_AVATARS_QUEUE,
-    { batchSize: 1, localConcurrency: AVATAR_CONCURRENCY },
+    {
+      batchSize: 1,
+      localConcurrency: AVATAR_CONCURRENCY,
+      ...NOTIFIED_WORK_OPTIONS,
+    },
     async (jobs: Job<unknown>[]) => {
       for (const job of jobs) {
         try {

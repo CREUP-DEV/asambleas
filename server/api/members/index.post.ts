@@ -9,8 +9,11 @@ import { db } from "../../db";
 import { members } from "../../db/schema";
 import { requireActor, requireCan } from "../../utils/domain/actor";
 import { recordAudit } from "../../utils/domain/audit";
-import { throwMutationError } from "../../utils/errors";
 import { toMemberDto } from "../../utils/members/dto";
+import {
+  memberAcronymTaken,
+  throwMemberMutationError,
+} from "../../utils/members/refusals";
 import { memberAuditState } from "../../utils/members/sync";
 
 /** Creates a member by hand, typically an executive area (audit `member.create`). */
@@ -30,10 +33,7 @@ export default defineEventHandler(async (event): Promise<MemberDto> => {
         .where(sql`lower(${members.acronym}) = lower(${body.acronym})`)
         .limit(1);
       if (duplicate) {
-        throw createError({
-          statusCode: 409,
-          message: "Ya existe un miembro con esas siglas",
-        });
+        memberAcronymTaken();
       }
 
       const [created] = await tx
@@ -69,6 +69,6 @@ export default defineEventHandler(async (event): Promise<MemberDto> => {
     setResponseStatus(event, 201);
     return toMemberDto(member);
   } catch (error) {
-    throwMutationError("members.create", error, event);
+    throwMemberMutationError("members.create", error, event);
   }
 });

@@ -913,11 +913,12 @@ function homeWorkMesaGroupKey(news: MeWorkNewsDto): string {
 }
 
 /**
- * A group of presenters' or Mesa's rows (MeWorkNewsDto.count) in words: how
- * many amendments ("12 enmiendas", "3 transaccionales") with their first
- * codes, what happened to them, and, while one still waits for the main
- * presenter's answer, the review. The context names the document, since
- * there is no single amendment to open.
+ * A group of presenters', Mesa's or the member's own rows
+ * (MeWorkNewsDto.count) in words: how many amendments ("12 enmiendas",
+ * "3 transaccionales", "15 de tus enmiendas") with their first codes, what
+ * happened to them, and, while one still waits for the main presenter's
+ * answer, the review. The context names the document, since there is no
+ * single amendment to open.
  */
 function homeWorkNewsGroup(
   news: MeWorkNewsDto,
@@ -945,9 +946,13 @@ function homeWorkNewsGroup(
     sentence: { key, params },
     who: null,
     phrase: {
-      key: transactional
-        ? "home.news.group.transactionals"
-        : "home.news.group.amendments",
+      key: news.ownAmendment
+        ? transactional
+          ? "home.news.group.yourTransactionals"
+          : "home.news.group.yourAmendments"
+        : transactional
+          ? "home.news.group.transactionals"
+          : "home.news.group.amendments",
       params: { count: String(count) },
     },
     codes:
@@ -964,6 +969,22 @@ function homeWorkNewsGroup(
   });
   // The Mesa's runs: no document of the reader's, no answer due.
   if (news.asMesa) return make(homeWorkMesaGroupKey(news));
+  // The member's own amendments validated or published together (the
+  // server groups no other kind of theirs); a late validation apart.
+  if (news.ownAmendment) {
+    switch (news.type) {
+      case "amendment_validated":
+        return make(
+          news.value === "pending"
+            ? "home.news.group.ownValidatedLate"
+            : "home.news.group.ownValidated",
+        );
+      case "amendment_published":
+        return make("home.news.group.ownPublished");
+      default:
+        return make("home.news.group.other");
+    }
+  }
   switch (news.type) {
     case "amendment_validated":
     case "amendment_published":

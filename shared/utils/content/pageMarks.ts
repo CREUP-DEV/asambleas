@@ -63,6 +63,26 @@ export function pageMarks(
   return marks;
 }
 
+/**
+ * Where a view stops knowing its pages, for a map that ends before block
+ * `until` of `order` (PageMapDto.annexesUnmapped): the first block the view
+ * shows from there on, or null when it shows none (or there is no end).
+ */
+export function pagesEndAt(
+  viewIds: readonly string[],
+  order: readonly string[],
+  until: string | undefined,
+): string | null {
+  if (until === undefined) return null;
+  const from = order.indexOf(until);
+  if (from < 0) return null;
+  const shown = new Set(viewIds);
+  for (let at = from; at < order.length; at += 1) {
+    if (shown.has(order[at]!)) return order[at]!;
+  }
+  return null;
+}
+
 /** «pág. 4» or «pág. 4-5»: a block's pages, for its label. */
 export function pageRange(pages: readonly number[]): string {
   if (pages.length === 0) return "";

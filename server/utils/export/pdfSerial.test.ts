@@ -167,6 +167,36 @@ describe("the latin-ext cut of Raleway", () => {
     expect(definition.info.title).toBe("Łódź");
   });
 
+  it("cuts a heading's index line as it cuts the heading", () => {
+    // tocText (content.ts) is what the index line prints (pdfToc.ts): a
+    // string, or inlines that keep a formula's superscripts.
+    const [heading, formula] = JSON.parse(
+      serializePdfDefinition({
+        content: [
+          {
+            text: "Anexo de Łódź",
+            tocItem: "index",
+            tocText: "Anexo de Łódź",
+          } as ContentText,
+          {
+            text: "Gdańsk",
+            tocItem: "index",
+            tocText: [{ text: "Gdańsk " }, { text: "ł", sup: true }],
+          } as ContentText,
+        ],
+      }),
+    ).content as { text: unknown; tocText: unknown }[];
+    const ext = (text: string) => ({ text, font: RALEWAY_EXT_FAMILY });
+    const runs = ["Anexo de ", ext("Ł"), "ód", ext("ź")];
+    expect(heading).toMatchObject({ text: runs, tocText: runs });
+    expect(formula!.tocText).toEqual([
+      { text: "Gda" },
+      ext("ń"),
+      { text: "sk " },
+      { sup: true, ...ext("ł") },
+    ]);
+  });
+
   it("lays out a text that mixes both", async () => {
     registerPdfFonts(readFonts());
     const definition = JSON.parse(

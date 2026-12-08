@@ -1,4 +1,4 @@
-import temml from "temml";
+import type { renderToString } from "temml";
 
 /**
  * Formulas (user's decision of 2026-11-20): a formula block or a formula
@@ -11,6 +11,12 @@ import temml from "temml";
  * with bounded expansion and sizes, and what it returns is checked, tag by
  * tag and attribute by attribute, against a MathML allowlist: anything else
  * (or a source that does not parse) shows as its escaped source instead.
+ *
+ * Temml (some 67 KB gz) loads on demand (loadFormulaEngine): only a text
+ * that holds a formula asks for it, and until it arrives a formula shows as
+ * its source (`cx-formula-pending`), never cached; ContentView and the
+ * editor's formula preview draw it again once it is there. Nothing here may
+ * import Temml statically (formulaEngine.test.ts).
  */
 
 /** Longest source drawn as a formula; a longer one shows as its source. */
@@ -304,13 +310,51 @@ export function formulaRuns(source: string): FormulaRun[] {
   return runs;
 }
 
+// The engine ---------------------------------------------------------------
+
+let temmlRender: typeof renderToString | null = null;
+let temmlLoad: Promise<void> | null = null;
+
+/** Whether Temml is loaded, so renderFormula draws formulas. */
+export function isFormulaEngineLoaded(): boolean {
+  return temmlRender !== null;
+}
+
+/**
+ * Loads Temml, once; resolves when renderFormula draws formulas. A load that
+ * fails (a chunk a deploy replaced) is forgotten, so the next one tries
+ * again; meanwhile formulas stay as their source.
+ */
+export function loadFormulaEngine(): Promise<void> {
+  temmlLoad ??= import("temml").then(
+    (module) => {
+      temmlRender = module.default.renderToString;
+    },
+    (error: unknown) => {
+      temmlLoad = null;
+      throw error;
+    },
+  );
+  return temmlLoad;
+}
+
+/** A formula while Temml loads: its source, as it is written. */
+function pendingHtml(source: string, display: boolean): string {
+  const text = escapeHtml(source);
+  return display
+    ? `<div class="cx-formula cx-formula-pending"><code class="cx-formula-source">${text}</code></div>`
+    : `<code class="cx-formula-source cx-formula-pending">${text}</code>`;
+}
+
 const cache = new Map<string, string>();
 const CACHE_MAX = 500;
 
 /**
  * A formula's LaTeX source as safe HTML: MathML in a `.cx-formula` box when
  * displayed (a formula block), inline otherwise (a formula mark); its escaped
- * source when it does not parse, is too long or comes out unsafe.
+ * source when it does not parse, is too long or comes out unsafe. Before
+ * Temml has loaded, a formula to draw shows as its source marked
+ * `cx-formula-pending` and starts the load (loadFormulaEngine).
  */
 export function renderFormula(source: string, display: boolean): string {
   const key = `${display ? "d" : "i"}${source}`;
@@ -321,10 +365,14 @@ export function renderFormula(source: string, display: boolean): string {
     html = display ? `<div class="cx-formula"></div>` : "";
   } else if (source.length > FORMULA_MAX_LENGTH) {
     html = sourceHtml(source, display);
+  } else if (!temmlRender) {
+    // Not cached: drawn again once Temml is there.
+    loadFormulaEngine().catch(() => {});
+    return pendingHtml(source, display);
   } else {
     let markup: string;
     try {
-      markup = temml.renderToString(source, {
+      markup = temmlRender(source, {
         ...TEMML_OPTIONS,
         displayMode: display,
       });

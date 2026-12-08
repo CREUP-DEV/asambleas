@@ -85,6 +85,7 @@ async function submit(): Promise<void> {
 <template>
   <UModal
     v-model:open="open"
+    :content="session.menuDialogContent"
     :title="
       t('session.relation.title', {
         code: amendment ? session.label(amendment.id) : '',

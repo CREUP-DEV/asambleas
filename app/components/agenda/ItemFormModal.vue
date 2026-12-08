@@ -7,7 +7,7 @@ import { normalizeSubmissionKinds } from "~~/shared/utils/agendaSubmissions";
 import {
   AGENDA_DESCRIPTION_MAX_LENGTH,
   AGENDA_TITLE_MAX_LENGTH,
-} from "~~/shared/utils/schemas/assembly";
+} from "~~/shared/constants/assembly";
 import { containerKindGroups } from "~/composables/document/documentKinds";
 import type { AgendaRootChangeRunner } from "~/utils/agendaTree";
 

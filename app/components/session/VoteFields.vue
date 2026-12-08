@@ -12,6 +12,7 @@ import {
 } from "~~/shared/constants/domain";
 import {
   sessionFillPresent,
+  sessionRollCallKept,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
 import { useOptionalSessionConsole } from "~/composables/session/useSessionConsole";
@@ -33,6 +34,7 @@ import {
   rollCallVoters,
   type VoteBallotInput,
 } from "~~/shared/utils/rollCall";
+import { liveBallotStep, type LiveBallotAction } from "./-voteControls";
 
 /**
  * Vote entry used by every session dialog: method, counts, majority and
@@ -190,35 +192,51 @@ const rollCall = computed(() => rollCallList.value.length > 0);
 const rollCallChoices = computed(() => [
   { choice: "in_favor" as const, label: t("session.vote.inFavor") },
   { choice: "against" as const, label: t("session.vote.against") },
-  { choice: "abstention" as const, label: t("session.vote.abstentions") },
+  { choice: "abstention" as const, label: t("session.rollCall.abstention") },
   { choice: "not_voting" as const, label: t("session.rollCall.notVoting") },
 ]);
-/** Each row's ballot; the counts follow them, as the server takes them. */
+/** The ballots, with the counts they give, as the server takes them. */
+function setRollCallBallots(
+  ballots: VoteBallotInput[],
+  rollCallHeadcountId: string | undefined,
+): void {
+  const byMember = new Map(ballots.map((ballot) => [ballot.memberId, ballot]));
+  const counts = rollCallCounts(
+    rollCallList.value.map((voter) => ({
+      choice: byMember.get(voter.memberId)?.choice ?? "not_voting",
+      option: null,
+    })),
+  );
+  vote.value = {
+    ...vote.value,
+    ballots,
+    rollCallHeadcountId,
+    inFavor: counts.inFavor,
+    against: counts.against,
+    abstentions: counts.abstentions,
+    blank: 0,
+    invalid: 0,
+    notCast: counts.notCast,
+    present: counts.present,
+  };
+}
+/** Each row's ballot; the counts follow them. */
 const rollCallBallots = computed<VoteBallotInput[]>({
   get: () => vote.value.ballots ?? [],
-  set: (ballots) => {
-    const byMember = new Map(
-      ballots.map((ballot) => [ballot.memberId, ballot]),
-    );
-    const counts = rollCallCounts(
-      rollCallList.value.map((voter) => ({
-        choice: byMember.get(voter.memberId)?.choice ?? "not_voting",
-        option: null,
-      })),
-    );
-    vote.value = {
-      ...vote.value,
-      ballots,
-      rollCallHeadcountId: props.headcount?.id,
-      inFavor: counts.inFavor,
-      against: counts.against,
-      abstentions: counts.abstentions,
-      blank: 0,
-      invalid: 0,
-      notCast: counts.notCast,
-      present: counts.present,
-    };
-  },
+  set: (ballots) => setRollCallBallots(ballots, props.headcount?.id),
+});
+// A headcount corrected under the roll call (same id, ERR-1's reload after
+// roll_call_mismatch) drops the ballots of delegations that no longer vote:
+// no row shows them and the server would refuse them on every retry. The
+// headcount the roll was called from stays, so a new count still asks the
+// Mesa to call it again.
+watch(rollCallList, (voters) => {
+  const current = vote.value.ballots;
+  if (voters.length === 0 || !current) return;
+  const kept = sessionRollCallKept(current, voters);
+  if (kept !== current) {
+    setRollCallBallots(kept, vote.value.rollCallHeadcountId);
+  }
 });
 
 const assent = computed(() => vote.value.method === "assent");
@@ -316,8 +334,6 @@ watch(
 const liveCount = computed(
   () => revealOffered.value && reveal.value === "live",
 );
-const { enabled: shortcutsEnabled } = useSingleKeyShortcuts();
-const shortcutsOn = computed(() => liveCount.value && shortcutsEnabled.value);
 /** The ballots added, in order, so «Deshacer» takes the last one back. */
 const history = ref<BallotKey[]>([]);
 /**
@@ -339,41 +355,30 @@ function countBallot(key: BallotKey, next: number, step: 1 | -1): void {
     { name: t(`session.vote.${key}`), count: next },
   );
 }
+function liveBallot(action: LiveBallotAction<BallotKey>): void {
+  const change = liveBallotStep(history.value, action);
+  if (!change) return;
+  history.value = change.history;
+  const next = Math.max(0, (vote.value[change.key] ?? 0) + change.step);
+  countBallot(change.key, next, change.step);
+}
 function addBallot(key: BallotKey): void {
-  countBallot(key, (vote.value[key] ?? 0) + 1, 1);
-  history.value = [...history.value, key];
+  liveBallot({ type: "add", key });
 }
 function removeBallot(key: BallotKey): void {
-  const current = vote.value[key] ?? 0;
-  if (current === 0) return;
-  countBallot(key, current - 1, -1);
-  const index = history.value.lastIndexOf(key);
-  if (index !== -1) {
-    history.value = history.value.filter((_, at) => at !== index);
-  }
+  liveBallot({ type: "remove", key, count: vote.value[key] ?? 0 });
 }
 function undoBallot(): void {
-  const key = history.value.at(-1);
-  if (!key) return;
-  history.value = history.value.slice(0, -1);
-  countBallot(key, Math.max(0, (vote.value[key] ?? 0) - 1), -1);
+  liveBallot({ type: "undo" });
 }
-
-/** Keys 1 to 4 add a ballot, except in a field (WCAG 2.1.4: they can be off). */
-useEventListener(window, "keydown", (event: KeyboardEvent) => {
-  if (!shortcutsOn.value || event.ctrlKey || event.metaKey || event.altKey) {
-    return;
-  }
-  const target = event.target as HTMLElement | null;
-  if (target?.closest("input, textarea, select, [contenteditable='true']")) {
-    return;
-  }
-  const index = Number(event.key) - 1;
-  const key = SECRET_BALLOT_KEYS[index];
-  if (!key) return;
-  event.preventDefault();
-  addBallot(key);
-});
+/** One tile per kind of secret ballot; keys 1 to 4 (SessionLiveTallyTiles). */
+const liveTiles = computed(() =>
+  SECRET_BALLOT_KEYS.map((key) => ({
+    key,
+    label: t(`session.vote.${key}`),
+    count: vote.value[key] ?? 0,
+  })),
+);
 
 /**
  * What the projection shows (sessionLiveTally): null while the method is
@@ -582,69 +587,16 @@ const denominatorText = computed(() =>
 
       <!-- A secret vote counted live: one tile per ballot, the room sees
            the count as it goes. -->
-      <div v-if="liveCount" class="space-y-2">
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div
-            v-for="(key, index) in SECRET_BALLOT_KEYS"
-            :key="key"
-            class="border-default flex flex-col items-center gap-2 rounded-lg border p-3"
-          >
-            <span class="text-muted text-sm font-medium">
-              {{ t(`session.vote.${key}`) }}
-            </span>
-            <span class="text-highlighted text-3xl font-bold tabular-nums">
-              {{ vote[key] ?? 0 }}
-            </span>
-            <div class="flex items-center gap-1">
-              <UButton
-                size="lg"
-                icon="i-lucide-plus"
-                :label="t('session.vote.addBallot')"
-                :aria-label="
-                  t('session.vote.addBallotFor', {
-                    option: t(`session.vote.${key}`),
-                  })
-                "
-                :aria-keyshortcuts="shortcutsOn ? String(index + 1) : undefined"
-                @click="addBallot(key)"
-              />
-              <UButton
-                color="neutral"
-                variant="ghost"
-                icon="i-lucide-minus"
-                :aria-label="
-                  t('session.vote.removeBallotFor', {
-                    option: t(`session.vote.${key}`),
-                  })
-                "
-                :disabled="(vote[key] ?? 0) === 0"
-                @click="removeBallot(key)"
-              />
-            </div>
-            <UKbd v-if="shortcutsOn" :value="String(index + 1)" />
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <!-- Mounted with the tiles, before the first ballot, so it is heard. -->
-          <p class="sr-only" aria-live="polite">{{ spoken }}</p>
-          <UButton
-            color="neutral"
-            variant="outline"
-            size="sm"
-            icon="i-lucide-undo-2"
-            :label="t('session.vote.undoBallot')"
-            :disabled="history.length === 0"
-            @click="undoBallot"
-          />
-          <p class="text-muted text-xs">
-            {{
-              shortcutsOn
-                ? t("session.vote.liveCountHintKeys")
-                : t("session.vote.liveCountHint")
-            }}
-          </p>
-        </div>
-      </div>
+      <SessionLiveTallyTiles
+        v-if="liveCount"
+        :tiles="liveTiles"
+        :spoken="spoken"
+        :can-undo="history.length > 0"
+        :keys-hint="t('session.vote.liveCountHintKeys')"
+        @add="addBallot"
+        @remove="removeBallot"
+        @undo="undoBallot"
+      />
 
       <template v-else-if="rollCall">
         <!-- A registered vote: each delegation of the latest headcount. -->

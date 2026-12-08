@@ -1,6 +1,5 @@
-import { create as createFont } from "fontkit";
 import { BRAND_FILES, type ExportBrand } from "./brand";
-import { PDF_FONT_FILES, RALEWAY_FILES, type RalewayFile } from "./pdfmake";
+import { PDF_FONT_FILES, type RalewayFile } from "./pdfmake";
 
 /**
  * The files every export lays out with: Raleway for the render process and
@@ -23,19 +22,18 @@ function readServerFont(name: RalewayFile): Promise<Buffer> {
   return readServerAsset(`fonts/${name}`);
 }
 
-/** The letterhead's logos, read once like the fonts. */
+/**
+ * The letterhead's logos, read once like the fonts. No font to draw the
+ * band's label and the watermark with: the render process draws them
+ * (brandOutline.ts), so fontkit stays out of this process.
+ */
 export async function loadBrand(): Promise<ExportBrand> {
   if (brand) return brand;
-  const [creupLogo, esuLogo, bold] = await Promise.all([
+  const [creupLogo, esuLogo] = await Promise.all([
     readServerAsset(BRAND_FILES.creupLogo),
     readServerAsset(BRAND_FILES.esuLogo),
-    readServerFont(RALEWAY_FILES.bold),
   ]);
-  brand = {
-    creupLogoPng: creupLogo,
-    esuLogoPng: esuLogo,
-    labelFont: createFont(bold),
-  };
+  brand = { creupLogoPng: creupLogo, esuLogoPng: esuLogo };
   return brand;
 }
 

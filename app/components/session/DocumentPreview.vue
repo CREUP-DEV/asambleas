@@ -9,7 +9,7 @@ import type {
   LivePointerEvent,
   LiveScrollBody,
 } from "~~/shared/types/api";
-import { LIVE_POINTER_MAX_EVENTS } from "~~/shared/utils/schemas/assembly";
+import { LIVE_POINTER_MAX_EVENTS } from "~~/shared/constants/assembly";
 import { latestSender } from "~/utils/latestSender";
 import { useApi } from "~/composables/api/useApi";
 import {

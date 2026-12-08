@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { loadAllExportLabels } from "../../testing/labels";
+
+await loadAllExportLabels();
 
 vi.mock("../../db", () => ({ db: {} }));
 

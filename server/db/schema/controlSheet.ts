@@ -17,18 +17,6 @@ import { amendments } from "./amendment";
 import { impersonations } from "./impersonation";
 import { CONTROL_SHEET_MANUAL_RESULTS } from "../../../shared/constants/domain";
 
-/**
- * The control sheet's old «Posición CEA», removed from the platform: the
- * enum and the three cea_position columns below are no longer read nor
- * written, and stay only until the next release drops them (a release must
- * still run on the schema of the next one, AGENTS.md).
- */
-export const ceaPositionEnum = pgEnum("cea_position", [
-  "accept",
-  "transact",
-  "reject",
-  "lapse",
-]);
 export const controlSheetResultEnum = pgEnum(
   "control_sheet_result",
   CONTROL_SHEET_MANUAL_RESULTS,
@@ -89,9 +77,18 @@ export const controlSheetItems = pgTable(
 );
 
 /**
- * What the control sheet notes about an amendment: the CEA's position, the
- * Mesa's treated mark and the shared observations, each with its own lock
- * token, like control_sheet_items. Never on a draft.
+ * What the control sheet notes about an amendment: the Mesa's treated mark
+ * and the shared observations, each with its own lock token, like
+ * control_sheet_items. Never on a draft.
+ *
+ * The table still holds the old «Posición CEA» (`cea_position`,
+ * `cea_position_updated_at`, `cea_position_updated_by_user_id`, all
+ * nullable, and the enum type `cea_position`), out of this schema so that
+ * no select nor returning() names them: the release before this one still
+ * reads them, so they are dropped one release later, never with this one
+ * (AGENTS.md, «Database And Migrations»). The next `pnpm db:generate`
+ * will emit that drop: it must not ship in the release that took them out
+ * (AGENTS.md, «Control sheet»).
  */
 export const controlSheetAmendments = pgTable(
   "control_sheet_amendments",
@@ -103,12 +100,6 @@ export const controlSheetAmendments = pgTable(
     amendmentId: text("amendment_id")
       .notNull()
       .references(() => amendments.id, { onDelete: "cascade" }),
-    /** Unused, waiting to be dropped (see ceaPositionEnum). */
-    ceaPosition: ceaPositionEnum("cea_position"),
-    ceaPositionUpdatedAt: at("cea_position_updated_at"),
-    ceaPositionUpdatedByUserId: text(
-      "cea_position_updated_by_user_id",
-    ).references(() => users.id, { onDelete: "set null" }),
     treatedAt: at("treated_at"),
     treatedByUserId: text("treated_by_user_id").references(() => users.id, {
       onDelete: "set null",

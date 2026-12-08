@@ -254,8 +254,10 @@ export default defineAppConfig({
     },
     // Menus never run off a phone's screen, an item's description wraps
     // instead of losing its end (the name too, if it ever needs to), and
-    // items are 40px tall under sm (M-022, M-039, M-069). `text-clip`, not
-    // only `whitespace-normal`: it is what takes the theme's `truncate` out.
+    // items are 40px tall under sm (M-022, M-039, M-069). The theme's
+    // `truncate` stays in the class list (tailwind-merge 3.7.3 keeps it before
+    // `text-clip` and `whitespace-*`), but Tailwind writes `truncate` before
+    // those single-property utilities, so they win and the text wraps.
     dropdownMenu: {
       slots: {
         content: "max-w-[calc(100vw-2rem)]",

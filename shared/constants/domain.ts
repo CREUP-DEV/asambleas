@@ -105,6 +105,25 @@ export const DOCUMENT_STATUSES = [
 ] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
+/**
+ * The statuses of a document the Secretaría has not published yet: a draft,
+ * or presented and not validated (the console's «Sin publicar»). Only a
+ * public document is put under debate in session (UXS-8, user's decision
+ * of 2026-12-08: isPublicDocumentStatus, published or postponed), so these
+ * and a withdrawn one are refused: `PUT .../live-state` answers 409
+ * `document_not_published` for these, `document_withdrawn` for a
+ * withdrawn one.
+ */
+export const UNPUBLISHED_DOCUMENT_STATUSES = [
+  "draft",
+  "submitted",
+] as const satisfies readonly DocumentStatus[];
+
+/** Whether a document waits for the Secretaría to publish it. */
+export function isUnpublishedDocumentStatus(status: string): boolean {
+  return (UNPUBLISHED_DOCUMENT_STATUSES as readonly string[]).includes(status);
+}
+
 export const MAJORITIES = ["simple", "absolute", "two_thirds"] as const;
 export type Majority = (typeof MAJORITIES)[number];
 

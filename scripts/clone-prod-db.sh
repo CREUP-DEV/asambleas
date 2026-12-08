@@ -12,8 +12,12 @@
 #      Never `pg_restore --clean` over the old one: tables of migrations not
 #      deployed yet would stay and `db:migrate` would fail to create them.
 #   4. Replaces the local uploads with production's.
-#   5. Deletes every session (they are production's) and runs
-#      `pnpm db:migrate` for the migrations not deployed yet.
+#   5. Deletes every session (they are production's) and every row of the
+#      drive_* tables (production's bindings to its shared drive and the
+#      folder and file ids the copy wrote), so a local server given
+#      NUXT_DRIVE_* never writes into the real shared drive; then runs
+#      `pnpm db:migrate` for the migrations not deployed yet (after the
+#      deletion, so one that fills a drive_* table finds nothing to copy).
 #
 # Settings come from the local .env, shared with scripts/deploy.sh: VPS_HOST,
 # COMPOSE_DIR, REMOTE_DIR, COMPOSE_POSTGRES_SERVICE, DEPLOY_DB_NAME and
@@ -175,6 +179,26 @@ fi
 log "Delete production's sessions"
 local_psql -d "$POSTGRES_DB" -c 'DELETE FROM sessions' </dev/null
 
+log "Unbind the copy in Google Drive"
+# Every drive_* table there is: a dump of a production behind this checkout
+# lacks the newer ones, which a plain DELETE would fail on.
+local_psql -d "$POSTGRES_DB" <<'SQL'
+DO $$
+DECLARE
+  drive_table text;
+BEGIN
+  FOR drive_table IN
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = 'public' AND tablename LIKE 'drive\_%'
+    ORDER BY tablename
+  LOOP
+    EXECUTE format('DELETE FROM %I', drive_table);
+    RAISE NOTICE 'emptied %', drive_table;
+  END LOOP;
+END
+$$;
+SQL
+
 if [ "$SKIP_UPLOADS" != true ]; then
   log "Replace the local uploads"
   mkdir -p "$LOCAL_UPLOADS"
@@ -196,3 +220,4 @@ if [ "$SKIP_UPLOADS" != true ]; then
   echo "    Production uploads:    $PROD_UPLOADS"
 fi
 echo "Sign in again: production's sessions were deleted."
+echo "No assembly is bound to Google Drive here: production's bindings were deleted."

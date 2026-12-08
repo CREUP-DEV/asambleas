@@ -1,6 +1,10 @@
 import { Mark, Node, mergeAttributes } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
-import { renderFormula } from "~~/shared/utils/content/formula";
+import {
+  isFormulaEngineLoaded,
+  loadFormulaEngine,
+  renderFormula,
+} from "~~/shared/utils/content/formula";
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -113,16 +117,28 @@ export const FormulaBlockExtension = Node.create({
       preview.className = "cx-formula-editor-preview";
       preview.contentEditable = "false";
       preview.setAttribute("aria-hidden", "true");
+      let text = node.textContent;
       // renderFormula returns MathML checked against an allowlist, or the
       // escaped source (formula.ts).
-      preview.innerHTML = renderFormula(node.textContent, true);
+      preview.innerHTML = renderFormula(text, true);
+      // Temml loads on demand: drawn again, as it then reads, once it is
+      // there.
+      if (!isFormulaEngineLoaded()) {
+        loadFormulaEngine().then(
+          () => {
+            preview.innerHTML = renderFormula(text, true);
+          },
+          () => {},
+        );
+      }
       dom.append(source, preview);
       return {
         dom,
         contentDOM: source,
         update(updated) {
           if (updated.type !== node.type) return false;
-          preview.innerHTML = renderFormula(updated.textContent, true);
+          text = updated.textContent;
+          preview.innerHTML = renderFormula(text, true);
           return true;
         },
         ignoreMutation(mutation) {

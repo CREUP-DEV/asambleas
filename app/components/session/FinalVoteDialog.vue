@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { voteTextKey } from "~~/shared/utils/votes";
+import {
+  defaultVoteMethod,
+  voteMethodsFor,
+  voteTextKey,
+} from "~~/shared/utils/votes";
 import type { VoteInput } from "~~/shared/types/api";
 import type { ConsolidationConflict } from "~~/shared/types/content";
 import type { Passage } from "~~/shared/utils/content/passages";
-import { VOTE_METHODS } from "~~/shared/constants/domain";
 import {
   isSessionFinalVoteReady,
   sessionCleanVote,
@@ -51,8 +54,13 @@ const announce = computed<LiveTallyAnnounce | null>(() =>
     : null,
 );
 
-/** Every method, assent included: a text nobody opposes needs no count. */
-const FINAL_VOTE_METHODS = [...VOTE_METHODS];
+/**
+ * Every method, assent included (a text nobody opposes needs no count); the
+ * voting portal only in an AGET (voteMethodsFor).
+ */
+const finalVoteMethods = computed(() =>
+  voteMethodsFor(session.assembly.value?.type),
+);
 
 const vote = ref<VoteInput>(sessionEmptyVote("simple"));
 const serverConflicts = ref<ConsolidationConflict[]>([]);
@@ -69,8 +77,15 @@ const summary = useTemplateRef<HTMLElement>("summary");
 
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  // "Present" opens empty: the latest headcount fills it (VoteDialog).
-  vote.value = sessionEmptyVote(document.value?.majority ?? "simple");
+  // "Present" opens empty: the latest headcount fills it (VoteDialog). The
+  // method is the usual one: assent for minutes, the portal in an AGET.
+  vote.value = sessionEmptyVote(
+    document.value?.majority ?? "simple",
+    null,
+    defaultVoteMethod(session.assembly.value?.type, finalVoteMethods.value, {
+      documentKind: document.value?.kind,
+    }),
+  );
   serverConflicts.value = [];
   serverUndecided.value = [];
   serverTie.value = false;
@@ -351,7 +366,7 @@ async function record(): Promise<void> {
           v-model="vote"
           :settings="session.settings.value"
           :headcount="session.voteHeadcount.value"
-          :methods="FINAL_VOTE_METHODS"
+          :methods="finalVoteMethods"
           :announce="announce"
           unanimity
         />

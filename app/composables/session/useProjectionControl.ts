@@ -61,18 +61,6 @@ export function useProjectionControl(
       state.value.holder.sameAccount,
   );
 
-  if (import.meta.server) {
-    return {
-      state,
-      inControl,
-      holderName,
-      holderSameAccount,
-      take: async () => false,
-      taking,
-      refresh: async () => {},
-    };
-  }
-
   const { send, notifyError } = useApi();
   const toast = useToast();
   const { t } = useI18n();

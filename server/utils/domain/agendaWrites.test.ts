@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { agendaItems, controlSheetItems, votes } from "../../db/schema";
 import {
   moveSheetItemRow,
+  sheetNoteCondition,
   sheetNotesIn,
   titleDocumentPayload,
 } from "./agendaWrites";
@@ -103,6 +105,25 @@ describe("sheetNotesIn", () => {
     expect(
       await sheetNotesIn(fakeTx([[], [{ id: "vote" }]]).tx, ["item"]),
     ).toBe(true);
+  });
+});
+
+describe("sheetNoteCondition", () => {
+  const sqlOf = (itemIds: string[]) =>
+    new PgDialect()
+      .sqlToQuery(sheetNoteCondition(itemIds)!)
+      .sql.replace(/\s+/g, " ");
+
+  it("counts a result by hand, a treated mark and observations", () => {
+    const text = sqlOf(["item"]);
+    expect(text).toContain('"manual_result" is not null');
+    expect(text).toContain('"treated_at" is not null');
+    expect(text).toContain('"observations" <>');
+    expect(text).toContain('"agenda_item_id" in');
+  });
+
+  it("no longer counts the old listed mark", () => {
+    expect(sqlOf(["item"])).not.toContain('"listed"');
   });
 });
 

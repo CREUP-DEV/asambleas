@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { DocumentSummaryDto } from "~~/shared/types/api";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import {
+  isSessionDocumentUnpublished,
+  sessionDocumentDebateRefusal,
+} from "~/composables/session/sessionModel";
 import { scrollParentOf } from "~/utils/scrollAnchor";
 import { revealIn } from "./-reveal";
 
@@ -15,7 +19,14 @@ import { revealIn } from "./-reveal";
  * check of an item treated only by its mark is a button that undoes it, and
  * the circle of one neither treated nor waiting for a vote marks it (user's
  * decision of 2026-11-19). A mark left on an item now waiting for a vote
- * counts for nothing: a faint check, which undoes it too.
+ * counts for nothing: a faint check, which undoes it too. A document the
+ * Secretaría has not published says «Sin publicar». Only a public document
+ * is debated (UXS-8, user's decision of 2026-12-08): on the console in
+ * control, «Debatir» on one that is not (not published yet, or withdrawn)
+ * stays focusable but inert (aria-disabled), its tooltip and description
+ * saying why, and a click says it once more in a toast instead of sending
+ * anything (sessionDocumentDebateRefusal); one already under debate keeps
+ * it.
  *
  * With `follow` (the side column, a box of its own), the item in debate is
  * kept in view as the debate moves while the agenda is in view there
@@ -28,6 +39,8 @@ const session = useSessionConsoleContext();
 const { t } = useI18n();
 
 const rows = computed(() => session.agendaRows.value);
+// Ids of the hidden reasons «Debatir» points to (aria-describedby).
+const uid = useId();
 // What this console debates: the projection with control, else its own.
 const liveItemId = computed(() => session.debate.value?.agendaItemId ?? null);
 const liveDocumentId = computed(() => session.debate.value?.documentId ?? null);
@@ -72,6 +85,41 @@ watch(
 
 function select(document: DocumentSummaryDto): void {
   session.documentId.value = document.id;
+}
+
+const toast = useToast();
+
+/**
+ * Why «Debatir» on this document is refused, worded, or null (UXS-8):
+ * only on the console in control, since without it «Debatir» moves this
+ * console's own cursor and puts nothing on screen.
+ */
+function debateRefusal(document: DocumentSummaryDto): string | null {
+  const key = sessionDocumentDebateRefusal(
+    document,
+    liveDocumentId.value,
+    session.inControl.value,
+  );
+  return key ? t(key) : null;
+}
+
+/**
+ * «Debatir» on a document. Refused, it sends nothing and says why in a
+ * toast: a tap on a phone opens no tooltip, and a click closes it.
+ */
+function debate(document: DocumentSummaryDto): void {
+  const refusal = debateRefusal(document);
+  if (refusal === null) {
+    void session.debateDocument(document);
+    return;
+  }
+  toast.add({
+    id: `session-debate-refused-${document.id}`,
+    title: t("session.errors.live"),
+    description: refusal,
+    color: "warning",
+    icon: "i-lucide-circle-alert",
+  });
 }
 
 function itemDone(documents: DocumentSummaryDto[]): boolean {
@@ -300,6 +348,17 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                     <span v-if="document.reference">{{
                       document.reference
                     }}</span>
+                    <!-- Debating it shows it on the projection (UXS-8); an
+                         unlisted row already says «Sin publicar» where its
+                         number goes, once is enough. -->
+                    <span
+                      v-if="
+                        row.number && isSessionDocumentUnpublished(document)
+                      "
+                      class="text-warning"
+                    >
+                      {{ t("agenda.item.unpublished") }}
+                    </span>
                     <span v-if="document.amendable">
                       {{
                         t(
@@ -338,10 +397,25 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                     />
                   </span>
                 </button>
-                <UTooltip :text="t('session.agenda.debateDocument')">
+                <!-- Not public, on the console in control: inert but
+                     focusable, so the tooltip and the reason reach the
+                     keyboard and screen readers (UXS-8; the server would
+                     answer 409). Without control it only moves this
+                     console's cursor, so it is not refused. -->
+                <UTooltip
+                  :text="
+                    debateRefusal(document) ??
+                    t('session.agenda.debateDocument')
+                  "
+                >
                   <UButton
                     size="xs"
                     class="-my-0.5 shrink-0"
+                    :class="
+                      debateRefusal(document) !== null
+                        ? 'cursor-not-allowed opacity-50'
+                        : ''
+                    "
                     :color="
                       liveDocumentId === document.id ? 'primary' : 'neutral'
                     "
@@ -352,10 +426,25 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                         title: document.title,
                       })
                     "
+                    :aria-disabled="
+                      debateRefusal(document) !== null || undefined
+                    "
+                    :aria-describedby="
+                      debateRefusal(document) !== null
+                        ? `${uid}-refused-${document.id}`
+                        : undefined
+                    "
                     :disabled="!session.inSession.value"
-                    @click="session.debateDocument(document)"
+                    @click="debate(document)"
                   />
                 </UTooltip>
+                <span
+                  v-if="debateRefusal(document) !== null"
+                  :id="`${uid}-refused-${document.id}`"
+                  class="sr-only"
+                >
+                  {{ debateRefusal(document) }}
+                </span>
               </div>
             </li>
           </ul>

@@ -19,7 +19,7 @@ await build({
   outExtension: { ".js": ".mjs" },
   bundle: true,
   platform: "node",
-  target: "node22",
+  target: "node24",
   format: "esm",
   // pg loads its native binding only when asked for (pg.native), which the
   // scripts never do.

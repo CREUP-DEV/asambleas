@@ -69,6 +69,8 @@ import {
   liveVoteQuestion,
   liveVoteSubject,
   liveVoteSubjectText,
+  liveVoteOutcome,
+  liveVoteOutcomeText,
   PROJECTION_SPEAKERS_MAX,
 } from "~/components/live-view/-model";
 import { liveTallyGroupVote } from "~/composables/session/liveTally";
@@ -79,8 +81,9 @@ import {
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { ROOM_VIEW_QUERY } from "~~/shared/constants/roomView";
-import { LIVE_TALLY_TTL_MS } from "~~/shared/utils/schemas/assembly";
+import { LIVE_TALLY_TTL_MS } from "~~/shared/constants/assembly";
 import { GLOBAL_REPLACE_ROOM_BLOCKS } from "~~/shared/utils/content/globalReplace";
+import { loadFormulaEngine } from "~~/shared/utils/content/formula";
 
 /**
  * Projection screen for the room: chrome-free, large type, high contrast.
@@ -433,6 +436,12 @@ function onLive(events: LiveEventDto[]): void {
 const documentBox = ref<HTMLElement | null>(null);
 const documentContent = ref<HTMLElement | null>(null);
 const mesaScroll = ref<LiveScrollDto | null>(null);
+// Temml loads on demand (formula.ts), and a formula drawn once it arrives
+// changes the text's height under a position already applied: the room's
+// screen asks for it at once, while the document loads, and applies the
+// Mesa's position again if the text was drawn before it arrived
+// (ContentView's `redrawn`).
+if (import.meta.client) loadFormulaEngine().catch(() => {});
 
 /**
  * The Mesa's pointer on the document: the dot, the ripples of a click and
@@ -880,14 +889,19 @@ const voteAlternatives = computed(() => {
   }));
 });
 const electionText = useElectionText();
+/**
+ * For or against, and its tone: a vote on admission by what it made of the
+ * amendments, not by the vote's own result (SES-7).
+ */
+const voteOutcome = computed(() =>
+  vote.value ? liveVoteOutcome(vote.value.result, voteSubjectKind.value) : null,
+);
 const voteHeadline = computed(() => {
   const current = vote.value;
   if (!current) return "";
   if (current.election) return electionText.outcome(current.election);
   if (!voteAlternatives.value) {
-    return current.result === "approved"
-      ? t("projection.vote.approved")
-      : t("projection.vote.rejected");
+    return voteOutcome.value ? liveVoteOutcomeText(voteOutcome.value, t) : "";
   }
   if (current.winningOption !== null) {
     return t("amendment.vote.alternatives.won", {
@@ -1591,7 +1605,7 @@ useHead(() => ({
         aria-atomic="true"
         class="rounded-2xl border-4 px-[clamp(1rem,2.5vw,2.5rem)] py-[clamp(0.75rem,2vw,2rem)]"
         :class="
-          vote.result === 'approved'
+          voteOutcome?.positive
             ? 'border-success bg-success/10'
             : 'border-error bg-error/10'
         "
@@ -1610,9 +1624,7 @@ useHead(() => ({
             vote.election
               ? 'text-[clamp(1.75rem,3.5vw,3.75rem)] leading-tight font-bold'
               : 'text-[clamp(2.25rem,5vw,5.5rem)] leading-none font-extrabold tracking-tight uppercase',
-            vote.result === 'approved'
-              ? OUTCOME_TEXT.success
-              : OUTCOME_TEXT.error,
+            voteOutcome?.positive ? OUTCOME_TEXT.success : OUTCOME_TEXT.error,
           ]"
         >
           {{ voteHeadline }}
@@ -2221,6 +2233,7 @@ useHead(() => ({
               <ContentView
                 :blocks="previewBlocks"
                 :pending="projectionPendingMarks"
+                @redrawn="followMesaScroll"
               />
               <SessionPointerLayer
                 :state="mesaPointer"

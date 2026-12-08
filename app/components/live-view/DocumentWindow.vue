@@ -211,6 +211,15 @@ function place(): void {
   if (following.value) target.scrollTo({ top: 0 });
 }
 
+/**
+ * The formulas were drawn once Temml arrived, which changes the height of
+ * the blocks while the scroll stays put: the window goes back to the part
+ * it shows (the Mesa's, or the reader's).
+ */
+function onRedrawn(): void {
+  if (open.value) place();
+}
+
 /** «Ir a lo proyectado»: back to the Mesa's part, following it again. */
 function goToProjected(): void {
   following.value = true;
@@ -331,6 +340,7 @@ useEventListener(
               :pending="pendingMarks"
               :pages="textPages"
               @page="textPage = $event"
+              @redrawn="onRedrawn"
             />
           </div>
           <p v-else class="text-muted">

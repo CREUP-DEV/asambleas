@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ASSEMBLY_TYPES } from "~~/shared/constants/assemblyTypes";
-import { VOTE_METHODS, type VoteMethod } from "~~/shared/constants/domain";
+import type { VoteMethod } from "~~/shared/constants/domain";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import type {
   ItemVoteBody,
   ItemVoteResultDto,
@@ -16,12 +16,12 @@ import {
 } from "~~/shared/utils/controlSheet";
 import { ITEM_VOTE_CHANGED_REASON } from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
-import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
+import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/constants/vote";
 import {
   isSessionFinalVoteReady,
   sessionCleanVote,
   sessionEmptyVote,
-  sessionErrorData,
+  isVoteTie,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
 import { isTypingInField } from "~/composables/session/dirtyDialog";
@@ -111,10 +111,7 @@ const unanimous = ref(false);
 
 /** Assent, show of hands, registered and secret; the portal in AGETs. */
 const methods = computed<VoteMethod[]>(() =>
-  VOTE_METHODS.filter(
-    (method) =>
-      method !== "portal" || props.context.type === ASSEMBLY_TYPES.AGET,
-  ),
+  voteMethodsFor(props.context.type),
 );
 
 const outcome = computed(() =>
@@ -186,7 +183,12 @@ function openRecord(): void {
   const guarded =
     props.row.unlisted || props.row.publicTitleHidden || props.row.titleHidden;
   question.value = guarded ? "" : (latest.value?.question ?? props.row.title);
-  vote.value = sessionEmptyVote("simple");
+  // The assembly's usual method: the portal in an AGET (ENM-12).
+  vote.value = sessionEmptyVote(
+    "simple",
+    null,
+    defaultVoteMethod(props.context.type, methods.value),
+  );
   unanimous.value = false;
   // The sheet holds every vote of the item, voided ones too.
   seenVoteId.value = newestItemVoteId(votes.value);
@@ -226,7 +228,7 @@ async function record(): Promise<void> {
       icon: "i-lucide-check",
     });
   } catch (error) {
-    if (sessionErrorData(error)?.tie === true) {
+    if (isVoteTie(error)) {
       toast.add({
         id: `control-sheet-tie-${props.row.id}`,
         title: t("session.vote.tieTitle"),

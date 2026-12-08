@@ -6,7 +6,11 @@ import { ASSEMBLY_TIME_ZONE } from "../../../shared/utils/calendar";
 import type { LiveMessage } from "../domain/events";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { errorSummary } from "../errors";
-import { getExportQueue } from "../export/queue";
+import {
+  NOTIFIED_WORK_OPTIONS,
+  createNotifiedQueue,
+  getExportQueue,
+} from "../export/queue";
 import { PREBUILD_DELAY_MS } from "../export/package/prebuild";
 import { readDriveConfig } from "./config";
 import { DriveError } from "./client";
@@ -312,7 +316,10 @@ export async function processDriveSyncJob(
  * schedule left from before is taken away.
  */
 export async function startDriveSync(boss: PgBoss): Promise<void> {
-  await boss.createQueue(DRIVE_SYNC_QUEUE, {
+  // Notified: a sync asked for starts at once; one queued for later (a
+  // wait for the package, a retry) within 2 s of its time
+  // (NOTIFIED_WORK_OPTIONS).
+  await createNotifiedQueue(boss, DRIVE_SYNC_QUEUE, {
     policy: "stately",
     retryLimit: 3,
     retryDelay: 120,
@@ -338,7 +345,7 @@ export async function startDriveSync(boss: PgBoss): Promise<void> {
   });
   await boss.work<unknown>(
     DRIVE_SYNC_QUEUE,
-    { batchSize: 1 },
+    { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },
     async (jobs: Job<unknown>[]) => {
       for (const job of jobs) {
         const parsed = driveSyncJobSchema.safeParse(job.data);

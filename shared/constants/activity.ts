@@ -915,3 +915,8 @@ export const CONTROL_SHEET_ACTIVITY_GROUP_KEYS = Object.keys(
 export const IMPERSONATION_NOTICE_DAYS = 30;
 /** Length of the reason an Admin gives to start an impersonation. */
 export const IMPERSONATION_REASON_MAX_LENGTH = 200;
+
+/** Longest search text the activity lists take. */
+export const ACTIVITY_SEARCH_MAX_LENGTH = 100;
+/** Most values one list filter takes. */
+export const ACTIVITY_FILTER_MAX_VALUES = 50;

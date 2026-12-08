@@ -24,7 +24,8 @@ const props = defineProps<{
 }>();
 
 const { t } = useI18n();
-const now = useNow({ interval: 1000 });
+// A scheduler rather than `interval`, which VueUse 15 drops.
+const now = useNow({ scheduler: (update) => useIntervalFn(update, 1000) });
 
 const clock = computed(() =>
   turnClock(

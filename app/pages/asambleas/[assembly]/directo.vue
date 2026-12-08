@@ -54,6 +54,7 @@ import {
   liveVoteQuestion,
   liveVoteSubject,
   liveVoteSubjectText,
+  liveVoteAnnouncement,
 } from "~/components/live-view/-model";
 import {
   affectsHeadcounts,
@@ -982,12 +983,13 @@ watch(
   () => vote.value?.id ?? null,
   (id, previous) => {
     if (!id || id === previous || !vote.value) return;
-    announcement.value = [
+    // A vote on admission says what it made of them (SES-7), once.
+    announcement.value = liveVoteAnnouncement(
       voteSubject.value,
-      vote.value.result === "approved"
-        ? t("projection.vote.approved")
-        : t("projection.vote.rejected"),
-    ].join(": ");
+      vote.value.result,
+      voteSubjectKind.value,
+      t,
+    );
   },
 );
 </script>
@@ -1307,6 +1309,7 @@ watch(
             <LiveViewVoteResult
               :vote="vote"
               :subject="voteSubject"
+              :subject-kind="voteSubjectKind"
               :question="voteQuestion"
               :amendments="listedAmendments"
             />

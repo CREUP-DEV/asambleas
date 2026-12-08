@@ -1,4 +1,9 @@
 import { z } from "zod/v4";
+import {
+  OFFSET_MAX,
+  REGULATION_WINDOW_MAX_DAYS,
+  QUORUM_DENOMINATOR_MAX,
+} from "../../constants/calendarRules";
 import { MILESTONE_KEYS, type MilestoneKey } from "../../constants/domain";
 import type { CalendarRulesBody } from "../../types/api";
 import type { CalendarRules, MilestoneOffset } from "../calendar";
@@ -10,11 +15,6 @@ import { updatedAtSchema } from "./primitives";
  * what PUT /api/calendar-rules/[type] accepts and what the stored jsonb must
  * hold. Strict objects, so a typo in a key is refused rather than ignored.
  */
-
-/** Longest offset accepted, in each unit: a year before the start. */
-export const OFFSET_MAX = { days: 366, hours: 24 * 366, months: 12 } as const;
-/** Longest regulation amendment window, in days. */
-export const REGULATION_WINDOW_MAX_DAYS = 366;
 
 const amount = (max: number) => z.number().int().min(0).max(max);
 
@@ -36,9 +36,6 @@ const offsetsByMilestone = z
   .transform(
     (offsets) => offsets as Partial<Record<MilestoneKey, MilestoneOffset>>,
   );
-
-/** Largest denominator of a quorum share (a third, a half, three quarters). */
-export const QUORUM_DENOMINATOR_MAX = 100;
 
 export const quorumThresholdSchema = z
   .strictObject({

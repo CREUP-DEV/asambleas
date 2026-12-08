@@ -44,7 +44,7 @@ import { isStale, staleWriteError } from "../optimisticLock";
 import { logInfo } from "../core/logger";
 import type { Actor } from "../domain/actor";
 import { recordAudit } from "../domain/audit";
-import { createTranslator } from "../export/labels";
+import { createTranslator, loadExportLabels } from "../export/labels";
 import { availablePackageEntries, sourcePath } from "../export/package/sources";
 import {
   currentPackagePlan,
@@ -552,6 +552,8 @@ async function syncBound(
   }
 
   const api = apiFactory(config);
+  // The copy's names are Spanish (planDrive); its strings load here.
+  if (planned) await loadExportLabels("es");
   await assertBoundFolders(api, config.sharedDriveId, [
     binding.rootFolderId,
     binding.convocationFolderId,

@@ -1,5 +1,4 @@
-import nodemailer from "nodemailer";
-import type { Transporter } from "nodemailer";
+import type * as Nodemailer from "nodemailer";
 import { getOptionalConfigUrl } from "~~/shared/utils/config";
 import { logError, logInfo } from "../core/logger";
 
@@ -61,9 +60,31 @@ export function siteOrigin(): string {
   ).replace(/\/+$/, "");
 }
 
-let cached: { key: string; transporter: Transporter } | null = null;
+let cached: { key: string; transporter: Nodemailer.Transporter } | null = null;
 
-function transporterFor(config: SmtpConfig): Transporter {
+let loading: Promise<typeof Nodemailer> | null = null;
+
+/**
+ * nodemailer, loaded with the first email rather than at boot (some 2.5 MB
+ * of heap): this module is reached at boot (the notifications plugin reads
+ * readSmtpConfig and closeMailer), and most of the time nothing is being
+ * sent. Like loadSharp, a failed load is forgotten so the next send tries
+ * again; the send that hit it throws, and its delivery is retried.
+ */
+function loadNodemailer(): Promise<typeof Nodemailer> {
+  loading ??= import("nodemailer").catch((error: unknown) => {
+    loading = null;
+    throw error;
+  });
+  return loading;
+}
+
+async function transporterFor(
+  config: SmtpConfig,
+): Promise<Nodemailer.Transporter> {
+  // Everything after this await runs without yielding, so two sends that
+  // load the package together still share one transporter.
+  const { createTransport } = await loadNodemailer();
   const key = JSON.stringify([
     config.host,
     config.port,
@@ -73,7 +94,7 @@ function transporterFor(config: SmtpConfig): Transporter {
   ]);
   if (cached?.key === key) return cached.transporter;
   cached?.transporter.close();
-  const transporter = nodemailer.createTransport({
+  const transporter = createTransport({
     host: config.host,
     port: config.port,
     secure: config.secure,
@@ -106,7 +127,8 @@ export async function sendEmail(
   config: SmtpConfig,
   email: OutgoingEmail,
 ): Promise<void> {
-  await transporterFor(config).sendMail({
+  const transporter = await transporterFor(config);
+  await transporter.sendMail({
     from: { name: config.fromName, address: config.fromEmail },
     to: email.to,
     subject: email.subject,
@@ -117,7 +139,7 @@ export async function sendEmail(
   });
 }
 
-/** Closes the pool on shutdown. */
+/** Closes the pool on shutdown. Nothing to close if nothing was sent. */
 export function closeMailer(): void {
   cached?.transporter.close();
   cached = null;

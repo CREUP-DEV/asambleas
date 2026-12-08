@@ -95,7 +95,6 @@ function useAgendaItemChains() {
 export function useAgendaItemBreadcrumb(
   chain: MaybeRefOrGetter<AgendaItemCrumb[] | null | undefined>,
 ): void {
-  if (import.meta.server) return;
   const chains = useAgendaItemChains();
   const route = useRoute();
   const { status: agendaStatus } = useAssemblyAgenda();
@@ -194,7 +193,6 @@ export function useDocumentBreadcrumb(
   document: MaybeRefOrGetter<BreadcrumbDocument | null | undefined>,
   error: MaybeRefOrGetter<unknown>,
 ): void {
-  if (import.meta.server) return;
   const labels = useBreadcrumbLabels();
   const chains = useDocumentItemChains();
   const route = useRoute();

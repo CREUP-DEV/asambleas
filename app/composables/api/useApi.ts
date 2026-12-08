@@ -252,8 +252,8 @@ function readCsrfToken(fallback: string | null | undefined): string | null {
 }
 
 /**
- * API client for the Vue side. `get` forwards the session cookie during SSR;
- * `send` adds the CSRF header required by the protected API sections, and
+ * API client for the Vue side. `get` reads with the browser's session
+ * cookie; `send` adds the CSRF header required by the protected API sections, and
  * `x-acting-user` with the account the page acts as (GET /api/me). When an
  * impersonation started, stopped or ran out meanwhile, the server answers
  * 409 `auth.identityChanged`: `send` says so and reloads the page.
@@ -262,7 +262,7 @@ function readCsrfToken(fallback: string | null | undefined): string | null {
  * be used anywhere, including event handlers.
  */
 export function useApi() {
-  const requestFetch = useRequestFetch();
+  const requestFetch = $fetch;
   const csrfCookie = useCookie<string | null>(CSRF_COOKIE_NAME);
   const toast = useToast();
   const i18n = useNuxtApp().$i18n;

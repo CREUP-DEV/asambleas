@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HeadcountDto, HeadcountExpectedDto } from "~~/shared/types/api";
 import { quorumRequired, tallyHeadcount } from "~~/shared/utils/headcount";
-import { HEADCOUNT_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/headcount";
+import { HEADCOUNT_NOTE_MAX_LENGTH } from "~~/shared/constants/headcount";
 import { majorityThreshold } from "~~/shared/utils/votes";
 import {
   delegateOptions,
@@ -798,7 +798,13 @@ async function save(): Promise<void> {
       v-model:open="open"
       :title="editing ? correctTitle(editing) : t('session.headcount.newTitle')"
       :description="t('session.headcount.description')"
-      :ui="{ content: 'sm:max-w-[min(96vw,100rem)] sm:h-[calc(100dvh-4rem)]' }"
+      :ui="{
+        content: 'sm:max-w-[min(96vw,100rem)] sm:h-[calc(100dvh-4rem)]',
+        header: 'shrink-0',
+        description: 'sr-only',
+        body: 'min-h-0',
+        footer: 'shrink-0',
+      }"
     >
       <template #body>
         <form
@@ -806,6 +812,13 @@ async function save(): Promise<void> {
           class="space-y-4"
           @submit.prevent="save"
         >
+          <!-- In the body, not the header: long, a header that shrank to fit
+               a short window let it run over the «Nota» field. The header and
+               the footer keep their height and the body scrolls between them,
+               as in the other console dialogs (WordingDialog). -->
+          <p class="text-muted text-sm">
+            {{ t("session.headcount.description") }}
+          </p>
           <UAlert
             v-if="restored"
             color="info"

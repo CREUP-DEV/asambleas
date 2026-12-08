@@ -29,6 +29,7 @@ import {
   emailAssemblyTag,
   emailRoleName,
   emailTranslator,
+  loadEmailLabels,
   localizedOrigin,
   type EmailTranslate,
 } from "./locale";
@@ -816,6 +817,7 @@ export async function composeNotice(input: {
     sourceIds.length > 0 ? findAmendmentsByIds(sourceIds) : [],
   ]);
 
+  await loadEmailLabels(input.locale);
   const t = emailTranslator(input.locale);
   const ctx: Context = {
     actor,

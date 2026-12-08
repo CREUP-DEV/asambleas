@@ -2,7 +2,7 @@ import {
   GENERIC_EXECUTIVE_MEMBER,
   GENERIC_EXECUTIVE_MEMBER_ID,
 } from "~~/shared/constants/domain";
-import { MEMBER_LIST_FOR_AMENDMENT } from "~~/shared/utils/schemas/member";
+import { MEMBER_LIST_FOR_AMENDMENT } from "~~/shared/constants/member";
 
 /**
  * The generic "CEA" the server answers instead of an executive area to an

@@ -96,8 +96,6 @@ export function usePackageDownload() {
 
   /** The package's state; the same object for every caller in the tab. */
   function job(target: PackageTarget): PackageJob {
-    // The server renders no package state: a fresh one each time.
-    if (import.meta.server) return newJob();
     const key = keyOf(target);
     let entry = jobs.get(key);
     if (!entry) {
@@ -200,7 +198,6 @@ export function usePackageDownload() {
    * already being followed is not asked for again.
    */
   async function request(target: PackageTarget): Promise<void> {
-    if (import.meta.server) return;
     const key = keyOf(target);
     const entry = job(target);
     if (timers.has(key) || entry.asking) return;

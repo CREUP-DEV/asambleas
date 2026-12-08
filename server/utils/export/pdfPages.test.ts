@@ -5,7 +5,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 import type { Block } from "../../../shared/types/content";
 import { BRAND_FILES, type ExportBrand } from "./brand";
-import { buildPageMap } from "./pageMap";
+import { buildPageMap, type RawPages } from "./pageMap";
 import {
   buildDocumentPdf,
   type ExportAssembly,
@@ -14,6 +14,9 @@ import {
 import { PDF_FONT_FILES, type RalewayFile } from "./pdfmake";
 import { renderPdf, renderPdfBatch } from "./pdfRender";
 import { RENDER_TEST_LIMITS, renderTestTimeout } from "../../testing/pdfRender";
+import { loadAllExportLabels } from "../../testing/labels";
+
+await loadAllExportLabels();
 
 /**
  * The pages of a text's clean PDF, read back from the render process
@@ -287,6 +290,224 @@ describe("justified text", () => {
       // page maps of the web text hold for both (pageLayoutKey).
       expect(stable(justified.pdfs[0]!)).not.toBe(stable(ragged.pdfs[0]!));
       expect(justified.pages![0]).toEqual(ragged.pages![0]);
+    },
+    renderTestTimeout(2),
+  );
+});
+
+describe("the index", () => {
+  it(
+    "lists a heading's plain text: no note, colour or link of its own (PLA-2)",
+    async () => {
+      const blocks: Block[] = [
+        {
+          id: "h1",
+          type: "heading",
+          level: 1,
+          text: "Becasprimera parte",
+          marks: [
+            { type: "link", from: 0, to: 5, href: "https://example.org/" },
+          ],
+        },
+        p("p1", "Texto de la primera parte."),
+        {
+          id: "h2",
+          type: "heading",
+          level: 2,
+          text: "Ayudassegunda parte",
+          marks: [],
+        },
+        p("p2", "Texto de la segunda parte."),
+      ];
+      const { pdf } = await renderPdf(
+        buildDocumentPdf(
+          {
+            assembly,
+            document: {
+              ...meta,
+              finalVote: {
+                inFavor: 30,
+                against: 2,
+                abstentions: 1,
+                blank: 0,
+                majority: "simple",
+                result: "approved",
+                method: "show_of_hands",
+                unanimous: false,
+                recordedAt: new Date("2026-11-21T10:00:00Z"),
+              },
+              pendingConciliation: [{ blockId: "h1", codes: ["E3", "E5"] }],
+            },
+            body: { variant: "clean", source: "consolidated", blocks },
+            generatedAt: new Date("2026-11-21T10:00:00Z"),
+          },
+          "es",
+          brand,
+        ),
+        fonts,
+        RENDER_TEST_LIMITS,
+      );
+      const texts = await pageTexts(pdf);
+      // The index on the first page, the text from the second.
+      expect(texts[0]).toContain("Becasprimera parte");
+      expect(texts[0]).toContain("Ayudassegunda parte");
+      expect(texts[0]).not.toContain("[Pendiente de conciliar");
+      // No link number either.
+      expect(texts[0]).not.toMatch(/Becasprimera parte ?\[1\]/);
+      expect(texts[1]).toContain("[Pendiente de conciliar E3 y E5]");
+      // The index's lines lead to the headings, never to the address.
+      const document = await getDocument({
+        data: new Uint8Array(pdf),
+        disableFontFace: true,
+        useSystemFonts: false,
+      }).promise;
+      const annotations = await (await document.getPage(1)).getAnnotations();
+      await document.destroy();
+      expect(annotations.length).toBeGreaterThan(0);
+      expect(
+        annotations.some(
+          (annotation) => annotation.url === "https://example.org/",
+        ),
+      ).toBe(false);
+    },
+    renderTestTimeout(1),
+  );
+});
+
+describe("a signed text and its clean PDF", () => {
+  it(
+    "lay out the text before the closing on the same pages (PLA-3)",
+    async () => {
+      // One heading in the text and one annex: two headings to list.
+      const blocks: Block[] = [
+        {
+          id: "h1",
+          type: "heading",
+          level: 1,
+          text: "Disposiciones generales",
+          marks: [],
+        },
+        ...Array.from({ length: 8 }, (_, index) =>
+          p(
+            `p${index}`,
+            `Parrafo${index}. ${"Texto del artículo que ocupa varias líneas. ".repeat(14)}`,
+          ),
+        ),
+        {
+          id: "a1",
+          type: "heading",
+          level: 1,
+          text: "Anexo I",
+          marks: [],
+          annex: true,
+        },
+        p("a1p", "Texto del anexo."),
+      ];
+      const build = (signed: boolean) =>
+        buildDocumentPdf(
+          {
+            assembly,
+            document: meta,
+            body: { variant: "clean", source: "base", blocks },
+            generatedAt: new Date("2026-11-21T10:00:00Z"),
+            ...(signed
+              ? {
+                  signature: null,
+                  signingClosing: {
+                    name: "Nombre Apellido",
+                    office: "Presidencia",
+                    formula: "Y por tanto firmo el presente documento.",
+                  },
+                }
+              : {}),
+          },
+          "es",
+          brand,
+          { pageTags: true },
+        );
+      const { pdfs, pages } = await renderPdfBatch(
+        [build(false), build(true)],
+        fonts,
+        RENDER_TEST_LIMITS,
+        { pages: true },
+      );
+      const [clean, signed] = pages!;
+      const before = (raw: RawPages) =>
+        raw.tags.filter(([id]) => id === "h1" || id.startsWith("p"));
+      // Both open with the index, so the text starts on the same page.
+      expect(before(signed!)).toEqual(before(clean!));
+      expect(before(clean!)[0]![1]).toBe(2);
+      for (const pdf of pdfs) {
+        const texts = await pageTexts(pdf);
+        expect(texts[0]).toContain("Disposiciones generales");
+        expect(texts[0]).toContain("Anexo I");
+      }
+    },
+    renderTestTimeout(2),
+  );
+});
+
+describe("the visible signature", () => {
+  /** The y of the first text item with `text` on the PDF's last page. */
+  async function lineAt(pdf: Buffer, text: string): Promise<number> {
+    const document = await getDocument({
+      data: new Uint8Array(pdf),
+      disableFontFace: true,
+      useSystemFonts: false,
+    }).promise;
+    const page = await document.getPage(document.numPages);
+    const content = await page.getTextContent();
+    const item = content.items.find(
+      (candidate) => "str" in candidate && candidate.str.includes(text),
+    ) as { transform: number[] } | undefined;
+    await document.destroy();
+    if (!item) throw new Error(`No «${text}» in the PDF`);
+    return item.transform[5]!;
+  }
+
+  it(
+    "takes the room the blank space does, whatever its shape (PLA-3)",
+    async () => {
+      // The letterhead's logo: far wider than tall, fitted well under the
+      // signature's 72 points.
+      const logo = brand.creupLogoPng;
+      const wide = {
+        dataUrl: `data:image/png;base64,${logo.toString("base64")}`,
+        width: logo.readUInt32BE(16),
+        height: logo.readUInt32BE(20),
+      };
+      expect((200 * wide.height) / wide.width).toBeLessThan(72);
+      const build = (signature: typeof wide | null) =>
+        buildDocumentPdf(
+          {
+            assembly,
+            document: { ...meta, kind: "minutes" },
+            body: {
+              variant: "clean",
+              source: "base",
+              blocks: [p("p1", "Texto.")],
+            },
+            generatedAt: new Date("2026-11-21T10:00:00Z"),
+            signature,
+            signingClosing: {
+              name: "Nombre Apellido",
+              office: "Secretaría Ejecutiva",
+              formula: "Y para que conste, firmo la presente acta.",
+            },
+          },
+          "es",
+          brand,
+        );
+      const { pdfs } = await renderPdfBatch(
+        [build(null), build(wide)],
+        fonts,
+        RENDER_TEST_LIMITS,
+      );
+      const [blank, image] = await Promise.all(
+        pdfs.map((pdf) => lineAt(pdf, "Apellido")),
+      );
+      // What follows the signature lands at the same height in both.
+      expect(image).toBeCloseTo(blank!, 1);
     },
     renderTestTimeout(2),
   );

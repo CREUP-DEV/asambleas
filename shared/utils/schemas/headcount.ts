@@ -1,4 +1,8 @@
 import { z } from "zod/v4";
+import {
+  HEADCOUNT_NOTE_MAX_LENGTH,
+  HEADCOUNT_MAX_ENTRIES,
+} from "../../constants/headcount";
 import type { HeadcountBody, HeadcountUpdateBody } from "../../types/api";
 import { ATTENDANCE_MARKS } from "../headcount";
 import { normalizeText } from "./content";
@@ -8,11 +12,6 @@ import { entityIdSchema, updatedAtSchema, userIdSchema } from "./primitives";
  * Request bodies of the headcounts API (docs/api.md, "Headcounts"). Each
  * schema is checked against its type in shared/types/api.ts below.
  */
-
-/** Longest note on a headcount ("Inicio de la segunda jornada"). */
-export const HEADCOUNT_NOTE_MAX_LENGTH = 300;
-/** Most members a headcount lists; more is refused. */
-export const HEADCOUNT_MAX_ENTRIES = 500;
 
 const noteSchema = z
   .string()

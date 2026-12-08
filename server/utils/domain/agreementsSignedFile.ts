@@ -451,8 +451,10 @@ export async function removeSigningFiles(files: SigningFiles): Promise<void> {
  * Takes away the leftovers of a signing nobody can see, with no event: a
  * document whose «Se firma» was turned off before 2026-12-06 kept its
  * signing row, and turning it on again must not bring that old signed PDF
- * (or a PDF prepared for another signer) back (updateDocument). Answers the
- * files to remove once the transaction commits.
+ * (or a PDF prepared for another signer) back (updateDocument); and a
+ * document being deleted (removeDocument), whose row goes by cascade but
+ * whose PDFs would stay on disk (FIR-6). Answers the files to remove once
+ * the transaction commits.
  */
 export function discardSigning(
   tx: Executor,

@@ -7,7 +7,7 @@ import type {
   SeatingGroupDto,
   SeatingGroupUpdateBody,
 } from "~~/shared/types/api";
-import { SEATING_LIMITS } from "~~/shared/utils/schemas/seating";
+import { SEATING_LIMITS } from "~~/shared/constants/seating";
 
 /**
  * «Editar grupo» of the tray: the acronym, name and kind of a group made by

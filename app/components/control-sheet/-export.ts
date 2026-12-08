@@ -1,6 +1,7 @@
 import type { VoteDto } from "~~/shared/types/api";
 import { assemblyClockKey, assemblyDayKey } from "~~/shared/utils/dates";
-import { formatDate, formatTime } from "~/utils/format";
+import { formatDate, formatDateTime, formatTime } from "~/utils/format";
+import type { VoteBallot } from "~~/shared/utils/rollCall";
 import { isUnanimousVote } from "~~/shared/utils/controlSheet";
 import { shownVoteCounts } from "~~/shared/utils/votes";
 import type {
@@ -32,8 +33,10 @@ import {
 
 /**
  * The control sheet as an Excel workbook (user's decision of 2026-11-21):
- * «General», then one sheet per document with amendments, each saying when
- * it was exported. Without the history. Each cell says what the page shows
+ * «General», then one sheet per document with amendments, then, when there
+ * is any, «Votaciones registradas» (what each delegation voted in every
+ * registered vote the reader gets), each saying when it was exported.
+ * Without the history. Each cell says what the page shows
  * (the same rows, the same words), so the file holds only what the reader
  * reads: who spoke and the observations only with a sheet key, the
  * presenter's answers only where the page shows them.
@@ -102,6 +105,75 @@ export function positionCellStyle(position: string | null): XlsxCellStyle {
  */
 export function speakersCell(speakers: readonly SheetSpeaker[]): string {
   return speakers.map((speaker) => speaker.label).join(", ");
+}
+
+/** What a registered vote decided, as «Votaciones registradas» names it. */
+export type RegisteredVoteSubject =
+  | { kind: "item"; label: string }
+  | { kind: "final"; document: string }
+  | { kind: "amendments"; document: string; codes: (string | null)[] };
+
+/** A registered vote with ballots, for «Votaciones registradas». */
+export interface RegisteredVote {
+  vote: VoteDto;
+  /** The agenda number of its item, null when unlisted or unknown. */
+  number: string | null;
+  subject: RegisteredVoteSubject;
+}
+
+/**
+ * The registered votes whose ballots the reader gets (VoteDto.ballots, as
+ * the server sends them and the vote line's popover shows them): the votes
+ * «General» shows (its documents' final votes, the item's own in force) and
+ * those that decided the amendments of each document's sheet, each once (a
+ * bloc or a vote between alternatives decided several amendments: their
+ * codes go together), in the order they were recorded.
+ */
+export function registeredVotes(
+  input: Pick<ControlSheetExportInput, "general" | "documents">,
+): RegisteredVote[] {
+  const byId = new Map<string, RegisteredVote>();
+  const hasBallots = (vote: VoteDto | null): vote is VoteDto =>
+    (vote?.ballots?.length ?? 0) > 0;
+  for (const row of input.general) {
+    for (const entry of rowVoteEntries(row)) {
+      if (!hasBallots(entry.vote) || byId.has(entry.vote.id)) continue;
+      const document = entry.ownVote
+        ? null
+        : row.documents.find((candidate) => candidate.id === entry.id);
+      byId.set(entry.vote.id, {
+        vote: entry.vote,
+        number: row.number,
+        subject: document
+          ? { kind: "final", document: document.title }
+          : { kind: "item", label: entry.vote.question?.trim() || row.title },
+      });
+    }
+  }
+  for (const document of input.documents) {
+    for (const { amendment } of document.rows) {
+      const vote = amendment.outcomeVote;
+      if (!hasBallots(vote)) continue;
+      const known = byId.get(vote.id)?.subject;
+      if (known) {
+        if (known.kind === "amendments") known.codes.push(amendment.code);
+        continue;
+      }
+      byId.set(vote.id, {
+        vote,
+        number: document.number,
+        subject: {
+          kind: "amendments",
+          document: document.title,
+          codes: [amendment.code],
+        },
+      });
+    }
+  }
+  // Stable: what was found first stays first between votes of one moment.
+  return [...byId.values()].sort((a, b) =>
+    a.vote.recordedAt.localeCompare(b.vote.recordedAt),
+  );
 }
 
 export function useControlSheetExport() {
@@ -338,6 +410,100 @@ export function useControlSheetExport() {
     };
   }
 
+  /** A delegation's ballot as the vote line's popover words it. */
+  function ballotChoice(ballot: VoteBallot): string {
+    switch (ballot.choice) {
+      case "in_favor":
+        return t("session.vote.inFavor");
+      case "against":
+        return t("session.vote.against");
+      case "abstention":
+        return t("controlSheet.export.ballots.abstention");
+      case "option":
+        return alternativesText.optionName(ballot.option ?? 0);
+      default:
+        return t("session.rollCall.notVoting");
+    }
+  }
+
+  /** «Punto 4 · Memoria económica · Votación final», as the sheet names it. */
+  function registeredSubject(entry: RegisteredVote): string {
+    const parts: string[] = [];
+    if (entry.number) {
+      parts.push(t("controlSheet.export.item", { number: entry.number }));
+    }
+    switch (entry.subject.kind) {
+      case "item":
+        parts.push(entry.subject.label);
+        break;
+      case "final":
+        parts.push(
+          entry.subject.document,
+          t("controlSheet.export.ballots.finalVote"),
+        );
+        break;
+      case "amendments":
+        parts.push(
+          entry.subject.document,
+          entry.subject.codes
+            .map((code) => code ?? t("amendment.unnumberedLabel"))
+            .join(", "),
+        );
+        break;
+    }
+    return parts.join(" · ");
+  }
+
+  /**
+   * «Votaciones registradas»: a line per delegation and vote, in the
+   * headcount's order, by acronym and with who voted for it, as the page
+   * shows them (VoteBallots). Null when no vote the reader gets has
+   * ballots.
+   */
+  function registeredSheet(
+    input: ControlSheetExportInput,
+    exported: string,
+  ): XlsxSheet | null {
+    const votes = registeredVotes(input);
+    if (votes.length === 0) return null;
+    const name = t("controlSheet.export.ballots.sheet");
+    const columns: XlsxColumn[] = [
+      { header: t("controlSheet.export.ballots.vote"), width: 48 },
+      { header: t("controlSheet.export.ballots.recordedAt"), width: 20 },
+      {
+        header: t("controlSheet.export.ballots.acronym"),
+        width: 14,
+        style: "strong",
+      },
+      { header: t("controlSheet.export.ballots.choice"), width: 18 },
+      {
+        header: t("controlSheet.export.ballots.delegate"),
+        width: 18,
+        style: "center",
+      },
+    ];
+    const rows = votes.flatMap((entry) => {
+      const subject = registeredSubject(entry);
+      const recorded = formatDateTime(entry.vote.recordedAt, {
+        locale: locale.value,
+      });
+      return (entry.vote.ballots ?? []).map((ballot): XlsxCell[] => [
+        subject,
+        recorded,
+        ballot.acronym,
+        ballotChoice(ballot),
+        ballot.delegate?.acronym ?? "",
+      ]);
+    });
+    return {
+      name,
+      lines: [name, exported],
+      columns,
+      rows,
+      tabColor: TAB_DOCUMENT,
+    };
+  }
+
   /** The whole workbook, «General» first. */
   function workbook(input: ControlSheetExportInput): XlsxWorkbook {
     const { date, time } = moment(input.exportedAt);
@@ -345,6 +511,7 @@ export function useControlSheetExport() {
     const title = t("controlSheet.export.title", {
       assembly: input.assemblyLabel,
     });
+    const registered = registeredSheet(input, exported);
     return {
       title,
       created: input.exportedAt,
@@ -353,6 +520,7 @@ export function useControlSheetExport() {
         ...input.documents.map((document) =>
           amendmentSheet(input, document, exported),
         ),
+        ...(registered ? [registered] : []),
       ],
     };
   }

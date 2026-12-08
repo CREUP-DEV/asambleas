@@ -97,8 +97,9 @@ export async function processImage(
   if (!accepted) fail(415, "Solo se admiten imágenes PNG o JPEG");
   // A JPEG stays JPEG; the rest, which may be transparent, becomes PNG.
   const jpeg = kind === "jpeg";
+  // Outside the try: sharp failing to load is the server's, not the file's.
+  const sharp = await loadSharp();
   try {
-    const sharp = await loadSharp();
     const pipeline = sharp(input, {
       limitInputPixels: IMAGE_MAX_INPUT_PIXELS,
       failOn: "error",

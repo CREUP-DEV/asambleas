@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../db", () => ({ db: {} }));
 vi.mock("./amendments", () => ({
   canSeeLoadedAmendment: vi.fn(),
-  findAmendmentsByIds: vi.fn(),
+  findAmendmentSummariesByIds: vi.fn(),
 }));
 vi.mock("./presenters", () => ({
   coPresentedBy: vi.fn(),
@@ -1265,6 +1265,64 @@ describe("presenters' news about new amendments", () => {
       ["by-t2"],
     ]);
     expect(NEWS_GROUP_CODES).toBe(3);
+  });
+
+  it("groups the member's own amendments validated or published together", () => {
+    const at = (minutes: number) =>
+      new Date(Date.UTC(2026, 10, 4, 10, 0) - minutes * 60 * 1000);
+    const row = (
+      id: string,
+      minutes: number,
+      over: Partial<{
+        type: string;
+        payload: Record<string, unknown>;
+        own: boolean;
+        documentId: string;
+        transactional: boolean;
+      }> = {},
+    ) => ({
+      id,
+      createdAt: at(minutes),
+      type: "amendment_validated",
+      payload: { admission: "admitted" },
+      presenter: false,
+      mesa: null,
+      own: true,
+      documentId: "d1",
+      transactional: false,
+      ...over,
+    });
+    const rows = [
+      row("v1", 0),
+      row("v2", 1),
+      // Published at once: its own run, apart from the validations.
+      row("p1", 2, { type: "amendment_published", payload: {} }),
+      row("p2", 3, { type: "amendment_published", payload: {} }),
+      // Late: apart from the on-time ones.
+      row("late", 4, { payload: { admission: "pending" } }),
+      row("v3", 5),
+      row("other-doc", 6, { documentId: "d2" }),
+      // Any other kind of theirs stays alone.
+      row("inadmissible1", 7, { type: "amendment_inadmissible", payload: {} }),
+      row("inadmissible2", 8, { type: "amendment_inadmissible", payload: {} }),
+      // Not the member's (no `own`): alone, as before.
+      row("not-own1", 9, { own: false }),
+      row("not-own2", 10, { own: false }),
+    ];
+    expect(
+      groupNewsRuns(rows, newsRunKey).map((group) =>
+        group.map((item) => item.id),
+      ),
+    ).toEqual([
+      ["v1", "v2", "v3"],
+      ["p1", "p2"],
+      ["late"],
+      ["other-doc"],
+      ["inadmissible1"],
+      ["inadmissible2"],
+      ["not-own1"],
+      ["not-own2"],
+    ]);
   });
 
   it("merges both queries, newest first, each event once", () => {

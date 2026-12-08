@@ -32,11 +32,9 @@ const ACTIVITY_EVENTS = [
  * or leaving the page sends what is left. `url` is the document's reading
  * endpoint, or null while there is nothing published to report.
  *
- * Client only, and silent: a failure never shows.
+ * Silent: a failure never shows.
  */
 export function useDocumentReading(url: MaybeRefOrGetter<string | null>): void {
-  if (import.meta.server) return;
-
   const { send } = useApi();
   let current: string | null = null;
   let pending = 0;

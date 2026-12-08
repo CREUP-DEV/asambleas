@@ -141,6 +141,7 @@ describe("buildPageMap", () => {
 describe("pageLayoutKey", () => {
   const inputs: PageLayoutInputs = {
     locale: "es",
+    labels: "labels-1",
     versionId: "v1",
     version: "consolidated",
     title: "Reglamento",
@@ -170,6 +171,7 @@ describe("pageLayoutKey", () => {
     ["the title", { title: "Reglamento interno" }],
     ["the kind (a cover)", { kind: "positioning" }],
     ["the language", { locale: "en" }],
+    ["the language's labels", { labels: "labels-2" }],
     [
       "the assembly",
       { assembly: { label: "81.ª AGO", number: 81, type: "AGO" } },
@@ -180,6 +182,7 @@ describe("pageLayoutKey", () => {
       "a passage pending conciliation",
       { pendingConciliation: [{ blockId: "b1", codes: ["E3", "E5"] }] },
     ],
+    ["a signed PDF with a closing standing for it", { signedClosing: true }],
   ])("changes with %s", (_, change) => {
     expect(pageLayoutKey({ ...inputs, ...change }, 2)).not.toBe(key);
   });

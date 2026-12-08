@@ -1,23 +1,13 @@
 import { z } from "zod/v4";
+import { ENTITY_ID_PATTERN, USER_ID_PATTERN } from "../../constants/ids";
 
 /**
  * The one definition of each primitive the API validates (ARQ-31): ids of
  * domain rows, account ids and ISO instants. Schemas, resolvers and route
- * checks import them from here, never a copy of their own. This module
- * imports only zod, so `shared/types` and client code may use it too.
+ * checks import them from here, never a copy of their own. The patterns
+ * themselves live in `shared/constants/ids.ts`, which `shared/types` and
+ * client code import: this module loads zod.
  */
-
-/**
- * An id of a domain row, unanchored, for patterns that embed one
- * (`item:<id>`, `logo-<id>-<version>.webp`).
- */
-export const ENTITY_ID_SOURCE = "[a-z0-9]{20,32}";
-
-/**
- * Ids of domain rows: what `cuid()` generates (24 characters) and the fixed
- * ids that are not cuid2, such as GENERIC_EXECUTIVE_MEMBER_ID (25).
- */
-export const ENTITY_ID_PATTERN = new RegExp(`^${ENTITY_ID_SOURCE}$`);
 
 export const entityIdSchema = z.string().regex(ENTITY_ID_PATTERN);
 
@@ -25,14 +15,6 @@ export const entityIdSchema = z.string().regex(ENTITY_ID_PATTERN);
 export function isEntityId(value: string | null | undefined): value is string {
   return typeof value === "string" && ENTITY_ID_PATTERN.test(value);
 }
-
-/**
- * Account ids (`users.id`), unanchored: better-auth's default `generateId`,
- * 32 letters and digits.
- */
-export const USER_ID_SOURCE = "[a-zA-Z0-9]{32}";
-
-export const USER_ID_PATTERN = new RegExp(`^${USER_ID_SOURCE}$`);
 
 export const userIdSchema = z.string().regex(USER_ID_PATTERN);
 

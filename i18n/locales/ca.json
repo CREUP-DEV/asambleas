@@ -110,10 +110,26 @@
       "signingPreparedMismatch": "El PDF no és el que es va preparar per signar: descarrega l'últim preparat, signa'l sense modificar-lo i torna a pujar-lo.",
       "signingUnsigned": "El PDF no porta cap signatura digital.",
       "driveCopyPending": "La còpia a Drive encara ha de retirar els documents d'aquesta assemblea, i ja se li ha demanat. Torna-ho a provar d'aquí a uns minuts o tria «Deixa de copiar» a «Còpia a Drive».",
+      "controlSheetObservationsTooLong": "Les observacions del full ja són massa llargues per afegir-hi aquest text. Escurça'l o resumeix abans les observacions.",
+      "autoItem": "Aquest subpunt pertany a un altre document. Tria'n un altre.",
+      "fileKind": "Aquest tipus de document admet esmenes i es presenta com a text a la plataforma. Només la Secretaria pot pujar-lo en PDF.",
+      "formCorrectionStale": "Una altra correcció ha canviat el text des d'aquesta proposta. Aplica el canvi a mà sobre el text actual.",
+      "formCorrectionPendingConciliation": "Primer cal conciliar les esmenes pendents del text aprovat.",
+      "formCorrectionNoChange": "No has canviat res del text.",
+      "passageChanged": "Aquest passatge ha canviat o ja no està pendent de conciliar. Es carregarà la versió actual.",
+      "wordingOutside": "La redacció només pot canviar el text d'aquest passatge.",
+      "presenterKind": "Una sectorial no pot presentar una moció interna: treu-la de qui la presenta.",
+      "presentersMainOnly": "Només el proponent principal o la Secretaria poden canviar qui és el proponent principal.",
+      "rollCallMismatch": "Algun vot nominal no coincideix amb l'últim recompte de presents o amb aquesta votació: una delegació que ja no hi és, que vota dues vegades o una opció que no existeix. Revisa els vots i torna-la a registrar.",
+      "voteTie": "La votació ha acabat en empat i no s'ha desat. Repeteix la votació.",
+      "assemblyNumberTaken": "Ja existeix una assemblea d'aquest tipus amb aquest número.",
+      "memberAcronymTaken": "Ja existeix un membre amb aquestes sigles.",
       "amendmentDecided": "Aquesta esmena ja està decidida.",
       "amendmentNotValidated": "La Secretaria encara no ha validat aquesta esmena.",
       "amendmentAdmissionPending": "Aquesta esmena va arribar fora de termini i l'assemblea encara no ha decidit si la tracta.",
-      "documentVoted": "El document ja s'ha votat: el text i les esmenes ja no canvien."
+      "documentVoted": "El document ja s'ha votat: el text i les esmenes ja no canvien.",
+      "documentNotPublished": "La Secretaria ha de publicar el document abans de debatre'l.",
+      "documentWithdrawn": "El document està retirat: no es debat."
     },
     "content": {
       "empty": "No hi ha contingut per mostrar.",
@@ -2174,7 +2190,9 @@
       "copy": {
         "notice": "Aquest navegador va desar una còpia del que escrivies aquí ({when}).",
         "recover": "Recupera",
-        "discard": "Descarta"
+        "discard": "Descarta",
+        "discarded": "Còpia descartada.",
+        "undo": "Desfés"
       },
       "sameParagraphs": {
         "notice": "Ja hi ha {count} esmena sobre el que canvies. Veure-la | Ja hi ha {count} esmenes sobre el que canvies. Veure-les",
@@ -2534,7 +2552,7 @@
         "tooLong": "És massa llarg",
         "duplicate": "Ja existeix un membre amb aquestes sigles",
         "conflictTitle": "No s'han desat els canvis",
-        "conflict": "Un altre membre fa servir aquestes sigles o algú ha editat aquest membre. Revisa la llista actualitzada.",
+        "conflict": "Algú ha editat aquest membre mentrestant. Revisa la llista actualitzada.",
         "saveFailed": "No s'ha pogut desar el membre"
       },
       "largeDeactivation": {
@@ -3180,7 +3198,6 @@
       "executive": "CEA",
       "other": "Altre"
     },
-    "toastRegion": "Notificacions (F8)",
     "impersonation": {
       "actingAs": "Estàs actuant com a {name}.",
       "actingAsMember": "Estàs actuant com a {name} ({member}).",
@@ -3439,6 +3456,11 @@
         "transactionals": "{count} transaccionals",
         "codesMore": "{codes} i {rest} més",
         "codesNone": "sense número",
+        "yourAmendments": "{count} de les teves esmenes",
+        "yourTransactionals": "{count} de les teves transaccionals",
+        "ownValidated": "S'han validat {amendment}: {codes}. Ja es poden debatre.",
+        "ownValidatedLate": "S'han validat {amendment} que van arribar fora de termini: {codes}. Falta que l'assemblea decideixi tractar-les.",
+        "ownPublished": "S'han publicat {amendment}: {codes}. Ja les pot llegir tota l'assemblea.",
         "arrived": "Han arribat {amendment} al teu document: {codes}.",
         "arrivedAwaiting": "Han arribat {amendment} al teu document: {codes}. Alguna espera resposta.",
         "withdrawn": "S'han retirat {amendment}: {codes}. Ja no es debatran.",
@@ -3995,6 +4017,7 @@
     "loadError": "No s'ha pogut carregar el document",
     "loadErrorDescription": "Comprova la connexió i torna-ho a provar.",
     "retry": "Torna-ho a provar",
+    "editorLoadError": "No s'ha pogut obrir l'editor",
     "editDraft": "Edita l'esborrany",
     "consolidatedPage": "Text consolidat",
     "detailDescription": "Detall de l'esmena",
@@ -4626,11 +4649,12 @@
       "title": "Després de decidir {code}",
       "titleBatch": "Després de l'aprovació en bloc",
       "descriptionApproved": "Aquestes esmenes estan vinculades a l'aprovada: incompatibles, duplicades o absorbides per ella. Les marques com a decaigudes?",
-      "descriptionRejected": "Aquestes esmenes depenien de la rebutjada. Les marques com a decaigudes?",
       "candidates": "Esmenes afectades",
       "select": "Marca {code} com a decaiguda",
       "keep": "Mantén-les",
-      "submit": "Marca com a decaigudes | Marca'n 1 com a decaiguda | Marca'n {count} com a decaigudes"
+      "submit": "Marca com a decaigudes | Marca'n 1 com a decaiguda | Marca'n {count} com a decaigudes",
+      "descriptionDropped": "Aquestes esmenes depenien d'una que ja no tira endavant. Les marques com a decaigudes?",
+      "titleInadmission": "Després de la inadmissió"
     },
     "bloc": {
       "select": "Selecciona per al bloc",
@@ -5195,6 +5219,7 @@
       "title": "Sentit del vot de cada delegació",
       "all": "Totes:",
       "notVoting": "No vota",
+      "abstention": "Abstenció",
       "votedBy": "vota {code}",
       "nameVotedBy": "{code} (vota {by})",
       "unmarked": "No n'hi ha cap sense marcar | Sense marcar: 1 (no vota) | Sense marcar: {count} (no voten)",
@@ -5342,7 +5367,9 @@
         "admitted": "Admesa a debat: {what} | Admeses a debat: {what}",
         "notAdmitted": "No admesa: {what} | No admeses: {what}",
         "amendments": "una esmena | {count} esmenes",
-        "more": "{codes} i una més | {codes} i {count} més"
+        "more": "{codes} i una més | {codes} i {count} més",
+        "outcomeAdmitted": "Admesa | Admeses",
+        "outcomeNotAdmitted": "No admesa | No admeses"
       }
     },
     "stale": "Mostrant les últimes dades rebudes",
@@ -6008,7 +6035,17 @@
       "treatedAmendment": "Tractada",
       "untreated": "Sense tractar",
       "item": "Punt {number}",
-      "filePrefix": "full-de-control"
+      "filePrefix": "full-de-control",
+      "ballots": {
+        "sheet": "Votacions registrades",
+        "vote": "Votació",
+        "recordedAt": "Data i hora",
+        "acronym": "Sigles",
+        "choice": "Vot",
+        "delegate": "Vota en nom seu",
+        "abstention": "Abstenció",
+        "finalVote": "Votació final"
+      }
     },
     "download": {
       "button": "Descarrega",
@@ -6771,8 +6808,6 @@
         "accepted": "L'accepta",
         "rejected": "La rebutja"
       },
-      "accept": "Accepta",
-      "reject": "Rebutja",
       "accepted": "Resposta registrada: l'accepta",
       "rejected": "Resposta registrada: la rebutja",
       "validate": "Valida la inclusió",
@@ -6781,7 +6816,10 @@
       "cancelled": "Inclusió retirada",
       "failed": "No s'ha pogut completar la inclusió",
       "includeIn": "Inclou en una transaccional",
-      "includeMore": "Inclou una altra esmena"
+      "includeMore": "Inclou una altra esmena",
+      "rejectConfirm": "Si la rebutges, la inclusió es tanca per a totes les parts i la transaccional continua com estava. No es pot desfer.",
+      "recordRejectConfirm": "Si registres que {member} la rebutja, la inclusió es tanca per a totes les parts i la transaccional continua com estava. No es pot desfer.",
+      "recordCompleteConfirm": "És l'última resposta que falta: si registres que {member} l'accepta, la inclusió s'aplica en aquell moment i canvia el text de la transaccional. No es pot desfer."
     },
     "composer": {
       "alreadyGrouped": "Ja l'agrupa",

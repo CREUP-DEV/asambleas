@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { Block } from "../../types/content";
 import { findBareUrls, withAutolinks } from "./autolink";
 import { consolidate } from "./consolidate";
 import { diffText } from "./diff";
+import { loadFormulaEngine } from "./formula";
 import { renderAnnotated, renderBlocks } from "./render";
+
+// Temml loads on demand (formula.ts); these tests read formulas drawn.
+beforeAll(() => loadFormulaEngine());
 
 const p = (id: string, text: string, marks: Block["marks"] = []): Block => ({
   id,

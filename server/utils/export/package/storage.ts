@@ -11,9 +11,10 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod/v4";
-import { ENTITY_ID_PATTERN } from "~~/shared/utils/schemas/primitives";
+import { ENTITY_ID_PATTERN } from "~~/shared/constants/ids";
 import { logError } from "../../core/logger";
-import { EXPORT_LOCALES, type ExportLocale } from "../labels";
+// From the schema: storage needs only the codes, not the labels module.
+import { EXPORT_LOCALES, type ExportLocale } from "~~/shared/constants/export";
 import { getExportStorageDir } from "../storage";
 import type { PackageIncludes } from "./plan";
 

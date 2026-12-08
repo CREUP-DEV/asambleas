@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LIVE_MESSAGE_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
+import { LIVE_MESSAGE_MAX_LENGTH } from "~~/shared/constants/assembly";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import { formatTime } from "~/utils/format";
 import { recessTimeOf, recessUntilFromTime } from "~/utils/recess";

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { amendmentVoteMajority } from "~~/shared/constants/domain";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import type { VoteInput } from "~~/shared/types/api";
 import {
   isSessionVoteReady,
@@ -24,6 +25,11 @@ import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 const session = useSessionConsoleContext();
 const { t } = useI18n();
 
+/** Every counted method; the voting portal only in an AGET. */
+const methods = computed(() =>
+  voteMethodsFor(session.assembly.value?.type, { assent: false }),
+);
+
 const open = computed({
   get: () => session.blocVoteDialog.open,
   set: (value: boolean) => {
@@ -38,9 +44,16 @@ const proposedMajority = computed(() =>
     ? amendmentVoteMajority(session.document.value.kind)
     : "simple",
 );
-const vote = ref<VoteInput>(sessionEmptyVote(proposedMajority.value));
+/** A blank form on the assembly's usual method (ENM-12). */
+const emptyVote = () =>
+  sessionEmptyVote(
+    proposedMajority.value,
+    null,
+    defaultVoteMethod(session.assembly.value?.type, methods.value),
+  );
+const vote = ref<VoteInput>(emptyVote());
 watch(open, (isOpen) => {
-  if (isOpen) vote.value = sessionEmptyVote(proposedMajority.value);
+  if (isOpen) vote.value = emptyVote();
 });
 const outcome = computed(() =>
   sessionVoteOutcome(
@@ -103,6 +116,7 @@ async function submit(): Promise<void> {
         </p>
         <SessionVoteFields
           v-model="vote"
+          :methods="methods"
           :settings="session.settings.value"
           :headcount="session.voteHeadcount.value"
           :announce="announce"

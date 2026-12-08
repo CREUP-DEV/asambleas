@@ -34,34 +34,6 @@ import {
  * set `layout: false` to leave the app shell.
  */
 
-definePageMeta({
-  middleware: [
-    // On a full load the layout's sidebar renders on the server before this
-    // page, so the assembly is stored first for it to list the sections.
-    // Client navigations need nothing: the fetch below stores it before the
-    // new page shows. Errors are left to that fetch (404, load error).
-    async (to) => {
-      if (import.meta.client) return;
-      const param = to.params.assembly;
-      if (typeof param !== "string" || !param) return;
-      // CURRENT_ASSEMBLY_STATE_KEY, written out so that module stays out of
-      // the routes chunk.
-      const stored = useState<AssemblyDto | null>(
-        "current-assembly",
-        () => null,
-      );
-      if (stored.value?.slug === param || stored.value?.id === param) return;
-      try {
-        stored.value = await useRequestFetch()<AssemblyDto>(
-          `/api/assemblies/${encodeURIComponent(param)}`,
-        );
-      } catch {
-        // The page fetches it again and shows what went wrong.
-      }
-    },
-  ],
-});
-
 const route = useRoute();
 const routeBaseName = useRouteBaseName();
 const { t } = useI18n();
@@ -71,28 +43,14 @@ const toast = useToast();
 
 const routeParam = () => String(route.params.assembly ?? "");
 
-const sharedAssembly = useState<AssemblyDto | null>(
-  CURRENT_ASSEMBLY_STATE_KEY,
-  () => null,
-);
-
 const { data, error, status, pending, refresh } = await useFetch<AssemblyDto>(
   () => `/api/assemblies/${encodeURIComponent(routeParam())}`,
   {
     key: computed(() => `assembly-${routeParam()}`),
-    // The first load on the server reuses what the route middleware stored.
-    // Refreshes (live events, retry, conflicts) always ask the server again.
-    getCachedData: (key, nuxtApp, ctx) => {
-      if (nuxtApp.isHydrating) return nuxtApp.payload.data[key];
-      if (import.meta.server && ctx.cause === "initial") {
-        const stored = sharedAssembly.value;
-        const param = routeParam();
-        if (stored && (stored.slug === param || stored.id === param)) {
-          return stored;
-        }
-      }
-      return undefined;
-    },
+    // Every read asks the server: the first load, and refreshes (live
+    // events, retry, conflicts) also while the app still hydrates, when
+    // Nuxt's default would answer with the copy already loaded.
+    getCachedData: () => undefined,
   },
 );
 
@@ -169,11 +127,8 @@ const onOverview = computed(
 // The Secretaría's pending count for the "Validación" section and the
 // sidebar. The queue is fetched under the key the inbox page uses too, so
 // both share one request and one state; it follows the live stream here,
-// for every section. Client only: the count is not worth delaying the page.
-//
-// The count shows only once mounted. The inbox page fetches the same key
-// during SSR, after this toolbar has rendered without it; the client finds
-// that data in the payload, so showing it during hydration would mismatch.
+// for every section. Lazy: the count is not worth delaying the page, and
+// it shows once the hub is mounted.
 
 const { can } = useMe();
 const canValidateDocuments = computed(() => validatesDocuments(can));

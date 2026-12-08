@@ -3,7 +3,7 @@ import type {
   LivePointerEvent,
   LiveTextSpan,
 } from "~~/shared/types/api";
-import { LIVE_POINTER_MAX_POINTS } from "~~/shared/utils/schemas/assembly";
+import { LIVE_POINTER_MAX_POINTS } from "~~/shared/constants/assembly";
 
 /**
  * What the Mesa's pointer shows on the document in debate, on its own

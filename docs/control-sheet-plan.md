@@ -26,21 +26,28 @@ force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
     (`79b7137`, `9fd00f7`). There is no export endpoint.
   - No assent vote row was built: assent reads «por asentimiento» from the
     approval method.
+- **Done since (2026-12-07).**
+  - `sheetNotesIn` no longer counts an old `listed` mark
+    (`sheetNoteCondition`), so it no longer blocks deleting an item. The
+    PATCH still accepts `listed` and ignores it: tabs of an earlier
+    release may send it, and the strict schema would answer them 400.
+  - The `cea_position` columns and enum are out of the Drizzle schema, so
+    no select nor `returning()` names them (step 1 of 2).
+  - One `portal` filter, `voteMethodsFor` in `shared/utils/votes.ts`: every
+    vote form of the console (amendment, bloc, admission, final vote,
+    alternatives, item vote), of the sheet and of Validación's admission
+    modal offers the portal only in an AGET.
+  - «Votaciones registradas» in the Excel (`registeredVotes`): a line per
+    delegation of every registered vote the reader gets, as the page shows
+    the ballots. The export reads the sheet once when it starts and asks
+    for the amendment lists four at a time.
 - **What is left**, all low priority:
-  1. **Cleanup.**
-     - Drop the `listed` condition from `sheetNotesIn`: an old `listed`
-       mark still blocks deleting an item. Also drop the `listed` field from
-       the PATCH.
-     - Retire the old `cea_position` columns in two releases. First take
-       them out of the Drizzle schema, which the selects and `returning()`
-       still name. Then drop them in the next release.
-  2. **One `portal` filter.** Only the sheet and the item vote offer
-     `portal` only in an AGET. The console's amendment, final-vote and
-     alternatives forms offer it everywhere.
-  3. **Optional.** A «Votaciones registradas» sheet in the Excel, so roll-call
-     ballots reach the file, and «Aplicar a todos los documentos del punto»
-     in the final-vote dialog.
-  4. **Phase 5, only if a real session asks for it**, with a smaller scope:
+  1. **Drop the `cea_position` columns** (step 2) in the release after the
+     one that took them out of the schema: the next `pnpm db:generate`
+     emits the drop (AGENTS.md, «Control sheet»).
+  2. **Optional.** «Aplicar a todos los documentos del punto» in the
+     final-vote dialog.
+  3. **Phase 5, only if a real session asks for it**, with a smaller scope:
      motions as an item vote with a motive, and a word other than
      «Aplazado», which is now a document status.
 - **Known limits.**

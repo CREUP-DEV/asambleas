@@ -150,13 +150,10 @@ watch(() => filters.value.tab, revealActiveTab);
 
 /**
  * Below sm the row fades on each side that has more tabs past it, as a hint
- * that it scrolls. Until mounted (and on the server) it reads as scrolled to
- * the start, so both renders agree; the list is measured once mounted and
- * whenever its size changes.
+ * that it scrolls. Until mounted it reads as scrolled to the start; the
+ * list is measured once mounted and whenever its size changes.
  */
 const tabList = computed<HTMLElement | null>(() => {
-  // useScroll reads it on the server too, where there is no Element.
-  if (import.meta.server) return null;
   const root = activityTabs.value?.$el;
   if (!(root instanceof Element)) return null;
   return root.querySelector<HTMLElement>('[role="tablist"]');

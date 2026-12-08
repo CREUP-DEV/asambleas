@@ -146,3 +146,10 @@ export function quorumRulesOf(
 ): QuorumThreshold {
   return rules.quorum ?? INITIAL_CALENDAR_RULES[type].quorum!;
 }
+
+/** Longest offset accepted, in each unit: a year before the start. */
+export const OFFSET_MAX = { days: 366, hours: 24 * 366, months: 12 } as const;
+/** Longest regulation amendment window, in days. */
+export const REGULATION_WINDOW_MAX_DAYS = 366;
+/** Largest denominator of a quorum share (a third, a half, three quarters). */
+export const QUORUM_DENOMINATOR_MAX = 100;

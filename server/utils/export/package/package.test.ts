@@ -42,6 +42,9 @@ import {
   type PackageSource,
 } from "./plan";
 import { PACKAGE_VARIANTS, PACKAGE_ZIP_PATTERN, zipFileName } from "./storage";
+import { loadAllExportLabels } from "../../../testing/labels";
+
+await loadAllExportLabels();
 
 const FONTS_DIR = resolve(__dirname, "../../../assets/fonts");
 const ASSETS_DIR = resolve(__dirname, "../../../assets");

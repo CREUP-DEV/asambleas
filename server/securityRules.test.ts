@@ -245,6 +245,9 @@ const PDF_FILE_RULES: Record<string, string> = {
     "/api/uploads/documents/*",
   "/api/uploads/convocations/0f8c3e2a-5b1d-4c7e-9a6f-2d4b8e1c7a90.pdf":
     "/api/uploads/convocations/*",
+  // The signed PDFs (FIR-8).
+  "/api/uploads/agreements/0f8c3e2a-5b1d-4c7e-9a6f-2d4b8e1c7a90.pdf":
+    "/api/uploads/agreements/*",
 };
 
 const SEATING_SYNC_RULES: Record<string, string> = {

@@ -8,7 +8,11 @@ import type {
   DocumentKind,
   MemberKind,
 } from "../../../../shared/constants/domain";
-import type { ExportLocale, Translate } from "../labels";
+import {
+  exportLabelsFingerprint,
+  type ExportLocale,
+  type Translate,
+} from "../labels";
 import type { ExportVote } from "../pdfBuilder";
 import { NameRegistry, safeName, sortableNumbering } from "./names";
 import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
@@ -34,8 +38,17 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // (2026-11-26). 8: a list item's marker and first line stand in, its next
 // lines go back to the margin, as in CREUP's Word documents.
 // 9: a positioning's approval line reads as running text, not centred
-// (2026-11-28).
-export const PACKAGE_RENDERER_VERSION = 9;
+// (2026-11-28). 10: keys carry the fingerprint of the language's labels,
+// an index line reads its heading's plain text, the acta de acuerdos'
+// clean PDF is laid out as its own export, a signed text with annexes
+// decides its index as the clean one, the Word file of an approved text
+// says how it was approved and writes annexes in their own style, the
+// final vote's line under a title reads in Spanish in any language
+// (2026-12-07). 11: pdfmake 0.3.16 / pdfkit 0.21: line and page breaks
+// move (2026-12-07). 12: formulas drawn by the render process, which loads
+// MathJax's AMS configuration, which the built app dropped
+// (\dfrac, aligned or cases printed as text) (2026-12-08).
+export const PACKAGE_RENDERER_VERSION = 12;
 
 /** Longest folder name taken from an agenda item's title. */
 const FOLDER_TITLE_MAX = 50;
@@ -228,10 +241,23 @@ function hash(value: unknown): string {
 /**
  * A piece's key. `layout` is its language, and for a PDF aligned to the left
  * also says so (`es:ragged`): a justified PDF keeps the plain language, and
- * a Word file never depends on it.
+ * a Word file never depends on it. The labels of `locale` (the strings the
+ * piece prints, exportLabelsFingerprint) are part of it: a corrected label
+ * renders the language's pieces again.
  */
-function pieceKey(layout: string, kind: string, inputs: unknown): string {
-  return hash([PACKAGE_RENDERER_VERSION, layout, kind, inputs]).slice(0, 40);
+function pieceKey(
+  layout: string,
+  locale: ExportLocale,
+  kind: string,
+  inputs: unknown,
+): string {
+  return hash([
+    PACKAGE_RENDERER_VERSION,
+    layout,
+    exportLabelsFingerprint(locale),
+    kind,
+    inputs,
+  ]).slice(0, 40);
 }
 
 /**
@@ -305,7 +331,7 @@ export function planPackage(
       `${root}/${rootNames.claim(`00 ${t("package.convocation")}`, ".pdf")}`,
       "convocation",
       { kind: "convocation" },
-      pieceKey(pdfLayout, "convocation", {
+      pieceKey(pdfLayout, locale, "convocation", {
         assembly: assemblyInputs(assembly, locale),
         intro: assembly.convocationIntro,
         milestones: assembly.milestones.map((milestone) => ({
@@ -320,7 +346,7 @@ export function planPackage(
     `${root}/${rootNames.claim(`00 ${t("package.agenda")}`, ".pdf")}`,
     "agenda",
     { kind: "agenda" },
-    pieceKey(pdfLayout, "agenda", {
+    pieceKey(pdfLayout, locale, "agenda", {
       assembly: assemblyInputs(assembly, locale),
       rows: rows.map(({ documents: _, ...row }) => row),
     }),
@@ -461,6 +487,7 @@ export function planPackage(
             },
             pieceKey(
               format === "pdf" ? pdfLayout : locale,
+              locale,
               `document-${format}`,
               {
                 ...meta,
@@ -498,7 +525,7 @@ export function planPackage(
             documentId: document.id,
             amendmentId: amendment.id,
           },
-          pieceKey(pdfLayout, "amendment", {
+          pieceKey(pdfLayout, locale, "amendment", {
             ...amendment,
             updatedAt: amendment.updatedAt.toISOString(),
             document: meta,

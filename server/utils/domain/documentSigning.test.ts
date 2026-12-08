@@ -143,15 +143,18 @@ describe("requireDocumentSigner", () => {
     await expect(
       preparedDocumentFile(ctx(coPresenter()), "para firmar"),
     ).rejects.toThrow(status(403));
-    await expect(removeSignedDocument(ctx(coPresenter()))).rejects.toThrow(
-      status(403),
-    );
-    await removeSignedDocument(ctx(manager()));
+    const lock = "2026-12-06T10:00:00.000Z";
+    await expect(
+      removeSignedDocument(ctx(coPresenter()), lock),
+    ).rejects.toThrow(status(403));
+    await removeSignedDocument(ctx(manager()), lock);
+    // With the signing's lock the page read (FIR-4).
     expect(removeSigned).toHaveBeenCalledWith(
       expect.anything(),
       assembly,
       expect.objectContaining({ id: "d1" }),
       "document_signature_removed",
+      lock,
     );
   });
 });

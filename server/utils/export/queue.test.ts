@@ -1,13 +1,22 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 // The export instance with pg-boss stubbed: what it listens to and when.
 const calls: string[] = [];
 const listeners = new Map<string, (error: unknown) => void>();
 const logError = vi.fn();
+const constructed: Record<string, unknown>[] = [];
+const queueCalls: [string, string, Record<string, unknown>][] = [];
+const stops: unknown[] = [];
+const failNext = { updateQueue: null as Error | null };
 
 vi.mock("../core/logger", () => ({ logError }));
 vi.mock("pg-boss", () => ({
   PgBoss: class {
+    constructor(options: Record<string, unknown>) {
+      constructed.push(options);
+    }
     on(event: string, listener: (error: unknown) => void) {
       calls.push(`on:${event}`);
       listeners.set(event, listener);
@@ -16,7 +25,18 @@ vi.mock("pg-boss", () => ({
     async start() {
       calls.push("start");
     }
-    async createQueue() {}
+    async createQueue(name: string, options: Record<string, unknown>) {
+      queueCalls.push(["create", name, options]);
+    }
+    async updateQueue(name: string, options: Record<string, unknown>) {
+      const error = failNext.updateQueue;
+      failNext.updateQueue = null;
+      if (error) throw error;
+      queueCalls.push(["update", name, options]);
+    }
+    async stop(options: unknown) {
+      stops.push(options);
+    }
     getWipData() {
       return [];
     }
@@ -24,8 +44,10 @@ vi.mock("pg-boss", () => ({
 }));
 
 const {
+  DOCUMENT_PAGES_QUEUE_NAME,
   EXPORT_QUEUE_NAMES,
   EXPORT_WORKER_STALL_MS,
+  NOTIFIED_WORK_OPTIONS,
   PACKAGE_QUEUE_NAME,
   exportQueueHealth,
   exportWorkersStalled,
@@ -45,6 +67,26 @@ describe("getExportQueue", () => {
     const error = new Error("Connection terminated unexpectedly");
     expect(() => listeners.get("error")!(error)).not.toThrow();
     expect(logError).toHaveBeenCalledWith("export.queue", error);
+  });
+
+  // One instance for the whole app, which LISTENs: the queues someone
+  // waits for start their jobs when they are queued, not at the next poll.
+  it("listens for NOTIFY and notifies the export queues, those already there too", () => {
+    expect(constructed).toHaveLength(1);
+    expect(constructed[0]).toMatchObject({ useListenNotify: true, max: 3 });
+    for (const name of [
+      ...Object.values(EXPORT_QUEUE_NAMES),
+      PACKAGE_QUEUE_NAME,
+      DOCUMENT_PAGES_QUEUE_NAME,
+    ]) {
+      expect(queueCalls).toContainEqual([
+        "create",
+        name,
+        expect.objectContaining({ notify: true }),
+      ]);
+      // createQueue leaves an existing queue as it was.
+      expect(queueCalls).toContainEqual(["update", name, { notify: true }]);
+    }
   });
 
   it("calls a started instance without workers stalled", () => {
@@ -82,6 +124,64 @@ describe("onExportQueueStart", () => {
     const late = vi.fn(async () => {});
     onExportQueueStart("late", late);
     expect(late).toHaveBeenCalledWith(instance);
+  });
+
+  // A query that fails after start() (a connection dropped while the queues
+  // are created) used to leave that instance running untracked: its pool,
+  // LISTEN connection and timers, beside the one the next caller started.
+  it("stops an instance whose queues could not be created, and starts again", async () => {
+    resetExportQueueForTests();
+    const starter = vi.fn(async () => {});
+    onExportQueueStart("worker", starter);
+    const before = constructed.length;
+    const dropped = new Error("Connection terminated unexpectedly");
+    failNext.updateQueue = dropped;
+    stops.length = 0;
+
+    await expect(getExportQueue()).rejects.toBe(dropped);
+    expect(stops).toEqual([{ graceful: false }]);
+    expect(getExportQueueInstance()).toBeNull();
+    expect(starter).not.toHaveBeenCalled();
+
+    const instance = await getExportQueue();
+    expect(constructed).toHaveLength(before + 2);
+    expect(getExportQueueInstance()).toBe(instance);
+    expect(starter).toHaveBeenCalledTimes(1);
+    expect(stops).toHaveLength(1);
+  });
+});
+
+// A NOTIFY wakes a worker once: with pg-boss's 30 s backstop while NOTIFY is
+// on, a backlog drained one job per worker every 30 s. Every worker of a
+// notified queue keeps the base poll.
+describe("NOTIFIED_WORK_OPTIONS", () => {
+  it("keeps the base poll of 2 s", () => {
+    expect(NOTIFIED_WORK_OPTIONS).toEqual({ notifyPollingIntervalSeconds: 2 });
+  });
+
+  it("is passed to the work() of every notified queue", () => {
+    const root = join(__dirname, "../..");
+    const files = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+      .map((file) => readFileSync(join(root, file), "utf8"));
+    const source = files.join("\n");
+    // The queues created notified; queue.ts's loop creates both exports.
+    const notified = new Set(
+      [...source.matchAll(/createNotifiedQueue\(\s*\w+,\s*([\w.]+)/g)].map(
+        (match) => match[1]!,
+      ),
+    );
+    expect(notified.delete("name")).toBe(true);
+    for (const key of Object.keys(EXPORT_QUEUE_NAMES)) {
+      notified.add(`EXPORT_QUEUE_NAMES.${key}`);
+    }
+    const works = [
+      ...source.matchAll(/\.work<\w+>\(\s*([\w.]+),\s*(\{[^}]*\})/g),
+    ].filter((match) => notified.has(match[1]!));
+    expect(new Set(works.map((match) => match[1]))).toEqual(notified);
+    for (const [, name, options] of works) {
+      expect(options, name).toContain("...NOTIFIED_WORK_OPTIONS");
+    }
   });
 });
 

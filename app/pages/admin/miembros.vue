@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { FormError, FormSubmitEvent, TableColumn } from "@nuxt/ui";
 import { MEMBER_KINDS } from "~~/shared/constants/domain";
-import { LARGE_DEACTIVATION_REASON } from "~~/shared/constants/errorReasons";
+import {
+  LARGE_DEACTIVATION_REASON,
+  MEMBER_ACRONYM_TAKEN_REASON,
+} from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
 import type { MemberKind } from "~~/shared/constants/domain";
 import type {
@@ -19,7 +22,7 @@ import {
   MEMBER_ACRONYM_PATTERN,
   MEMBER_DETAIL_MAX_LENGTH,
   MEMBER_NAME_MAX_LENGTH,
-} from "~~/shared/utils/schemas/member";
+} from "~~/shared/constants/member";
 
 definePageMeta({
   middleware: ["admin"],
@@ -295,6 +298,9 @@ async function runSync(
 // Create and edit --------------------------------------------------------
 
 const formRef = useTemplateRef("memberForm");
+const acronymRef = useTemplateRef<{ inputRef?: HTMLInputElement | null }>(
+  "memberAcronym",
+);
 const formOpen = ref(false);
 const saving = ref(false);
 const editing = ref<MemberRow | null>(null);
@@ -415,14 +421,22 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
     formOpen.value = false;
     await refresh();
   } catch (error) {
-    const statusCode = api.errorStatus(error);
-    if (statusCode === 409 && !current) {
+    const { status: statusCode, reason } = errorPayload(error);
+    // A create has no lock: its only 409 is the acronym.
+    if (
+      reason === MEMBER_ACRONYM_TAKEN_REASON ||
+      (statusCode === 409 && !current)
+    ) {
+      // The form stays open with the acronym to change (ERR-3).
       formRef.value?.setErrors(
         [{ name: "acronym", message: t("admin.members.errors.duplicate") }],
         "acronym",
       );
+      // The focus goes to the field, which reads its error with it, once
+      // the form is enabled again: no toast, and still heard.
+      setTimeout(() => acronymRef.value?.inputRef?.focus());
     } else if (statusCode === 409) {
-      // Either the acronym is taken or someone else edited the member.
+      // Someone else edited the member.
       toast.add({
         title: t("admin.members.errors.conflictTitle"),
         description: t("admin.members.errors.conflict"),
@@ -700,6 +714,7 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
               "
             >
               <UInput
+                ref="memberAcronym"
                 v-model="state.acronym"
                 :disabled="acronymLocked"
                 :maxlength="MEMBER_ACRONYM_MAX_LENGTH"

@@ -8,7 +8,7 @@ import type {
   SeatingPersonDto,
   SeatingPersonUpdateBody,
 } from "~~/shared/types/api";
-import { SEATING_LIMITS } from "~~/shared/utils/schemas/seating";
+import { SEATING_LIMITS } from "~~/shared/constants/seating";
 import type { SeatingPersonDraft } from "./-placing";
 
 /**

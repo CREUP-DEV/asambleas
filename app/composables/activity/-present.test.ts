@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
   AUDIT_ACTION_VALUES,
@@ -8,6 +9,7 @@ import type { ActivityItemDto, ActivityTargetDto } from "~~/shared/types/api";
 import {
   ACTIVITY_ACTION_ICONS,
   ACTIVITY_ACTIONS,
+  ACTIVITY_CATEGORY_ICONS,
   activityActionKey,
   activityDetails,
   activityIcon,
@@ -83,6 +85,26 @@ describe("actions", () => {
     for (const action of ACTIVITY_ACTIONS) {
       expect(ACTIVITY_ACTION_ICONS[action]).toMatch(/^i-lucide-/);
     }
+  });
+
+  // The client bundle (nuxt.config.ts icon.clientBundle) holds only real
+  // Lucide icons: a name Lucide lacks shows an empty slot and asks the
+  // server for it each time.
+  it("uses only icons Lucide has", () => {
+    const lucide = createRequire(import.meta.url)(
+      "@iconify-json/lucide/icons.json",
+    ) as { icons: object; aliases?: object };
+    const names = new Set([
+      ...Object.keys(lucide.icons),
+      ...Object.keys(lucide.aliases ?? {}),
+    ]);
+    const missing = [
+      ...Object.values(ACTIVITY_ACTION_ICONS),
+      ...Object.values(ACTIVITY_CATEGORY_ICONS),
+    ]
+      .map((icon) => icon.replace(/^i-lucide-/, ""))
+      .filter((name) => !names.has(name));
+    expect(missing).toEqual([]);
   });
 
   it("points unknown actions at the general sentence", () => {

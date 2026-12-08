@@ -7,7 +7,7 @@ import {
   assemblies,
   documents,
 } from "../../db/schema";
-import { ENTITY_ID_PATTERN } from "~~/shared/utils/schemas/primitives";
+import { ENTITY_ID_PATTERN } from "~~/shared/constants/ids";
 import { parseAssemblySlug } from "~~/shared/utils/slug";
 import type { Actor } from "./actor";
 import { loadCoProponentIds } from "./presenters";

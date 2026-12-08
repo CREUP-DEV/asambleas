@@ -48,7 +48,7 @@ vi.mock("../auth/rbac", () => ({
 }));
 vi.mock("./amendments", () => ({
   canSeeLoadedAmendment: () => true,
-  findAmendmentsByIds: vi.fn(),
+  findAmendmentSummariesByIds: vi.fn(),
 }));
 vi.mock("./presenters", () => ({
   coPresentedBy: () => undefined,
@@ -77,7 +77,7 @@ const {
   isSigningNews,
   NEWS_SIGNATURE_VOIDED,
 } = await import("./news");
-const { findAmendmentsByIds } = await import("./amendments");
+const { findAmendmentSummariesByIds } = await import("./amendments");
 const { testActor, TEST_ACTOR_ID } = await import("../../testing/actor");
 
 const dialect = new PgDialect();
@@ -157,8 +157,8 @@ beforeEach(() => {
   reads.queue = [];
   reads.count = 0;
   reads.wheres = [];
-  vi.mocked(findAmendmentsByIds).mockReset();
-  vi.mocked(findAmendmentsByIds).mockResolvedValue([]);
+  vi.mocked(findAmendmentSummariesByIds).mockReset();
+  vi.mocked(findAmendmentSummariesByIds).mockResolvedValue([]);
 });
 
 describe("the signers' rules", () => {

@@ -86,11 +86,12 @@ const AVATAR_IMAGE_RATE_LIMIT = {
   tokensPerInterval: 10_000,
   interval: 300_000,
 };
-// The PDFs of documents and of the convocatoria (GET /api/uploads/documents
-// and /convocations): every reader asks for each one it opens, revalidates
-// it on each visit (304) and, with a long PDF, asks for it in 1 MB parts
-// (pdf.js's Range requests), so a room behind one IP reading the same texts
-// would drain the global bucket. A bucket of its own per route.
+// The PDFs of documents, of the convocatoria and the signed ones (GET
+// /api/uploads/documents, /convocations and /agreements): every reader
+// asks for each one it opens, revalidates it on each visit (304) and, with
+// a long PDF, asks for it in 1 MB parts (pdf.js's Range requests), so a
+// room behind one IP reading the same texts would drain the global bucket.
+// A bucket of its own per route.
 const PDF_FILE_RATE_LIMIT = {
   tokensPerInterval: 20_000,
   interval: 300_000,
@@ -286,6 +287,11 @@ const routeRules = {
       rateLimiter: PDF_FILE_RATE_LIMIT,
     },
   },
+  "/api/uploads/agreements/*": {
+    security: {
+      rateLimiter: PDF_FILE_RATE_LIMIT,
+    },
+  },
   // Export status polling and downloads: authenticated and owner-checked,
   // and polled by every device that asked for a PDF.
   "/api/exports/**": {
@@ -338,11 +344,36 @@ export default defineNuxtConfig({
   sourcemap: { server: isDev, client: false },
   // `vue-tsc -b --noEmit` (pnpm typecheck) only skips the files that did not
   // change when the projects keep incremental build info; without it every
-  // check read the whole app again.
+  // check read the whole app again. The build info goes to
+  // node_modules/.cache/tsc/ (the path is relative to .nuxt/), beside
+  // tsconfig.scripts.json's and ESLint's cache, where CI keeps it between
+  // runs, instead of Nuxt's own .nuxt/cache/typecheck/.
   typescript: {
     tsConfig: { compilerOptions: { incremental: true } },
-    sharedTsConfig: { compilerOptions: { incremental: true } },
-    nodeTsConfig: { compilerOptions: { incremental: true } },
+    appTsConfig: {
+      compilerOptions: {
+        tsBuildInfoFile: "../node_modules/.cache/tsc/tsconfig.app.tsbuildinfo",
+      },
+    },
+    serverTsConfig: {
+      compilerOptions: {
+        tsBuildInfoFile:
+          "../node_modules/.cache/tsc/tsconfig.server.tsbuildinfo",
+      },
+    },
+    sharedTsConfig: {
+      compilerOptions: {
+        incremental: true,
+        tsBuildInfoFile:
+          "../node_modules/.cache/tsc/tsconfig.shared.tsbuildinfo",
+      },
+    },
+    nodeTsConfig: {
+      compilerOptions: {
+        incremental: true,
+        tsBuildInfoFile: "../node_modules/.cache/tsc/tsconfig.node.tsbuildinfo",
+      },
+    },
   },
   vite: {
     plugins: [tailwindcss()],
@@ -354,18 +385,12 @@ export default defineNuxtConfig({
     build: {
       rollupOptions: {
         output: {
+          // Reka UI and Floating UI split by what imports them: as one
+          // `vendor_reka` chunk (some 142 KB gz) every page preloaded all
+          // of their components.
           manualChunks(id: string) {
             if (!id.includes("node_modules")) {
               return;
-            }
-
-            if (
-              id.includes("node_modules/.pnpm/reka-ui") ||
-              id.includes("node_modules/reka-ui/") ||
-              id.includes("node_modules/.pnpm/@floating-ui") ||
-              id.includes("node_modules/@floating-ui/")
-            ) {
-              return "vendor_reka";
             }
 
             if (
@@ -392,7 +417,6 @@ export default defineNuxtConfig({
   modules: [
     "nuxt-security",
     "@nuxt/ui",
-    "@nuxt/fonts",
     "@nuxt/eslint",
     "@nuxtjs/i18n",
     "@nuxt/icon",
@@ -474,8 +498,13 @@ export default defineNuxtConfig({
   },
 
   // Nuxt UI's colours plus `sectorial`, the green that marks a sectorial's
-  // acronym (`CommonMemberBadge`; palette and steps in main.css).
+  // acronym (`CommonMemberBadge`; palette and steps in main.css). Every font
+  // that is loaded is self-hosted (fonts.css and main.css), so Nuxt UI does
+  // not install @nuxt/fonts, which would fetch from Google at build time.
+  // Red Rose and Fira Code are named in the theme but never loaded: they
+  // fall back to the system serif and monospace.
   ui: {
+    fonts: false,
     theme: {
       colors: [
         "primary",
@@ -498,6 +527,22 @@ export default defineNuxtConfig({
     collections: ["lucide"],
     serverBundle: {
       collections: ["lucide"],
+    },
+    // Every Lucide icon the app names goes in the client bundle (NAV-7):
+    // with no server render, each one not bundled was fetched from
+    // /api/_nuxt_icon the first time it showed. The scan reads `.ts` too
+    // (shared/ holds icons by name, as the activity's), and the icons named
+    // by a template (the editor's `i-lucide-align-${align}`) are listed. The
+    // `local` flags stay on the endpoint: the Valencian one alone is 11 KB
+    // gz, for a menu few open. The endpoint stays the fallback.
+    clientBundle: {
+      scan: {
+        globInclude: ["app/**/*.{vue,ts}", "shared/**/*.ts"],
+        globExclude: ["node_modules", "dist", ".*", "**/*.test.ts"],
+        ignoreCollections: ["local"],
+      },
+      icons: ["lucide:align-left", "lucide:align-center", "lucide:align-right"],
+      sizeLimitKb: 256,
     },
     customCollections: [{ prefix: "local", dir: "./app/assets/icons" }],
   },
@@ -565,6 +610,7 @@ export default defineNuxtConfig({
       "/api/members",
       "/api/calendar-rules",
       "/api/me",
+      "/api/drive",
     ].map((route) => ({
       route,
       middleware: true,
@@ -596,38 +642,6 @@ export default defineNuxtConfig({
     // request) and says so (app/plugins/new-version.client.ts); the live
     // stream also looks at once when it reconnects after a restart.
     checkOutdatedBuildInterval: 60_000,
-  },
-
-  fonts: {
-    defaults: {
-      subsets: ["latin"],
-    },
-    families: [
-      {
-        // Self-hosted with its metrics pinned (app/assets/css/fonts.css).
-        name: "Raleway",
-        provider: "none",
-      },
-      {
-        name: "Red Rose",
-        provider: "none",
-      },
-      {
-        name: "Fira Code",
-        provider: "none",
-      },
-      {
-        name: "Atkinson Hyperlegible",
-        provider: "google",
-        weights: [400, 700],
-        styles: ["normal", "italic"],
-        subsets: ["latin"],
-      },
-      {
-        name: "OpenDyslexic",
-        provider: "none",
-      },
-    ],
   },
 
   a11y: {

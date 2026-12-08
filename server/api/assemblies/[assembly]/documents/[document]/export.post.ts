@@ -2,7 +2,10 @@ import { readBodyWith } from "../../../../../utils/core/http";
 import { createError, defineEventHandler } from "h3";
 import { resolveDocumentRoute } from "../../../../../utils/domain/documents";
 import { enqueueExport } from "../../../../../utils/export/enqueue";
-import { createTranslator } from "../../../../../utils/export/labels";
+import {
+  createTranslator,
+  loadExportLabels,
+} from "../../../../../utils/export/labels";
 import { EXPORT_QUEUE_NAMES } from "../../../../../utils/export/queue";
 import {
   EXPORT_REFUSAL_MESSAGES,
@@ -29,6 +32,7 @@ export default defineEventHandler(async (event): Promise<{ jobId: string }> => {
     });
   }
 
+  await loadExportLabels(body.locale);
   const t = createTranslator(body.locale);
   return enqueueExport({
     queueName: EXPORT_QUEUE_NAMES.DOCUMENT_EXPORT,

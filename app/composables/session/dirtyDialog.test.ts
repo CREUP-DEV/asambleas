@@ -21,6 +21,15 @@ describe("sessionVoteCounted", () => {
     ).toBe(false);
   });
 
+  it("is false for an empty vote on any starting method (ENM-12)", () => {
+    for (const method of ["assent", "portal", "secret"] as const) {
+      const vote = sessionEmptyVote("simple", null, method);
+      expect(vote.method).toBe(method);
+      expect(sessionVoteCounted(vote)).toBe(false);
+    }
+    expect(sessionEmptyVote("simple").method).toBe("show_of_hands");
+  });
+
   it("is true once any count is entered", () => {
     for (const key of [
       "inFavor",

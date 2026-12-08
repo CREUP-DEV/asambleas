@@ -48,7 +48,10 @@ import {
 } from "~~/shared/utils/positions";
 import { toMemberRef } from "../members/dto";
 import type { Actor } from "./actor";
-import { canSeeLoadedAmendment, findAmendmentsByIds } from "./amendments";
+import {
+  canSeeLoadedAmendment,
+  findAmendmentSummariesByIds,
+} from "./amendments";
 import type { SIGNATURE_VOIDED_EVENT } from "./agreementsSignedFile";
 import { signedTextVersionId } from "./signedText";
 import { signedByMember } from "./signerScope";
@@ -84,7 +87,10 @@ import {
  * - For the authors of an amendment: what the Secretaría, the Mesa or the
  *   assembly settled about it (NEWS_OUTCOME_TYPES). A transactional closed
  *   because a main author rejected it is said by that rejection
- *   (acceptance_recorded), so its withdrawal is left out.
+ *   (acceptance_recorded), so its withdrawal is left out. Its amendments
+ *   to one document validated with the same admission, or published,
+ *   within NEWS_RUN_MS of each other become one, as the presenters' rows
+ *   (OWN_RUN_TYPES, newsRunKey: "Se han validado 15 de tus enmiendas").
  * - For the authors of an amendment a transactional groups (its parties
  *   among them): that transactional closing by itself, because what it
  *   groups was settled or replaced by another one (isAutomaticClosure),
@@ -176,6 +182,15 @@ const NEWS_CANDIDATES = NEWS_LIMIT * 3;
 export const NEWS_PRESENTER_CANDIDATES = 300;
 /** Presenters' rows of one kind this close to each other make one row. */
 export const NEWS_RUN_MS = 10 * 60 * 1000;
+/**
+ * The events about the member's own amendments that group (newsRunKey):
+ * the Secretaría validates or publishes them together at a deadline, and
+ * fifteen «Se ha validado tu enmienda…» would push the rest out of the cut.
+ */
+export const OWN_RUN_TYPES = [
+  "amendment_validated",
+  "amendment_published",
+] as const;
 /** Codes a grouped row names (MeWorkNewsDto.amendments). */
 export const NEWS_GROUP_CODES = 3;
 
@@ -1019,13 +1034,19 @@ export function awaitsMainPresenterAnswer(
  * transactionals. The Mesa's rows (`mesa`) group apart, by their kind, and
  * a validation also by the admission it left (newsValue), so a late one,
  * which still waits for the assembly, never folds into on-time ones; a
- * party's rejection names the party, so it stays alone.
+ * party's rejection names the party, so it stays alone. The member's own
+ * amendments (`own`) validated or published together group too, by event
+ * type and the admission a validation left (OWN_RUN_TYPES: one deadline's
+ * validation or publication is one fact); any other row of theirs stays
+ * alone.
  */
 export function newsRunKey(row: {
   type: string;
   payload: Record<string, unknown>;
   presenter: boolean;
   mesa?: MesaNewsKind | null;
+  /** About an amendment the member authored (its authors' scope). */
+  own?: boolean;
   documentId: string;
   transactional: boolean;
 }): string | null {
@@ -1036,7 +1057,13 @@ export function newsRunKey(row: {
       row.mesa === "validated" ? (newsValue(row.type, row.payload) ?? "") : "";
     return ["mesa", row.mesa, value, row.documentId, kind].join("|");
   }
-  if (!row.presenter) return null;
+  if (!row.presenter) {
+    if (!row.own || !(OWN_RUN_TYPES as readonly string[]).includes(row.type)) {
+      return null;
+    }
+    const value = newsValue(row.type, row.payload) ?? "";
+    return ["own", row.type, value, row.documentId, kind].join("|");
+  }
   const what = isArrival(row.type)
     ? "arrival"
     : `${row.type}:${newsValue(row.type, row.payload) ?? ""}`;
@@ -1712,7 +1739,8 @@ export async function loadWorkNews(
     ),
   ];
   const [amendmentRows, revisionRows, signedRows] = await Promise.all([
-    findAmendmentsByIds([
+    // Without their texts, which no notice reads.
+    findAmendmentSummariesByIds([
       ...new Set(
         candidates
           .filter((row) => !isDocumentNews(row))
@@ -1892,6 +1920,7 @@ export async function loadWorkNews(
       return amendment
         ? newsRunKey({
             ...row,
+            own: authoredIds.has(amendment.id),
             documentId: amendment.documentId,
             transactional: amendment.kind === "transactional",
           })
@@ -1965,23 +1994,28 @@ export async function loadWorkNews(
       at: row.createdAt.toISOString(),
     };
     if (group.length > 1) {
-      // A run of the presenters' or the Mesa's rows: nobody named, the
-      // first codes.
+      // A run of the presenters', the Mesa's or the member's own rows:
+      // nobody named, the first codes.
       const grouped = group
         .map((item) => amendmentById.get(item.entityId)!)
         .sort((a, b) => compareAmendmentCodes(a.code, b.code));
+      const presenterRun = row.mesa === null && row.presenter;
       return {
         ...base,
         amendment: null,
-        ownAmendment: false,
+        ownAmendment: row.mesa === null && !row.presenter,
         by: null,
         impersonatedBy: null,
-        ...(row.mesa !== null ? { asMesa: true } : { asPresenter: true }),
+        ...(row.mesa !== null
+          ? { asMesa: true }
+          : presenterRun
+            ? { asPresenter: true }
+            : {}),
         count: grouped.length,
         amendments: grouped
           .slice(0, NEWS_GROUP_CODES)
           .map((item) => ({ id: item.id, code: item.code, kind: item.kind })),
-        ...(row.mesa === null && grouped.some(awaitsAnswer)
+        ...(presenterRun && grouped.some(awaitsAnswer)
           ? { awaitsAnswer: true }
           : {}),
       };

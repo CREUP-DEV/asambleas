@@ -7,6 +7,7 @@ import type {
 } from "~~/shared/types/api";
 import {
   sessionCleanVote,
+  isVoteTie,
   sessionErrorData,
   sessionErrorIds,
 } from "~/composables/session/sessionModel";
@@ -177,7 +178,7 @@ async function submit(vote: VoteInput): Promise<void> {
       // pending conciliation, or word them from the console first.
       pending.value = { id: target.id, count: pendingCount };
       leavePending.value = false;
-    } else if (sessionErrorData(error)?.tie === true) {
+    } else if (isVoteTie(error)) {
       toast.add({
         title: t("session.vote.tieTitle"),
         description: t("session.vote.tieRepeat"),
@@ -305,6 +306,7 @@ async function annul(): Promise<void> {
       :title="t('controlSheet.results.finalVote')"
       :description="recording?.title"
       :majority="recording?.majority ?? 'simple'"
+      :document-kind="recording?.kind"
       :context="context"
       :busy="busy !== null"
       with-assent

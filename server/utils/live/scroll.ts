@@ -4,7 +4,7 @@ import type {
   LiveScrollDto,
   LiveTallyDto,
 } from "~~/shared/types/api";
-import { LIVE_TALLY_TTL_MS } from "~~/shared/utils/schemas/assembly";
+import { LIVE_TALLY_TTL_MS } from "~~/shared/constants/assembly";
 
 /**
  * Where the Mesa has the document in debate scrolled, so the projection

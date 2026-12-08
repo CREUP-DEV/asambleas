@@ -100,9 +100,13 @@ const dialogContent = {
   },
 };
 
+/**
+ * A step ended: its toast says so, and the live region, which carried its
+ * progress, is emptied (a screen reader would otherwise read it twice).
+ */
 function done(next: T, key: string): void {
   emit("update", next);
-  announcement.value = t(key);
+  announcement.value = "";
   toast.add({ title: t(key), color: "success", icon: "i-lucide-check" });
 }
 
@@ -218,6 +222,8 @@ async function onFileChosen(event: Event): Promise<void> {
   try {
     await upload(selected, selected.name);
   } catch (error) {
+    // The upload is no longer under way: its toast says why.
+    announcement.value = "";
     const status = api.errorStatus(error);
     if (status === 415) reject("document.file.invalidType");
     else if (status === 413) reject("document.file.tooLarge");
@@ -235,6 +241,9 @@ async function removeSigned(): Promise<void> {
     done(
       await api.send<T>(`${props.base}/signed`, {
         method: "DELETE",
+        // The signing as this page read it: one signed meanwhile answers
+        // 409 instead of being taken away unseen.
+        query: { updatedAt: signing.value?.updatedAt ?? "" },
       }),
       `${texts.value}.removed`,
     );
@@ -396,6 +405,7 @@ function at(value: string): string {
           color="neutral"
           variant="outline"
           :label="t(`${texts}.view`)"
+          :aria-label="`${t(`${texts}.view`)} ${t('document.file.opensNewTab')}`"
           :to="signed.url"
           external
           target="_blank"

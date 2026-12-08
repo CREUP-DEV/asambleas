@@ -226,7 +226,7 @@ export const ACTIVITY_ACTION_ICONS = {
   "drive.sync_request": "i-lucide-refresh-cw",
   "calendar_rules.update": "i-lucide-calendar-cog",
   "calendar_rules.seed": "i-lucide-calendar-cog",
-  "notifications.update": "i-lucide-mail-cog",
+  "notifications.update": "i-lucide-mail-pen",
   "notifications.test": "i-lucide-mail-check",
   "user.created": "i-lucide-user-plus",
   "user.role_sync": "i-lucide-refresh-cw",

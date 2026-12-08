@@ -110,10 +110,26 @@
       "signingPreparedMismatch": "PDF hau ez da sinatzeko prestatutakoa: deskargatu prestatutako azkena, sinatu aldatu gabe eta igo berriro.",
       "signingUnsigned": "PDFak ez darama sinadura digitalik.",
       "driveCopyPending": "Drive-ko kopiak batzar honen dokumentuak erretiratu behar ditu oraindik, eta dagoeneko eskatu zaio. Saiatu berriro minutu batzuk barru edo aukeratu «Utzi kopiatzeari» «Drive-ko kopia» atalean.",
+      "controlSheetObservationsTooLong": "Orriko oharrak luzeegiak dira dagoeneko testu hau gehitzeko. Laburtu testua edo laburbildu lehenago oharrak.",
+      "autoItem": "Azpipuntu hori beste dokumentu batena da. Aukeratu beste bat.",
+      "fileKind": "Dokumentu mota honek zuzenketak onartzen ditu eta plataforman testu gisa aurkezten da. Idazkaritzak bakarrik igo dezake PDFan.",
+      "formCorrectionStale": "Beste zuzenketa batek testua aldatu du proposamen hau egin zenetik. Egin aldaketa eskuz egungo testuan.",
+      "formCorrectionPendingConciliation": "Lehenik, testu onartuaren zain dauden zuzenketak uztartu behar dira.",
+      "formCorrectionNoChange": "Ez duzu ezer aldatu testuan.",
+      "passageChanged": "Pasarte hori aldatu da edo jada ez dago uztartzeko zain. Uneko bertsioa kargatuko da.",
+      "wordingOutside": "Idazkerak pasarte horren testua bakarrik alda dezake.",
+      "presenterKind": "Sektorialek ezin dute barne-moziorik aurkeztu: kendu itzazu aurkezleen artetik.",
+      "presentersMainOnly": "Aurkezle nagusiak edo Idazkaritzak bakarrik alda dezakete nor den aurkezle nagusia.",
+      "rollCallMismatch": "Izen-deiaren bidezko botoren bat ez dator bat bertaratuen azken zenbaketarekin edo bozketa honekin: jada ez dagoen ordezkaritza bat, bi aldiz bozkatzen duen bat edo existitzen ez den aukera bat. Berrikusi botoak eta erregistratu berriro.",
+      "voteTie": "Bozketa berdinketan amaitu da eta ez da gorde. Errepikatu bozketa.",
+      "assemblyNumberTaken": "Badago mota eta zenbaki hori dituen batzar bat.",
+      "memberAcronymTaken": "Badago sigla horiek dituen kide bat.",
       "amendmentDecided": "Zuzenketa hau erabakita dago jada.",
       "amendmentNotValidated": "Idazkaritzak oraindik ez du zuzenketa hau balioztatu.",
       "amendmentAdmissionPending": "Zuzenketa hau epez kanpo iritsi zen, eta batzarrak oraindik ez du erabaki aztertuko den ala ez.",
-      "documentVoted": "Dokumentua bozkatuta dago jada: haren testua eta zuzenketak ez dira gehiago aldatzen."
+      "documentVoted": "Dokumentua bozkatuta dago jada: haren testua eta zuzenketak ez dira gehiago aldatzen.",
+      "documentNotPublished": "Idazkaritzak dokumentua argitaratu behar du eztabaidatu aurretik.",
+      "documentWithdrawn": "Dokumentua erretiratuta dago: ez da eztabaidatzen."
     },
     "content": {
       "empty": "Ez dago erakusteko edukirik.",
@@ -2174,7 +2190,9 @@
       "copy": {
         "notice": "Nabigatzaile honek hemen idazten ari zinenaren kopia bat gorde zuen ({when}).",
         "recover": "Berreskuratu",
-        "discard": "Baztertu"
+        "discard": "Baztertu",
+        "discarded": "Kopia baztertu da.",
+        "undo": "Desegin"
       },
       "sameParagraphs": {
         "notice": "Zuzenketa {count} dago jada aldatzen duzunaren gainean. Ikusi | {count} zuzenketa daude jada aldatzen duzunaren gainean. Ikusi",
@@ -2534,7 +2552,7 @@
         "tooLong": "Luzeegia da",
         "duplicate": "Badago sigla horiek dituen kide bat",
         "conflictTitle": "Aldaketak ez dira gorde",
-        "conflict": "Beste kide batek erabiltzen ditu sigla horiek, edo norbaitek kide hau editatu du. Berrikusi zerrenda eguneratua.",
+        "conflict": "Bitartean norbaitek kide hau editatu du. Berrikusi zerrenda eguneratua.",
         "saveFailed": "Ezin izan da kidea gorde"
       },
       "largeDeactivation": {
@@ -3180,7 +3198,6 @@
       "executive": "CEA",
       "other": "Bestelakoa"
     },
-    "toastRegion": "Jakinarazpenak (F8)",
     "impersonation": {
       "actingAs": "{name} gisa ari zara.",
       "actingAsMember": "{name} ({member}) gisa ari zara.",
@@ -3439,6 +3456,11 @@
         "transactionals": "{count} transakzio-zuzenketa",
         "codesMore": "{codes} eta beste {rest}",
         "codesNone": "zenbakirik gabe",
+        "yourAmendments": "zure {count} zuzenketa",
+        "yourTransactionals": "zure {count} transakzio-zuzenketa",
+        "ownValidated": "Balioztatu dira {amendment}: {codes}. Eztabaidatu daitezke orain.",
+        "ownValidatedLate": "Balioztatu dira epez kanpo iritsitako {amendment}: {codes}. Batzarrak aztertzea erabaki behar du oraindik.",
+        "ownPublished": "Argitaratu dira {amendment}: {codes}. Batzar osoak irakur ditzake orain.",
         "arrived": "Zure dokumentura iritsi dira {amendment}: {codes}.",
         "arrivedAwaiting": "Zure dokumentura iritsi dira {amendment}: {codes}. Horietakoren bat erantzunaren zain dago.",
         "withdrawn": "Erretiratu dira {amendment}: {codes}. Jada ez dira eztabaidatuko.",
@@ -3995,6 +4017,7 @@
     "loadError": "Ezin izan da dokumentua kargatu",
     "loadErrorDescription": "Egiaztatu konexioa eta saiatu berriro.",
     "retry": "Saiatu berriro",
+    "editorLoadError": "Ezin izan da editorea ireki",
     "editDraft": "Editatu zirriborroa",
     "consolidatedPage": "Testu kontsolidatua",
     "detailDescription": "Zuzenketaren xehetasunak",
@@ -4626,11 +4649,12 @@
       "title": "{code} zuzenketa erabaki ondoren",
       "titleBatch": "Multzokako onarpenaren ondoren",
       "descriptionApproved": "Zuzenketa hauek onartutakoarekin lotuta daude: bateraezinak, bikoiztuak edo hark barneratuak. Bertan behera geratutzat markatzen dituzu?",
-      "descriptionRejected": "Zuzenketa hauek baztertutakoaren mende zeuden. Bertan behera geratutzat markatzen dituzu?",
       "candidates": "Eragindako zuzenketak",
       "select": "Markatu {code} zuzenketa bertan behera geratutzat",
       "keep": "Mantendu",
-      "submit": "Markatu bertan behera geratutzat | Markatu 1 bertan behera geratutzat | Markatu {count} bertan behera geratutzat"
+      "submit": "Markatu bertan behera geratutzat | Markatu 1 bertan behera geratutzat | Markatu {count} bertan behera geratutzat",
+      "descriptionDropped": "Zuzenketa hauek aurrera jarraitzen ez duen baten mende zeuden. Bertan behera geratutzat markatzen dituzu?",
+      "titleInadmission": "Onartezintzat jo ondoren"
     },
     "bloc": {
       "select": "Hautatu multzorako",
@@ -5195,6 +5219,7 @@
       "title": "Ordezkaritza bakoitzaren botoaren norabidea",
       "all": "Guztiak:",
       "notVoting": "Ez du bozkatzen",
+      "abstention": "Abstentzioa",
       "votedBy": "{code} kideak bozkatzen du",
       "nameVotedBy": "{code} ({by} kideak bozkatzen du)",
       "unmarked": "Markatu gabekorik ez | Markatu gabe: 1 (ez du bozkatzen) | Markatu gabe: {count} (ez dute bozkatzen)",
@@ -5342,7 +5367,9 @@
         "admitted": "Izapidetzeko onartuta: {what} | Izapidetzeko onartuta: {what}",
         "notAdmitted": "Izapidetzeko ez onartuta: {what} | Izapidetzeko ez onartuta: {what}",
         "amendments": "zuzenketa bat | {count} zuzenketa",
-        "more": "{codes} eta beste bat | {codes} eta beste {count}"
+        "more": "{codes} eta beste bat | {codes} eta beste {count}",
+        "outcomeAdmitted": "Izapidetzeko onartuta | Izapidetzeko onartuta",
+        "outcomeNotAdmitted": "Izapidetzeko ez onartuta | Izapidetzeko ez onartuta"
       }
     },
     "stale": "Jasotako azken datuak erakusten",
@@ -6008,7 +6035,17 @@
       "treatedAmendment": "Aztertuta",
       "untreated": "Aztertu gabe",
       "item": "{number}. puntua",
-      "filePrefix": "kontrol-orria"
+      "filePrefix": "kontrol-orria",
+      "ballots": {
+        "sheet": "Izen-deiaren bidezko bozketak",
+        "vote": "Bozketa",
+        "recordedAt": "Data eta ordua",
+        "acronym": "Siglak",
+        "choice": "Botoa",
+        "delegate": "Haren izenean bozkatzen du",
+        "abstention": "Abstentzioa",
+        "finalVote": "Azken bozketa"
+      }
     },
     "download": {
       "button": "Deskargatu",
@@ -6771,8 +6808,6 @@
         "accepted": "Ontzat ematen du",
         "rejected": "Baztertzen du"
       },
-      "accept": "Ontzat ematen du",
-      "reject": "Baztertzen du",
       "accepted": "Erantzuna erregistratuta: ontzat ematen du",
       "rejected": "Erantzuna erregistratuta: baztertzen du",
       "validate": "Balioztatu biltzea",
@@ -6781,7 +6816,10 @@
       "cancelled": "Biltzeko proposamena erretiratuta",
       "failed": "Ezin izan da biltzea osatu",
       "includeIn": "Bildu transakzio-zuzenketa batean",
-      "includeMore": "Bildu beste zuzenketa bat"
+      "includeMore": "Bildu beste zuzenketa bat",
+      "rejectConfirm": "Baztertzen baduzu, biltzeko proposamena alde guztientzat itxiko da eta transakzio-zuzenketa lehen zegoen bezala geratuko da. Ezin da desegin.",
+      "recordRejectConfirm": "{member} kideak baztertzen duela erregistratzen baduzu, biltzeko proposamena alde guztientzat itxiko da eta transakzio-zuzenketa lehen zegoen bezala geratuko da. Ezin da desegin.",
+      "recordCompleteConfirm": "Falta den azken erantzuna da: {member} kideak onartzen duela erregistratzen baduzu, biltzeko proposamena une horretan bertan aplikatuko da eta transakzio-zuzenketaren testua aldatuko du. Ezin da desegin."
     },
     "composer": {
       "alreadyGrouped": "Dagoeneko biltzen du",

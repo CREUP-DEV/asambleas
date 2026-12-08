@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MemberSyncBody } from "../../types/api";
-import {
-  MEMBER_LIST_FOR_AMENDMENT,
-  memberListQuerySchema,
-  memberSyncBodySchema,
-} from "./member";
+import { memberListQuerySchema, memberSyncBodySchema } from "./member";
+import { MEMBER_LIST_FOR_AMENDMENT } from "../../constants/member";
 
 describe("memberSyncBodySchema", () => {
   const none = { confirmDeactivation: false, confirmedKinds: [] };

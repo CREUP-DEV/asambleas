@@ -8,6 +8,7 @@
 
 import type { Font } from "fontkit";
 import type { DocumentKind } from "../../../shared/constants/domain";
+import type { BrandOutlineGeometry } from "./brandOutline";
 
 /** Files bundled in server/assets, read by the export worker. */
 export const BRAND_FILES = {
@@ -23,8 +24,13 @@ export interface ExportBrand {
    */
   creupLogoPng: Buffer;
   esuLogoPng: Buffer;
-  /** Raleway Bold, opened with fontkit, to draw the band's label. */
-  labelFont: Font;
+  /**
+   * Raleway Bold, opened with fontkit, to draw the band's label and the
+   * watermark here. The export worker's brand (loadBrand) has none: the app
+   * never loads fontkit, and the render process draws them
+   * (brandOutline.ts). The tests' has it, to render in their own process.
+   */
+  labelFont?: Font;
 }
 
 export const BRAND_RED = "#792225";
@@ -112,91 +118,14 @@ export const CONTACT = {
   email: { text: "info@creup.es", href: "mailto:info@creup.es" },
 } as const;
 
-/** Glyph outlines of `text` at `size` points, baseline at y 0, and its width. */
-function textOutline(
-  font: Font,
-  text: string,
-  size: number,
-): { d: string; width: number } {
-  const run = font.layout(text);
-  const scale = size / font.unitsPerEm;
-  let x = 0;
-  const parts: string[] = [];
-  run.glyphs.forEach((glyph, index) => {
-    const position = run.positions[index]!;
-    // Font units point up; SVG's y points down.
-    parts.push(
-      glyph.path
-        .scale(scale, -scale)
-        .translate(x + position.xOffset * scale, -position.yOffset * scale)
-        .toSVG(),
-    );
-    x += position.xAdvance * scale;
-  });
-  return { d: parts.join(" "), width: x };
-}
-
 /**
- * The draft watermark ("BORRADOR") across the page as SVG glyph outlines,
- * not text: as text, its rotated box covers the whole page, so selecting
- * the text around it highlights a huge block, and copying or reading the
- * page aloud picks the word up on every page. Diagonal like pdfmake's own
- * watermark, three quarters of the diagonal long, faint burgundy.
+ * Where the band and the watermark go, for brandOutlineNode (brandOutline.ts),
+ * which draws them here or in the render process.
  */
-export function watermarkSvg(label: string, font: Font): string {
-  const diagonal = Math.hypot(PAGE_WIDTH, PAGE_HEIGHT);
-  const angle = (-Math.atan2(PAGE_HEIGHT, PAGE_WIDTH) * 180) / Math.PI;
-  const unit = textOutline(font, label, 100);
-  const size = (100 * diagonal * 0.75) / unit.width;
-  const outline = textOutline(font, label, size);
-  // Raleway's capitals rise about 0.71 em above the baseline.
-  const lift = (size * 0.71) / 2;
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_WIDTH}" height="${PAGE_HEIGHT}" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">` +
-    `<path transform="translate(${(PAGE_WIDTH / 2).toFixed(2)} ${(PAGE_HEIGHT / 2).toFixed(2)}) rotate(${angle.toFixed(3)}) translate(${(-outline.width / 2).toFixed(2)} ${lift.toFixed(2)})" fill="${BRAND_RED}" fill-opacity="0.07" d="${outline.d}"/>` +
-    `</svg>`
-  );
-}
-
-/** Room the label leaves below it, above the bottom of the page. */
-const BAND_LABEL_BOTTOM = 40;
-
-/**
- * The band as SVG, with its label written bottom to top in white Raleway
- * Bold 14 pt, ending just below the rounded top. The label is drawn as glyph
- * outlines: pdfmake's SVG text cannot reach fonts registered in its virtual
- * file system. Without `font` the band has no label. A label too long for
- * the template's band (the association's full name, on the acta de
- * acuerdos) makes it start higher, as CREUP's record does, never smaller.
- */
-export function bandSvg(
-  label: string,
-  font?: Font,
-): {
-  svg: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-} {
-  let top: number = BAND.y;
-  let text = "";
-  if (font) {
-    const outline = textOutline(font, label, 14);
-    top = Math.min(
-      BAND.y,
-      PAGE_HEIGHT - (outline.width + 11 + BAND_LABEL_BOTTOM),
-    );
-    // Rotated a quarter turn back, the baseline runs up the band 21.5 pt
-    // from its left edge, and the label ends 11 pt below its top.
-    text = `<path transform="translate(21.5 11) rotate(-90) translate(${(-outline.width).toFixed(2)} 0)" fill="#ffffff" d="${outline.d}"/>`;
-  }
-  const height = PAGE_HEIGHT - top;
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${BAND.width}" height="${height.toFixed(2)}" viewBox="0 0 ${BAND.width} ${height.toFixed(2)}">` +
-    // Taller than the page, so only the top corners show rounded.
-    `<rect x="0" y="0" width="${BAND.width}" height="${(height + 8).toFixed(2)}" rx="4" ry="4" fill="${BRAND_RED}"/>` +
-    text +
-    `</svg>`;
-  return { svg, x: BAND.x, y: top, width: BAND.width, height };
-}
+export const BRAND_OUTLINE_GEOMETRY: BrandOutlineGeometry = {
+  pageWidth: PAGE_WIDTH,
+  pageHeight: PAGE_HEIGHT,
+  band: BAND,
+  bandLabelBottom: 40,
+  red: BRAND_RED,
+};

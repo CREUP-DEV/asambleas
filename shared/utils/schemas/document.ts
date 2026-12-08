@@ -1,5 +1,10 @@
 import { z } from "zod/v4";
 import {
+  MAX_CO_PROPONENTS,
+  CORRECTION_NOTE_MAX_LENGTH,
+  FORM_CORRECTION_REASON_MAX_LENGTH,
+} from "../../constants/document";
+import {
   ACCEPTED_AMENDMENT_RULES,
   DOCUMENT_FORMATS,
   DOCUMENT_KINDS,
@@ -35,9 +40,6 @@ import {
  * shared/types/api.ts (DocumentCreateBody, DocumentUpdateBody,
  * DocumentContentBody, CorrectionBody, FinalVoteBody, FinalVoteAnnulBody).
  */
-
-/** More co-presenters than this is surely a mistake. */
-export const MAX_CO_PROPONENTS = 20;
 
 /** Members presenting a document jointly with its main presenter. */
 const coProponentIdsSchema = z
@@ -113,8 +115,6 @@ export const documentUpdateSchema = z.object({
   updatedAt: updatedAtSchema,
 });
 
-export const CORRECTION_NOTE_MAX_LENGTH = 2_000;
-
 /**
  * Body of POST .../correction for documents and amendments (CorrectionBody):
  * the note tells the presenters what to fix, so it cannot be empty.
@@ -160,9 +160,6 @@ export const documentContentSchema = z.object({
   blocks: blocksSchema,
   baseHash: contentHashSchema,
 });
-
-/** The most a correction of form's reason or the Secretaría's note takes. */
-export const FORM_CORRECTION_REASON_MAX_LENGTH = 2_000;
 
 /** Body of POST .../form-corrections (FormCorrectionBody). */
 export const formCorrectionSchema = z.object({

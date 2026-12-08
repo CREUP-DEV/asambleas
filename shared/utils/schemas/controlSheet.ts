@@ -1,16 +1,11 @@
 import { z } from "zod/v4";
+import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "../../constants/controlSheet";
 import { CONTROL_SHEET_MANUAL_RESULTS } from "../../constants/domain";
 import type {
   ControlSheetAmendmentBody,
   ControlSheetItemBody,
 } from "../../types/api";
 import { entityIdSchema, updatedAtSchema } from "./primitives";
-
-/**
- * Longest observations a sheet row keeps, well under an Excel cell (32,767
- * characters), so the download never cuts what was saved.
- */
-export const CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH = 5000;
 
 /**
  * A field's lock token: the `updatedAt` the client read, null while the
@@ -34,6 +29,10 @@ const atLeastOne = (value: Record<string, unknown>) =>
 export const controlSheetItemBodySchema = z
   .strictObject({
     observations: field(observations).optional(),
+    // The old «Añadir punto» mark: accepted and ignored. Every item is on
+    // the sheet now, but a tab opened on an earlier release may still send
+    // it, and this object is strict: dropping the key would answer those
+    // tabs 400. updateSheetItem neither checks nor writes it.
     listed: field(z.boolean()).optional(),
     result: field(z.enum(CONTROL_SHEET_MANUAL_RESULTS).nullable()).optional(),
     treated: field(z.boolean()).optional(),

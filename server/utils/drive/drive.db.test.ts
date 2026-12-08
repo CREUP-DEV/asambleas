@@ -16,12 +16,13 @@ import { PROPERTY_ASSEMBLY, RETIRED_FOLDER_NAME } from "./sync";
  *     pnpm exec vitest run server/utils/drive/drive.db.test.ts
  *
  * Only on a scratch or test database: it refuses to run (beforeAll throws)
- * unless the database's name in DATABASE_URL says `scratch` or `test`, with
- * every migration applied. It makes its own user and AGO assemblies
- * (numbered from 90000 up) and deletes them at the end with everything they
- * held, their audit rows included. Google is never called: Drive is a
- * FakeDrive in memory (setDriveApiFactoryForTests) under a made-up
- * configuration, and building the real client fails the test. The package
+ * unless a segment of the database's name in DATABASE_URL is `scratch` or
+ * `test` (`drive_scratch`), with every migration applied. It makes its
+ * own user and AGO assemblies (numbered from 90000 up) and deletes them at
+ * the end with everything they held, their audit rows included. Google is
+ * never called: Drive is a FakeDrive in memory (setDriveApiFactoryForTests)
+ * under a made-up configuration, and building the real client fails the
+ * test. The package
  * is stubbed: a plan from a fixed source while the assembly is not a draft,
  * its pieces written to a temporary folder. Skipped otherwise, and nothing
  * touching the database is imported then.
@@ -38,7 +39,8 @@ vi.mock("./client", async (importOriginal) => ({
 vi.mock("../export/package/service", async () => {
   const { eq } = await import("drizzle-orm");
   const { planPackage } = await import("../export/package/plan");
-  const { createTranslator } = await import("../export/labels");
+  const { createTranslator, loadExportLabels } =
+    await import("../export/labels");
   const { source } = await import("../../testing/drive");
   return {
     // The package's plan of the assembly as it is now: none for a draft,
@@ -56,6 +58,8 @@ vi.mock("../export/package/service", async () => {
         ...base,
         assembly: { ...base.assembly, id: assemblyId },
       };
+      // As the real plan does before it names the pieces.
+      await loadExportLabels("es");
       return {
         source: planned,
         plan: planPackage(
@@ -120,6 +124,12 @@ function databaseName(): string | null {
   }
 }
 
+function isScratch(name: string | null): name is string {
+  // A whole segment of the name (`drive_scratch`, `creup_test`), never
+  // a word that only contains it (`creup_latest`).
+  return name !== null && /(^|[_-])(scratch|test)([_-]|$)/i.test(name);
+}
+
 let drives = 0;
 /** Ids no other scenario's drive uses: a folder serves one assembly only. */
 function drivePrefix(): string {
@@ -177,7 +187,7 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
 
   beforeAll(async () => {
     const name = databaseName();
-    if (!name || !/scratch|test/i.test(name)) {
+    if (!isScratch(name)) {
       throw new Error(
         `drive.db.test.ts runs only on a scratch or test database (DATABASE_URL names ${name ?? "none"})`,
       );
@@ -219,7 +229,7 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
   afterAll(async () => {
     if (!enabled) return;
     const name = databaseName();
-    if (!name || !/scratch|test/i.test(name)) return;
+    if (!isScratch(name)) return;
     const { db } = await import("../../db");
     const { assemblies, auditLog, users } = await import("../../db/schema");
     const { inArray, eq } = await import("drizzle-orm");

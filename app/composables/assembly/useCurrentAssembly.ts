@@ -12,7 +12,11 @@ import { APP_TIME_ZONE, intlLocale, toDate } from "~/utils/format";
 import type { DateInput } from "~/utils/format";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { shouldRefetchAgenda, shouldRefetchAssembly } from "./-liveFilters";
-import { keyedTrailingRefresh, type LiveRefresh } from "./-liveWiring";
+import {
+  holdWhileHydrating,
+  keyedTrailingRefresh,
+  type LiveRefresh,
+} from "./-liveWiring";
 import { amendmentPushTracker } from "../live/-amendmentPushes";
 
 /**
@@ -206,9 +210,15 @@ export function provideCurrentAssembly(
   let lastState: LiveStateDto | null = null;
   const amendmentPushes = amendmentPushTracker();
 
-  // Keyed on the kept assembly, so a failed refresh never closes the stream.
-  const live = useAssemblyLive(
-    () => assembly.value?.id,
+  let unmounted = false;
+  onBeforeUnmount(() => {
+    unmounted = true;
+  });
+  const nuxtApp = useNuxtApp();
+  // A batch of the first load waits until the app is ready, so the
+  // refetches it asks for read the server, never the copy just loaded
+  // (holdWhileHydrating).
+  const handOver = holdWhileHydrating(
     (events) => {
       if (events.some((event) => event.type === "assembly_deleted")) {
         options.onDeleted?.();
@@ -225,27 +235,36 @@ export function provideCurrentAssembly(
       }
     },
     {
-      onScroll: (scroll) => {
-        for (const handler of scrollHandlers) handler(scroll);
-      },
-      // The live state after each move of the Mesa, instead of every page
-      // of the room reading it again (Directo, the console, the sheet).
-      onState: (state) => {
-        lastState = state;
-        for (const handler of stateHandlers) {
-          try {
-            handler(state);
-          } catch (error) {
-            console.error("[assembly] live state handler failed", error);
-          }
-        }
-      },
-      // The room spreads its refetches over a second; the Mesa, whose
-      // console must follow at once, never waits.
-      amendmentPushes,
-      spreadMs: () => (assembly.value?.can.moderate ? 0 : LIVE_SPREAD_MS),
+      isHydrating: () => Boolean(nuxtApp.isHydrating),
+      // A batch comes from the stream, outside setup: onNuxtReady reads the
+      // app it runs in.
+      onReady: (run) => nuxtApp.runWithContext(() => onNuxtReady(run)),
     },
+    () => !unmounted,
   );
+
+  // Keyed on the kept assembly, so a failed refresh never closes the stream.
+  const live = useAssemblyLive(() => assembly.value?.id, handOver, {
+    onScroll: (scroll) => {
+      for (const handler of scrollHandlers) handler(scroll);
+    },
+    // The live state after each move of the Mesa, instead of every page
+    // of the room reading it again (Directo, the console, the sheet).
+    onState: (state) => {
+      lastState = state;
+      for (const handler of stateHandlers) {
+        try {
+          handler(state);
+        } catch (error) {
+          console.error("[assembly] live state handler failed", error);
+        }
+      }
+    },
+    // The room spreads its refetches over a second; the Mesa, whose
+    // console must follow at once, never waits.
+    amendmentPushes,
+    spreadMs: () => (assembly.value?.can.moderate ? 0 : LIVE_SPREAD_MS),
+  });
 
   function onLive(handler: AssemblyLiveHandler): () => void {
     handlers.add(handler);

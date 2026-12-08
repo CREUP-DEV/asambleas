@@ -18,7 +18,7 @@ export function useMemberDirectory() {
   );
 
   async function load(): Promise<void> {
-    if (members.value || loading.value || import.meta.server) return;
+    if (members.value || loading.value) return;
     loading.value = true;
     try {
       members.value = await api.get<MemberDto[]>("/api/members", { all: 1 });

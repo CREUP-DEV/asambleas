@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { renderFormula } from "../../../shared/utils/content/formula";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  loadFormulaEngine,
+  renderFormula,
+} from "../../../shared/utils/content/formula";
 import { ommlToLatex, parseOmmlTree, type OmmlNode } from "./omml";
+
+// Temml loads on demand (formula.ts); these tests read formulas drawn.
+beforeAll(() => loadFormulaEngine());
 
 const r = (text: string, style?: string): OmmlNode => ({
   n: "r",

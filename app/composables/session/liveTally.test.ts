@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveTally, VoteInput } from "~~/shared/types/api";
-import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
+import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/constants/vote";
 import {
   latestTallySender,
   liveTallyGroupVote,

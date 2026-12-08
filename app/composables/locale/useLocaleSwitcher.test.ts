@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeLocaleName } from "./useLocaleSwitcher";
+import { localeItemsOf, nativeLocaleName } from "./useLocaleSwitcher";
 
 const LOCALES = [
   { code: "es", name: "Español" },
@@ -15,5 +15,28 @@ describe("nativeLocaleName", () => {
   it("falls back to the code when the locale has no name", () => {
     expect(nativeLocaleName([{ code: "es" }], "es")).toBe("es");
     expect(nativeLocaleName([], "en")).toBe("en");
+  });
+});
+
+describe("localeItemsOf", () => {
+  it("tags each language's name with its own BCP 47 tag", () => {
+    const items = localeItemsOf([
+      ...LOCALES,
+      { code: "eu", name: "Euskara" },
+      { code: "val", name: "Valencià" },
+    ]);
+    expect(items.find((item) => item.value === "en")).toMatchObject({
+      label: "English",
+      language: "en-GB",
+    });
+    expect(items.find((item) => item.value === "eu")).toMatchObject({
+      label: "Euskara",
+      language: "eu-ES",
+    });
+    expect(items.find((item) => item.value === "val")).toMatchObject({
+      label: "Valencià",
+      language: "ca-ES-valencia",
+    });
+    expect(items).toHaveLength(6);
   });
 });

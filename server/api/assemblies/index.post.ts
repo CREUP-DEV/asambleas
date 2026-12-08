@@ -12,6 +12,7 @@ import {
   findAssemblyByTypeNumber,
   insertMilestones,
   loadAssemblyDto,
+  assemblyNumberTaken,
   throwAssemblyMutationError,
 } from "../../utils/domain/assemblies";
 import { loadCalendarRules } from "../../utils/domain/calendarRules";
@@ -32,10 +33,7 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
   try {
     const assemblyId = await db.transaction(async (tx) => {
       if (await findAssemblyByTypeNumber(body.type, body.number, tx)) {
-        throw createError({
-          statusCode: 409,
-          message: "Ya existe una asamblea de ese tipo con ese número",
-        });
+        assemblyNumberTaken();
       }
 
       const [created] = await tx

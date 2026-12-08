@@ -60,3 +60,26 @@ describe("a closed assembly", () => {
     });
   });
 });
+
+describe("assertAssemblyOpen (ERR-2)", () => {
+  it("refuses a closed assembly with its reason, and lets any other status by", async () => {
+    const { assertAssemblyOpen } = await import("./documentRefusals");
+    expect(() => assertAssemblyOpen("closed")).toThrow(
+      expect.objectContaining(closed),
+    );
+    for (const status of ["draft", "convened", "in_session"] as const) {
+      expect(() => assertAssemblyOpen(status)).not.toThrow();
+    }
+  });
+
+  it("is what amendments and speaking turns refuse a closed assembly with", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const file of ["./amendments.ts", "./speakers.ts"]) {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      expect(source, file).not.toMatch(
+        /fail\(\s*409,\s*"La asamblea está cerrada"/,
+      );
+      expect(source, file).toMatch(/assertAssemblyOpen\(/);
+    }
+  });
+});

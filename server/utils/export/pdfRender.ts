@@ -1,17 +1,37 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { setPriority } from "node:os";
+import { dirname } from "node:path";
 import { performance } from "node:perf_hooks";
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
 // pdfmake only runs in the render process, which loads it by path (see
 // renderPdf). This import keeps it among the server's traced dependencies.
 import "pdfmake";
+// MathJax too (formulaSvg.ts, drawFormula below): the build drops these
+// imports, which only keep the files the render process loads by path
+// among the traced dependencies. Never import a name from them here.
+import "mathjax-full/js/mathjax.js";
+import "mathjax-full/js/input/tex.js";
+import "mathjax-full/js/output/svg.js";
+import "mathjax-full/js/adaptors/liteAdaptor.js";
+import "mathjax-full/js/handlers/html.js";
+import "mathjax-full/js/input/tex/base/BaseConfiguration.js";
+import "mathjax-full/js/input/tex/ams/AmsConfiguration.js";
 import { z } from "zod/v4";
 import { logError, logWarn } from "../core/logger";
+import { BRAND_OUTLINE_GEOMETRY } from "./brand";
+import { brandOutlineNode, brandTextOutline } from "./brandOutline";
+import { drawFormulaSvg, formulaPdfNode, mathjaxConverter } from "./formulaSvg";
 import { PAGE_TAG_PREFIX, type RawPages } from "./pageMap";
 import { PDF_FUNCTIONS_SCRIPT, serializePdfDefinition } from "./pdfSerial";
 import { installWordJustify, wordJustifyShifts } from "./pdfJustify";
-import { PDF_FONT_FILES, pdfFontFamilies, type RalewayFile } from "./pdfmake";
+import { installPlainTocText } from "./pdfToc";
+import {
+  PDF_FONT_FILES,
+  RALEWAY_FILES,
+  pdfFontFamilies,
+  type RalewayFile,
+} from "./pdfmake";
 
 /**
  * pdfmake lays a PDF out synchronously: about 1.5 s plus 0.15 s a page, 20 s
@@ -103,7 +123,7 @@ if (process.platform === "linux") {
     require("node:fs").writeFileSync("/proc/self/oom_score_adj", "1000");
   } catch {}
 }
-const [entry] = process.argv.slice(1);
+const [entry, mathjaxDir] = process.argv.slice(1);
 const input = [];
 function reply(header, body) {
   const head = Buffer.from(JSON.stringify(header) + "\\n", "utf8");
@@ -111,6 +131,66 @@ function reply(header, body) {
 }
 ${PDF_FUNCTIONS_SCRIPT}
 const PAGE_TAG_PREFIX = ${JSON.stringify(PAGE_TAG_PREFIX)};
+// The letterhead's band and watermark, left as placeholders by the app,
+// which never loads fontkit (brandOutline.ts, the same functions): drawn
+// with the fontkit pdfkit loads, from Raleway Bold among the fonts.
+const BRAND_OUTLINE_GEOMETRY = ${JSON.stringify(BRAND_OUTLINE_GEOMETRY)};
+const LABEL_FONT_FILE = ${JSON.stringify(RALEWAY_FILES.bold)};
+const brandTextOutline = ${brandTextOutline.toString()};
+const brandOutlineNode = ${brandOutlineNode.toString()};
+let labelFontData = null;
+let labelFont = null;
+// Any failure here, loading fontkit or drawing, is tagged, so the reply
+// names the outline; its message holds fontkit's error or the outline
+// code's, never the definition's text.
+function drawOutline(spec) {
+  try {
+    if (labelFont === null) {
+      const { createRequire } = require("node:module");
+      const pdfkit = createRequire(entry).resolve("pdfkit");
+      labelFont = createRequire(pdfkit)("fontkit").create(labelFontData);
+    }
+    return brandOutlineNode(
+      spec,
+      labelFont,
+      BRAND_OUTLINE_GEOMETRY,
+      brandTextOutline,
+    );
+  } catch (error) {
+    const failure = new Error("outline: " + String(error && error.message));
+    failure.outline = true;
+    throw failure;
+  }
+}
+// Formulas, left as placeholders by the app, which never loads MathJax
+// (formulaSvg.ts, the same functions): MathJax loads by path, from the
+// directory in argv, with the first one. A source MathJax cannot draw
+// prints its fallback; MathJax not loading fails the render, tagged, never
+// silently as text.
+const mathjaxConverter = ${mathjaxConverter.toString()};
+const drawFormulaSvg = ${drawFormulaSvg.toString()};
+const formulaPdfNode = ${formulaPdfNode.toString()};
+let formulaConvert = null;
+const drawnFormulas = new Map();
+function drawFormula(spec) {
+  try {
+    if (formulaConvert === null) {
+      if (!mathjaxDir) throw new Error("MathJax not found");
+      const path = require("node:path");
+      formulaConvert = mathjaxConverter((file) =>
+        require(path.join(mathjaxDir, file)),
+      );
+    }
+    if (!drawnFormulas.has(spec.source)) {
+      drawnFormulas.set(spec.source, drawFormulaSvg(spec.source, formulaConvert));
+    }
+    return formulaPdfNode(spec, drawnFormulas.get(spec.source));
+  } catch (error) {
+    const failure = new Error("formula: " + String(error && error.message));
+    failure.outline = true;
+    throw failure;
+  }
+}
 // Page tags' ids (content.ts) must not become named destinations: the PDF
 // stays the one an untagged definition gives. pdfmake's document class
 // passes every line's id to pdfkit's addNamedDestination.
@@ -145,10 +225,24 @@ function justifyWordsOnly() {
     return false;
   }
 }
+// An index line reads its heading's plain text (pdfToc.ts, the same function
+// registerPdfFonts installs in the app's process).
+const installPlainTocText = ${installPlainTocText.toString()};
+function plainTocLines() {
+  try {
+    const path = require("node:path");
+    const loaded = require(path.join(path.dirname(entry), "DocMeasure.js"));
+    return installPlainTocText(loaded.default || loaded);
+  } catch {
+    return false;
+  }
+}
 // The tagged nodes of a definition pdfmake laid out, in order: each one's
 // block, first and last page (null when unknown) and whether it sits in a
-// header row. In a table's row only the first position of a node with an
-// id is right (pdfmake corrects no other), so a cell reports that one.
+// header row. In a table's row a cell reports only the first position of a
+// node with an id: pdfmake 0.3.13 corrected no other when it moved the row.
+// 0.3.16 corrects every position a moved fragment recorded, so the rule is
+// now only cautious; widening it changes the maps (PAGE_MAP_VERSION).
 function readPageTags(content, untag) {
   const tags = [];
   const visit = (node) => {
@@ -172,8 +266,9 @@ function readPageTags(content, untag) {
         if (first === null || page < first) first = page;
         if (last === null || page > last) last = page;
       }
-      // A header row's repetitions move its first position (and a node
-      // without an id there was never put back on its page).
+      // A header row's repetitions move its first position (and up to
+      // pdfmake 0.3.13 a node without an id there was never put back on its
+      // page).
       if (tag.header || (tag.cell && !node.id)) first = last = null;
       tags.push([tag.b, first, last, tag.header ? 1 : 0]);
     }
@@ -202,7 +297,9 @@ process.stdin.on("end", () => {
     const newline = bytes.indexOf(10);
     const setup = JSON.parse(bytes.subarray(0, newline).toString("utf8"));
     for (const [name, data] of Object.entries(setup.fonts)) {
-      pdfmake.virtualfs.writeFileSync(name, Buffer.from(data, "base64"));
+      const font = Buffer.from(data, "base64");
+      pdfmake.sharedVirtualfs.writeFileSync(name, font);
+      if (name === LABEL_FONT_FILE) labelFontData = font;
     }
     pdfmake.setFonts(setup.families);
     pdfmake.setUrlAccessPolicy(() => false);
@@ -221,16 +318,25 @@ process.stdin.on("end", () => {
   const untag = !dropTagDestinations();
   // Without it, pdfmake justifies as it always did.
   justifyWordsOnly();
+  // Without it, an index line reads its heading's inlines.
+  plainTocLines();
   (async () => {
     const pdfs = [];
     const pages = [];
     for (let index = 0; index < lines.length; index += 1) {
       let definition;
       try {
-        definition = parseDefinition(lines[index]);
+        definition = parseDefinition(lines[index], drawOutline, drawFormula);
         lines[index] = "";
-      } catch {
-        reply({ status: "invalid", index });
+      } catch (error) {
+        // A JSON error quotes the definition, so only the outline's (fontkit
+        // not loading, paths; or the outline code failing) and MathJax's
+        // not loading (drawFormula, tagged the same way) are passed on.
+        reply(
+          error && error.outline
+            ? { status: "failed", index, message: error.message.slice(0, 500) }
+            : { status: "invalid", index },
+        );
         return;
       }
       try {
@@ -362,6 +468,18 @@ function renderEnv(): NodeJS.ProcessEnv {
 }
 
 let pdfmakeEntry: string | undefined;
+/** mathjax-full's js directory; empty when it cannot be found. */
+let mathjaxDir: string | undefined;
+
+function findMathjaxDir(): string {
+  try {
+    return dirname(
+      createRequire(import.meta.url).resolve("mathjax-full/js/mathjax.js"),
+    );
+  } catch {
+    return "";
+  }
+}
 
 /** What the render process reads from stdin: setup line, then definitions. */
 function renderInput(
@@ -468,6 +586,7 @@ function runRenderProcess(
     let child: ReturnType<typeof spawn>;
     try {
       pdfmakeEntry ??= createRequire(import.meta.url).resolve("pdfmake");
+      mathjaxDir ??= findMathjaxDir();
       child = spawn(
         process.execPath,
         [
@@ -475,6 +594,7 @@ function runRenderProcess(
           "-e",
           RENDER_SCRIPT,
           pdfmakeEntry,
+          mathjaxDir,
         ],
         {
           env: renderEnv(),

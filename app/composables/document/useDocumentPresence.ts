@@ -31,8 +31,6 @@ export function useDocumentPresence(
   unsaved: MaybeRefOrGetter<boolean>,
 ): { editors: Ref<DocumentEditorPresenceDto[]> } {
   const editors = ref<DocumentEditorPresenceDto[]>([]);
-  if (import.meta.server) return { editors };
-
   const { send } = useApi();
   const tabId = randomTabId();
   const url = () => `${toValue(documentApi)}/presence`;

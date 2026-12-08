@@ -61,6 +61,7 @@ import {
   AMENDMENT_NOT_VALIDATED_REASON,
   DOCUMENT_VOTED_REASON,
   isErrorReason,
+  VOTE_TIE_REASON,
 } from "../../../shared/constants/errorReasons";
 import type {
   AcceptanceBody,
@@ -167,6 +168,7 @@ import { loadPassageWordings, toPassageWordingDto } from "./wordings";
 import { goneAmendmentIds, linkedAmendmentIds } from "./amendmentDependencies";
 import { amendmentsMeet } from "../../../shared/utils/content/passages";
 import { assertSessionOpen } from "./sessionOpen";
+import { assertAssemblyOpen } from "./documentRefusals";
 import { toVoteDto, type VoteRow } from "./votes";
 import {
   loadAnswersOnValidation,
@@ -763,8 +765,9 @@ function voteCounts(vote: VoteInput): Required<Omit<VoteCounts, "present">> & {
 
 /**
  * Computes a vote with `computeVoteOutcome`, under the vote's majority or
- * else `defaultMajority`. A tie under tieRule "repeat" answers 409 with
- * `{ tie: true }` before anything is stored, and counts that exceed the
+ * else `defaultMajority`. A tie under tieRule "repeat" answers 409
+ * `vote_tie` (VOTE_TIE_REASON, with `tie: true` for one release) before
+ * anything is stored, and counts that exceed the
  * members present are refused.
  */
 export function evaluateVoteInput(
@@ -791,7 +794,11 @@ export function evaluateVoteInput(
   }
   const outcome = computeVoteOutcome(voteCounts(vote), majority, settings);
   if (outcome.result === "tie") {
-    fail(409, "Empate: hay que repetir la votación", { tie: true });
+    // `tie` is the flag before ERR-4: drop it in the release after.
+    fail(409, "Empate: hay que repetir la votación", {
+      reason: VOTE_TIE_REASON,
+      tie: true,
+    });
   }
   if (outcome.inconsistent) {
     fail(422, "Los votos emitidos superan a los miembros presentes", {
@@ -1752,7 +1759,7 @@ function assertAmendable(ctx: DocumentAmendmentContext): void {
   if (!documentAmendable(ctx.document)) {
     fail(409, "El documento no admite enmiendas");
   }
-  if (ctx.assembly.status === "closed") fail(409, "La asamblea está cerrada");
+  assertAssemblyOpen(ctx.assembly.status);
   assertNotFinal(ctx);
 }
 
@@ -2696,6 +2703,47 @@ export async function findAmendmentsByIds(
 }
 
 /**
+ * These amendments as findAmendmentsByIds loads them, without the texts
+ * only an amendment's own pages read: its operations, justification,
+ * correction and outcome notes, and its answer's comment. For the notices
+ * («Avisos», news.ts), which read them for a presenter of a document with
+ * some 150 amendments, or for the Mesa, on every read.
+ */
+export async function findAmendmentSummariesByIds(ids: string[]) {
+  if (ids.length === 0) return [];
+  return db.query.amendments.findMany({
+    where: inArray(amendments.id, ids),
+    columns: {
+      ops: false,
+      justification: false,
+      correctionNote: false,
+      outcomeNote: false,
+    },
+    // As findAmendments.
+    with: {
+      authors: { with: { member: { columns: MEMBER_REF_COLUMNS } } },
+      sources: {
+        columns: { sourceId: true },
+        with: {
+          source: {
+            columns: { id: true },
+            with: { authors: { columns: { memberId: true } } },
+          },
+        },
+      },
+      derived: { columns: { transactionalId: true } },
+      acceptances: { with: { member: { columns: MEMBER_REF_COLUMNS } } },
+      position: { columns: { comment: false } },
+    },
+    orderBy: [
+      asc(amendments.positionKey),
+      asc(amendments.number),
+      asc(amendments.createdAt),
+    ],
+  });
+}
+
+/**
  * Presented, undecided amendments of these documents (status submitted), in
  * text order, with their authors, acceptances and position. Callers filter
  * them by visibility.
@@ -2736,7 +2784,17 @@ export async function findPresentedAmendments(
  */
 export function canSeeLoadedAmendment(
   actor: Actor,
-  row: LoadedAmendment,
+  row: Pick<
+    LoadedAmendment,
+    | "kind"
+    | "status"
+    | "publishedAt"
+    | "validatedAt"
+    | "createdByUserId"
+    | "authors"
+    | "acceptances"
+    | "sources"
+  >,
   document: DocumentPresenters,
 ): boolean {
   return canSeeAmendment(actor, {
@@ -4692,7 +4750,7 @@ export async function undoAmendmentValidation(
   const { actor, amendment } = ctx;
   assertReviewer(actor);
   assertNotFinal(ctx);
-  if (ctx.assembly.status === "closed") fail(409, "La asamblea está cerrada");
+  assertAssemblyOpen(ctx.assembly.status);
   const blocker = validationReopenBlocker(amendment);
   if (blocker) fail(409, blocker);
 
@@ -4760,7 +4818,7 @@ export async function requestAmendmentCorrection(
   if (validated) {
     const blocker = validationReopenBlocker(amendment);
     if (blocker) fail(409, blocker);
-    if (ctx.assembly.status === "closed") fail(409, "La asamblea está cerrada");
+    assertAssemblyOpen(ctx.assembly.status);
   } else if (!awaitsValidation(review)) {
     fail(
       409,
@@ -4865,9 +4923,7 @@ export async function declareInadmissibleOnReview(
   });
   if (!footing) fail(409, REVIEW_INADMISSION_MESSAGE);
   const validated = footing === "validated";
-  if (validated && ctx.assembly.status === "closed") {
-    fail(409, "La asamblea está cerrada");
-  }
+  if (validated) assertAssemblyOpen(ctx.assembly.status);
 
   await db.transaction(async (tx) => {
     if (validated) await shareLockAssembly(tx, ctx.assembly.id);
@@ -6969,7 +7025,7 @@ export async function touchVotedWithoutEffect(
  * the document's amendments need an absolute majority (RRI art. 65.5),
  * reaches it: its amendments are approved and the others' rejected, all
  * pointing at that vote. When none wins the Mesa chose already
- * (`tieResolution`, else 409 `{ tie: true }`): every amendment rejected, or
+ * (`tieResolution`, else 409 `vote_tie`): every amendment rejected, or
  * none changed. Everything happens in one transaction: one amendment that
  * cannot be decided (decided meanwhile, changed since it was seen, not
  * admitted or public, a transactional still waiting for its parties)
@@ -7033,7 +7089,8 @@ export async function decideAlternatives(
  * the assembly's lock: a registered vote's ballots and the members present
  * come from the latest headcount, which a headcount write cannot replace
  * until the vote commits. 422 for more votes than members present; 409
- * `{ tie: true }` when no option wins and the Mesa did not say what to do.
+ * `vote_tie` (VOTE_TIE_REASON, with `tie: true` for one release) when no
+ * option wins and the Mesa did not say what to do.
  */
 async function alternativesVotePlan(
   tx: Tx,
@@ -7109,7 +7166,8 @@ async function alternativesVotePlan(
       outcome.undecided === "short"
         ? "Ninguna opción alcanza la mayoría: la Mesa decide qué hacer"
         : "Empate: la Mesa decide qué hacer",
-      { tie: true, undecided: outcome.undecided },
+      // `tie` is the flag before ERR-4: drop it in the release after.
+      { reason: VOTE_TIE_REASON, tie: true, undecided: outcome.undecided },
     );
   }
   const tieResolution = winner === null ? (body.tieResolution ?? null) : null;

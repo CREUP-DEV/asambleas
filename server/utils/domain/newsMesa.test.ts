@@ -36,7 +36,7 @@ vi.mock("../auth/rbac", () => ({
 }));
 vi.mock("./amendments", () => ({
   canSeeLoadedAmendment: () => true,
-  findAmendmentsByIds: vi.fn(),
+  findAmendmentSummariesByIds: vi.fn(),
 }));
 vi.mock("./presenters", () => ({
   coPresentedBy: () => undefined,
@@ -58,7 +58,7 @@ vi.mock("./visibility", () => ({
 }));
 
 const { loadWorkNews } = await import("./news");
-const { findAmendmentsByIds } = await import("./amendments");
+const { findAmendmentSummariesByIds } = await import("./amendments");
 const { testActor } = await import("../../testing/actor");
 
 const NOW = new Date("2026-11-26T12:00:00Z");
@@ -131,7 +131,7 @@ const moderator = (over: Parameters<typeof testActor>[0] = {}) =>
 beforeEach(() => {
   reads.queue = [];
   reads.count = 0;
-  vi.mocked(findAmendmentsByIds).mockReset();
+  vi.mocked(findAmendmentSummariesByIds).mockReset();
 });
 
 describe("loadWorkNews, the Mesa's scope", () => {
@@ -193,7 +193,7 @@ describe("loadWorkNews, the Mesa's scope", () => {
       // Who did it.
       [{ id: "upv", acronym: "UPV", name: "UPV", kind: "asociado" }],
     ];
-    vi.mocked(findAmendmentsByIds).mockResolvedValue([
+    vi.mocked(findAmendmentSummariesByIds).mockResolvedValue([
       amendment("am2"),
       amendment("am3"),
       t1,
@@ -246,7 +246,9 @@ describe("loadWorkNews, the Mesa's scope", () => {
       amendment("am1", { kind: "transactional", status: "withdrawn" }),
       amendment("am2"),
     ];
-    vi.mocked(findAmendmentsByIds).mockResolvedValue(amendments as never);
+    vi.mocked(findAmendmentSummariesByIds).mockResolvedValue(
+      amendments as never,
+    );
     reads.queue = queue();
     const actor = moderator({
       permissions: [
@@ -285,7 +287,7 @@ describe("loadWorkNews, the Mesa's scope", () => {
         status === null ? [] : [{ id: "r1", status }],
         [documentRow],
       ];
-      vi.mocked(findAmendmentsByIds).mockResolvedValue([t1] as never);
+      vi.mocked(findAmendmentSummariesByIds).mockResolvedValue([t1] as never);
       const result = await loadWorkNews(moderator(), [assembly], NOW);
       return result.news.map((item) => item.id);
     };
@@ -312,7 +314,7 @@ describe("loadWorkNews, the Mesa's scope", () => {
       [own, event("other", 4, { entityId: "am2" })],
       [documentRow],
     ];
-    vi.mocked(findAmendmentsByIds).mockResolvedValue([
+    vi.mocked(findAmendmentSummariesByIds).mockResolvedValue([
       amendment("mine"),
       amendment("am2"),
     ] as never);

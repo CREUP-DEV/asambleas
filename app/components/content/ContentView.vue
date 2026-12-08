@@ -2,8 +2,13 @@
 import type { Block, ConsolidatedBlock } from "~~/shared/types/content";
 import { renderAnnotated, renderBlocks } from "~~/shared/utils/content/render";
 import {
+  isFormulaEngineLoaded,
+  loadFormulaEngine,
+} from "~~/shared/utils/content/formula";
+import {
   pageMarks,
   pageRange,
+  pagesEndAt,
   type PageMark,
 } from "~~/shared/utils/content/pageMarks";
 import type { PageMapStart } from "~~/shared/types/api";
@@ -22,6 +27,11 @@ export interface ContentPages {
   order?: string[];
   /** Printed pages, for the bubble beside the scrollbar. */
   total?: number;
+  /**
+   * The block of `order` where the pages stop being known (the annexes of
+   * a signed text, PageMapDto.annexesUnmapped): past it no page is read.
+   */
+  until?: string;
 }
 
 /** A heading of the rendered text, for its index (ContentOutline). */
@@ -114,6 +124,12 @@ const emit = defineEmits<{
   "marker-click": [blockId: string, event: MouseEvent];
   /** The PDF page being read, with `pages` (null without). */
   page: [page: number | null];
+  /**
+   * The text was drawn again with its formulas once Temml arrived (after
+   * the DOM and the post-flush watchers): its blocks may have moved, so
+   * whoever scrolled it to a block puts it back.
+   */
+  redrawn: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -126,7 +142,16 @@ const blockHintId = useId();
 const containerEl = useTemplateRef<HTMLElement>("containerEl");
 const contentEl = useTemplateRef<HTMLElement>("contentEl");
 
+/**
+ * Temml loads only for a text that holds a formula (formula.ts): until then
+ * a formula shows as its source (`cx-formula-pending`), and the text is
+ * drawn again when it arrives.
+ */
+const formulaEngineLoaded = shallowRef(isFormulaEngineLoaded());
+
 const html = computed(() => {
+  // Read so that the text is drawn again once Temml has loaded.
+  void formulaEngineLoaded.value;
   const headings = props.headings;
   if (props.annotated && props.mode !== "plain") {
     return renderAnnotated(props.annotated, {
@@ -161,6 +186,26 @@ const html = computed(() => {
   return "";
 });
 
+watch(
+  html,
+  (value) => {
+    if (formulaEngineLoaded.value || !value.includes("cx-formula-pending")) {
+      return;
+    }
+    loadFormulaEngine().then(
+      () => {
+        formulaEngineLoaded.value = true;
+        // Resolves after the flush that redraws the text (decorate included).
+        void nextTick(() => emit("redrawn"));
+      },
+      // A chunk that fails is Nuxt's `app:chunkError` (the new-version
+      // notice); the formulas stay as their source.
+      () => {},
+    );
+  },
+  { immediate: true },
+);
+
 /** Blocks can be picked (and focused) only in the plain, interactive view. */
 const selectableBlocks = computed(
   () => props.interactive && props.mode === "plain",
@@ -182,6 +227,12 @@ const pageMarkEntries = computed<[string, PageMark][]>(() =>
     : [],
 );
 const hasPages = computed(() => pageMarkEntries.value.length > 0);
+/** The first block shown whose page is not known (ContentPages.until). */
+const pagesEnd = computed(() =>
+  props.pages
+    ? pagesEndAt(viewIds.value, props.pages.order ?? [], props.pages.until)
+    : null,
+);
 
 function pageMarkLabel(mark: PageMark): string {
   return t(
@@ -433,7 +484,8 @@ function scheduleLayout(): void {
 // The page being read ---------------------------------------------------------------
 // The page of the last «pág. N» above the reading line (as the outline reads
 // the section); within a block several pages run on to, by how far down it
-// the line falls.
+// the line falls. None once the line is past where the pages stop being
+// known (ContentPages.until): the last page known would be wrong there.
 
 const currentPage = ref<number | null>(null);
 let pageFrame = 0;
@@ -447,6 +499,14 @@ function pageAtReadingLine(): number | null {
     ? parent.getBoundingClientRect()
     : { top: 0, height: window.innerHeight };
   const line = box.top + Math.max(96, box.height / 4);
+  const end = pagesEnd.value
+    ? root.querySelector<HTMLElement>(
+        `[data-block-id="${CSS.escape(pagesEnd.value)}"]`,
+      )
+    : null;
+  if (end && (end.closest("tr") ?? end).getBoundingClientRect().top <= line) {
+    return null;
+  }
   let current: number | null = null;
   for (const [id, mark] of entries) {
     const element = root.querySelector<HTMLElement>(

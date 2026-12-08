@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AssemblyDto, DocumentSummaryDto } from "~~/shared/types/api";
 import { PUBLIC_DOCUMENT_STATUSES } from "~~/shared/utils/agendaSubmissions";
-import { CONVOCATION_INTRO_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
+import { CONVOCATION_INTRO_MAX_LENGTH } from "~~/shared/constants/assembly";
 import { assemblyOrdinal } from "~~/shared/utils/slug";
 
 /**
@@ -117,7 +117,6 @@ const usingDefaultIntro = computed(() => !assembly.value?.convocationIntro);
 const editing = ref(false);
 const draft = ref("");
 const saving = ref(false);
-const announcement = ref("");
 const introField = useTemplateRef<{ textareaRef?: HTMLTextAreaElement }>(
   "introField",
 );
@@ -146,7 +145,7 @@ async function saveIntro(value: string | null) {
     });
     current.setAssembly(updated);
     editing.value = false;
-    announcement.value = t("convocation.introSaved");
+    // Its toast is announced: no live region says it again.
     toast.add({
       title: t("convocation.introSaved"),
       color: "success",
@@ -424,7 +423,5 @@ defineExpose({ startEditing, editing });
         {{ t("convocation.timeZoneNote") }}
       </p>
     </section>
-
-    <p class="sr-only" aria-live="polite" role="status">{{ announcement }}</p>
   </article>
 </template>

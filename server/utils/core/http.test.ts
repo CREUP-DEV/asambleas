@@ -5,7 +5,7 @@ import { createEvent } from "h3";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod/v4";
 import {
   fail,
@@ -16,6 +16,7 @@ import {
   readQueryWith,
   sendReadStream,
 } from "./http";
+import type { StandardSchemaV1 } from "./standardSchema";
 
 const thrown = async (run: () => unknown) => {
   try {
@@ -122,6 +123,82 @@ describe("parseWith", () => {
   it("returns the parsed value", () => {
     expect(parseWith(schema, { name: "a" })).toEqual({ name: "a" });
   });
+
+  it("keeps zod's output type, not its input", () => {
+    const counted = z.object({
+      items: z.array(z.string()).transform((items) => items.length),
+    });
+    const parsed = parseWith(counted, { items: ["a", "b"] });
+    expectTypeOf(parsed).toEqualTypeOf<{ items: number }>();
+    expect(parsed).toEqual({ items: 2 });
+  });
+
+  it("lists nested paths with dots, as zod's own did", async () => {
+    const nested = z.object({ items: z.array(z.object({ name: z.string() })) });
+    const value = { items: [{ name: "a" }, { name: 3 }] };
+    const error = await thrown(() => parseWith(nested, value));
+    expect(error!.data).toEqual({
+      issues: [
+        {
+          path: "items.1.name",
+          message: nested.safeParse(value).error!.issues[0]!.message,
+        },
+      ],
+    });
+  });
+
+  it("reads any Standard Schema, path segments given as `{ key }` too", async () => {
+    const standard: StandardSchemaV1<unknown, { id: string }> = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: (value) =>
+          typeof value === "string"
+            ? { value: { id: value } }
+            : {
+                issues: [
+                  { message: "Falta", path: [{ key: "list" }, 0, "id"] },
+                  { message: "Sin ruta" },
+                ],
+              },
+      },
+    };
+    const parsed = parseWith(standard, "x");
+    expectTypeOf(parsed).toEqualTypeOf<{ id: string }>();
+    expect(parsed).toEqual({ id: "x" });
+    const error = await thrown(() => parseWith(standard, 1));
+    expect(error!.data).toEqual({
+      issues: [
+        { path: "list.0.id", message: "Falta" },
+        { path: "", message: "Sin ruta" },
+      ],
+    });
+  });
+
+  it("refuses a schema that validates asynchronously, without an unhandled rejection", () => {
+    const later = z.string().refine(async (value) => value === "a");
+    expect(() => parseWith(later, "a")).toThrow(TypeError);
+    const query = z.object({ a: later });
+    expect(() => readQueryWith(event(null, "/?a=a"), query)).toThrow(TypeError);
+  });
+
+  it("logs the error of a check that threw, which zod retries asynchronously", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const broken = z.string().transform(() => {
+        throw new RangeError("Broken transform");
+      });
+      expect(() => parseWith(broken, "a")).toThrow(TypeError);
+      await vi.waitFor(() => expect(logged).toHaveBeenCalled());
+      const line = JSON.parse(String(logged.mock.calls[0]![0]));
+      expect(line).toMatchObject({
+        scope: "http.schema",
+        error: { name: "RangeError", message: "Broken transform" },
+      });
+    } finally {
+      logged.mockRestore();
+    }
+  });
 });
 
 describe("readBodyWith", () => {
@@ -137,6 +214,22 @@ describe("readBodyWith", () => {
     ).toMatchObject({
       statusCode: 400,
       message: "Cuerpo de la petición no válido",
+    });
+  });
+
+  it("awaits a schema that validates asynchronously", async () => {
+    const named = z.object({
+      name: z.string().refine(async (name) => name !== "taken"),
+    });
+    await expect(readBodyWith(event('{"name":"a"}'), named)).resolves.toEqual({
+      name: "a",
+    });
+    expect(
+      await thrown(() => readBodyWith(event('{"name":"taken"}'), named)),
+    ).toMatchObject({
+      statusCode: 400,
+      message: "Datos no válidos",
+      data: { issues: [{ path: "name", message: expect.any(String) }] },
     });
   });
 

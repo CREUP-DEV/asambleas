@@ -61,6 +61,7 @@ import { errorPayload, useApi } from "../api/useApi";
 import {
   ITEM_HAS_VOTED_DOCUMENTS_REASON,
   ITEM_VOTE_CHANGED_REASON,
+  ROLL_CALL_MISMATCH_REASON,
 } from "~~/shared/constants/errorReasons";
 import { useAlternativesVoteText } from "../vote/useAlternativesVoteText";
 import type {
@@ -105,9 +106,11 @@ import {
   sessionConsolidatedPreview,
   sessionErrorData,
   sessionErrorIds,
+  isVoteTie,
   sessionFinalVoteBlockers,
   sessionFinalVoteReasons,
   sessionLapseOffer,
+  sessionInadmissionLapseOffer,
   sessionLeavesPendingVote,
   sessionLiveMoved,
   sessionItemGoneThrough,
@@ -207,6 +210,11 @@ export interface SessionLapseDialog {
   open: boolean;
   /** The amendment just decided. */
   targetId: string | null;
+  /**
+   * Why they may lapse: linked to one just approved, or depending on one
+   * that no longer goes on (rejected, withdrawn, lapsed or inadmissible).
+   */
+  cause: "approved" | "dropped";
   lapse: string[];
 }
 
@@ -893,6 +901,17 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   const voteHeadcount = computed(() =>
     headcounts.data.value ? headcounts.latest.value : undefined,
   );
+  /**
+   * A roll call the server refused because its ballots no longer match the
+   * latest headcount (ROLL_CALL_MISMATCH_REASON: it changed meanwhile): the
+   * headcounts load again, so the form offers the voters of the count in
+   * force; `notifyError` words the refusal.
+   */
+  function refreshOnRollCallMismatch(error: unknown): void {
+    if (errorPayload(error).reason === ROLL_CALL_MISMATCH_REASON) {
+      void headcounts.refresh();
+    }
+  }
 
   // Agenda item votes: the votes on agenda items themselves (a
   // ratification, an election), voided ones too, from which the item in
@@ -1802,7 +1821,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       if (first) offerLapses(first, result.warnings);
       return true;
     } catch (error) {
-      if (sessionErrorData(error)?.tie === true) {
+      if (isVoteTie(error)) {
         toast.add({
           id: "session-bloc-vote-tie",
           title: t("session.vote.tieTitle"),
@@ -1812,6 +1831,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         });
         return false;
       }
+      refreshOnRollCallMismatch(error);
       api.notifyError(error, "session.blocVote.errors.record");
       return false;
     }
@@ -1931,12 +1951,13 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       return { ok: true, vote };
     } catch (error) {
       const data = sessionErrorData(error);
-      if (data?.tie === true) {
+      if (isVoteTie(error)) {
         return {
           ok: false,
-          undecided: data.undecided === "short" ? "short" : "tie",
+          undecided: data?.undecided === "short" ? "short" : "tie",
         };
       }
+      refreshOnRollCallMismatch(error);
       api.notifyError(error, "session.alternatives.errors.record");
       return { ok: false, undecided: null };
     }
@@ -1944,6 +1965,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   const lapseDialog = reactive<SessionLapseDialog>({
     open: false,
     targetId: null,
+    cause: "approved",
     lapse: [],
   });
   const wordingDialog = reactive<SessionWordingDialog>({
@@ -2019,6 +2041,8 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   /** A confirmation (SessionConfirmDialog) is on screen. */
   const confirmOpen = ref(false);
   const overlay = useOverlay();
+  /** A confirmation asked from a menu item gives the focus back to its «Más». */
+  const confirmFocus = useMenuDialogFocus();
 
   /**
    * Asks a yes-or-no question in a modal and resolves with the answer. One
@@ -2027,11 +2051,14 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   async function confirm(props: SessionConfirmProps): Promise<boolean> {
     if (confirmOpen.value) return false;
     confirmOpen.value = true;
+    confirmFocus.remember();
     try {
       const modal = overlay.create(SessionConfirmDialog, {
         destroyOnClose: true,
       });
-      return (await modal.open(props)) === true;
+      return (
+        (await modal.open({ ...props, content: confirmFocus.content })) === true
+      );
     } finally {
       confirmOpen.value = false;
     }
@@ -2127,14 +2154,29 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     voteDialog.open = true;
   }
 
+  /**
+   * The dialogs a card's or «Ahora en debate»'s «Más» opens (relate,
+   * declare inadmissible, the transactional, an item's vote) give the focus
+   * back to that «Más» as they close, or to the amendment's card when the
+   * button left with it (E-026, ACC-4): bound as each one's `content`.
+   */
+  const menuFocus = useMenuDialogFocus();
+  const menuDialogContent = menuFocus.content;
+  const cardOf = (id: string | undefined) => () =>
+    import.meta.client && id
+      ? window.document.getElementById(`session-amendment-${id}`)
+      : null;
+
   /** Opens the vote on an agenda item (the one in debate). */
   function openItemVote(itemId: string): void {
     if (!requireInSession()) return;
+    menuFocus.remember();
     itemVoteDialog.agendaItemId = itemId;
     itemVoteDialog.open = true;
   }
 
   function openRelation(amendment: AmendmentDto): void {
+    menuFocus.remember(cardOf(amendment.id));
     relationDialog.amendmentId = amendment.id;
     relationDialog.open = true;
   }
@@ -2156,6 +2198,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       roomProposal.value,
       byId.value,
     );
+    menuFocus.remember(cardOf(ids[0]));
     admissionDialog.ids = target.ids;
     admissionDialog.decision = target.decision;
     admissionDialog.open = true;
@@ -2165,6 +2208,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   function openComposer(sourceIds: string[]): void {
     // The Mesa's transactional is presented in the room.
     if (!requireInSession()) return;
+    menuFocus.remember(cardOf(sourceIds[0]));
     composer.sourceIds = sourceIds.filter((id) => {
       const amendment = byId.value.get(id);
       return amendment ? isSessionTransactable(amendment) : false;
@@ -2261,7 +2305,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       }
       return result;
     } catch (error) {
-      if (sessionErrorData(error)?.tie === true) {
+      if (isVoteTie(error)) {
         toast.add({
           id: `session-tie-${amendment.id}`,
           title: t("session.vote.tieTitle"),
@@ -2271,6 +2315,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         });
         return null;
       }
+      refreshOnRollCallMismatch(error);
       api.notifyError(error, "session.errors.outcome");
       onConflict(error);
       return null;
@@ -2287,8 +2332,30 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       relations.value,
       warnings,
     );
-    if (offer.lapse.length === 0) return;
+    // Lapsing asks for an open session (lapseMany): no offer it cannot keep.
+    if (offer.lapse.length === 0 || !inSession.value) return;
     lapseDialog.targetId = target.id;
+    lapseDialog.cause = target.status === "approved" ? "approved" : "dropped";
+    lapseDialog.lapse = offer.lapse;
+    lapseDialog.open = true;
+  }
+
+  /**
+   * After declaring amendments inadmissible, one offer for what depended on
+   * any of them (sessionInadmissionLapseOffer), on the first one's title
+   * when it is the only one.
+   */
+  function offerInadmissionLapses(ids: string[]): void {
+    const offer = sessionInadmissionLapseOffer(
+      ids,
+      amendments.value,
+      relations.value,
+    );
+    // An admission is decided outside a session too, a lapse is not
+    // (lapseMany): no offer the Mesa cannot carry out.
+    if (offer.lapse.length === 0 || !inSession.value) return;
+    lapseDialog.targetId = ids.length === 1 ? ids[0]! : null;
+    lapseDialog.cause = "dropped";
     lapseDialog.lapse = offer.lapse;
     lapseDialog.open = true;
   }
@@ -2624,6 +2691,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     }
     if (lapseIds.size > 0) {
       lapseDialog.targetId = null;
+      lapseDialog.cause = "approved";
       lapseDialog.lapse = [...lapseIds];
       lapseDialog.open = true;
     }
@@ -2741,10 +2809,14 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
           },
         ],
       });
+      // What depended on those declared inadmissible may lapse (SES-14).
+      if (result.admission === "inadmissible") {
+        offerInadmissionLapses(result.amendmentIds);
+      }
       // A decision vote is put on the projection by the server.
       return true;
     } catch (error) {
-      if (sessionErrorData(error)?.tie === true) {
+      if (isVoteTie(error)) {
         toast.add({
           title: t("session.vote.tieTitle"),
           description: t("session.vote.tieRepeat"),
@@ -2753,6 +2825,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         });
         return false;
       }
+      refreshOnRollCallMismatch(error);
       api.notifyError(error, "session.errors.admission");
       onConflict(error);
       return false;
@@ -2994,7 +3067,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         ? (data.conflicts as ConsolidationConflict[])
         : [];
       const undecidedIds = sessionErrorIds(error, "undecided");
-      const tie = data?.tie === true;
+      const tie = isVoteTie(error);
       const pending = Array.isArray(data?.pendingPassages)
         ? (data.pendingPassages as Passage[])
         : [];
@@ -3004,6 +3077,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         !tie &&
         pending.length === 0
       ) {
+        refreshOnRollCallMismatch(error);
         api.notifyError(error, "session.errors.finalVote");
       }
       if (pending.length > 0) void refreshAmendments();
@@ -3119,8 +3193,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       });
       return { ok: true, vote: result.vote };
     } catch (error) {
-      if (sessionErrorData(error)?.tie === true)
-        return { ok: false, tie: true };
+      if (isVoteTie(error)) return { ok: false, tie: true };
       if (errorPayload(error).reason === ITEM_VOTE_CHANGED_REASON) {
         // The dialog says so in place (one notice, no toast) once the list
         // shows the other vote.
@@ -3139,6 +3212,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         void refreshAgenda();
         return { ok: false, tie: false };
       }
+      refreshOnRollCallMismatch(error);
       api.notifyError(error, "session.errors.itemVote");
       if (api.isConflict(error)) {
         void refreshAgenda();
@@ -3406,6 +3480,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     itemVoteDialog,
     anyDialogOpen,
     confirm,
+    menuDialogContent,
     transactionalsOver,
     openVote,
     openRelation,

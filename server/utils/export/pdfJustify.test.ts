@@ -54,6 +54,28 @@ describe("wordJustifyShifts", () => {
   );
 
   it.each(copies)(
+    "opens no gap after a line's leading blank (%s)",
+    (_, shifts) => {
+      // « |Ir a Gda|ń|sk»: the blank cut from the line's start, then two
+      // gaps between words.
+      const inlines: JustifiedInline[] = [
+        {},
+        {},
+        {},
+        { noNewLine: true },
+        { noNewLine: true },
+        {},
+      ];
+      expect(shifts(inlines, 20, true)).toEqual({
+        offsets: [0, 0, 10, 20, 20, 20],
+        gaps: [0, 0, 10, 10, 0, 0],
+      });
+      // A blank and one word: nothing to spread.
+      expect(shifts([{}, {}], 12, true)).toBeNull();
+    },
+  );
+
+  it.each(copies)(
     "leaves a line alone with nothing to spread (%s)",
     (_, shifts) => {
       expect(shifts([{}, {}], 0)).toBeNull();

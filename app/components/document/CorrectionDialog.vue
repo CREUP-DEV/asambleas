@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CorrectionBody, DocumentDto } from "~~/shared/types/api";
-import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/document";
+import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/constants/document";
 import {
   documentPresenterMembers,
   formatMemberList,

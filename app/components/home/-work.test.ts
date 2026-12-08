@@ -1200,6 +1200,62 @@ describe("presenters' news", () => {
     });
   });
 
+  it("says a run of the member's own amendments validated or published in one row", () => {
+    const own = (over: Partial<MeWorkNewsDto> = {}) =>
+      homeWorkNewsItem(
+        news("g", {
+          amendment: null,
+          ownAmendment: true,
+          type: "amendment_validated",
+          value: "admitted",
+          count: 15,
+          amendments: [
+            { id: "a1", code: null, kind: "partial" },
+            { id: "a2", code: null, kind: "partial" },
+            { id: "a3", code: null, kind: "partial" },
+          ],
+          ...over,
+        }),
+      );
+    const validated = own();
+    expect(validated.sentence).toEqual({
+      key: "home.news.group.ownValidated",
+      params: {},
+    });
+    expect(validated.phrase).toEqual({
+      key: "home.news.group.yourAmendments",
+      params: { count: "15" },
+    });
+    // Validated, not yet published: no codes.
+    expect(validated.codes).toEqual({
+      key: "home.news.group.codesNone",
+      params: {},
+    });
+    // Never the presenters' «Han llegado … a tu documento».
+    expect(validated.sentence.key).not.toBe("home.news.group.arrived");
+    expect(own({ value: "pending" }).sentence.key).toBe(
+      "home.news.group.ownValidatedLate",
+    );
+    expect(
+      own({
+        type: "amendment_published",
+        value: null,
+        count: 2,
+        amendments: [
+          { id: "t1", code: "T1", kind: "transactional" },
+          { id: "t2", code: "T2", kind: "transactional" },
+        ],
+      }),
+    ).toMatchObject({
+      sentence: { key: "home.news.group.ownPublished" },
+      phrase: {
+        key: "home.news.group.yourTransactionals",
+        params: { count: "2" },
+      },
+      codes: { name: "T1, T2" },
+    });
+  });
+
   it("says a run of closures in one row, naming the transactional", () => {
     const closure = (type: string, value: string | null) =>
       homeWorkNewsItem(

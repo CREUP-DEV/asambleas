@@ -1,7 +1,5 @@
-import {
-  startIntranetSchedules,
-  stopIntranetSchedules,
-} from "../utils/members/schedule";
+import { onExportQueueStart } from "../utils/export/queue";
+import { startIntranetSchedules } from "../utils/members/schedule";
 
 /**
  * The daily intranet jobs (server/utils/members/schedule.ts): on boot it
@@ -10,16 +8,12 @@ import {
  *   configured and NUXT_INTRANET_ROSTER_SYNC is not "false";
  * - the access re-check at 05:30, when an authenticated role lookup is
  *   configured (accounts the Intranet deleted lose access).
- * Without DATABASE_URL there is no pg-boss (export-worker.ts already warns).
+ * Both run on the export queue's pg-boss instance, the app's only one,
+ * which comes up with it (onExportQueueStart) and stops with it
+ * (export-worker.ts). Without DATABASE_URL there is no pg-boss
+ * (export-worker.ts already warns).
  */
-export default defineNitroPlugin((nitroApp) => {
+export default defineNitroPlugin(() => {
   if (!process.env.DATABASE_URL) return;
-
-  // Not awaited: Nitro does not await plugins, and the start logs its own
-  // problems instead of throwing.
-  void startIntranetSchedules();
-
-  nitroApp.hooks.hook("close", async () => {
-    await stopIntranetSchedules();
-  });
+  onExportQueueStart("intranet-schedules", startIntranetSchedules);
 });

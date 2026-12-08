@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { defaultDoubleULayout } from "../seating/templates";
 import type { SeatingLayout } from "../seating/layout";
 import {
-  SEATING_LIMITS,
   intranetAttendeesResponseSchema,
   seatingAssignmentsBodySchema,
   seatingGroupCreateBodySchema,
@@ -13,6 +12,7 @@ import {
   seatingPersonUpdateBodySchema,
   seatingSourceBodySchema,
 } from "./seating";
+import { SEATING_LIMITS } from "../../constants/seating";
 
 /** Ids that pass the entity id pattern. */
 const id = (n: number, prefix = "s") =>

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { setPriority } from "node:os";
 import { inflateRawSync } from "node:zlib";
 import { createError } from "h3";
 import JSZip from "jszip";
@@ -11,11 +12,11 @@ import { parseHTML } from "linkedom";
 import { z } from "zod/v4";
 import type { DocxImportDto } from "../../../shared/types/api";
 import { htmlElementToBlocks } from "../../../shared/utils/content/editor";
+import { blocksSchema } from "../../../shared/utils/schemas/content";
 import {
   BLOCK_TEXT_MAX_LENGTH,
-  blocksSchema,
   DOCUMENT_MAX_BLOCKS,
-} from "../../../shared/utils/schemas/content";
+} from "../../../shared/constants/content";
 import type { ErrorReason } from "../../../shared/constants/errorReasons";
 import { httpError } from "../core/http";
 import { logError, logWarn } from "../core/logger";
@@ -89,8 +90,16 @@ export { DOCX_MAX_BYTES } from "~~/shared/constants/uploads";
  * Measured: real CREUP resolutions and consolidated texts (0.4 to 0.8 MB, 200
  * to 600 blocks) convert in about 1 s, process start included, within 48 MB
  * of heap. A dense 3,000-paragraph document (the block limit) with ten
- * formatted runs each, 250,000 elements, needs 256 to 384 MB and 4.5 s in the
- * converter. The 150 KB upload above answers 413 after about 7 s.
+ * formatted runs each, 250,000 elements, takes 4.5 to 6 s in the converter
+ * and converts with 224 MB of heap or more, not with 192, also carrying 28 MB
+ * of pictures, as much as the uncompressed budget leaves it (Node 24 on
+ * Windows, 2026-12-07; 3,000 plain paragraphs fit in 128). Saved by Word,
+ * each paragraph and run carries its rsid attributes and full run
+ * properties (font, size, colour, language), some 5.7 KB of XML a
+ * paragraph: 1,000 such paragraphs (5.7 MB) convert with 256, 1,500 need
+ * 384, 2,000 need 512 and 3,000 (17 MB) 1,024; a Word-saved table of 3,000
+ * rows by 6 cells fails even with 1,024 (2026-12-08). The 150 KB upload
+ * above answers 413 after about 7 s.
  *
  * The longest stretch this process's event loop is then blocked, measured on
  * a development machine with other work running:
@@ -187,7 +196,13 @@ export const DOCX_LIMITS: DocxLimits = {
   // The archive's content is bounded to 32 MB already (maxUncompressedBytes).
   maxImagesBytes: 32 * 1024 * 1024,
   maxUncompressedBytes: 32 * 1024 * 1024,
-  converterHeapMb: 512,
+  // The dense 3,000-paragraph document needs 224 (see above), and real
+  // documents, Word-saved, fit with room: 256 stays with the app (126 to
+  // 170 MB resident) inside the container's 640 MB
+  // (docker-compose.production.example.yml), which 512 did not (INF-8). A
+  // Word-saved document as densely formatted needs more (see above): past
+  // 1,000 to 1,500 paragraphs it answers 413, with 512 past 2,000.
+  converterHeapMb: 256,
   converterTimeoutMs: 15_000,
   maxHtmlBytes: 8 * 1024 * 1024,
   // 3,000 paragraphs, each with ten bold or italic words among plain text,
@@ -301,6 +316,12 @@ const STYLE_MAP = [
   "p.Ttulo6 => h6:fresh",
   "p.Cita => blockquote > p:fresh",
   "p.Citadestacada => blockquote > p:fresh",
+  // An annex's heading as the platform's Word export writes it
+  // (docxWriter.ts), for prepareImportedHtml (pageBreaks).
+  "p[style-name='CREUP Anexo'] => h1.docx-annex:fresh",
+  // The lines the Word export writes under the title from the final vote
+  // (docxWriter.ts, `lead`): the platform prints them, they are not text.
+  "p[style-name='CREUP Aprobación'] => !",
   "u => u",
   // The number of a list item, which prepareImportedHtml turns into the
   // list's marker and start (see NUMBERING_SCRIPT).
@@ -710,6 +731,38 @@ function pageBreakRun(documents) {
     return Object.assign({}, paragraph, { children: [run].concat(paragraph.children) });
   };
 }
+// A paragraph set to start on a new page (w:pageBreakBefore in its own
+// properties, «Salto de página anterior»; the platform's Word export writes
+// «Empezar en una página nueva» and annexes so), which mammoth does not
+// read, gets a page break ahead of its text: pageBreakRun reads it as any
+// other. Off values do not count.
+function insertPageBreaksBefore(element, nodes) {
+  if (!element || !element.children) return;
+  for (const child of element.children) {
+    if (child.type !== "element") continue;
+    if (child.name === "w:p") {
+      const properties = child.children.find((node) => node.name === "w:pPr");
+      const flag = properties
+        ? properties.children.find((node) => node.name === "w:pageBreakBefore")
+        : null;
+      const value = flag ? flag.attributes["w:val"] : null;
+      if (flag && value !== "0" && value !== "false" && value !== "off") {
+        child.children.splice(child.children.indexOf(properties) + 1, 0,
+          nodes.element("w:r", {}, [nodes.element("w:br", { "w:type": "page" }, [])]));
+      }
+    }
+    insertPageBreaksBefore(child, nodes);
+  }
+}
+function readPageBreaksBefore(reader, nodes) {
+  const read = reader.readXmlFromZipFile;
+  reader.readXmlFromZipFile = function (file, part) {
+    return read.call(this, file, part).then((document) => {
+      if (document) insertPageBreaksBefore(document, nodes);
+      return document;
+    });
+  };
+}
 // A table of contents (Word's and Google Docs', a content control in the
 // "Table of Contents" gallery) is left out: its entries are the headings
 // again, with page numbers that mean nothing on the platform, which shows
@@ -991,6 +1044,10 @@ process.stdin.on("end", () => {
       require(path.join(lib, "xml", "nodes.js")),
     );
     readTextWidth(require(path.join(lib, "docx", "office-xml-reader.js")));
+    readPageBreaksBefore(
+      require(path.join(lib, "docx", "office-xml-reader.js")),
+      require(path.join(lib, "xml", "nodes.js")),
+    );
     mammoth = require(entry);
     wrapNumberingReader(require(path.join(lib, "docx", "numbering-xml.js")));
     const nodes = require(path.join(lib, "xml", "nodes.js"));
@@ -1608,6 +1665,17 @@ function runConverter(
       logError("docx.converter", error);
       reject(converterFailedError());
       return;
+    }
+    // The room's requests come first; the conversion takes what CPU is left,
+    // but ahead of a PDF render (pdfRender.ts, priority 10), which may run
+    // at the same time: someone waits for the import, under a wall-clock
+    // limit (converterTimeoutMs), and at 10 too it would get half the CPU.
+    if (child.pid !== undefined) {
+      try {
+        setPriority(child.pid, 5);
+      } catch {
+        // Not allowed here: it runs at the app's priority.
+      }
     }
 
     const output: Buffer[] = [];

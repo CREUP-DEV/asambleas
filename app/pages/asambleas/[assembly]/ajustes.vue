@@ -10,7 +10,9 @@ import {
   type AssemblySettings,
 } from "~~/shared/constants/domain";
 import type { AssemblyDto, AssemblyUpdateBody } from "~~/shared/types/api";
-import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
+import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/constants/assembly";
+import { ASSEMBLY_NUMBER_TAKEN_REASON } from "~~/shared/constants/errorReasons";
+import { errorPayload } from "~/composables/api/useApi";
 
 /**
  * Assembly settings: basic data (number, type, dates, place), the
@@ -125,6 +127,11 @@ const typeItems = computed(() =>
 
 type BasicsOutput = z.output<typeof basicsSchema.value>;
 
+const basicsFormRef = useTemplateRef("basicsForm");
+const basicsNumberRef = useTemplateRef<{ inputRef?: HTMLInputElement | null }>(
+  "basicsNumber",
+);
+
 async function saveBasics(event: FormSubmitEvent<BasicsOutput>) {
   const value = assembly.value;
   if (!value) return;
@@ -157,6 +164,18 @@ async function saveBasics(event: FormSubmitEvent<BasicsOutput>) {
       });
     }
   } catch (error) {
+    if (errorPayload(error).reason === ASSEMBLY_NUMBER_TAKEN_REASON) {
+      // Nothing else is wrong: the number is marked and nothing reloads, so
+      // what was typed stays (ERR-3).
+      basicsFormRef.value?.setErrors(
+        [{ name: "number", message: t("common.errors.assemblyNumberTaken") }],
+        "number",
+      );
+      // The focus goes to the field, which reads its error with it, once
+      // the form is enabled again: no toast, and still heard.
+      setTimeout(() => basicsNumberRef.value?.inputRef?.focus());
+      return;
+    }
     api.notifyError(error, "assembly.basics.saveError");
     if (api.isConflict(error)) await current.refresh();
   } finally {
@@ -360,6 +379,7 @@ async function confirmDelete() {
         </template>
         <UForm
           id="assembly-basics-form"
+          ref="basicsForm"
           :schema="basicsSchema"
           :state="basics"
           class="grid gap-4 sm:grid-cols-2"
@@ -371,6 +391,7 @@ async function confirmDelete() {
             required
           >
             <UInputNumber
+              ref="basicsNumber"
               v-model="basics.number"
               :min="1"
               :max="9999"

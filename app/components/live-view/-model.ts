@@ -829,6 +829,59 @@ export function liveVoteSubjectText(
   }
 }
 
+/**
+ * The large result line of a vote decided for or against (not an election
+ * nor a vote between alternatives) and its tone. A vote on admission says
+ * what it made of the amendments («Admitida», «No admitidas»: SES-7), since
+ * a failed vote to declare them inadmissible admits them and «Rechazada»
+ * would read the other way round; any other vote says «Aprobada» or
+ * «Rechazada».
+ */
+export function liveVoteOutcome(
+  result: VoteResult,
+  subject: LiveVoteSubject | null,
+): { positive: boolean; key: string; count: number } {
+  if (subject?.kind === "admission") {
+    return {
+      positive: subject.admitted,
+      key: subject.admitted
+        ? "projection.vote.admission.outcomeAdmitted"
+        : "projection.vote.admission.outcomeNotAdmitted",
+      count: Math.max(1, subject.codes.length + subject.hidden),
+    };
+  }
+  const positive = result === "approved";
+  return {
+    positive,
+    key: positive ? "projection.vote.approved" : "projection.vote.rejected",
+    count: 1,
+  };
+}
+
+/** The localized large result line (liveVoteOutcome). */
+export function liveVoteOutcomeText(
+  outcome: ReturnType<typeof liveVoteOutcome>,
+  t: LiveTranslate,
+): string {
+  return t(outcome.key, { count: outcome.count }, outcome.count);
+}
+
+/**
+ * What a screen reader hears when a vote's result arrives: its heading and
+ * its result line. A vote on admission's heading already says the outcome
+ * («Admitidas a debate: UCLM1, UCLM2»), so it is read alone.
+ */
+export function liveVoteAnnouncement(
+  heading: string,
+  result: VoteResult,
+  subject: LiveVoteSubject | null,
+  t: LiveTranslate,
+): string {
+  const outcome = liveVoteOutcomeText(liveVoteOutcome(result, subject), t);
+  if (subject?.kind === "admission") return heading || outcome;
+  return [heading, outcome].join(": ");
+}
+
 /** An amendment a vote named, with the code the viewer reads. */
 export interface LiveVoteCode {
   id: string;

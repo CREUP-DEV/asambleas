@@ -16,7 +16,7 @@ vi.mock("../auth/rbac", () => ({
 }));
 vi.mock("./amendments", () => ({
   canSeeLoadedAmendment: vi.fn(),
-  findAmendmentsByIds: vi.fn(),
+  findAmendmentSummariesByIds: vi.fn(),
 }));
 
 const { isRepeatedArrival, presenterNewsState } = await import("./news");

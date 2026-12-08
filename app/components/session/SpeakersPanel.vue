@@ -2,12 +2,12 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { createReusableTemplate } from "@vueuse/core";
 import type { MemberDto, SpeakingTurnDto } from "~~/shared/types/api";
-import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/utils/schemas/speakers";
+import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/constants/speakers";
 import {
   DEFAULT_SPEAKING_LIMIT_SECONDS,
   SPEAKING_LIMIT_MAX_SECONDS,
   SPEAKING_LIMIT_MIN_SECONDS,
-} from "~~/shared/utils/schemas/assembly";
+} from "~~/shared/constants/assembly";
 import {
   sessionFormatDuration,
   sessionTurnDuration,
@@ -281,6 +281,8 @@ const renameOpen = computed({
   },
 });
 const renameTarget = computed(() => renameDialog.turn);
+// Opened from a turn's «⋯»: the focus goes back to it on close (ACC-4).
+const { content: renameContent } = useMenuDialogFocus({ open: renameOpen });
 const renameValue = ref("");
 watch(
   () => renameDialog.open,
@@ -819,6 +821,7 @@ function duration(turn: SpeakingTurnDto): string | null {
     <UModal
       v-model:open="renameOpen"
       :title="t('session.speakers.renameTitle')"
+      :content="renameContent"
       :description="
         renameTarget
           ? t('session.speakers.renameHint', { who: who(renameTarget) })

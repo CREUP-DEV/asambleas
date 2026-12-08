@@ -18,7 +18,7 @@ Cloudflare (proxy, Full strict)
 nginx (contenedor del compose raíz, certificado *.creup.es)
   |
   v
-asambleas-app (Nitro / Node 22, puerto 3000, sin publicar)
+asambleas-app (Nitro / Node 24, puerto 3000, sin publicar)
   |
   v
 postgresql (PostgreSQL 18 compartido, base de datos asambleas)
@@ -79,6 +79,8 @@ Desde tu máquina, el compose del servicio:
 scp docker-compose.production.example.yml <usuario>@<host del VPS>:asambleas/docker-compose.yml
 ```
 
+Ese compose arranca la app con el sistema de ficheros de solo lectura y sin capacidades (sección «Endurecimiento del contenedor»).
+
 `~/asambleas/.env` (con `chmod 600`):
 
 ```env
@@ -108,7 +110,7 @@ NUXT_SMTP_FROM_EMAIL=asambleas@<dominio de correo>
 Notas:
 
 - `NODE_ENV`, `TZ`, `EXPORT_STORAGE_DIR` y `UPLOAD_STORAGE_DIR` los fija el compose; no hace falta repetirlos.
-- `DATABASE_URL` usa el host `postgresql`, el servicio compartido. El clúster admite 100 conexiones para todos los proyectos. La app abre como mucho unas 18: `DATABASE_MAX_CONNECTIONS`, 3 de la cola de exportaciones, 2 de los trabajos diarios de la Intranet, 2 del resumen diario de avisos y 1 de las actualizaciones en directo. Durante un despliegue, las migraciones abren otra más. Las del pool principal se cierran tras 5 minutos sin uso, así que entre dos votaciones siguen abiertas.
+- `DATABASE_URL` usa el host `postgresql`, el servicio compartido. El clúster admite 100 conexiones para todos los proyectos. La app abre como mucho unas 15: `DATABASE_MAX_CONNECTIONS`, 3 de `pg-boss` (una sola instancia para las exportaciones y todos los trabajos en segundo plano, también los diarios de la Intranet y el resumen de avisos), 1 en la que `pg-boss` escucha (LISTEN) para empezar los trabajos en cuanto se piden y 1 de las actualizaciones en directo. Durante un despliegue, las migraciones abren otra más. Las del pool principal se cierran tras 5 minutos sin uso, así que entre dos votaciones siguen abiertas.
 - No pongas `SEED_DEMO`: el seed de producción cargaría los datos de demostración.
 - `NUXT_SITE_URL` debe coincidir con el dominio real usado por OAuth.
 - `NUXT_INTRANET_API_TOKEN` es el token en claro; la Intranet solo guarda su hash. Sin token, la plataforma no puede saber si una cuenta se ha borrado en la Intranet y no retira el acceso a nadie.
@@ -200,8 +202,8 @@ Con la primera imagen publicada, el paquete `ghcr.io/creup-dev/asambleas` aparec
 
 1. Carga el `.env` local. Con cambios sin confirmar se para, salvo con `--allow-dirty` (`bash ./scripts/deploy.sh --allow-dirty`): entonces la etiqueta es `<commit>-dirty-<fecha y hora UTC>`, distinta en cada build, y no mueve `latest`, que solo nombra builds confirmados. Mejor desplegar siempre un commit.
 2. Pregunta al VPS si hay una asamblea `in_session`. Si la hay, la nombra y pide confirmación (`[y/N]`; cualquier otra respuesta cancela). Sin terminal (un script, una tarea programada) no puede preguntar y se para, salvo con `DEPLOY_ALLOW_IN_SESSION=1`, que despliega igualmente: a propósito, porque una sesión es el único momento en que desplegar hace daño. Si la consulta falla (primer despliegue, sin tablas), avisa y sigue. El VPS vuelve a mirarlo antes de migrar (paso 5.5).
-3. Construye la imagen para `linux/amd64`, etiquetada con el commit, en el Docker local y en segundo plano (su log va a un fichero temporal, que muestra si falla), y mientras tanto ejecuta `pnpm verify`: la lista de verificación de `AGENTS.md` menos el build (lint, formato, tipos, i18n y tests, a la vez). Si `verify` falla, para el build y no publica ni despliega nada. Bajo WSL la ejecuta el `pnpm` de Windows, el que instaló `node_modules`. La salta con `DEPLOY_SKIP_VERIFY=1`, o si ya pasó sobre este mismo árbol, con lo no confirmado incluido (al repetir un despliegue que falló en el VPS, o tras un `pnpm verify` a mano; el hash del árbol se lo pide a `node scripts/verify.mjs --tree-hash`, el mismo que `verify` deja al pasar); `DEPLOY_REVERIFY=1` la repite igualmente. `DEPLOY_SKIP_BUILD=1` no la salta. Build y verify comparten la CPU: si un test falla solo con la máquina cargada, `DEPLOY_BUILD_AFTER_VERIFY=1` construye después, como antes.
-4. Con las dos cosas bien, publica la imagen en GHCR.
+3. Construye la imagen para `linux/amd64`, etiquetada con el commit, en el Docker local y en segundo plano (su log va a un fichero temporal, que muestra si falla), y mientras tanto ejecuta `pnpm verify`: la lista de verificación de `AGENTS.md` menos el build (lint, formato, tipos, i18n y tests, a la vez). Si `verify` falla, para el build y no publica ni despliega nada. Bajo WSL la ejecuta el `pnpm` de Windows, el que instaló `node_modules`. La salta con `DEPLOY_SKIP_VERIFY=1`, o si ya pasó sobre este mismo árbol, con lo no confirmado incluido (al repetir un despliegue que falló en el VPS, o tras un `pnpm verify` a mano; el hash del árbol se lo pide a `node scripts/verify.mjs --tree-hash`, el mismo que `verify` deja al pasar); `DEPLOY_REVERIFY=1` la repite igualmente. `DEPLOY_SKIP_BUILD=1` no la salta. Build y verify comparten la CPU: si un test falla solo con la máquina cargada, `DEPLOY_BUILD_AFTER_VERIFY=1` construye después, como antes. Mientras `verify` corre, el build solo guarda la imagen en el Docker local: con el almacén de imágenes de containerd (el de Docker Desktop por defecto) sin desempaquetarla (`--output type=image,unpack=false`, entre 2 y 6 s menos que `--load`) si además el builder activo de buildx usa el driver `docker` (el de Docker Desktop); con el almacén clásico, o con un builder `docker-container` o remoto, que guardaría la imagen en su propio almacén y no en el Docker local, la carga como antes. Las dos imágenes base van fijadas por digest en el `Dockerfile` (la etiqueta, en un comentario), así que ningún build pregunta al registro por una etiqueta; para pasar a otro Node o a otra Debian se cambia el digest (`docker buildx imagetools inspect <etiqueta>`, su primer `Digest:`). Mientras construye, pregunta al registro a qué digest apunta hoy cada etiqueta fijada y, si ya no es el del `Dockerfile` (una versión de seguridad de Node o de la Debian de distroless), lo avisa con un `WARNING` al acabar el build: es el momento de mover el digest. Nunca para el despliegue por ello, y no dice nada si el registro no contestó a tiempo.
+4. Con las dos cosas bien, publica la imagen en GHCR, las dos etiquetas (el commit y `latest`). Si `verify` ya había pasado o se salta (`DEPLOY_SKIP_VERIFY=1`, `DEPLOY_BUILD_AFTER_VERIFY=1`), no hay nada que esperar: el propio build la publica (`buildx --push`), las dos etiquetas en una sola operación.
 5. Por SSH, en `COMPOSE_DIR`:
    1. Crea `asambleas/data/exports` y `asambleas/data/uploads` si faltan, como el usuario de despliegue, y se para si no son del uid 1000, el de la app: no podría escribir los PDFs.
    2. Comprueba que `postgresql` está en marcha y sano. Si estuviera parado lo arranca, pero nunca lo recrea: lo comparten todos los proyectos.
@@ -211,7 +213,7 @@ Con la primera imagen publicada, el paquete `ghcr.io/creup-dev/asambleas` aparec
    6. Vuelca la base de datos `asambleas` con `pg_dump -Fc` en `backups/db/asambleas-predeploy-<fecha y hora UTC>.dump` y borra los volcados `asambleas-predeploy-*` más viejos que los 10 últimos (`DEPLOY_DUMP_RETENTION`), y los `.dump.partial` que haya dejado un volcado interrumpido; no toca los demás ficheros de `backups/db`. Si el volcado falla o queda vacío, se detiene sin migrar nada.
    7. Aplica las migraciones en un contenedor efímero (`/app/ops/migrate.mjs`, con un advisory lock). Si una falla, se detiene y sigue la imagen anterior.
    8. Solo con `--seed`, ejecuta el seed de roles y permisos (`/app/ops/seed.mjs`). Vuelve a dar todos los permisos por defecto, también los que se hayan quitado a mano en Administración, y deja `rbac.seed` en el registro de auditoría. Hace falta en el primer despliegue y cuando el código añade una clave de permiso o un rol de sistema. Nunca carga datos de demo.
-   9. Recrea solo `asambleas-app` y espera hasta 120 s a que esté `healthy`. Si no lo está, muestra los últimos logs, el volcado previo y cómo volver: `scripts/rollback.sh` si no se aplicó ninguna migración; si se aplicó alguna, `scripts/rollback.sh` se negaría, así que dice cuántas y que hay que restaurar antes ese volcado (sección «Restaurar») o usar `--force`.
+   9. Recrea solo `asambleas-app` y espera hasta 120 s a que esté `healthy`, con `docker compose up -d --no-deps --wait --wait-timeout 120 asambleas-app`: vuelve en cuanto pasa la comprobación de salud, que mientras arranca se repite cada segundo (`--start-interval=1s` en el `HEALTHCHECK`). Si el Compose del VPS no tiene `--wait-timeout` (anterior a la 2.17), lo sabe antes de volcar y migrar (lo dice al principio) y consulta el estado cada 3 s, como antes. Si no queda sana, o el contenedor ni siquiera se crea, muestra los últimos logs, el volcado previo y cómo volver: `scripts/rollback.sh` si no se aplicó ninguna migración; si se aplicó alguna, `scripts/rollback.sh` se negaría, así que dice cuántas y que hay que restaurar antes ese volcado (sección «Restaurar») o usar `--force`.
    10. Ya sana, guarda `ASAMBLEAS_IMAGE` en el `.env` raíz, para que un `up -d` posterior no vuelva a un `latest` viejo.
    11. Comprueba y recarga nginx, y borra las imágenes viejas del proyecto. Conserva la nueva, la del rollback y hasta `DEPLOY_IMAGE_RETENTION` (2 por defecto).
 6. Si el lado remoto no llega al final, el script termina con error aunque la conexión no lo diga.
@@ -220,6 +222,51 @@ Con la primera imagen publicada, el paquete `ghcr.io/creup-dev/asambleas` aparec
 Para volver a desplegar una imagen ya publicada sin compilar: `DEPLOY_SKIP_BUILD=1 DEPLOY_SKIP_VERIFY=1 IMAGE=ghcr.io/creup-dev/asambleas:<etiqueta> bash ./scripts/deploy.sh`. Sin `DEPLOY_SKIP_VERIFY=1` verifica el árbol local, aunque no sea el de esa imagen.
 
 Recrear el contenedor corta el servicio unos segundos; mientras tanto nginx muestra la página de actualización. Evita desplegar durante una sesión de asamblea: por eso `scripts/deploy.sh` pregunta antes, y el VPS lo vuelve a comprobar antes de migrar.
+
+### Endurecimiento del contenedor
+
+El compose del servicio (`docker-compose.production.example.yml`) arranca la app con:
+
+- `read_only: true`: el sistema de ficheros de la imagen es de solo lectura. La app solo escribe en los dos volúmenes (`data/exports` y `data/uploads`) y en `/tmp`.
+- `tmpfs: /tmp` de 64 MB (`size=64m,mode=1777`). Cuenta dentro del límite de memoria del contenedor (640M), por eso es pequeño. Hoy apenas se usa: sharp no vuelca nada a disco ni con la imagen más grande que se admite (64 Mpx), y los procesos de PDF, DOCX y SVG no escriben ficheros.
+- `cap_drop: [ALL]`: ninguna capacidad de Linux. La app escucha en el 3000 como uid 1000, y sus procesos de render y de conversión solo suben su propio `oom_score_adj` y bajan su prioridad, que no necesitan ninguna.
+- `security_opt: [no-new-privileges:true]`.
+- `deploy.resources.limits.pids: 512` (procesos e hilos). Con un PDF, un DOCX, un SVG y sharp a la vez se midieron 53. Va junto a los demás límites porque Compose rechaza `pids_limit` cuando hay `deploy.resources.limits`.
+
+Las migraciones y el seed (`docker compose run`) lo heredan. Se probó en local el 2026-12-08 con la imagen y exactamente este bloque: las migraciones se aplican, la app arranca y responde `/api/health`, renderiza un PDF, convierte un DOCX, dibuja un SVG y pasa por sharp una imagen de 64 Mpx, todo sin ningún `EROFS` ni `EPERM`; los procesos hijos quedan con `oom_score_adj` 1000 y su prioridad baja; y `docker diff` de la misma prueba sin endurecer no muestra ninguna escritura fuera de los volúmenes y `/tmp`. El seed no se probó aparte: solo habla con la base de datos, como las migraciones.
+
+`scripts/deploy.sh` no copia el compose del servicio: el del VPS se actualiza a mano, añadiendo lo que falte sin tocar lo demás. Antes del siguiente despliegue, guarda el que hay:
+
+```bash
+cp ~/asambleas/docker-compose.yml ~/asambleas/docker-compose.yml.bak
+```
+
+En `~/asambleas/docker-compose.yml`, dentro de `asambleas-app` (al nivel de `volumes:`), añade:
+
+```yaml
+read_only: true
+tmpfs:
+  - /tmp:size=64m,mode=1777
+cap_drop:
+  - ALL
+security_opt:
+  - no-new-privileges:true
+```
+
+y, en `deploy.resources.limits`, junto a `cpus` y `memory`:
+
+```yaml
+pids: 512
+```
+
+Comprueba qué cambió y que el conjunto es válido, y vuelve a la copia si no lo es:
+
+```bash
+diff ~/asambleas/docker-compose.yml.bak ~/asambleas/docker-compose.yml
+cd ~ && docker compose config --quiet
+```
+
+El despliegue siguiente recrea la app con él. Después, `docker inspect asambleas-app --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.PidsLimit}}'` debe decir `true [ALL] 512`. `scripts/deploy.sh` lo comprueba él mismo cuando la app ya está sana: si falta algo (solo lectura, `ALL` en `cap_drop`, un límite de procesos o `no-new-privileges`), lo avisa con un `WARNING` que remite a esta sección, sin deshacer el despliegue. Si una versión futura escribe fuera de esos sitios, los logs dirán `EROFS` (read-only file system): se arregla en el código (`AGENTS.md`), no quitando `read_only`.
 
 ### Rollback
 
@@ -333,11 +380,11 @@ Puesta en marcha (una vez):
 
    y recrea el contenedor (`cd ~ && docker compose up -d --no-deps asambleas-app`). El contenedor necesita salir por HTTPS a `oauth2.googleapis.com` y `www.googleapis.com`.
 
-6. Vincula cada asamblea con su carpeta de la unidad (`PUT /api/assemblies/<asamblea>/drive` con el enlace de la carpeta; la pantalla llega en una fase posterior). Antes de la primera copia de una asamblea que ya tiene cosas subidas a mano, mira lo que haría con `GET …/drive/preview`.
+6. Vincula cada asamblea con su carpeta de la unidad en «Ajustes › Copia en Drive» de la asamblea: «Crear la carpeta» la hace la plataforma dentro de la carpeta de su tipo («01. AGO», «02. AGE», «03. AGET», que ya deben existir; usa la de la asamblea si ya está), o se pega el enlace de una carpeta que ya existe. El formulario de alta de una asamblea ofrece lo mismo. Antes de la primera copia de una asamblea que ya tiene cosas subidas a mano, mira lo que haría en «Más › Ver qué cambiaría». Sin la pantalla, la API hace lo mismo: `POST /api/assemblies/<asamblea>/drive/folder` (crear la carpeta), `PUT …/drive` (con el enlace) y `GET …/drive/preview`.
 
 El refresh token sirve mientras la cuenta exista y nadie lo revoque: deja de valer si se revoca el acceso de la aplicación en la cuenta, si se borra el cliente o, según las políticas del dominio, al cambiar la contraseña. Entonces cada copia falla con `unauthorized`: el estado de la asamblea muestra el error y los logs `drive.sync`; repite el paso 4 y cambia la variable.
 
-La versión que trae la copia añade la migración 0065 (`drive_assemblies` y `drive_folders`), que va después de la 0064 de los idiomas. Solo crea tablas: la versión anterior sigue funcionando sobre ellas. No añade permisos (usa `assembly:manage`). Desvincular una asamblea, o quitar las variables, para la copia; lo que ya está en Drive se queda.
+La versión que trae la copia añade la migración 0065 (`drive_assemblies` y `drive_folders`), que va después de la 0064 de los idiomas. Las versiones siguientes añaden la 0066 (la tabla `drive_items`, lo que la copia acaba de escribir), la 0067 (`root_folder_name` y `failing_since` en `drive_assemblies`; rellena `failing_since` con `last_attempt_at` en las copias que ya fallaban, de lo que «Avisos» cuenta la hora), la 0068 (una carpeta solo puede estar vinculada a una asamblea: restricción única de `root_folder_id`, que falla si dos asambleas comparten carpeta; desvincula una antes de desplegar), y la 0071 (`drive_written_roots`, en qué carpetas escribió ya la copia; párrafo siguiente). Todas solo añaden: la versión anterior sigue funcionando sobre ellas, así que `scripts/rollback.sh`, que se niega a volver a una imagen que no conoce todas las migraciones aplicadas, vuelve con `--force` sin restaurar nada. Una versión anterior a la 0067 no conoce `failing_since`: si una copia que fallaba sincroniza bien con ella, la columna se queda con la hora de entonces, y al volver a esta versión el siguiente fallo de esa copia se avisa enseguida («Avisos» y la línea del resumen) en vez de a la hora. No añaden permisos: la pantalla «Copia en Drive» y todo `…/drive` piden `assembly:manage`, y `GET /api/drive`, que dice si el servidor tiene la cuenta de Drive, pide `assembly:create`; el formulario de alta ofrece la carpeta solo a quien tiene los dos. Desvincular una asamblea («Más › Dejar de copiar»), o quitar las variables, para la copia; lo que ya está en Drive se queda.
 
 La versión que registra en qué carpetas ha escrito la copia añade la migración 0071 (la tabla `drive_written_roots`, que se rellena en la misma migración con cada vinculación por la que ya pasó una sincronización, `last_attempt_at`). Solo añade: la versión anterior no mira la tabla y sigue funcionando sobre ella, así que `scripts/rollback.sh --force` vuelve sin restaurar nada, y tras volver sus sincronizaciones siguen contando porque ponen `last_attempt_at`, que esta versión también lee; al arrancar, esta versión vuelve a rellenar la tabla con las vinculaciones que la anterior sincronizó entretanto (mientras el despliegue aplica las migraciones o tras un rollback). Mientras sirve la versión anterior, los dos huecos siguen abiertos. Con ella, una asamblea que vuelve a borrador retira su copia aunque se haya dejado de copiar y vinculado otra vez la misma carpeta antes de la retirada, y no se puede eliminar mientras su primera copia aún está subiendo. No añade permisos, variables ni seed.
 
@@ -407,7 +454,7 @@ bash ./scripts/clone-prod-db.sh --skip-migrate  # sin pnpm db:migrate al final
 2. Por SSH, vuelca la base `asambleas` de producción con `pg_dump -Fc` dentro de su contenedor (`backups/prod-<fecha>.dump`) y empaqueta `asambleas/data/uploads` (`backups/prod-uploads-<fecha>.tar.gz`). Si alguno sale vacío, se para sin tocar nada.
 3. Recrea vacía la base local (`DROP DATABASE … WITH (FORCE)`, que corta las conexiones del servidor de desarrollo) y restaura en ella el volcado, sin dueños ni permisos de producción. Nunca restaura con `--clean` sobre la vieja: las tablas de migraciones aún no desplegadas se quedarían y `pnpm db:migrate` fallaría al crearlas.
 4. Sustituye los ficheros subidos en local (`UPLOAD_STORAGE_DIR`, o `private/uploads/documents`).
-5. Borra todas las sesiones (son las de producción) y aplica las migraciones aún no desplegadas. Hay que volver a iniciar sesión.
+5. Borra todas las sesiones (son las de producción) y vacía las tablas `drive_*` (las vinculaciones con la unidad compartida y los identificadores de lo que copió producción), y después aplica las migraciones aún no desplegadas. Hay que volver a iniciar sesión, y en local ninguna asamblea queda vinculada a Drive: aunque el `.env` local tuviera las variables `NUXT_DRIVE_*`, el servidor de desarrollo no escribiría en la unidad real hasta que alguien vincule una carpeta.
 
 Usa las mismas variables del `.env` local que `scripts/deploy.sh` (`VPS_HOST`, `COMPOSE_DIR`, `REMOTE_DIR`, `COMPOSE_POSTGRES_SERVICE`, `DEPLOY_DB_NAME`, `DEPLOY_DB_USER`) y, para el lado local, `POSTGRES_USER` y `POSTGRES_DB`. Ninguna contraseña: los volcados y la restauración corren dentro de sus contenedores. La cola de pg-boss viaja con la base, así que el servidor de desarrollo puede retomar trabajos pendientes de producción, como exportaciones.
 
@@ -451,7 +498,7 @@ ORDER BY createdon DESC
 LIMIT 7;
 ```
 
-- Corre en su propia instancia de `pg-boss`, que abre hasta 2 conexiones más con PostgreSQL.
+- Corre en la instancia de `pg-boss` de la app, la de las exportaciones: no abre conexiones propias.
 - Si falla (la Intranet no responde), reintenta dos veces cada 15 minutos. Si el servidor estaba parado a las 05:00, la hace una vez al arrancar.
 - Nunca desactiva muchos miembros de golpe: si la Intranet devolviera una lista incompleta, deja `members.sync_blocked` en Actividad y un aviso `members.schedule` en los logs. Revisar la Intranet y, si la baja es real, sincronizar a mano desde Miembros, que pide confirmación.
 
@@ -489,10 +536,11 @@ Cuentas sin acceso: una cuenta borrada en la Intranet pierde el acceso la próxi
 
 | Síntoma                                                         | Revisión                                                                                                                                                                                                                                                                                                                             |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `scripts/deploy.sh` falla en el push                            | `docker login ghcr.io` en tu máquina, o `GHCR_USERNAME` y `GHCR_TOKEN` con `write:packages`                                                                                                                                                                                                                                          |
+| `scripts/deploy.sh` falla en el push                            | `docker login ghcr.io` en tu máquina, o `GHCR_USERNAME` y `GHCR_TOKEN` con `write:packages`. Con verify ya pasado, publica el propio build: el error sale en su log                                                                                                                                                                  |
 | `scripts/deploy.sh` falla en el pull del VPS                    | El token del `docker login` del VPS no puede leer `ghcr.io/creup-dev/asambleas`: darle acceso al paquete                                                                                                                                                                                                                             |
 | `scripts/deploy.sh` falla en las migraciones                    | `DATABASE_URL` en `asambleas/.env` (host `postgresql`, rol y base `asambleas`). Un lock atascado: `SELECT pid FROM pg_locks WHERE locktype = 'advisory';` y `pg_terminate_backend(pid)`                                                                                                                                              |
 | `scripts/deploy.sh` se para: "belongs to uid"                   | `sudo chown -R 1000:1000 ~/asambleas/data`: la app corre con el uid 1000 y no podría escribir los PDFs                                                                                                                                                                                                                               |
+| `EROFS` (read-only file system) en los logs                     | Algo escribe fuera de `data/exports`, `data/uploads` y `/tmp`: sección «Endurecimiento del contenedor»                                                                                                                                                                                                                               |
 | `scripts/deploy.sh` se para: "uncommitted changes"              | Confirma los cambios o, si de verdad hay que desplegarlos así, `--allow-dirty`                                                                                                                                                                                                                                                       |
 | `scripts/deploy.sh` se para en "Verify"                         | Lo que falle de `pnpm verify`: arréglalo antes de desplegar. Solo en una emergencia, `DEPLOY_SKIP_VERIFY=1`                                                                                                                                                                                                                          |
 | `scripts/deploy.sh` se para: "pg_dump of asambleas failed"      | Espacio en disco (`df -h ~`) y que `backups/db` sea del usuario de despliegue. No se ha migrado nada                                                                                                                                                                                                                                 |

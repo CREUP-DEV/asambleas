@@ -27,18 +27,19 @@ jobs:
       # One step at a time: side by side, the heavier tests (Word import
       # limits, room images, exports) can time out on a small runner.
       VERIFY_SERIAL: "1"
-      # vue-tsc -b runs out of Node 22's default heap (about 2 GB on Linux),
-      # with or without tsconfig.scripts.json; a public repository's runner
-      # has 16 GB.
+      # The type check sets its own 6 GB heap (package.json `typecheck:tsc`:
+      # `vue-tsc -b` keeps the five projects' files in one process, some
+      # 4.6 GB); this gives the other steps the heap they always ran with
+      # instead of Node's default. A public repository's runner has 16 GB.
       NODE_OPTIONS: --max-old-space-size=6144
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - uses: actions/checkout@v4
 
-      # The production image's Node (Dockerfile, node:22; package.json engines).
+      # The production image's Node (Dockerfile, node:24; package.json engines).
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       # pnpm at package.json's packageManager version, as the Dockerfile does.
       - run: corepack enable
@@ -56,5 +57,28 @@ jobs:
       - run: cp .env.example .env
 
       - run: pnpm install --frozen-lockfile
+
+      # ESLint's content cache and the type check's incremental build info
+      # (nuxt.config.ts `typescript`, tsconfig.scripts.json), both under
+      # node_modules/.cache, restored after the install so pnpm never sees
+      # them. A cache entry is never overwritten, so each run saves its own
+      # (github.sha) and the next restores the newest one with the same key
+      # prefix. Both judge by content, not by the checkout's fresh mtimes.
+      # The type check's prefix stops at the lockfile: another vue-tsc or
+      # TypeScript starts cold (verify.mjs also drops build info whose
+      # checker.stamp names another version).
+      - name: Cache ESLint's results
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.mjs') }}-${{ github.sha }}
+          restore-keys: eslint-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.mjs') }}-
+
+      - name: Cache the type check's build info
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/tsc
+          key: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - run: pnpm verify

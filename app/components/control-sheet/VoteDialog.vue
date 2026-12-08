@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ASSEMBLY_TYPES } from "~~/shared/constants/assemblyTypes";
-import {
-  VOTE_METHODS,
-  type Majority,
-  type VoteMethod,
+import type {
+  DocumentKind,
+  Majority,
+  VoteMethod,
 } from "~~/shared/constants/domain";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import type { VoteInput } from "~~/shared/types/api";
 import {
   isSessionFinalVoteReady,
@@ -32,6 +32,8 @@ const props = defineProps<{
    * leaves it out, since approving by assent is its own action.
    */
   withAssent?: boolean;
+  /** The kind of the document a final vote is on: minutes start on assent. */
+  documentKind?: DocumentKind | null;
   /**
    * Where the focus goes as the dialog closes, when the button that opened
    * it is gone (a recorded vote replaces it); null leaves it to the
@@ -53,19 +55,27 @@ const content = {
   },
 };
 
-const vote = ref<VoteInput>(sessionEmptyVote(props.majority));
-watch(open, (value) => {
-  if (value) vote.value = sessionEmptyVote(props.majority);
-});
-
 /** Show of hands, registered and secret (and assent); the portal in AGETs. */
 const methods = computed<VoteMethod[]>(() =>
-  VOTE_METHODS.filter(
-    (method) =>
-      (method !== "portal" || props.context.type === ASSEMBLY_TYPES.AGET) &&
-      (method !== "assent" || props.withAssent),
-  ),
+  voteMethodsFor(props.context.type, { assent: props.withAssent }),
 );
+
+/**
+ * A blank form on the usual method (ENM-12): assent for the final vote of
+ * minutes, the portal in an AGET, else a show of hands.
+ */
+const emptyVote = () =>
+  sessionEmptyVote(
+    props.majority,
+    null,
+    defaultVoteMethod(props.context.type, methods.value, {
+      documentKind: props.documentKind,
+    }),
+  );
+const vote = ref<VoteInput>(emptyVote());
+watch(open, (value) => {
+  if (value) vote.value = emptyVote();
+});
 const outcome = computed(() =>
   sessionVoteOutcome(
     vote.value,

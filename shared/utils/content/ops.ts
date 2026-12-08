@@ -11,6 +11,7 @@ import {
   sameBlockFormat,
   sameMarksOver,
 } from "./format";
+import { matchesNotAfter } from "./notAfter";
 import type { ListedErrorReason } from "../../constants/errorReasons";
 
 /** A problem of one op (`index`, or -1 for the whole list). */
@@ -276,6 +277,9 @@ export function positionKey(ops: AmendmentOp[], base: Block[]): number {
   return best;
 }
 
+/** A letter, a digit or `_` right before a global replacement's term. */
+const WORD_BEFORE = /[\p{L}\p{N}_]$/u;
+
 /**
  * Builds the replace operations of a global term replacement ("y en lo
  * sucesivo"). Matches whole words, case-sensitively.
@@ -287,14 +291,13 @@ export function globalReplaceOps(
 ): ReplaceOp[] {
   if (!find) return [];
   const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`,
-    "gu",
-  );
+  // The word before is checked by matchesNotAfter, not a lookbehind, which
+  // Safari before 16.4 cannot parse.
+  const pattern = new RegExp(`${escaped}(?![\\p{L}\\p{N}_])`, "gu");
   const ops: ReplaceOp[] = [];
   for (const block of base) {
-    for (const match of block.text.matchAll(pattern)) {
-      const from = match.index ?? 0;
+    for (const match of matchesNotAfter(block.text, pattern, WORD_BEFORE)) {
+      const from = match.index;
       ops.push({
         op: "replace",
         blockId: block.id,

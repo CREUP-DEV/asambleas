@@ -12,7 +12,7 @@ import type {
   PublishAmendmentsBody,
   ValidateAmendmentsBody,
 } from "~~/shared/types/api";
-import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/document";
+import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/constants/document";
 import { alwaysPublishedOnValidation } from "~~/shared/utils/positions";
 import { transactionalProgressOf } from "~/composables/amendment/transactional";
 import { useTransactionalProgressText } from "~/composables/amendment/useTransactionalProgressText";

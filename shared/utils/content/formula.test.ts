@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import type { Block, ConsolidatedBlock } from "../../types/content";
 import { blocksSchema } from "../schemas/content";
 import { blocksToEditor, editorToBlocks } from "./editor";
-import { formulaRuns, isSafeMathMl, renderFormula } from "./formula";
+import {
+  formulaRuns,
+  isSafeMathMl,
+  loadFormulaEngine,
+  renderFormula,
+} from "./formula";
 import { renderAnnotated, renderBlocks, renderInline } from "./render";
+
+// Temml loads on demand (formula.ts); these tests read formulas drawn.
+beforeAll(() => loadFormulaEngine());
 
 const formulaBlock: Block = {
   id: "form1",

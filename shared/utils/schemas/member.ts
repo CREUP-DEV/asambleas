@@ -1,9 +1,15 @@
 import { z } from "zod/v4";
+import {
+  MEMBER_ACRONYM_MAX_LENGTH,
+  MEMBER_NAME_MAX_LENGTH,
+  MEMBER_DETAIL_MAX_LENGTH,
+  MEMBER_ACRONYM_PATTERN,
+  MEMBER_LIST_FOR_AMENDMENT,
+  ROSTER_MEMBER_KINDS,
+  INTRANET_ID_MAX,
+} from "../../constants/member";
 import { MEMBER_KINDS } from "../../constants/domain";
-import type {
-  MemberSyncConfirmedKind,
-  RosterMemberKind,
-} from "../../types/api";
+import type { MemberSyncConfirmedKind } from "../../types/api";
 import { normalizeText } from "./content";
 import { entityIdSchema, updatedAtSchema } from "./primitives";
 
@@ -12,13 +18,6 @@ import { entityIdSchema, updatedAtSchema } from "./primitives";
  * is no body type in shared/types/api.ts for these, so the inferred types
  * below are the contract.
  */
-
-export const MEMBER_ACRONYM_MAX_LENGTH = 20;
-export const MEMBER_NAME_MAX_LENGTH = 200;
-export const MEMBER_DETAIL_MAX_LENGTH = 200;
-
-/** Letters, digits and a few separators: "CEUM", "VPU", "CAUB", "UC3M", "DA-UPM". */
-export const MEMBER_ACRONYM_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} .&'/-]*$/u;
 
 const cleanLine = (value: string) =>
   normalizeText(value).replace(/\s+/g, " ").trim();
@@ -64,12 +63,6 @@ export const memberUpdateBodySchema = z.object({
   updatedAt: updatedAtSchema,
 });
 
-/**
- * `for=amendment`: the list an amendment or transactional composer offers
- * as authors, with the real executive areas (MEMBER_LIST_FOR_AMENDMENT).
- */
-export const MEMBER_LIST_FOR_AMENDMENT = "amendment";
-
 export const memberListQuerySchema = z.object({
   all: z
     .enum(["1", "0", "true", "false"])
@@ -88,13 +81,6 @@ export type MemberUpdateBody = z.input<typeof memberUpdateBodySchema>;
 export const userMemberLinkBodySchema = z.object({
   memberId: entityIdSchema.nullable(),
 });
-
-/** The member kinds the intranet roster lists (RosterMemberKind). */
-export const ROSTER_MEMBER_KINDS = [
-  "asociado",
-  "sectorial",
-  "executive",
-] as const satisfies readonly RosterMemberKind[];
 
 /** Largest count a confirmation may carry: more members than any roster has. */
 const CONFIRMED_COUNT_MAX = 10_000;
@@ -140,9 +126,6 @@ export const memberSyncBodySchema = z
       };
     },
   );
-
-/** Largest Intranet id the platform stores (Postgres `integer`). */
-export const INTRANET_ID_MAX = 2_147_483_647;
 
 /**
  * An Intranet account id (`users.id`), as the role lookup and the roster

@@ -37,9 +37,12 @@ import {
   type TableGroup,
 } from "../../../shared/utils/content/tables";
 import { PAGE_WIDTH, TEMPLATE_MARGINS } from "./brand";
-import { isSafeHref } from "../../../shared/utils/content/render";
-import { formulaRuns } from "../../../shared/utils/content/formula";
-import { formulaSvg } from "./formulaSvg";
+import { isSafeHref } from "../../../shared/utils/content/safeHref";
+import {
+  FORMULA_MAX_LENGTH,
+  formulaRuns,
+} from "../../../shared/utils/content/formula";
+import { PDF_FORMULA_KEY, type FormulaSpec } from "./formulaSvg";
 import { constantLayout, pdfFunction } from "./pdfSerial";
 import { PAGE_TAG_PREFIX, type PageTag } from "./pageMap";
 
@@ -236,8 +239,17 @@ function tagNode<T extends Content>(
   if (ctx.tableRow) tag.cell = 1;
   if (ctx.tableRow === "header") tag.header = 1;
   leaf.pageTag = tag;
-  if ("text" in leaf && !leaf.id && ctx.tableRow !== "header") {
-    leaf.id = `${PAGE_TAG_PREFIX}${item.blockId}`;
+  // A formula's placeholder (formulaNode) keeps the tag beside it; the id
+  // goes on the text it prints when it cannot be drawn, never on the SVG.
+  const spec = leaf[PDF_FORMULA_KEY] as FormulaSpec | undefined;
+  const text = (spec ? spec.fallback : leaf) as Record<string, unknown>;
+  if (
+    typeof text === "object" &&
+    "text" in text &&
+    !text.id &&
+    ctx.tableRow !== "header"
+  ) {
+    text.id = `${PAGE_TAG_PREFIX}${item.blockId}`;
   }
   return node;
 }
@@ -506,6 +518,49 @@ function plainText(inlines: Inline[]): string {
     .trim();
 }
 
+/**
+ * What a heading's index line prints (`tocText`, pdfToc.ts): its plain
+ * text, without the link numbers, amendment codes and notes the heading
+ * carries, nor its colours and links; the subscripts and superscripts of a
+ * formula in it stay raised. Inlines only when one does, else a string.
+ */
+function tocText(inlines: Inline[]): string | Inline[] {
+  const kept = inlines.filter(
+    (inline) =>
+      inline.style !== "formatNote" &&
+      inline.style !== "amendmentRef" &&
+      !(inline.sup && /^\[\d+\]$/.test(inline.text)),
+  );
+  if (!kept.some((inline) => inline.sub || inline.sup)) {
+    return plainText(inlines);
+  }
+  const pieces: Inline[] = [];
+  for (const inline of kept) {
+    let text = inline.text.replace(/\s+/g, " ");
+    const previous = pieces[pieces.length - 1];
+    if ((!previous || previous.text.endsWith(" ")) && text.startsWith(" ")) {
+      text = text.slice(1);
+    }
+    if (!text) continue;
+    if (
+      previous &&
+      Boolean(previous.sub) === Boolean(inline.sub) &&
+      Boolean(previous.sup) === Boolean(inline.sup)
+    ) {
+      previous.text += text;
+      continue;
+    }
+    pieces.push({
+      text,
+      ...(inline.sub ? { sub: true } : {}),
+      ...(inline.sup ? { sup: true } : {}),
+    });
+  }
+  const last = pieces[pieces.length - 1];
+  if (last) last.text = last.text.trimEnd();
+  return pieces.filter((piece) => piece.text.length > 0);
+}
+
 /** Colours that would vanish on the burgundy bar, made light. */
 function onBurgundy(inline: Inline): Inline {
   const light = { ...inline };
@@ -561,8 +616,9 @@ function headingNode(item: Item, ctx: PdfContentContext): Content {
   // The index (user's decisions of 2026-11-26): levels 1 to 3 and the
   // annexes, as CREUP's templates list them: level 1 and annexes in
   // burgundy and bold, level 2 in bold, level 3 plain, each further in. The
-  // line reads the heading's own text in its own style: on the bar the
-  // white is the bar's style, not the text's.
+  // line reads the heading's plain text (`tocText`, pdfToc.ts) in its own
+  // style: never the colours, links, link numbers or notes of the
+  // heading's inlines, which pdfmake would copy into it.
   if (
     ctx.tocId &&
     item.countable &&
@@ -579,6 +635,7 @@ function headingNode(item: Item, ctx: PdfContentContext): Content {
     const indent = annex ? 0 : (level - 1) * 18;
     Object.assign(text, {
       tocItem: ctx.tocId,
+      tocText: tocText(item.inlines),
       tocStyle: { fontSize: 11, lineHeight: 1.15, ...look },
       tocNumberStyle: { fontSize: 11, ...look },
       tocMargin: [indent, top ? 4 : 1, 0, 1],
@@ -677,28 +734,31 @@ function imageNode(item: Item, ctx: PdfContentContext): Content {
 }
 
 /**
- * A formula block: drawn (formulaSvg), centred, no wider than the text; one
- * that cannot be drawn prints as text (formulaRuns). A change inside it
- * prints its source with the change marked above how it reads now.
+ * A formula block: drawn by the render process from a placeholder
+ * (formulaSvg.ts, `PDF_FORMULA_KEY`), centred, no wider than the text; one
+ * that cannot be drawn prints as text (formulaRuns), the placeholder's
+ * fallback. A change inside it prints its source with the change marked
+ * above how it reads now.
  */
 function formulaNode(item: Item): Content {
   const source = item.formula?.source ?? plainText(item.inlines);
-  const drawn = formulaSvg(source);
   const faded = item.countable ? {} : { opacity: 0.35 };
-  const formula: Content = drawn
-    ? {
-        svg: drawn.svg,
-        width: Math.min(TABLE_WIDTH, drawn.width),
-        alignment: "center",
-        margin: [0, 6, 0, 10],
-        ...faded,
-      }
-    : {
-        text: formulaInlines(source, true),
-        style: "paragraph",
-        alignment: "center",
-        ...faded,
-      };
+  const asText: Content = {
+    text: formulaInlines(source, true),
+    style: "paragraph",
+    alignment: "center",
+    ...faded,
+  };
+  const spec: FormulaSpec = {
+    source,
+    maxWidth: TABLE_WIDTH,
+    faded: !item.countable,
+    fallback: asText,
+  };
+  const formula: Content =
+    source.trim() && source.length <= FORMULA_MAX_LENGTH
+      ? ({ [PDF_FORMULA_KEY]: spec } as unknown as Content)
+      : asText;
   if (!item.formula?.changed) return formula;
   return {
     stack: [{ text: emptySafe(item.inlines), style: "paragraph" }, formula],

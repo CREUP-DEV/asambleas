@@ -99,8 +99,11 @@ export default defineEventHandler(async (event) => {
   if (channels.has("amendments")) {
     unsubscribes.push(
       subscribeToAmendmentPushes(assembly.id, actor, (amendments) => {
-        // Each stream's own answer: serialized once, for it.
-        push({ event: "amendments", data: JSON.stringify(amendments) });
+        // Each stream's own answer: serialized once, for it. Its length
+        // goes to the slow push's log (amendmentsPush.ts).
+        const data = JSON.stringify(amendments);
+        push({ event: "amendments", data });
+        return data.length;
       }),
     );
   }

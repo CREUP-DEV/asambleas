@@ -12,7 +12,7 @@ import {
   seatingStatusForIntranet,
 } from "~~/shared/utils/seating/groups";
 import type { IntranetAttendeesResponse } from "~~/shared/utils/schemas/seating";
-import { SEATING_LIMITS } from "~~/shared/utils/schemas/seating";
+import { SEATING_LIMITS } from "~~/shared/constants/seating";
 import type { SeatingImageKind } from "./intranet";
 
 /**

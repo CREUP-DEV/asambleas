@@ -4,6 +4,11 @@
 @import "@fontsource/opendyslexic/700.css";
 @import "@fontsource/opendyslexic/400-italic.css";
 @import "@fontsource/opendyslexic/700-italic.css";
+/* Latin and Latin Extended (each file carries both, by unicode-range). */
+@import "@fontsource/atkinson-hyperlegible/400.css";
+@import "@fontsource/atkinson-hyperlegible/700.css";
+@import "@fontsource/atkinson-hyperlegible/400-italic.css";
+@import "@fontsource/atkinson-hyperlegible/700-italic.css";
 
 @theme {
   --font-sans: "Raleway", sans-serif;
@@ -595,6 +600,12 @@ html {
 
   .cx-formula-error .cx-formula-source {
     border: 1px dashed var(--ui-border-accented);
+  }
+
+  /* A formula whose drawing is still loading (formula.ts): its source, dim. */
+  .cx-formula-pending,
+  .cx-formula-pending .cx-formula-source {
+    color: var(--ui-text-muted);
   }
 
   .content-editor .cx-formula-editor {

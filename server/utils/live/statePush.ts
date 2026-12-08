@@ -36,10 +36,13 @@ export function isLiveStateChange(
  * request so far. Loads of a key never overlap, so each reads the database
  * after the one before it: a state is never delivered after a newer one. A
  * failed load delivers nothing (clients then read the state themselves).
+ * A delivery that takes its time (one that yields between streams) is
+ * waited for before the next load of its key, and a request during it
+ * loads again once it ends.
  */
 export function coalescedLoader<T>(options: {
   load: (key: string) => Promise<T>;
-  deliver: (key: string, value: T) => void;
+  deliver: (key: string, value: T) => void | Promise<void>;
   onError: (key: string, error: unknown) => void;
 }): (key: string) => void {
   const flights = new Map<string, { again: boolean }>();
@@ -58,10 +61,12 @@ export function coalescedLoader<T>(options: {
         if (flight.again) continue;
         if (loaded) {
           try {
-            options.deliver(key, loaded.value);
+            await options.deliver(key, loaded.value);
           } catch (error) {
             options.onError(key, error);
           }
+          // A request came while it was delivered: load again for it.
+          if (flight.again) continue;
         }
         return;
       }

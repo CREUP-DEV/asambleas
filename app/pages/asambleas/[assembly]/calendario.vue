@@ -7,7 +7,7 @@ import {
   wholeDaysBeforeStart,
   type Milestones,
 } from "~~/shared/utils/calendar";
-import { MILESTONE_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
+import { MILESTONE_NOTE_MAX_LENGTH } from "~~/shared/constants/assembly";
 
 /**
  * Calendar editor: one date-time per milestone (Europe/Madrid), a note, the
@@ -255,7 +255,8 @@ async function save() {
     current.setAssembly(updated);
     keepFocusOffBar();
     resetForm(updated);
-    announcement.value = t("calendar.saved");
+    // The toast says it: the live region carries only what none says.
+    announcement.value = "";
     toast.add({
       title: t("calendar.saved"),
       color: "success",

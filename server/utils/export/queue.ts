@@ -5,7 +5,7 @@ import {
   EXPORT_LOCALES,
   EXPORT_VARIANTS,
   type ExportVariant,
-} from "../../../shared/utils/schemas/export";
+} from "../../../shared/constants/export";
 
 let boss: PgBoss | null = null;
 let starting: Promise<PgBoss> | null = null;
@@ -52,12 +52,47 @@ export const EXPORT_RETRY_LIMIT = 2;
 export const EXPORT_QUEUE_BOOT_ATTEMPTS = 20;
 
 /**
- * Connections of the instance's own pool. Besides the exports it runs the
- * package, the pages of a text, the account and room photos and the images'
- * clean-up, each worker one job at a time; the shared cluster's budget is
- * small (DEPLOYMENT.md).
+ * Connections of the instance's own pool. It is the app's only pg-boss
+ * instance: besides the exports it runs the package, the pages of a text,
+ * the account and room photos, the images' clean-up, the Drive copy, the
+ * Intranet's daily jobs and the daily email summaries, each worker one job
+ * at a time; the shared cluster's budget is small (DEPLOYMENT.md). LISTEN
+ * holds one more (useListenNotify).
  */
 const EXPORT_QUEUE_MAX_CONNECTIONS = 3;
+
+type QueueOptions = NonNullable<Parameters<PgBoss["createQueue"]>[1]>;
+
+/**
+ * Creates a queue whose jobs someone waits for (an export, the package, the
+ * room's images, a Drive sync): its `send`, `update` and `upsert` NOTIFY the
+ * instance (useListenNotify), whose workers fetch at once instead of at
+ * their next poll. Their `work()` takes NOTIFIED_WORK_OPTIONS. createQueue
+ * leaves a queue that exists as it was, so `notify` is set on it too. The
+ * daily queues stay without `notify`, polled every 60 s.
+ */
+export async function createNotifiedQueue(
+  instance: PgBoss,
+  name: string,
+  options: QueueOptions,
+): Promise<void> {
+  await instance.createQueue(name, { ...options, notify: true });
+  await instance.updateQueue(name, { notify: true });
+}
+
+/**
+ * The poll of every worker on a queue made with createNotifiedQueue. A
+ * NOTIFY wakes each worker once, and pg-boss forgets it when the worker
+ * fetches: with its default backstop (30 s while NOTIFY is on) a worker
+ * sleeps 30 s after every job unless another NOTIFY came while it ran, so a
+ * backlog (an `insert` of a room's photos or the avatars' backfill, exports
+ * queued behind a render, the hourly check's Drive syncs) drained one job
+ * per worker every 30 s. Held at the base poll, 2 s, NOTIFY only spares the
+ * first job's wait.
+ */
+export const NOTIFIED_WORK_OPTIONS = {
+  notifyPollingIntervalSeconds: 2,
+} as const;
 
 /**
  * The started queue. Concurrent callers share one start, so a request that
@@ -84,6 +119,10 @@ async function startExportQueue(attempts: number): Promise<PgBoss> {
     connectionString: databaseUrl,
     schema: "pgboss",
     max: EXPORT_QUEUE_MAX_CONNECTIONS,
+    // A job queued on an idle queue (createNotifiedQueue) starts at once,
+    // not up to 2 s later; the workers still poll every 2 s
+    // (NOTIFIED_WORK_OPTIONS), with the listener down too.
+    useListenNotify: true,
   });
   // A failed fetch (PostgreSQL restarting) is emitted as "error": with no
   // listener the emit throws out of the worker's loop and that worker stops
@@ -93,10 +132,27 @@ async function startExportQueue(attempts: number): Promise<PgBoss> {
 
   await instance.start({ attempts });
 
+  try {
+    await createExportQueues(instance);
+  } catch (error) {
+    // Never left running untracked: its pool, LISTEN connection and timers
+    // would outlive it, and the next caller would start a second instance.
+    await instance.stop({ graceful: false }).catch(() => undefined);
+    throw error;
+  }
+
+  // The workers, before any caller gets the instance (onExportQueueStart).
+  for (const starter of starters) await runStarter(instance, starter);
+
+  boss = instance;
+  return boss;
+}
+
+async function createExportQueues(instance: PgBoss): Promise<void> {
   // pg-boss >= 10 rejects send() and work() on a queue that was never created.
   // createQueue is idempotent, so running it on every boot is safe.
   for (const name of Object.values(EXPORT_QUEUE_NAMES)) {
-    await instance.createQueue(name, {
+    await createNotifiedQueue(instance, name, {
       retryLimit: EXPORT_RETRY_LIMIT,
       retryDelay: 5,
       expireInSeconds: 3600,
@@ -106,7 +162,7 @@ async function startExportQueue(attempts: number): Promise<PgBoss> {
   // One package build per assembly, language and variant running and one
   // waiting (its singletonKey): asking again while one waits adds nothing,
   // and the waiting one builds the latest state when its turn comes.
-  await instance.createQueue(PACKAGE_QUEUE_NAME, {
+  await createNotifiedQueue(instance, PACKAGE_QUEUE_NAME, {
     policy: "stately",
     retryLimit: 1,
     retryDelay: 30,
@@ -117,18 +173,12 @@ async function startExportQueue(attempts: number): Promise<PgBoss> {
   // The pages of a text the package has not rendered (documentPages.ts):
   // one job per version and layout waiting at a time, not retried (the
   // reader asks again later).
-  await instance.createQueue(DOCUMENT_PAGES_QUEUE_NAME, {
+  await createNotifiedQueue(instance, DOCUMENT_PAGES_QUEUE_NAME, {
     policy: "stately",
     retryLimit: 0,
     expireInSeconds: 900,
     deleteAfterSeconds: 24 * 3600,
   });
-
-  // The workers, before any caller gets the instance (onExportQueueStart).
-  for (const starter of starters) await runStarter(instance, starter);
-
-  boss = instance;
-  return boss;
 }
 
 export function getExportQueueInstance(): PgBoss | null {
@@ -144,8 +194,8 @@ export function resetExportQueueForTests(): void {
 
 /**
  * How long an idle worker may go without a successful fetch before the
- * health check calls the queue stalled. Workers poll every 2 s, every 30 s
- * at most when NOTIFY wakes them.
+ * health check calls the queue stalled. Workers poll every 2 s, the daily
+ * jobs' every 60 s.
  */
 export const EXPORT_WORKER_STALL_MS = 5 * 60_000;
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { amendmentVoteMajority } from "~~/shared/constants/domain";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import type { VoteInput } from "~~/shared/types/api";
 import {
   isSessionVoteReady,
@@ -20,6 +21,11 @@ import { statusLabelKey } from "~/utils/statusColors";
  */
 const session = useSessionConsoleContext();
 const { t } = useI18n();
+
+/** Every counted method; the voting portal only in an AGET. */
+const methods = computed(() =>
+  voteMethodsFor(session.assembly.value?.type, { assent: false }),
+);
 
 const open = computed({
   get: () => session.voteDialog.open,
@@ -47,14 +53,21 @@ const description = computed(() =>
     ? t("session.vote.descriptionReform")
     : t("session.vote.description"),
 );
-const vote = ref<VoteInput>(sessionEmptyVote(proposedMajority.value));
+/** A blank form on the assembly's usual method (ENM-12). */
+const emptyVote = () =>
+  sessionEmptyVote(
+    proposedMajority.value,
+    null,
+    defaultVoteMethod(session.assembly.value?.type, methods.value),
+  );
+const vote = ref<VoteInput>(emptyVote());
 /** This form is recording the vote: the amendment it decides is its own. */
 const recording = ref(false);
 // "Present" opens empty: the latest headcount fills it, on screen and on
 // the server, also one another Mesa device takes while the form is open.
 watch(open, (isOpen) => {
   if (isOpen) {
-    vote.value = sessionEmptyVote(proposedMajority.value);
+    vote.value = emptyVote();
     recording.value = false;
   }
 });
@@ -168,6 +181,7 @@ async function submit(): Promise<void> {
         </p>
         <SessionVoteFields
           v-model="vote"
+          :methods="methods"
           :settings="session.settings.value"
           :headcount="session.voteHeadcount.value"
           :announce="announce"

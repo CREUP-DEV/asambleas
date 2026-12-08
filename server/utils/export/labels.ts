@@ -1,14 +1,9 @@
-import esMessages from "../../../i18n/locales/es.json";
-import enMessages from "../../../i18n/locales/en.json";
-import caMessages from "../../../i18n/locales/ca.json";
-import euMessages from "../../../i18n/locales/eu.json";
-import glMessages from "../../../i18n/locales/gl.json";
-import valMessages from "../../../i18n/locales/val.json";
+import { createHash } from "node:crypto";
 import type { FormatChange } from "../../../shared/types/content";
 import {
   EXPORT_LOCALES,
   type ExportLocale,
-} from "../../../shared/utils/schemas/export";
+} from "../../../shared/constants/export";
 import {
   ASSEMBLY_INTL_LOCALES,
   assemblyDateFormatter,
@@ -17,9 +12,16 @@ import {
 } from "../../../shared/utils/dates";
 
 /**
- * Server-side labels for PDF exports. The worker has no request and no
- * vue-i18n instance, so it reads the `export.pdf` namespace of the locale
- * files directly. Only `{name}` placeholders are supported.
+ * Server-side labels for PDF exports and emails. The worker has no request
+ * and no vue-i18n instance, so it reads the locale files directly. Only
+ * `{name}` placeholders are supported.
+ *
+ * A language's file loads with the first email or export that needs it
+ * (loadExportLabels, IDI-1), not at boot: each is some 430 KB of interface
+ * strings, and this module is reached from boot plugins (notifications,
+ * Drive, packages). The translators stay synchronous, so whatever builds an
+ * email or a PDF awaits loadExportLabels(locale) first; a translator made
+ * before that throws ExportLabelsNotLoadedError instead of printing keys.
  */
 
 export { EXPORT_LOCALES, type ExportLocale };
@@ -30,23 +32,105 @@ export const EXPORT_INTL_LOCALES: Readonly<Record<ExportLocale, string>> =
 
 type Messages = Record<string, unknown>;
 
-const MESSAGES: Record<ExportLocale, Messages> = {
-  es: esMessages as Messages,
-  en: enMessages as Messages,
-  ca: caMessages as Messages,
-  eu: euMessages as Messages,
-  gl: glMessages as Messages,
-  val: valMessages as Messages,
+/** The fallback of every language, loaded with each of them. */
+const FALLBACK: ExportLocale = "es";
+
+/**
+ * Each language's file as a chunk of its own, imported on demand. Once
+ * imported a chunk stays for the life of the process, so a language costs
+ * memory only from its first email or export on.
+ */
+const LOADERS: Record<ExportLocale, () => Promise<{ default: unknown }>> = {
+  es: () => import("../../../i18n/locales/es.json"),
+  en: () => import("../../../i18n/locales/en.json"),
+  ca: () => import("../../../i18n/locales/ca.json"),
+  eu: () => import("../../../i18n/locales/eu.json"),
+  gl: () => import("../../../i18n/locales/gl.json"),
+  val: () => import("../../../i18n/locales/val.json"),
 };
+
+const loaded = new Map<ExportLocale, Messages>();
+const loading = new Map<ExportLocale, Promise<void>>();
+
+function isExportLocale(locale: string): locale is ExportLocale {
+  return Object.hasOwn(LOADERS, locale);
+}
+
+function loadOne(locale: ExportLocale): Promise<void> {
+  if (loaded.has(locale)) return Promise.resolve();
+  let pending = loading.get(locale);
+  if (!pending) {
+    pending = LOADERS[locale]().then((module) => {
+      loaded.set(locale, module.default as Messages);
+    });
+    // A failed import is tried again by the next caller.
+    pending.catch(() => loading.delete(locale));
+    loading.set(locale, pending);
+  }
+  return pending;
+}
+
+/**
+ * Loads the strings of `locale` and of Spanish, its fallback, once per
+ * process. Await it before making a translator, a format labeller or a
+ * labels fingerprint for that language.
+ */
+export async function loadExportLabels(locale: ExportLocale): Promise<void> {
+  await Promise.all([
+    loadOne(FALLBACK),
+    isExportLocale(locale) ? loadOne(locale) : undefined,
+  ]);
+}
+
+/** Whether loadExportLabels(locale) has finished (for tests). */
+export function exportLabelsLoaded(locale: ExportLocale): boolean {
+  return (
+    loaded.has(FALLBACK) && (!isExportLocale(locale) || loaded.has(locale))
+  );
+}
+
+/** A translator made before its language's strings were loaded. */
+export class ExportLabelsNotLoadedError extends Error {
+  constructor(locale: string) {
+    super(
+      `The labels of "${locale}" are not loaded: await loadExportLabels("${locale}") first`,
+    );
+    this.name = "ExportLabelsNotLoadedError";
+  }
+}
+
+function loadedMessages(locale: ExportLocale): Messages {
+  const messages = loaded.get(locale);
+  if (!messages) throw new ExportLabelsNotLoadedError(locale);
+  return messages;
+}
+
+/**
+ * The strings of `locale` and of Spanish. A code that is no export
+ * language has no strings of its own and reads Spanish, as before.
+ */
+function messagesOf(locale: ExportLocale): {
+  own: Messages;
+  fallback: Messages;
+} {
+  const fallback = loadedMessages(FALLBACK);
+  if (!isExportLocale(locale)) return { own: {}, fallback };
+  return { own: loadedMessages(locale), fallback };
+}
 
 const NAMESPACE = "export.pdf";
 
-function lookup(messages: Messages, path: string): string | undefined {
+function subtree(messages: Messages, path: string): unknown {
   let node: unknown = messages;
   for (const part of path.split(".")) {
     if (!node || typeof node !== "object") return undefined;
     node = (node as Messages)[part];
   }
+  return node;
+}
+
+function lookup(messages: Messages, path: string): string | undefined {
+  const node = subtree(messages, path);
   return typeof node === "string" ? node : undefined;
 }
 
@@ -60,12 +144,54 @@ export function interpolate(message: string, params?: ExportParams): string {
   );
 }
 
+/**
+ * The parts of the locale files a generated PDF or Word file prints: the
+ * export's own namespace, the convocatoria's wording and its calendar's
+ * milestones (createAppTranslator), and the formatting changes' labels
+ * (createFormatLabeller).
+ */
+const PRINTED_NAMESPACES = [
+  NAMESPACE,
+  "convocation",
+  "calendar.milestones",
+  "common.content.format",
+];
+
+const fingerprints = new Map<ExportLocale, string>();
+
+/**
+ * A stable hash of every string a piece in `locale` may print, Spanish
+ * fallbacks included: part of each piece's key (package/plan.ts) and of a
+ * page map's (pageMap.ts), so a corrected label renders every piece and
+ * page map of that language again instead of leaving the old wording in a
+ * ZIP or in Drive. Computed once per language, from its loaded strings
+ * (loadExportLabels).
+ */
+export function exportLabelsFingerprint(locale: ExportLocale): string {
+  const known = fingerprints.get(locale);
+  if (known) return known;
+  const { own, fallback } = messagesOf(locale);
+  const fingerprint = createHash("sha256")
+    .update(
+      JSON.stringify(
+        PRINTED_NAMESPACES.map((path) => [
+          subtree(own, path) ?? null,
+          subtree(fallback, path) ?? null,
+        ]),
+      ),
+    )
+    .digest("hex")
+    .slice(0, 16);
+  fingerprints.set(locale, fingerprint);
+  return fingerprint;
+}
+
 /** `t("annex.title")` reads `export.pdf.annex.title`, falling back to Spanish. */
 export function createTranslator(locale: ExportLocale): Translate {
+  const { own, fallback } = messagesOf(locale);
   return (key, params) => {
     const path = `${NAMESPACE}.${key}`;
-    const message =
-      lookup(MESSAGES[locale], path) ?? lookup(MESSAGES.es, path) ?? path;
+    const message = lookup(own, path) ?? lookup(fallback, path) ?? path;
     return interpolate(message, params);
   };
 }
@@ -76,9 +202,9 @@ export function createTranslator(locale: ExportLocale): Translate {
  * convocatoria reads `convocation.*`), so the two never drift apart.
  */
 export function createAppTranslator(locale: ExportLocale): Translate {
+  const { own, fallback } = messagesOf(locale);
   return (key, params) => {
-    const message =
-      lookup(MESSAGES[locale], key) ?? lookup(MESSAGES.es, key) ?? key;
+    const message = lookup(own, key) ?? lookup(fallback, key) ?? key;
     return interpolate(message, params);
   };
 }
@@ -90,9 +216,10 @@ export function createAppTranslator(locale: ExportLocale): Translate {
 export function createFormatLabeller(
   locale: ExportLocale,
 ): (change: FormatChange) => string {
+  const { own, fallback } = messagesOf(locale);
   return (change) => {
     const path = `common.content.format.${change.code}`;
-    const message = lookup(MESSAGES[locale], path) ?? lookup(MESSAGES.es, path);
+    const message = lookup(own, path) ?? lookup(fallback, path);
     return message ? interpolate(message, { value: change.value ?? "" }) : "";
   };
 }

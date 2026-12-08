@@ -46,6 +46,9 @@ import {
  * whole package builds, an earlier ZIP whose content is all still public
  * can be downloaded. "Incluir versión editable" asks for the variant with
  * the Word version of every text.
+ *
+ * Opened from a «Más» menu (the agenda's, the document's), it gives the
+ * focus back to that menu's button as it closes (useMenuDialogFocus).
  */
 const props = withDefaults(
   defineProps<{
@@ -57,6 +60,7 @@ const props = withDefaults(
   { preset: null },
 );
 const open = defineModel<boolean>("open", { default: false });
+const { content: menuDialogContent } = useMenuDialogFocus({ open });
 
 const { t, locale } = useI18n();
 const { justifiedText } = useAccessibilityPreferences();
@@ -413,6 +417,7 @@ function setMode(value: AmendmentMode): void {
     v-model:open="open"
     :title="t('assembly.package.title')"
     :description="t('assembly.package.description')"
+    :content="menuDialogContent"
   >
     <template #body>
       <div class="space-y-5">

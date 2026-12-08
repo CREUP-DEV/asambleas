@@ -5,14 +5,13 @@ import { RECORD_KEY_PATTERN } from "../agreementsRecord";
 import { controlSheetActivityQuerySchema } from "./activity";
 import { controlSheetHistoryQuerySchema } from "./controlSheet";
 import {
-  ENTITY_ID_PATTERN,
-  USER_ID_PATTERN,
   entityIdSchema,
   isEntityId,
   isoInstantSchema,
   updatedAtSchema,
   userIdSchema,
 } from "./primitives";
+import { ENTITY_ID_PATTERN, USER_ID_PATTERN } from "../../constants/ids";
 
 const ACCOUNT = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
 

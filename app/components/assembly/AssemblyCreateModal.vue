@@ -5,6 +5,8 @@ import type { CalendarDateTime } from "@internationalized/date";
 import { ALL_ASSEMBLY_TYPES } from "~~/shared/constants/assemblyTypes";
 import type { AssemblyType } from "~~/shared/constants/assemblyTypes";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
+import { ASSEMBLY_NUMBER_TAKEN_REASON } from "~~/shared/constants/errorReasons";
+import { errorPayload } from "~/composables/api/useApi";
 import type {
   AssemblyCreateBody,
   AssemblyDto,
@@ -13,7 +15,7 @@ import type {
   DriveStatusDto,
 } from "~~/shared/types/api";
 import { isDriveAssemblyFolderName } from "~~/shared/utils/driveFolderName";
-import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/utils/schemas/assembly";
+import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/constants/assembly";
 import type { DriveFolderMode } from "./DriveFolderChoice.vue";
 import { assemblyPath } from "~/components/shell/Navigation.vue";
 import { intlLocale } from "~/utils/format";
@@ -320,7 +322,13 @@ async function submit(): Promise<void> {
       await navigateTo(localePath(assemblyPath(created.slug)));
     }
   } catch (error) {
-    if (api.errorStatus(error) === 409) {
+    const refusal = errorPayload(error);
+    // By its reason (ERR-3); a bare 409 is how the previous release says it
+    // (never the identity-changed 409, which carries its messageKey).
+    if (
+      refusal.reason === ASSEMBLY_NUMBER_TAKEN_REASON ||
+      (refusal.status === 409 && !refusal.reason && !refusal.messageKey)
+    ) {
       formRef.value?.setErrors(
         [
           {

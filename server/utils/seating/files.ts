@@ -1,8 +1,5 @@
 import { join } from "node:path";
-import {
-  ENTITY_ID_PATTERN,
-  ENTITY_ID_SOURCE,
-} from "~~/shared/utils/schemas/primitives";
+import { ENTITY_ID_PATTERN, ENTITY_ID_SOURCE } from "~~/shared/constants/ids";
 import { getUploadDir } from "../core/uploadPaths";
 import type { SeatingImageKind } from "./intranet";
 

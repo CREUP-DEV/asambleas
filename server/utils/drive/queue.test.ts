@@ -11,12 +11,17 @@ const execute = vi.fn(async (_query: SQL): Promise<{ rows: object[] }> => ({
   rows: [{ bound: true }],
 }));
 const getExportQueue = vi.fn();
+const createNotifiedQueue = vi.fn(async () => undefined);
 
 const logError = vi.fn();
 const config = vi.hoisted(() => ({ value: {} as object | null }));
 
 vi.mock("../../db", () => ({ db: { execute } }));
-vi.mock("../export/queue", () => ({ getExportQueue }));
+vi.mock("../export/queue", () => ({
+  NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
+  createNotifiedQueue,
+  getExportQueue,
+}));
 vi.mock("../core/logger", () => ({
   logError,
   logInfo: vi.fn(),
@@ -45,6 +50,7 @@ const {
   onDriveLiveMessage,
   processDriveSyncJob,
   requestDriveSyncNow,
+  startDriveSync,
   stopDriveKicks,
 } = await import("./queue");
 
@@ -330,6 +336,36 @@ describe("onDriveLiveMessage", () => {
       DRIVE_SYNC_QUEUE,
       { assemblyId: "x", waits: 0 },
       { singletonKey: "x", startAfter: 0 },
+    );
+  });
+});
+
+// A sync asked for starts at once (NOTIFY); the hourly check stays polled.
+describe("startDriveSync", () => {
+  it("notifies the sync's queue, not the hourly check's", async () => {
+    createNotifiedQueue.mockClear();
+    const boss = {
+      createQueue: vi.fn(async () => undefined),
+      schedule: vi.fn(async () => undefined),
+      unschedule: vi.fn(async () => undefined),
+      work: vi.fn(async () => "worker"),
+    };
+    await startDriveSync(boss as never);
+    expect(createNotifiedQueue).toHaveBeenCalledWith(
+      boss,
+      DRIVE_SYNC_QUEUE,
+      expect.objectContaining({ policy: "stately" }),
+    );
+    expect(createNotifiedQueue).toHaveBeenCalledTimes(1);
+    expect(boss.createQueue).toHaveBeenCalledWith(
+      "drive-sync-reconcile",
+      expect.not.objectContaining({ notify: true }),
+    );
+    // Syncs the hourly check queued together drain at the base poll.
+    expect(boss.work).toHaveBeenCalledWith(
+      DRIVE_SYNC_QUEUE,
+      expect.objectContaining({ notifyPollingIntervalSeconds: 2 }),
+      expect.any(Function),
     );
   });
 });

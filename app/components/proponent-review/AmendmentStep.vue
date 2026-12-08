@@ -3,7 +3,7 @@ import type { RouteLocationRaw } from "vue-router";
 import type { AcceptedAmendmentRule } from "~~/shared/constants/domain";
 import type { AmendmentDto, MemberRef } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
-import { NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/amendment";
+import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import {
   amendmentAuthorsInOrder,
   type AmendmentRelationView,

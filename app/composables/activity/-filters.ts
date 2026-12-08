@@ -8,10 +8,7 @@ import {
   type MeActivityTab,
 } from "~~/shared/constants/activity";
 import { ASSEMBLY_TIME_ZONE } from "~~/shared/utils/calendar";
-import {
-  ENTITY_ID_PATTERN,
-  USER_ID_PATTERN,
-} from "~~/shared/utils/schemas/primitives";
+import { ENTITY_ID_PATTERN, USER_ID_PATTERN } from "~~/shared/constants/ids";
 
 /**
  * Filters of "Mi actividad" (/actividad) and of the Admin's activity log

@@ -110,10 +110,26 @@
       "signingPreparedMismatch": "El PDF no es el que se preparó para firmar: descarga el último preparado, fírmalo sin modificarlo y vuelve a subirlo.",
       "signingUnsigned": "El PDF no lleva ninguna firma digital.",
       "driveCopyPending": "La copia en Drive aún tiene que retirar los documentos de esta asamblea, y ya se le ha pedido. Inténtalo de nuevo en unos minutos o elige «Dejar de copiar» en «Copia en Drive».",
+      "controlSheetObservationsTooLong": "Las observaciones de la hoja ya son demasiado largas para añadir este texto. Acórtalo o resume antes las observaciones.",
+      "autoItem": "Ese subpunto pertenece a otro documento. Elige otro.",
+      "fileKind": "Este tipo de documento admite enmiendas y se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.",
+      "formCorrectionStale": "Otra corrección ha cambiado el texto desde esta propuesta. Aplica el cambio a mano sobre el texto actual.",
+      "formCorrectionPendingConciliation": "Primero hay que conciliar las enmiendas pendientes del texto aprobado.",
+      "formCorrectionNoChange": "No has cambiado nada en el texto.",
+      "passageChanged": "Ese pasaje ha cambiado o ya no está pendiente de conciliar. Se cargará la versión actual.",
+      "wordingOutside": "La redacción solo puede cambiar el texto de ese pasaje.",
+      "presenterKind": "Una sectorial no puede presentar una moción interna: quítala de quienes la presentan.",
+      "presentersMainOnly": "Solo el proponente principal o Secretaría pueden cambiar quién es el proponente principal.",
+      "rollCallMismatch": "Algún voto nominal no coincide con el último recuento de presentes o con esta votación: una delegación que ya no está, que vota dos veces o una opción que no existe. Revisa los votos y vuelve a registrarla.",
+      "voteTie": "La votación ha terminado en empate y no se ha guardado. Repite la votación.",
+      "assemblyNumberTaken": "Ya existe una asamblea de ese tipo con ese número.",
+      "memberAcronymTaken": "Ya existe un miembro con esas siglas.",
       "amendmentDecided": "Esta enmienda ya está decidida.",
       "amendmentNotValidated": "La Secretaría aún no ha validado esta enmienda.",
       "amendmentAdmissionPending": "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata.",
-      "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian."
+      "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian.",
+      "documentNotPublished": "La Secretaría tiene que publicar el documento antes de debatirlo.",
+      "documentWithdrawn": "El documento está retirado: no se debate."
     },
     "content": {
       "empty": "No hay contenido que mostrar.",
@@ -2174,7 +2190,9 @@
       "copy": {
         "notice": "Este navegador guardó una copia de lo que escribías aquí ({when}).",
         "recover": "Recuperar",
-        "discard": "Descartar"
+        "discard": "Descartar",
+        "discarded": "Copia descartada.",
+        "undo": "Deshacer"
       },
       "sameParagraphs": {
         "notice": "Ya hay {count} enmienda sobre lo que cambias. Verla | Ya hay {count} enmiendas sobre lo que cambias. Verlas",
@@ -2534,7 +2552,7 @@
         "tooLong": "Es demasiado largo",
         "duplicate": "Ya existe un miembro con esas siglas",
         "conflictTitle": "No se han guardado los cambios",
-        "conflict": "Otro miembro usa esas siglas o alguien ha editado este miembro. Revisa la lista actualizada.",
+        "conflict": "Alguien ha editado este miembro mientras tanto. Revisa la lista actualizada.",
         "saveFailed": "No se ha podido guardar el miembro"
       },
       "largeDeactivation": {
@@ -3180,7 +3198,6 @@
       "executive": "CEA",
       "other": "Otro"
     },
-    "toastRegion": "Notificaciones (F8)",
     "impersonation": {
       "actingAs": "Estás actuando como {name}.",
       "actingAsMember": "Estás actuando como {name} ({member}).",
@@ -3439,6 +3456,11 @@
         "transactionals": "{count} transaccionales",
         "codesMore": "{codes} y {rest} más",
         "codesNone": "sin número",
+        "yourAmendments": "{count} de tus enmiendas",
+        "yourTransactionals": "{count} de tus transaccionales",
+        "ownValidated": "Se han validado {amendment}: {codes}. Ya se pueden debatir.",
+        "ownValidatedLate": "Se han validado {amendment} que llegaron fuera de plazo: {codes}. Falta que la asamblea decida tratarlas.",
+        "ownPublished": "Se han publicado {amendment}: {codes}. Ya las puede leer toda la asamblea.",
         "arrived": "Han llegado {amendment} a tu documento: {codes}.",
         "arrivedAwaiting": "Han llegado {amendment} a tu documento: {codes}. Alguna espera respuesta.",
         "withdrawn": "Se han retirado {amendment}: {codes}. Ya no se debatirán.",
@@ -3995,6 +4017,7 @@
     "loadError": "No se ha podido cargar el documento",
     "loadErrorDescription": "Comprueba la conexión e inténtalo de nuevo.",
     "retry": "Reintentar",
+    "editorLoadError": "No se ha podido abrir el editor",
     "editDraft": "Editar borrador",
     "consolidatedPage": "Texto consolidado",
     "detailDescription": "Detalle de la enmienda",
@@ -4626,11 +4649,12 @@
       "title": "Tras decidir {code}",
       "titleBatch": "Tras la aprobación en bloque",
       "descriptionApproved": "Estas enmiendas están vinculadas a la aprobada: incompatibles, duplicadas o absorbidas por ella. ¿Las marcas como decaídas?",
-      "descriptionRejected": "Estas enmiendas dependían de la rechazada. ¿Las marcas como decaídas?",
       "candidates": "Enmiendas afectadas",
       "select": "Marcar {code} como decaída",
       "keep": "Mantenerlas",
-      "submit": "Marcar como decaídas | Marcar 1 como decaída | Marcar {count} como decaídas"
+      "submit": "Marcar como decaídas | Marcar 1 como decaída | Marcar {count} como decaídas",
+      "descriptionDropped": "Estas enmiendas dependían de una que ya no sigue adelante. ¿Las marcas como decaídas?",
+      "titleInadmission": "Tras la inadmisión"
     },
     "bloc": {
       "select": "Seleccionar para bloque",
@@ -5195,6 +5219,7 @@
       "title": "Sentido del voto de cada delegación",
       "all": "Todas:",
       "notVoting": "No vota",
+      "abstention": "Abstención",
       "votedBy": "vota {code}",
       "nameVotedBy": "{code} (vota {by})",
       "unmarked": "Sin marcar ninguna | Sin marcar: 1 (no vota) | Sin marcar: {count} (no votan)",
@@ -5342,7 +5367,9 @@
         "admitted": "Admitida a debate: {what} | Admitidas a debate: {what}",
         "notAdmitted": "No admitida: {what} | No admitidas: {what}",
         "amendments": "una enmienda | {count} enmiendas",
-        "more": "{codes} y una más | {codes} y {count} más"
+        "more": "{codes} y una más | {codes} y {count} más",
+        "outcomeAdmitted": "Admitida | Admitidas",
+        "outcomeNotAdmitted": "No admitida | No admitidas"
       }
     },
     "stale": "Mostrando los últimos datos recibidos",
@@ -6008,7 +6035,17 @@
       "treatedAmendment": "Tratada",
       "untreated": "Sin tratar",
       "item": "Punto {number}",
-      "filePrefix": "hoja-de-control"
+      "filePrefix": "hoja-de-control",
+      "ballots": {
+        "sheet": "Votaciones registradas",
+        "vote": "Votación",
+        "recordedAt": "Fecha y hora",
+        "acronym": "Siglas",
+        "choice": "Voto",
+        "delegate": "Vota en su nombre",
+        "abstention": "Abstención",
+        "finalVote": "Votación final"
+      }
     },
     "download": {
       "button": "Descargar",
@@ -6771,8 +6808,6 @@
         "accepted": "La acepta",
         "rejected": "La rechaza"
       },
-      "accept": "Acepta",
-      "reject": "Rechaza",
       "accepted": "Respuesta registrada: la acepta",
       "rejected": "Respuesta registrada: la rechaza",
       "validate": "Validar la inclusión",
@@ -6781,7 +6816,10 @@
       "cancelled": "Inclusión retirada",
       "failed": "No se ha podido completar la inclusión",
       "includeIn": "Incluir en una transaccional",
-      "includeMore": "Incluir otra enmienda"
+      "includeMore": "Incluir otra enmienda",
+      "rejectConfirm": "Si la rechazas, la inclusión se cierra para todas las partes y la transaccional sigue como estaba. No se puede deshacer.",
+      "recordRejectConfirm": "Si registras que {member} la rechaza, la inclusión se cierra para todas las partes y la transaccional sigue como estaba. No se puede deshacer.",
+      "recordCompleteConfirm": "Es la última respuesta que falta: si registras que {member} la acepta, la inclusión se aplica en ese momento y cambia el texto de la transaccional. No se puede deshacer."
     },
     "composer": {
       "alreadyGrouped": "Ya la agrupa",

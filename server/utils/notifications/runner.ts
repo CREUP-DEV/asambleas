@@ -1,4 +1,4 @@
-import { PgBoss } from "pg-boss";
+import type { PgBoss } from "pg-boss";
 import { logError, logInfo } from "../core/logger";
 import { subscribeToAll } from "../live/hub";
 import { closeMailer, readSmtpConfig } from "./mailer";
@@ -19,15 +19,13 @@ import { ASSEMBLY_TIME_ZONE } from "~~/shared/utils/calendar";
  *   retries and for events another process committed while this one was
  *   reconnecting;
  * - the daily summaries, a pg-boss schedule at NOTIFICATION_DIGEST_CRON
- *   (Europe/Madrid), on its own instance like the intranet jobs.
+ *   (Europe/Madrid), on the app's one instance (startDigestSchedule).
  */
 
 const SWEEP_MS = 30_000;
 const DEBOUNCE_MS = 1_500;
 
 export const NOTIFICATION_DIGEST_QUEUE = "notifications-digest";
-const PG_BOSS_SCHEMA = "pgboss";
-const START_ATTEMPTS = 20;
 
 let sweep: ReturnType<typeof setInterval> | null = null;
 let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -64,17 +62,14 @@ export function kickNotifications(): void {
     });
 }
 
-async function startDigestSchedule(): Promise<void> {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) return;
-  const instance = new PgBoss({
-    connectionString,
-    schema: PG_BOSS_SCHEMA,
-    max: 2,
-  });
-  instance.on("error", (error) => logError("email.digest", error));
+/**
+ * The daily summaries' queue, schedule and worker, on the app's one pg-boss
+ * instance (the export queue's): a starter of it (onExportQueueStart in
+ * server/plugins/notifications.ts), so they come up with the instance
+ * whoever starts it, and stop with it. Never throws: problems are logged.
+ */
+export async function startDigestSchedule(instance: PgBoss): Promise<void> {
   try {
-    await instance.start({ attempts: START_ATTEMPTS });
     await instance.createQueue(NOTIFICATION_DIGEST_QUEUE, {
       retryLimit: 2,
       retryDelay: 15 * 60,
@@ -104,7 +99,6 @@ async function startDigestSchedule(): Promise<void> {
     });
   } catch (error) {
     logError("email.digest", error);
-    await instance.stop({ graceful: false }).catch(() => undefined);
   }
 }
 
@@ -127,7 +121,6 @@ export async function startNotifications(): Promise<void> {
     state: "started",
     smtp: config ? `${config.host}:${config.port}` : "unconfigured",
   });
-  void startDigestSchedule();
 }
 
 export async function stopNotifications(): Promise<void> {
@@ -139,7 +132,9 @@ export async function stopNotifications(): Promise<void> {
   sweep = null;
   debounce = null;
   await running;
-  await boss?.stop().catch(() => undefined);
+  // The instance is the app's, stopped by export-worker.ts: only the
+  // summaries' worker goes.
+  await boss?.offWork(NOTIFICATION_DIGEST_QUEUE).catch(() => undefined);
   boss = null;
   closeMailer();
 }

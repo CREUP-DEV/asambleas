@@ -55,6 +55,9 @@ import {
   type DriveSyncStore,
   type FolderBinding,
 } from "./sync";
+import { loadAllExportLabels } from "../../testing/labels";
+
+await loadAllExportLabels();
 
 const t = createTranslator("es");
 

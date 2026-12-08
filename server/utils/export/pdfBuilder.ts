@@ -41,15 +41,20 @@ import {
   LOGOS,
   PAGE_WIDTH,
   TEMPLATE_MARGINS,
-  PAGE_HEIGHT,
   bandLabelKey,
   bandNamesAssociation,
   hasIndex,
-  bandSvg,
-  watermarkSvg,
+  BRAND_OUTLINE_GEOMETRY,
   hasCover,
   type ExportBrand,
 } from "./brand";
+import {
+  PDF_OUTLINE_KEY,
+  brandOutlineNode,
+  brandTextOutline,
+  type BrandOutlineNode,
+  type BrandOutlineSpec,
+} from "./brandOutline";
 import {
   CONTENT_STYLES,
   CREUP_RED,
@@ -355,6 +360,28 @@ function pageCount(t: Translate): ContentText[] {
 }
 
 /**
+ * The band or the watermark: drawn here with the brand's font when it has
+ * one (the tests'), left to the render process as a placeholder when it has
+ * not (the export worker's, brandOutline.ts), and a band without its label
+ * without a letterhead.
+ */
+function brandOutline(
+  spec: BrandOutlineSpec,
+  brand: ExportBrand | undefined,
+): Content {
+  if (brand && !brand.labelFont) {
+    return { [PDF_OUTLINE_KEY]: spec } as unknown as Content;
+  }
+  const node: BrandOutlineNode = brandOutlineNode(
+    spec,
+    brand?.labelFont ?? null,
+    BRAND_OUTLINE_GEOMETRY,
+    brandTextOutline,
+  );
+  return node as Content;
+}
+
+/**
  * The template's letterhead: logos in the header (or the name in text when
  * the worker has no brand files), the "internal document" band down the
  * left edge, and the website, email and page count in the footer.
@@ -377,12 +404,12 @@ export function pdfFrame(input: {
   const band =
     input.bandLabel === null
       ? null
-      : bandSvg(input.bandLabel, brand?.labelFont);
-  // Drawn as outlines with the letterhead's font; without it, pdfmake's own
-  // (text) watermark stands in.
+      : brandOutline({ kind: "band", label: input.bandLabel }, brand);
+  // Drawn as outlines with the letterhead's font; without the letterhead,
+  // pdfmake's own (text) watermark stands in.
   const watermark =
     input.watermark && brand
-      ? watermarkSvg(input.watermark, brand.labelFont)
+      ? brandOutline({ kind: "watermark", label: input.watermark }, brand)
       : null;
   const coverFirst = input.cover === true;
   // On the cover (`cover`) and on every other page (`page`); pages count
@@ -420,28 +447,7 @@ export function pdfFrame(input: {
         }
       : {}),
     background: perPage<DynamicBackground>(coverBackground(brand), {
-      stack: [
-        ...(watermark
-          ? [
-              {
-                svg: watermark,
-                width: PAGE_WIDTH,
-                height: PAGE_HEIGHT,
-                absolutePosition: { x: 0, y: 0 },
-              },
-            ]
-          : []),
-        ...(band
-          ? [
-              {
-                svg: band.svg,
-                width: band.width,
-                height: band.height,
-                absolutePosition: { x: band.x, y: band.y },
-              },
-            ]
-          : []),
-      ],
+      stack: [...(watermark ? [watermark] : []), ...(band ? [band] : [])],
     }),
     header: perPage<DynamicContent>(
       null,
@@ -559,6 +565,9 @@ function coverBackground(brand?: ExportBrand): Content {
 
 // Shared sections ---------------------------------------------------------
 
+/** The language of official text (the approval line), whatever the PDF's. */
+const OFFICIAL_LOCALE: ExportLocale = "es";
+
 function documentHeaderRight(meta: ExportDocumentMeta): string {
   return meta.reference ? `${meta.title} · ${meta.reference}` : meta.title;
 }
@@ -578,17 +587,22 @@ function voteCounts(
   });
 }
 
-function finalVoteLine(
+/**
+ * The line under the title that says how the final vote went. It stands
+ * for the template's approval line (fillApprovalLines), so it is official
+ * text and reads in Spanish in a PDF of any language (user's decision of
+ * 2026-12-02), as the filled approval line does.
+ */
+export function finalVoteText(
   meta: ExportDocumentMeta,
   assembly: ExportAssembly,
-  locale: ExportLocale,
-  t: Translate,
-): Content | null {
+): string | null {
   const vote = meta.finalVote;
   if (!vote) return null;
+  const t = createTranslator(OFFICIAL_LOCALE);
   const params = {
-    assembly: formatAssemblyOrdinal(assembly, locale),
-    date: formatExportDate(vote.recordedAt, locale),
+    assembly: formatAssemblyOrdinal(assembly, OFFICIAL_LOCALE),
+    date: formatExportDate(vote.recordedAt, OFFICIAL_LOCALE),
     majority: t(`majorities.${vote.majority}`),
     counts: voteCounts(vote, t),
   };
@@ -602,13 +616,17 @@ function finalVoteLine(
         : vote.unanimous
           ? "finalVote.unanimous"
           : "finalVote.assent";
+  return t(key, params);
+}
+
+function finalVoteLine(
+  meta: ExportDocumentMeta,
+  assembly: ExportAssembly,
+): Content | null {
+  const text = finalVoteText(meta, assembly);
   // As CREUP's templates write it under the title: the text's own size,
   // not bold (user's decisions of 2026-11-26).
-  return {
-    text: t(key, params),
-    style: "voteLine",
-    margin: [0, 2, 0, 1],
-  };
+  return text ? { text, style: "voteLine", margin: [0, 2, 0, 1] } : null;
 }
 
 /** «E3 y E5», as the locale joins a list. */
@@ -623,26 +641,73 @@ function joinCodes(codes: readonly string[], locale: ExportLocale): string {
  * «Aprobado pendiente de conciliar las enmiendas E3 y E5»: the text is not
  * final while a passage waits for its wording.
  */
+function pendingConciliationText(
+  meta: ExportDocumentMeta,
+  locale: ExportLocale,
+  t: Translate,
+): string | null {
+  const pending = meta.pendingConciliation ?? [];
+  if (pending.length === 0 || meta.finalVote?.result !== "approved") {
+    return null;
+  }
+  return t("pendingConciliation.heading", {
+    passages: pending
+      .map((passage) => joinCodes(passage.codes, locale))
+      .join("; "),
+  });
+}
+
 function pendingConciliationLine(
   meta: ExportDocumentMeta,
   locale: ExportLocale,
   t: Translate,
 ): Content | null {
-  const pending = meta.pendingConciliation ?? [];
-  if (pending.length === 0 || meta.finalVote?.result !== "approved") {
-    return null;
-  }
-  return {
-    text: t("pendingConciliation.heading", {
-      passages: pending
-        .map((passage) => joinCodes(passage.codes, locale))
-        .join("; "),
-    }),
-    style: "meta",
-    bold: true,
-    color: CREUP_RED,
-    margin: [0, 0, 0, 1],
-  };
+  const text = pendingConciliationText(meta, locale, t);
+  return text
+    ? {
+        text,
+        style: "meta",
+        bold: true,
+        color: CREUP_RED,
+        margin: [0, 0, 0, 1],
+      }
+    : null;
+}
+
+/**
+ * Whether a clean text prints the final vote's line under its title: not
+ * when the template's approval line was filled in (`filled`, from
+ * fillApprovalLines) nor in a text the platform writes, whose own lines
+ * say it.
+ */
+export function printsFinalVoteLine(
+  meta: ExportDocumentMeta,
+  filled: number,
+): boolean {
+  return filled === 0 && !meta.generated;
+}
+
+/**
+ * The lines the clean PDF prints under a text's title, as its Word file
+ * writes them (docxWriter.ts, `lead`): how the final vote went, when
+ * printsFinalVoteLine, and the passages left pending conciliation (marked
+ * `strong`, as the PDF's bold burgundy line).
+ */
+export function documentLeadLines(
+  meta: ExportDocumentMeta,
+  assembly: ExportAssembly,
+  filled: number,
+  locale: ExportLocale,
+  t: Translate,
+): { text: string; strong?: true }[] {
+  const lines: { text: string; strong?: true }[] = [];
+  const vote = printsFinalVoteLine(meta, filled)
+    ? finalVoteText(meta, assembly)
+    : null;
+  if (vote) lines.push({ text: vote });
+  const pending = pendingConciliationText(meta, locale, t);
+  if (pending) lines.push({ text: pending, strong: true });
+  return lines;
 }
 
 /** The note that opens each pending passage in the clean text. */
@@ -693,8 +758,7 @@ function documentHeading(input: {
     if (input.pageBreak) title.pageBreak = "before";
     lines.push(title);
   }
-  const vote =
-    input.vote === false ? null : finalVoteLine(meta, assembly, locale, t);
+  const vote = input.vote === false ? null : finalVoteLine(meta, assembly);
   if (vote) lines.push(vote);
   // Never as the final text while a passage waits (even when the text's
   // own approval line says it was approved).
@@ -776,6 +840,17 @@ function isIndexEntry(block: Block): boolean {
 }
 
 /**
+ * Whether a text of `kind` opens with an index: a kind that has one
+ * (hasIndex) and at least two headings to list among all its blocks,
+ * annexes included. The clean PDF and the signed one (agreementsRecordBody)
+ * both decide with it, on the same blocks, so their pages match and the
+ * web's «pág. N» marks, read from the clean one, hold for the signed one.
+ */
+function opensWithIndex(blocks: readonly Block[], kind: DocumentKind): boolean {
+  return hasIndex(kind) && blocks.filter(isIndexEntry).length >= 2;
+}
+
+/**
  * The text of a kind that opens with an index (hasIndex; user's decisions
  * of 2026-11-26), as CREUP's templates lay it out: the approval and
  * modification lines a regulation's text opens with, the index of its
@@ -792,10 +867,13 @@ function indexedBody(
   kind: DocumentKind,
   cover: boolean,
   notes?: ReadonlyMap<string, string>,
+  /**
+   * Decided already (opensWithIndex) on a longer text these blocks begin:
+   * a signed text's, whose annexes come after its closing.
+   */
+  withIndex = opensWithIndex(blocks, kind),
 ): Content[] {
-  if (!hasIndex(kind) || blocks.filter(isIndexEntry).length < 2) {
-    return cleanBody(blocks, ctx, t, notes);
-  }
+  if (!withIndex) return cleanBody(blocks, ctx, t, notes);
   // The template's header a regulation keeps (its title again and its
   // approval and modification lines): up to the last such line before the
   // first heading, among the text's first blocks.
@@ -836,6 +914,15 @@ const SIGNATURE_HEIGHT = 72;
 const SIGNATURE_WIDTH = 200;
 const SIGNATURE_IMAGE_KEY = "record-signature";
 
+/** The height pdfmake gives the signature fitted in its box, in points. */
+function fittedSignatureHeight(signature: ExportImage): number {
+  if (!(signature.width > 0 && signature.height > 0)) return SIGNATURE_HEIGHT;
+  return Math.min(
+    SIGNATURE_HEIGHT,
+    (SIGNATURE_WIDTH * signature.height) / signature.width,
+  );
+}
+
 /**
  * The acta de acuerdos' text: its agreements as any text, then its closing
  * formula, the signature and the name and office of whoever certifies
@@ -852,6 +939,8 @@ function agreementsRecordBody(
   signature: ExportImage | null | undefined,
   /** A signed document whose kind opens with an index keeps it. */
   index?: { kind: DocumentKind; cover: boolean },
+  /** Notes opening the passages pending conciliation, as cleanBody's. */
+  notes?: ReadonlyMap<string, string>,
 ): Content[] {
   const closingIds = new Set<string>(RECORD_CLOSING_BLOCK_IDS);
   const roomIds = new Set<string>(RECORD_SIGNATURE_ROOM_IDS);
@@ -868,16 +957,15 @@ function agreementsRecordBody(
     if (closingIds.has(block.id)) closing.push(block);
     else (closing.length > 0 ? annexes : body).push(block);
   }
+  // Decided on the whole text, annexes included, as the clean PDF does.
   const indexed =
-    index !== undefined &&
-    hasIndex(index.kind) &&
-    body.filter(isIndexEntry).length >= 2;
+    index !== undefined && opensWithIndex([...body, ...annexes], index.kind);
   const content =
     body.length === 0
       ? []
       : indexed
-        ? indexedBody(body, ctx, t, index.kind, index.cover)
-        : blocksToPdf(body, ctx);
+        ? indexedBody(body, ctx, t, index.kind, index.cover, notes, true)
+        : blocksToPdf(body, ctx, notes);
   if (closing.length === 0) {
     return content.length > 0 ? content : cleanBody([], ctx, t);
   }
@@ -891,21 +979,30 @@ function agreementsRecordBody(
     formula?.id === "ar-closing" ? signer : closing,
     closingCtx,
   );
+  // The image takes the blank space's height whatever its shape (pdfmake's
+  // `fit` scales it to the box), so the PDF with it and the one without lay
+  // out the same pages. The blank space is an empty canvas, which takes only
+  // its margin: an empty text would add a line of its own.
   const mark: Content = signature
     ? {
         image: SIGNATURE_IMAGE_KEY,
         fit: [SIGNATURE_WIDTH, SIGNATURE_HEIGHT],
         alignment: "center",
-        margin: [0, 0, 0, 6],
+        margin: [
+          0,
+          0,
+          0,
+          6 + SIGNATURE_HEIGHT - fittedSignatureHeight(signature),
+        ],
       }
-    : { text: "", margin: [0, 0, 0, SIGNATURE_HEIGHT + 6] };
+    : { canvas: [], margin: [0, 0, 0, SIGNATURE_HEIGHT + 6] };
   content.push({ stack: [...before, mark, ...after], unbreakable: true });
   if (annexes.length > 0) {
     content.push(
       ...blocksToPdf(
         annexes,
         indexed ? { ...ctx, tocId: INDEX_ID } : ctx,
-        undefined,
+        notes,
         true,
       ),
     );
@@ -1123,7 +1220,7 @@ export function buildDocumentPdf(
     locale,
     t,
     title: !cover,
-    vote: !clean?.filled && !meta.generated,
+    vote: printsFinalVoteLine(meta, clean?.filled ?? 0),
   });
   if (body.variant === "clean") {
     content.push(
@@ -1144,6 +1241,9 @@ export function buildDocumentPdf(
             t,
             data.signature,
             data.signingClosing ? { kind: meta.kind, cover } : undefined,
+            body.source === "consolidated"
+              ? pendingConciliationNotes(meta, locale, t)
+              : undefined,
           )
         : indexedBody(
             clean?.blocks ?? body.blocks,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageMarks, pageRange } from "./pageMarks";
+import { pageMarks, pageRange, pagesEndAt } from "./pageMarks";
 
 const start = (blockId: string, page: number, inside = false) => ({
   blockId,
@@ -71,5 +71,23 @@ describe("pageRange", () => {
     expect(pageRange([4])).toBe("4");
     expect(pageRange([4, 5, 6])).toBe("4-6");
     expect(pageRange([])).toBe("");
+  });
+});
+
+describe("pagesEndAt", () => {
+  const order = ["a", "b", "annex", "c"];
+
+  it("is the block where the map stops, when the view shows it", () => {
+    expect(pagesEndAt(order, order, "annex")).toBe("annex");
+  });
+
+  it("moves to the next block shown when the view leaves it out", () => {
+    expect(pagesEndAt(["a", "b", "new", "c"], order, "annex")).toBe("c");
+  });
+
+  it("is null without an end, or with nothing shown past it", () => {
+    expect(pagesEndAt(order, order, undefined)).toBeNull();
+    expect(pagesEndAt(["a", "b"], order, "annex")).toBeNull();
+    expect(pagesEndAt(order, order, "gone")).toBeNull();
   });
 });

@@ -4,11 +4,13 @@
   // project for the auto-imports server/utils/domain/audit.ts and
   // i18n.config.ts use. nuxt.config.ts is .nuxt/tsconfig.node.json's. Not
   // composite: the seed reaches into server/ and shared/, which TS6307 would
-  // then refuse as outside `include`.
+  // then refuse as outside `include`. Its build info sits with the other
+  // projects' (nuxt.config.ts, `typescript`), outside .nuxt/, which every
+  // `nuxt prepare` empties but for .nuxt/cache/.
   "extends": "./.nuxt/tsconfig.server.json",
   "compilerOptions": {
     "noEmit": true,
-    "tsBuildInfoFile": "./.nuxt/tsconfig.scripts.tsbuildinfo"
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/tsconfig.scripts.tsbuildinfo"
   },
   "include": [
     "./.nuxt/types/nitro.d.ts",

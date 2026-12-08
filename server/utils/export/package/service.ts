@@ -8,7 +8,11 @@ import type {
   PackageOptionsDto,
 } from "../../../../shared/types/api";
 import { logError, logWarn } from "../../core/logger";
-import { createTranslator, type ExportLocale } from "../labels";
+import {
+  createTranslator,
+  loadExportLabels,
+  type ExportLocale,
+} from "../labels";
 import { getExportQueue, PACKAGE_QUEUE_NAME } from "../queue";
 import { availablePackageEntries } from "./sources";
 import {
@@ -132,6 +136,7 @@ async function currentPlanned(
   const key = packageKey(assemblyId, locale, format);
   const cached = plans.get(key);
   if (cached?.source === source) return cached;
+  await loadExportLabels(locale);
   const planned = {
     plan: planPackage(source, { locale, ...format }, createTranslator(locale)),
     source,
@@ -525,6 +530,7 @@ export async function packagePartDownload(
     part.plan.entries,
   );
   if (!available) return null;
+  await loadExportLabels(locale);
   const name = packageDownloadName(
     part.plan.root,
     part.source,

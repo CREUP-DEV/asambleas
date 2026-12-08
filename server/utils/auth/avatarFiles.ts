@@ -1,10 +1,7 @@
 import { createHash } from "node:crypto";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  USER_ID_PATTERN,
-  USER_ID_SOURCE,
-} from "~~/shared/utils/schemas/primitives";
+import { USER_ID_PATTERN, USER_ID_SOURCE } from "~~/shared/constants/ids";
 import { getUploadDir } from "../core/uploadPaths";
 import { logError } from "../core/logger";
 

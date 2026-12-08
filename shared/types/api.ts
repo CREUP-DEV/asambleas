@@ -398,7 +398,10 @@ export interface MeWorkNewsDto {
    * `kind` names a transactional without one.
    */
   amendment: { id: string; code: string | null; kind: AmendmentKind } | null;
-  /** The amendment is one the user's member authored ("tu enmienda"). */
+  /**
+   * The amendment is one the user's member authored ("tu enmienda"); on a
+   * grouped row (`count`), every one of them is.
+   */
   ownAmendment: boolean;
   /** The event type (position_changed, acceptance_recorded, amendment_validated...). */
   type: string;
@@ -469,9 +472,11 @@ export interface MeWorkNewsDto {
    */
   awaitsAnswer?: boolean;
   /**
-   * Several presenters' or Mesa's rows of one kind about the document, close
-   * in time, told as one ("12 enmiendas nuevas"): how many amendments, and the first
-   * ones by code in `amendments` (at most three). `amendment` is null then,
+   * Several presenters', Mesa's or own rows of one kind about the document
+   * (own: validated with the same admission, or published), close in time,
+   * told as one ("12 enmiendas nuevas", "15 de tus enmiendas"): how many
+   * amendments, and the first ones by code in `amendments` (at most
+   * three). `amendment` is null then,
    * and so are `by` and `impersonatedBy`; `id` and `at` are the newest
    * event's. Absent on a row about one amendment.
    */
@@ -1071,6 +1076,12 @@ export interface PageMapDto {
   total: number;
   /** One per printed page that holds a block, in order. */
   starts: PageMapStart[];
+  /**
+   * The map stops before the text's annexes (annexStart): the signed PDF
+   * that stands for it puts its signing's closing before them, so their
+   * pages are not known. Past that point no page is shown.
+   */
+  annexesUnmapped?: boolean;
 }
 
 /**
@@ -2254,7 +2265,7 @@ export interface VoteOptionDto {
  * votes. The option with most votes wins (and, where the document's
  * amendments need an absolute or two-thirds majority, reaches it): its
  * amendments are approved and the others' rejected. When none wins the
- * request needs `tieResolution` (409 `{ tie: true }` without it): reject
+ * request needs `tieResolution` (409 `vote_tie` without it): reject
  * them all, or leave them undecided; repeating the vote sends nothing.
  */
 export interface AlternativesVoteBody {
@@ -2301,7 +2312,7 @@ export interface AlternativesVoteBody {
  * amendments need (absolute on the Estatutos and the regulations). Any
  * counted method, registered and secret included; assent has its own
  * request (POST .../amendments/assent). A tie under `tieRule: "repeat"`
- * answers 409 `{ tie: true }`.
+ * answers 409 `vote_tie`.
  */
 export interface BlocVoteBody {
   items: { id: string; updatedAt: IsoDate }[];
@@ -2882,6 +2893,10 @@ export interface ControlSheetField<T> {
  */
 export interface ControlSheetItemBody {
   observations?: ControlSheetField<string>;
+  /**
+   * @deprecated Accepted and ignored (still behind control_sheet:edit): a
+   * tab of an earlier release may send it. Every item is on the sheet.
+   */
   listed?: ControlSheetField<boolean>;
   result?: ControlSheetField<ControlSheetManualResult | null>;
   treated?: ControlSheetField<boolean>;

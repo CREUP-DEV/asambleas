@@ -8,11 +8,13 @@ import {
   buildAssemblyExportData,
   buildDocumentExportData,
 } from "../utils/export/buildData";
+import { loadExportLabels } from "../utils/export/labels";
 import { PdfRenderLimitError, renderPdf } from "../utils/export/pdfRender";
 import {
   DOCUMENT_PAGES_QUEUE_NAME,
   EXPORT_QUEUE_NAMES,
   EXPORT_RETRY_LIMIT,
+  NOTIFIED_WORK_OPTIONS,
   PACKAGE_QUEUE_NAME,
   documentPagesJobSchema,
   assemblyExportJobSchema,
@@ -121,6 +123,7 @@ async function processAssemblyExport(job: Job<unknown>) {
     const [exportData, letterhead] = await Promise.all([
       buildAssemblyExportData(data),
       loadBrand(),
+      loadExportLabels(data.locale),
     ]);
     return () =>
       buildAssemblyPdf(exportData, data.locale, letterhead, {
@@ -141,6 +144,7 @@ async function processDocumentExport(job: Job<unknown>) {
     const [exportData, letterhead] = await Promise.all([
       buildDocumentExportData(data),
       loadBrand(),
+      loadExportLabels(data.locale),
     ]);
     return () =>
       buildDocumentPdf(exportData, data.locale, letterhead, {
@@ -236,7 +240,7 @@ export default defineNitroPlugin(async (nitroApp) => {
   onExportQueueStart("export-worker", async (boss) => {
     await boss.work<unknown>(
       EXPORT_QUEUE_NAMES.ASSEMBLY_EXPORT,
-      { batchSize: 1 },
+      { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },
       async (jobs: Job<unknown>[]) => {
         for (const job of jobs) {
           await processJob(job, processAssemblyExport);
@@ -246,7 +250,7 @@ export default defineNitroPlugin(async (nitroApp) => {
 
     await boss.work<unknown>(
       EXPORT_QUEUE_NAMES.DOCUMENT_EXPORT,
-      { batchSize: 1 },
+      { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },
       async (jobs: Job<unknown>[]) => {
         for (const job of jobs) {
           await processJob(job, processDocumentExport);
@@ -258,7 +262,7 @@ export default defineNitroPlugin(async (nitroApp) => {
     // waits for the render slot like any other export.
     await boss.work<unknown>(
       PACKAGE_QUEUE_NAME,
-      { batchSize: 1 },
+      { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },
       async (jobs: Job<unknown>[]) => {
         for (const job of jobs) await processPackageJob(job);
       },
@@ -269,7 +273,7 @@ export default defineNitroPlugin(async (nitroApp) => {
     // logged and dropped: the reader asks again later.
     await boss.work<unknown>(
       DOCUMENT_PAGES_QUEUE_NAME,
-      { batchSize: 1 },
+      { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },
       async (jobs: Job<unknown>[]) => {
         for (const job of jobs) {
           const parsed = documentPagesJobSchema.safeParse(job.data);

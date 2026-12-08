@@ -195,9 +195,8 @@ function inBar(target: EventTarget | null): boolean {
   return target instanceof Node && Boolean(bar.value?.contains(target));
 }
 
-// The page renders on the server too, where there is no document to listen to.
-const doc = import.meta.client ? document : undefined;
-const win = import.meta.client ? window : undefined;
+const doc = document;
+const win = window;
 
 // Pressing anywhere but on the bar starts over: no bar while dragging.
 useEventListener(doc, "pointerdown", (event: PointerEvent) => {

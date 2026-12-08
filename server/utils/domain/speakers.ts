@@ -17,8 +17,8 @@ import type {
   SpeakingTurnDto,
   SpeakingTurnUpdateBody,
 } from "~~/shared/types/api";
-import { SPEAKING_QUEUE_MAX_LENGTH } from "~~/shared/utils/schemas/speakers";
-import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/utils/schemas/assembly";
+import { SPEAKING_QUEUE_MAX_LENGTH } from "~~/shared/constants/speakers";
+import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/constants/assembly";
 import { isStale, keepUpdatedAt, STALE_WRITE_DATA } from "../optimisticLock";
 import { toMemberRef } from "../members/dto";
 import { canModerate, canNoteSpeakers, type Actor } from "./actor";
@@ -28,6 +28,7 @@ import type { AssemblyRow } from "./assemblies";
 import type { Executor } from "./events";
 import { recordEvent } from "./events";
 import { assertSessionOpen } from "./sessionOpen";
+import { assertAssemblyOpen } from "./documentRefusals";
 import { speakerUpdateClearsOnly } from "~~/shared/utils/sessionGate";
 import {
   planTurnUpdate,
@@ -102,7 +103,7 @@ function assertOpen(
   assembly: Pick<AssemblyRow, "status">,
   clears = false,
 ): void {
-  if (assembly.status === "closed") fail(409, "La asamblea está cerrada");
+  assertAssemblyOpen(assembly.status);
   if (!clears) assertSessionOpen(assembly.status);
 }
 
@@ -715,7 +716,7 @@ export async function closeSpeakingTurns(
 // assembly is not closed, as corrections of the record are.
 
 function assertNotable(assembly: Pick<AssemblyRow, "status">): void {
-  if (assembly.status === "closed") fail(409, "La asamblea está cerrada");
+  assertAssemblyOpen(assembly.status);
   if (assembly.status === "draft") {
     fail(409, "La asamblea todavía no se ha convocado");
   }

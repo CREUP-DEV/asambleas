@@ -20,6 +20,20 @@ services:
       UPLOAD_STORAGE_DIR: /app/storage/uploads
     expose:
       - "3000"
+    # Hardening, at no cost in speed. The app writes only to the two volumes
+    # below and to /tmp (libvips may spill there); nothing in the image is
+    # written at run time, so its filesystem is read-only. No capability is
+    # needed: it listens on 3000 as uid 1000, and its render and converter
+    # processes only raise their own oom_score_adj, which needs none.
+    # `docker compose run` (migrations, seed) inherits all of it.
+    read_only: true
+    tmpfs:
+      # Counts against the memory limit below: kept small.
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       # Generated PDFs and uploaded document PDFs: both must survive a recreate.
       - ./data/exports:/app/storage/exports
@@ -32,5 +46,9 @@ services:
         limits:
           cpus: "1.0"
           memory: 640M
+          # Processes and threads: Node's own, libuv's pool, sharp's, and
+          # those of each PDF render, DOCX converter or SVG render process.
+          # Here and not as pids_limit, which Compose refuses beside these.
+          pids: 512
         reservations:
           memory: 192M

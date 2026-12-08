@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VoteMethod } from "~~/shared/constants/domain";
 import { amendmentVoteMajority } from "~~/shared/constants/domain";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import {
   ALTERNATIVES_OPTION_COUNT,
   alternativeLetter,
@@ -24,10 +25,12 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
 import { sessionTallyRepeatDue } from "~/composables/session/liveTally";
 import {
   sessionAlternativesBase,
+  sessionRollCallKept,
   sessionRollCallPresent,
 } from "~/composables/session/sessionModel";
 import { sessionAlternativesCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
+import { liveBallotStep, type LiveBallotAction } from "./-voteControls";
 
 /**
  * A vote between alternatives (user's decisions of 2026-11-20): the
@@ -53,7 +56,13 @@ const open = computed({
 
 /** Each amendment's option (its index), or null while unassigned. */
 const choice = ref<Record<string, number | null>>({});
-const METHODS = ["show_of_hands", "roll_call", "secret", "portal"] as const;
+/** Every counted method; the voting portal only in an AGET. */
+const methods = computed(
+  () =>
+    voteMethodsFor(session.assembly.value?.type, {
+      methods: ["show_of_hands", "roll_call", "secret", "portal"],
+    }) as Exclude<VoteMethod, "assent">[],
+);
 const method = ref<Exclude<VoteMethod, "assent">>("show_of_hands");
 const counts = ref<number[]>([0, 0]);
 const abstentions = ref(0);
@@ -89,7 +98,11 @@ watch(open, (value) => {
     session.alternativesDialog.ids,
     session.alternativesDialog.options,
   );
-  method.value = "show_of_hands";
+  // The assembly's usual method: the portal in an AGET (ENM-12).
+  method.value = defaultVoteMethod(
+    session.assembly.value?.type,
+    methods.value,
+  ) as Exclude<VoteMethod, "assent">;
   winnerOutcome.value = "approve";
   resetCounts();
   note.value = "";
@@ -131,6 +144,21 @@ watch(
 // option, abstains or does not vote (user's decision of 2026-11-21); the
 // counts follow, as the server takes them.
 const ballots = ref<VoteBallotInput[]>([]);
+/**
+ * The headcount the roll was called from: the latest one when the Mesa last
+ * marked a ballot, as in VoteFields. A new count after that is refused by
+ * the server (headcountChanged), so the Mesa calls the roll again; only a
+ * correction of the same count keeps the ballots called.
+ */
+const calledFrom = ref<string | null>(null);
+/** The rows' ballots; marking one takes the latest headcount as the roll's. */
+const markedBallots = computed<VoteBallotInput[]>({
+  get: () => ballots.value,
+  set: (list) => {
+    ballots.value = list;
+    calledFrom.value = session.voteHeadcount.value?.id ?? null;
+  },
+});
 const rollCallList = computed(() =>
   method.value === "roll_call" && session.voteHeadcount.value
     ? rollCallVoters(session.voteHeadcount.value.entries)
@@ -143,7 +171,7 @@ const rollCallChoices = computed(() => [
     option: index,
     label: alternativesText.optionName(index),
   })),
-  { choice: "abstention" as const, label: t("session.vote.abstentions") },
+  { choice: "abstention" as const, label: t("session.rollCall.abstention") },
   { choice: "not_voting" as const, label: t("session.rollCall.notVoting") },
 ]);
 watch(
@@ -167,8 +195,21 @@ watch(
   },
   { deep: true },
 );
+// A headcount corrected under the roll call (same id, ERR-1's reload after
+// roll_call_mismatch) drops the ballots of delegations that no longer vote:
+// no row shows them and the server would refuse them on every retry. The
+// headcount the roll was called from stays (calledFrom), so a new count
+// still asks the Mesa to call it again.
+watch(rollCallList, (voters) => {
+  if (voters.length === 0) return;
+  const kept = sessionRollCallKept(ballots.value, voters);
+  if (kept !== ballots.value) ballots.value = kept;
+});
 watch(method, (value) => {
-  if (value !== "roll_call") ballots.value = [];
+  if (value !== "roll_call") {
+    ballots.value = [];
+    calledFrom.value = null;
+  }
   if (value !== "secret") reveal.value = null;
 });
 
@@ -194,10 +235,56 @@ const liveCount = computed(
  * ElectionFields (E-123).
  */
 const spoken = ref("");
+type TileKey = number | "blank" | "invalid";
+/**
+ * The ballots added, in order, so «Deshacer el último» takes the last one
+ * back, as in every live count (M-118, E-128); none in the other mode, nor
+ * after the counts start again.
+ */
+const history = ref<TileKey[]>([]);
 watch(liveCount, () => {
   spoken.value = "";
+  history.value = [];
 });
-function addBallot(index: number | "blank" | "invalid", step: 1 | -1): void {
+/** One tile per option, then the blank and invalid ballots: keys 1 to 4. */
+const liveTiles = computed(() => [
+  ...counts.value.map((count, index) => ({
+    key: index as TileKey,
+    label: alternativesText.optionName(index),
+    count,
+  })),
+  {
+    key: "blank" as TileKey,
+    label: t("amendment.vote.blank"),
+    count: blank.value,
+  },
+  {
+    key: "invalid" as TileKey,
+    label: t("amendment.vote.invalid"),
+    count: invalid.value,
+  },
+]);
+function tileCount(key: TileKey): number {
+  if (key === "blank") return blank.value;
+  if (key === "invalid") return invalid.value;
+  return counts.value[key] ?? 0;
+}
+function liveBallot(action: LiveBallotAction<TileKey>): void {
+  const change = liveBallotStep(history.value, action);
+  if (!change) return;
+  history.value = change.history;
+  addBallot(change.key, change.step);
+}
+function addLiveBallot(key: TileKey): void {
+  liveBallot({ type: "add", key });
+}
+function removeLiveBallot(key: TileKey): void {
+  liveBallot({ type: "remove", key, count: tileCount(key) });
+}
+function undoLiveBallot(): void {
+  liveBallot({ type: "undo" });
+}
+function addBallot(index: TileKey, step: 1 | -1): void {
   let next: number;
   let name: string;
   if (index === "blank") {
@@ -279,7 +366,9 @@ onBeforeUnmount(() => {
 });
 
 function resetCounts(): void {
+  history.value = [];
   ballots.value = [];
+  calledFrom.value = null;
   reveal.value = null;
   counts.value = Array.from({ length: ALTERNATIVES_OPTION_COUNT }, () => 0);
   abstentions.value = 0;
@@ -467,7 +556,7 @@ async function record(tieResolution?: AlternativesTieResolution) {
       winnerOutcome: winnerOutcome.value,
       ballots: rollCall.value ? ballots.value : undefined,
       rollCallHeadcountId: rollCall.value
-        ? session.voteHeadcount.value?.id
+        ? (calledFrom.value ?? session.voteHeadcount.value?.id)
         : undefined,
     });
     if (result.ok) {
@@ -498,6 +587,19 @@ const { onDismiss, onOpenUpdate } = useDirtyDialog({
   }),
   confirm: session.confirm,
 });
+
+/** The options an amendment may go to, each named with its code. */
+function optionItems(id: string) {
+  return Array.from({ length: ALTERNATIVES_OPTION_COUNT }, (_, index) => {
+    const name = alternativesText.optionName(index);
+    return {
+      value: String(index),
+      label: name,
+      ariaLabel: `${session.label(id)}: ${name}`,
+      color: "primary" as const,
+    };
+  });
+}
 
 function amendmentLine(id: string): string {
   const amendment = session.byId.value.get(id);
@@ -533,17 +635,17 @@ function amendmentLine(id: string): string {
               <span class="text-highlighted min-w-0 font-medium">
                 <AmendmentCodeLinks :ids="[id]" :label-of="amendmentLine" />
               </span>
-              <UFieldGroup size="xs">
-                <UButton
-                  v-for="index in ALTERNATIVES_OPTION_COUNT"
-                  :key="index"
-                  :label="alternativesText.optionName(index - 1)"
-                  :color="choice[id] === index - 1 ? 'primary' : 'neutral'"
-                  :variant="choice[id] === index - 1 ? 'solid' : 'outline'"
-                  :aria-pressed="choice[id] === index - 1"
-                  @click="assign(id, index - 1)"
-                />
-              </UFieldGroup>
+              <!-- One option per amendment: a radio group named by its code,
+                   each option said with it (M-118, E-128). -->
+              <SessionChoiceRadios
+                class="w-full sm:w-auto"
+                :label="session.label(id)"
+                :items="optionItems(id)"
+                :model-value="choice[id] == null ? null : String(choice[id])"
+                @update:model-value="
+                  (value) => value !== null && assign(id, Number(value))
+                "
+              />
             </li>
           </ul>
           <div class="grid gap-2 sm:grid-cols-2">
@@ -636,7 +738,7 @@ function amendmentLine(id: string): string {
             <USelect
               v-model="method"
               :items="
-                METHODS.map((value) => ({
+                methods.map((value) => ({
                   value,
                   label: t(`amendment.vote.methods.${value}`),
                 }))
@@ -674,65 +776,22 @@ function amendmentLine(id: string): string {
               {{ t("session.vote.reveal.notProjected") }}
             </p>
           </div>
-          <!-- Counted live: one tile per option and per blank or invalid ballot. -->
-          <div v-if="liveCount" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <!-- Mounted with the tiles, before the first ballot, so it is
-                 heard; out of the flow, it takes no cell. -->
-            <p class="sr-only" aria-live="polite">{{ spoken }}</p>
-            <div
-              v-for="tile in [
-                ...counts.map((count, index) => ({
-                  key: index as number | 'blank' | 'invalid',
-                  label: alternativesText.optionName(index),
-                  count,
-                })),
-                {
-                  key: 'blank' as const,
-                  label: t('amendment.vote.blank'),
-                  count: blank,
-                },
-                {
-                  key: 'invalid' as const,
-                  label: t('amendment.vote.invalid'),
-                  count: invalid,
-                },
-              ]"
-              :key="String(tile.key)"
-              class="border-default flex flex-col items-center gap-2 rounded-lg border p-3"
-            >
-              <span class="text-muted text-sm font-medium">{{
-                tile.label
-              }}</span>
-              <span class="text-highlighted text-3xl font-bold tabular-nums">
-                {{ tile.count }}
-              </span>
-              <div class="flex items-center gap-1">
-                <UButton
-                  size="lg"
-                  icon="i-lucide-plus"
-                  :label="t('session.vote.addBallot')"
-                  :aria-label="
-                    t('session.vote.addBallotFor', { option: tile.label })
-                  "
-                  @click="addBallot(tile.key, 1)"
-                />
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  icon="i-lucide-minus"
-                  :aria-label="
-                    t('session.vote.removeBallotFor', { option: tile.label })
-                  "
-                  :disabled="tile.count === 0"
-                  @click="addBallot(tile.key, -1)"
-                />
-              </div>
-            </div>
-          </div>
+          <!-- Counted live: one tile per option and per blank or invalid
+               ballot, with the keys and «Deshacer el último» of every live
+               count (M-118, E-128). -->
+          <SessionLiveTallyTiles
+            v-if="liveCount"
+            :tiles="liveTiles"
+            :spoken="spoken"
+            :can-undo="history.length > 0"
+            @add="addLiveBallot"
+            @remove="removeLiveBallot"
+            @undo="undoLiveBallot"
+          />
           <template v-else-if="rollCall">
             <!-- A registered vote: each delegation of the latest headcount. -->
             <SessionRollCallBallots
-              v-model="ballots"
+              v-model="markedBallots"
               :voters="rollCallList"
               :choices="rollCallChoices"
             />

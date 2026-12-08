@@ -136,6 +136,8 @@ const deleteBlockedReason = computed<string | null>(() => {
 
 const pendingAction = ref<ManageAction | null>(null);
 const confirmOpen = ref(false);
+// Asked from «Más estados»: the focus goes back to it on close (ACC-4).
+const { content: confirmContent } = useMenuDialogFocus({ open: confirmOpen });
 const statusText = ref("");
 
 function ask(action: ManageAction): void {
@@ -223,7 +225,8 @@ async function confirm(): Promise<void> {
     if (action === "delete") {
       await send(props.documentApi, { method: "DELETE" });
       confirmOpen.value = false;
-      statusText.value = t("document.deleted");
+      // The toast says it: the live region would read it twice.
+      statusText.value = "";
       toast.add({
         title: t("document.deleted"),
         color: "success",
@@ -241,7 +244,7 @@ async function confirm(): Promise<void> {
       body,
     });
     confirmOpen.value = false;
-    statusText.value = t(`document.manage.${action}.success`);
+    statusText.value = "";
     emit("updated", updated);
     toast.add({
       title: t(`document.manage.${action}.success`),
@@ -295,6 +298,7 @@ async function confirm(): Promise<void> {
     v-model:open="confirmOpen"
     :title="copy.title"
     :description="copy.description"
+    :content="confirmContent"
     :dismissible="!busy"
     :ui="{ footer: 'justify-end gap-2' }"
   >

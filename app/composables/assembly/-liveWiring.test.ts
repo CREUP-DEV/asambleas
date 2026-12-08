@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { LiveEventDto } from "~~/shared/types/api";
-import { holdEarlyLive, keyedTrailingRefresh } from "./-liveWiring";
+import {
+  holdEarlyLive,
+  holdWhileHydrating,
+  keyedTrailingRefresh,
+} from "./-liveWiring";
 
 /** Runs that settle when the test says so. */
 function controlledRuns() {
@@ -159,5 +163,69 @@ describe("holdEarlyLive", () => {
     expect(seen).toEqual([["live_changed"], ["speaker_added"]]);
     off();
     expect(hub.size()).toBe(0);
+  });
+});
+
+describe("holdWhileHydrating", () => {
+  /** A gate the test opens: hydrating until `ready()`. */
+  function gate() {
+    let hydrating = true;
+    const waiting: (() => void)[] = [];
+    return {
+      isHydrating: () => hydrating,
+      onReady: (run: () => void) => {
+        waiting.push(run);
+      },
+      ready() {
+        hydrating = false;
+        for (const run of waiting.splice(0)) run();
+      },
+    };
+  }
+
+  it("hands a batch over at once once the app is ready", () => {
+    const seen: string[][] = [];
+    const app = gate();
+    app.ready();
+    const handOver = holdWhileHydrating(
+      (events) => seen.push(events.map((entry) => entry.type)),
+      app,
+    );
+    handOver([event("poll")]);
+    expect(seen).toEqual([["poll"]]);
+  });
+
+  it("holds the batches of the first load until the app is ready, as one", () => {
+    // The stream's `ready` resync while the page still hydrates: a refetch
+    // then would read the copy just loaded.
+    const seen: string[][] = [];
+    const app = gate();
+    const handOver = holdWhileHydrating(
+      (events) => seen.push(events.map((entry) => entry.type)),
+      app,
+    );
+    handOver([event("poll")]);
+    handOver([event("amendment_approved"), event("poll")]);
+    expect(seen).toEqual([]);
+    app.ready();
+    expect(seen).toEqual([["poll", "amendment_approved"]]);
+    // Afterwards each batch goes through as it comes.
+    handOver([event("speaker_added")]);
+    expect(seen).toEqual([["poll", "amendment_approved"], ["speaker_added"]]);
+  });
+
+  it("hands nothing over when whoever delivers is gone by then", () => {
+    const seen: string[][] = [];
+    const app = gate();
+    let alive = true;
+    const handOver = holdWhileHydrating(
+      (events) => seen.push(events.map((entry) => entry.type)),
+      app,
+      () => alive,
+    );
+    handOver([event("poll")]);
+    alive = false;
+    app.ready();
+    expect(seen).toEqual([]);
   });
 });

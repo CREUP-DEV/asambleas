@@ -60,7 +60,7 @@ export interface UseDocumentReturn {
  * event, a refresh or another key asks for it.
  *
  * The result can be awaited (to have the data before rendering, e.g. to
- * redirect during SSR) or used directly.
+ * redirect before the page shows) or used directly.
  */
 export function useDocument(
   assembly: MaybeRefOrGetter<string | undefined>,

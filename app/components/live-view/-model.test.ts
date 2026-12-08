@@ -34,6 +34,9 @@ import {
   liveVoteQuestion,
   liveVoteSubject,
   liveVoteSubjectText,
+  liveVoteOutcome,
+  liveVoteOutcomeText,
+  liveVoteAnnouncement,
 } from "./-model";
 
 const turn = (
@@ -1226,6 +1229,72 @@ describe("a decision vote names what it decided (2026-11-21)", () => {
         context("admit_late", ["u1"]),
       ),
     ).toEqual({ kind: "decision" });
+  });
+
+  it("titles the result by what it made of them, not by the vote (SES-7)", () => {
+    // A failed vote to declare one inadmissible admits it: never «Rechazada».
+    const kept = liveVoteOutcome(
+      "rejected",
+      liveVoteSubject(decisionVote("rejected"), context("inadmission", ["u1"])),
+    );
+    expect(kept).toEqual({
+      positive: true,
+      key: "projection.vote.admission.outcomeAdmitted",
+      count: 1,
+    });
+    // Admitting two that the vote turned down, one of them hidden.
+    expect(
+      liveVoteOutcome(
+        "rejected",
+        liveVoteSubject(
+          decisionVote("rejected"),
+          context("admit_late", ["u1", "u3"]),
+        ),
+      ),
+    ).toEqual({
+      positive: false,
+      key: "projection.vote.admission.outcomeNotAdmitted",
+      count: 2,
+    });
+    // Any other vote keeps «Aprobada» or «Rechazada».
+    expect(liveVoteOutcome("approved", { kind: "decision" })).toEqual({
+      positive: true,
+      key: "projection.vote.approved",
+      count: 1,
+    });
+    expect(liveVoteOutcome("rejected", null)).toMatchObject({
+      positive: false,
+      key: "projection.vote.rejected",
+    });
+    const t = (key: string, _params?: unknown, plural?: number) =>
+      `${key}[${plural}]`;
+    expect(liveVoteOutcomeText(kept, t)).toBe(
+      "projection.vote.admission.outcomeAdmitted[1]",
+    );
+  });
+
+  it("announces a vote on admission by its heading alone", () => {
+    const t = (key: string, _params?: unknown, plural?: number) =>
+      `${key}[${plural}]`;
+    const admission = liveVoteSubject(
+      decisionVote("rejected"),
+      context("inadmission", ["u1"]),
+    );
+    // The heading already says «Admitida a debate: …»: never twice.
+    expect(
+      liveVoteAnnouncement("Admitida a debate: UAM3", "rejected", admission, t),
+    ).toBe("Admitida a debate: UAM3");
+    expect(liveVoteAnnouncement("", "rejected", admission, t)).toBe(
+      "projection.vote.admission.outcomeAdmitted[1]",
+    );
+    expect(
+      liveVoteAnnouncement(
+        "Enmienda UAM3",
+        "approved",
+        { kind: "decision" },
+        t,
+      ),
+    ).toBe("Enmienda UAM3: projection.vote.approved[1]");
   });
 
   it("words the heading with the codes, or a count", () => {

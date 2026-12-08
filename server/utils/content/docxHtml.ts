@@ -189,7 +189,9 @@ function alignments(document: Document): void {
  * paragraphs and headings start a page, never a list, a quote or a table,
  * which lose the break. One whose text starts with «Anexo» becomes an
  * annex's heading (`data-annex`, Block.annex), a paragraph made a heading
- * of level 1 for it.
+ * of level 1 for it; so does any paragraph in the «CREUP Anexo» style the
+ * platform's Word export gives annexes (`h1.docx-annex`), with a break
+ * before it or not (the text's first block has none).
  */
 function pageBreaks(document: Document): void {
   const body = document.body;
@@ -212,7 +214,10 @@ function pageBreaks(document: Document): void {
       target = target.nextElementSibling;
     }
     if (!startsPage(target)) continue;
-    if (/^\s*anexo\b/i.test(target.textContent ?? "")) {
+    if (
+      target.classList.contains("docx-annex") ||
+      /^\s*anexo\b/i.test(target.textContent ?? "")
+    ) {
       let heading = target;
       if (tagOf(target) === "p") {
         heading = document.createElement("h1");
@@ -224,6 +229,10 @@ function pageBreaks(document: Document): void {
       }
       heading.setAttribute("data-annex", "true");
     } else target.setAttribute("data-page-break", "true");
+  }
+  for (const annex of Array.from(document.querySelectorAll("h1.docx-annex"))) {
+    annex.removeAttribute("class");
+    if (annex.parentElement === body) annex.setAttribute("data-annex", "true");
   }
 }
 

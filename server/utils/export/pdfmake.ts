@@ -4,10 +4,15 @@ import * as pdfmakeModule from "pdfmake";
 import type { TFontDictionary } from "pdfmake/interfaces";
 import { RALEWAY_EXT_FAMILY } from "./pdfSerial";
 import { installWordJustify, wordJustifyShifts } from "./pdfJustify";
+import { installPlainTocText } from "./pdfToc";
 
 type PdfMake = typeof pdfmakeModule;
 
-/** pdfmake's in-memory file system; not part of its published types. */
+/**
+ * pdfmake's in-memory file system shared by every document
+ * (`sharedVirtualfs`; `virtualfs` until 0.3.13): each document reads it
+ * through a file system of its own. Not part of its published types.
+ */
 interface VirtualFileSystem {
   existsSync(filename: string): boolean;
   writeFileSync(filename: string, content: Buffer): void;
@@ -66,17 +71,26 @@ export function pdfFontFamilies(): TFontDictionary {
 }
 
 /**
- * Installs word-only justification (pdfJustify.ts) in this process's
- * pdfmake, as the render process does: the same definition lays out the
- * same here and there. False when pdfmake's writer is not where expected.
+ * Installs word-only justification (pdfJustify.ts) and the index's plain
+ * lines (pdfToc.ts) in this process's pdfmake, as the render process does:
+ * the same definition lays out the same here and there. False when
+ * pdfmake's writer or measurer is not where expected.
  */
 export function installPdfLayoutPatches(): boolean {
   try {
     const load = createRequire(import.meta.url);
-    const loaded = load(
-      join(dirname(load.resolve("pdfmake")), "ElementWriter.js"),
-    ) as { default?: unknown };
-    return installWordJustify(loaded.default ?? loaded, wordJustifyShifts);
+    const internal = (name: string) => {
+      const loaded = load(join(dirname(load.resolve("pdfmake")), name)) as {
+        default?: unknown;
+      };
+      return loaded.default ?? loaded;
+    };
+    const justified = installWordJustify(
+      internal("ElementWriter.js"),
+      wordJustifyShifts,
+    );
+    const toc = installPlainTocText(internal("DocMeasure.js"));
+    return justified && toc;
   } catch {
     return false;
   }
@@ -89,16 +103,15 @@ export function installPdfLayoutPatches(): boolean {
  * process does it (pdfRender.ts) and registers the fonts and the patches the
  * same way.
  *
- * pdfmake 0.3 reads an object font source as `{ url, headers }` and then
- * overwrites it, so a Buffer passed to `setFonts` breaks the first render.
- * The font data goes into pdfmake's virtual file system instead and the
+ * The font data goes into pdfmake's shared virtual file system and the
  * fonts are referenced by file name, which it resolves there before any
- * local path. Remote URLs and local files stay forbidden.
+ * local path; a plain family of file names also crosses to the render
+ * process as JSON. Remote URLs and local files stay forbidden.
  */
 export function registerPdfFonts(files: Record<RalewayFile, Buffer>): void {
   installPdfLayoutPatches();
-  const vfs = (pdfmake as unknown as { virtualfs: VirtualFileSystem })
-    .virtualfs;
+  const vfs = (pdfmake as unknown as { sharedVirtualfs: VirtualFileSystem })
+    .sharedVirtualfs;
   for (const name of PDF_FONT_FILES) {
     vfs.writeFileSync(name, files[name]);
   }

@@ -191,6 +191,26 @@ export function writeDraftCopy<T>(
 }
 
 /**
+ * Puts back a copy «Descartar» removed, as it was (TRV-1): only while
+ * nothing was written under its key since, so it never overwrites newer
+ * work. False when something is there or the storage refused it.
+ */
+export function restoreDraftCopy<T>(
+  storage: DraftCopyStorage | null,
+  key: string,
+  entry: DraftCopyEntry<T>,
+): boolean {
+  if (!storage) return false;
+  try {
+    if (storage.getItem(key) !== null) return false;
+    storage.setItem(key, JSON.stringify(entry));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Removes every composer copy that is expired, unreadable or of an older
  * version. Leaves any other key alone. Never throws.
  */

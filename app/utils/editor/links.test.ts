@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSafeHref } from "~~/shared/utils/content/render";
+import { isSafeHref } from "~~/shared/utils/content/safeHref";
 import { isEditorLinkAllowed, normalizeHref } from "./links";
 
 describe("isEditorLinkAllowed", () => {

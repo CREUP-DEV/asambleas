@@ -166,9 +166,10 @@ watch(
       </div>
     </template>
 
-    <div v-if="!drive && pending" class="space-y-2" aria-hidden="true">
-      <USkeleton class="h-4 w-2/3" />
-      <USkeleton class="h-4 w-1/3" />
+    <div v-if="!drive && pending" class="space-y-2" role="status">
+      <span class="sr-only">{{ t("common.loading") }}</span>
+      <USkeleton class="h-4 w-2/3" aria-hidden="true" />
+      <USkeleton class="h-4 w-1/3" aria-hidden="true" />
     </div>
 
     <div
@@ -248,6 +249,7 @@ watch(
           :to="drive.folderUrl"
           target="_blank"
           rel="noopener noreferrer"
+          :aria-label="`${t('assembly.drive.open')} ${t('document.file.opensNewTab')}`"
           class="text-primary inline-flex items-center gap-1 underline underline-offset-2"
         >
           {{ t("assembly.drive.open") }}
@@ -298,6 +300,7 @@ watch(
                 :to="folder.url"
                 target="_blank"
                 rel="noopener noreferrer"
+                :aria-label="`${folder.name} ${t('document.file.opensNewTab')}`"
                 class="text-default hover:text-primary underline underline-offset-2"
               >
                 {{ folder.name }}
@@ -370,10 +373,11 @@ watch(
     :ui="{ content: 'max-w-2xl' }"
   >
     <template #body>
-      <div v-if="previewLoading" class="space-y-2" aria-hidden="true">
-        <USkeleton class="h-4 w-1/2" />
-        <USkeleton class="h-4 w-2/3" />
-        <USkeleton class="h-4 w-1/3" />
+      <div v-if="previewLoading" class="space-y-2" role="status">
+        <span class="sr-only">{{ t("common.loading") }}</span>
+        <USkeleton class="h-4 w-1/2" aria-hidden="true" />
+        <USkeleton class="h-4 w-2/3" aria-hidden="true" />
+        <USkeleton class="h-4 w-1/3" aria-hidden="true" />
       </div>
       <template v-else-if="previewResult">
         <p v-if="previewResult.status !== 'ready'" class="text-muted text-sm">

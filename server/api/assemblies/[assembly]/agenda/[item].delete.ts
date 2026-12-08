@@ -22,6 +22,7 @@ import {
   throwAssemblyMutationError,
 } from "../../../../utils/domain/assemblies";
 import { agendaSubtreeEntries } from "../../../../utils/domain/changes";
+import { removeAllSigningFiles } from "../../../../utils/domain/agreementsSignedFile";
 import { removeImageFiles } from "../../../../utils/domain/documentImages";
 import {
   lockDocumentsUnder,
@@ -78,7 +79,8 @@ async function sessionIsOn(
  * has an amendment of any status (drafts and withdrawn ones included) the
  * answer is 409 `agenda_item_amendments` with how many. What the session
  * recorded about the items keeps it too (sheetNotesIn: the control sheet's
- * notes, and votes on the items themselves, voided ones included): 409
+ * result by hand, treated mark or observations, never the old `listed`
+ * mark, and votes on the items themselves, voided ones included): 409
  * `agenda_item_sheet`. During the session it is also refused (409
  * `agenda_item_live`) while the projection or an open speaking turn is on
  * one of them. A root item of a final agenda needs `?confirmFinal=true`
@@ -229,6 +231,7 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
   for (const file of files) {
     for (const fileUrl of file.fileUrls) await removeStoredPdf(fileUrl);
     await removeImageFiles(file.images);
+    await removeAllSigningFiles([file.signing]);
   }
   return { success: true };
 });

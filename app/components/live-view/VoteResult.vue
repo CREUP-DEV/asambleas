@@ -4,6 +4,9 @@ import {
   liveAssentKey,
   liveVoteAmendments,
   liveVoteCounts,
+  liveVoteOutcome,
+  liveVoteOutcomeText,
+  type LiveVoteSubject,
 } from "~/components/live-view/-model";
 import { OUTCOME_TEXT } from "~/utils/statusTone";
 
@@ -20,6 +23,11 @@ const props = withDefaults(
     vote: VoteDto;
     /** What was voted, already localized ("Votación de la enmienda T1"). */
     subject: string;
+    /**
+     * What was voted (liveVoteSubject): a vote on admission is titled by
+     * what it made of the amendments, not by its result (SES-7).
+     */
+    subjectKind?: LiveVoteSubject | null;
     /** What an agenda item's vote decided (liveVoteQuestion), if anything. */
     question?: string | null;
     /**
@@ -28,7 +36,7 @@ const props = withDefaults(
      */
     amendments?: readonly Pick<AmendmentDto, "id" | "code" | "number">[];
   }>(),
-  { question: null, amendments: () => [] },
+  { question: null, subjectKind: null, amendments: () => [] },
 );
 
 const { t } = useI18n();
@@ -55,7 +63,10 @@ const codeOf = (id: string) => codes.value.get(id) ?? "";
 const idsOf = (items: readonly { id: string }[]) =>
   items.map((item) => item.id);
 
-const approved = computed(() => props.vote.result === "approved");
+const outcome = computed(() =>
+  liveVoteOutcome(props.vote.result, props.subjectKind),
+);
+const approved = computed(() => outcome.value.positive);
 const counts = computed(() => liveVoteCounts(props.vote));
 const assentKey = computed(() => liveAssentKey(props.vote));
 </script>
@@ -96,11 +107,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
         {{ electionText.outcome(vote.election) }}
       </template>
       <template v-else>
-        {{
-          approved
-            ? t("projection.vote.approved")
-            : t("projection.vote.rejected")
-        }}
+        {{ liveVoteOutcomeText(outcome, t) }}
       </template>
     </p>
     <dl v-if="alternatives" class="mt-2 flex flex-wrap gap-x-6 gap-y-2">

@@ -210,17 +210,13 @@ export interface DocumentHandoverRegistry {
 
 /**
  * The registry of the pages that hold a document. Call it in setup (before
- * any await), with the hub's live stream. Nothing is registered or found on
- * the server or while the page hydrates: what the server rendered is read
- * as it came.
+ * any await), with the hub's live stream. Nothing is found while the app
+ * hydrates (its first load): what that load read is shown as it came.
  */
 export function useDocumentHandover(
   live: LiveStreamState,
 ): DocumentHandoverRegistry {
   const nuxtApp = useNuxtApp();
-  if (import.meta.server) {
-    return { register: () => {}, find: () => null };
-  }
   let sources = registries.get(nuxtApp);
   if (!sources) {
     sources = new Set();

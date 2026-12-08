@@ -1,11 +1,12 @@
 import type { H3Event } from "h3";
 import type { Readable } from "node:stream";
 import { createError, getQuery, readBody, sendStream } from "h3";
-import type { z } from "zod/v4";
 import type {
   ErrorReason,
   ListedErrorReason,
 } from "~~/shared/constants/errorReasons";
+import { logError } from "./logger";
+import type { StandardSchemaV1 } from "./standardSchema";
 
 /**
  * The one way a server module refuses a request and reads what it sent
@@ -77,25 +78,79 @@ export interface ParseOptions {
   data?: FailData;
 }
 
+/** The value a schema returns once it has validated (zod's `z.output`). */
+export type SchemaOutput<S extends StandardSchemaV1> =
+  StandardSchemaV1.InferOutput<S>;
+
+type ValidationResult<S extends StandardSchemaV1> = StandardSchemaV1.Result<
+  SchemaOutput<S>
+>;
+
 /**
- * Validates a value already read (a body, a query) with a Zod schema,
- * answering 400 on failure: "Datos no válidos" with each issue's path and
- * message, or the caller's own text.
+ * An issue's path as the 400 lists it, its keys joined with dots
+ * (`items.0.name`): a segment given as an object (`{ key }`) reads as its
+ * key.
  */
-export function parseWith<S extends z.ZodType>(
+export function issuePath(issue: StandardSchemaV1.Issue): string {
+  return (issue.path ?? [])
+    .map((segment) =>
+      String(typeof segment === "object" ? segment.key : segment),
+    )
+    .join(".");
+}
+
+/**
+ * Validates now. `parseWith` and `readQueryWith` answer synchronously, so a
+ * schema that validates asynchronously (an async refinement, or a zod check
+ * that threw, which zod's Standard Schema retries asynchronously) is a
+ * mistake of the caller: it answers 500. Its promise is caught so it never
+ * rejects unhandled, and a rejection (the error a check threw, which the
+ * TypeError would otherwise hide) is logged. Read an async schema with
+ * `readBodyWith`.
+ */
+function validateNow<S extends StandardSchemaV1>(
   schema: S,
   value: unknown,
-  options: ParseOptions = {},
-): z.output<S> {
-  const parsed = schema.safeParse(value);
-  if (parsed.success) return parsed.data;
+): ValidationResult<S> {
+  const result = schema["~standard"].validate(value);
+  if (result instanceof Promise) {
+    result.catch((error: unknown) =>
+      logError("http.schema", error, { action: "validate" }),
+    );
+    throw new TypeError(
+      "Schema validated asynchronously (an async check, or a check that threw: see the http.schema log): read an async schema with readBodyWith",
+    );
+  }
+  return result;
+}
+
+/** The value, or the 400 of a value that fails its schema. */
+function parsedOrFail<S extends StandardSchemaV1>(
+  result: ValidationResult<S>,
+  options: ParseOptions,
+): SchemaOutput<S> {
+  if (!result.issues) return result.value;
   if (options.message !== undefined) fail(400, options.message, options.data);
   fail(400, INVALID_DATA_MESSAGE, {
-    issues: parsed.error.issues.map((issue) => ({
-      path: issue.path.join("."),
+    issues: result.issues.map((issue) => ({
+      path: issuePath(issue),
       message: issue.message,
     })),
   });
+}
+
+/**
+ * Validates a value already read (a body, a query) with a schema (any
+ * Standard Schema: zod's, whose output type it keeps), answering 400 on
+ * failure: "Datos no válidos" with each issue's path and message, or the
+ * caller's own text. Synchronous: see `validateNow`.
+ */
+export function parseWith<S extends StandardSchemaV1>(
+  schema: S,
+  value: unknown,
+  options: ParseOptions = {},
+): SchemaOutput<S> {
+  return parsedOrFail(validateNow(schema, value), options);
 }
 
 export interface ReadBodyOptions extends ParseOptions {
@@ -110,13 +165,14 @@ export interface ReadBodyOptions extends ParseOptions {
 /**
  * Reads and validates a JSON body: a body that is not JSON answers 400
  * "Cuerpo de la petición no válido", one that fails the schema as
- * `parseWith` says.
+ * `parseWith` says. The one reader that takes a schema validating
+ * asynchronously.
  */
-export async function readBodyWith<S extends z.ZodType>(
+export async function readBodyWith<S extends StandardSchemaV1>(
   event: H3Event,
   schema: S,
   options: ReadBodyOptions = {},
-): Promise<z.output<S>> {
+): Promise<SchemaOutput<S>> {
   let raw: unknown;
   try {
     raw = await readBody(event);
@@ -124,23 +180,24 @@ export async function readBodyWith<S extends z.ZodType>(
     fail(400, INVALID_BODY_MESSAGE);
   }
   if (raw == null && "empty" in options) raw = options.empty;
-  return parseWith(schema, raw, options);
+  return parsedOrFail(await schema["~standard"].validate(raw), options);
 }
 
 /**
  * Validates the query string, answering 400 "Parámetros no válidos" (or the
- * caller's own text) on failure, without issues.
+ * caller's own text) on failure, without issues. Synchronous: see
+ * `validateNow`.
  */
-export function readQueryWith<S extends z.ZodType>(
+export function readQueryWith<S extends StandardSchemaV1>(
   event: H3Event,
   schema: S,
   options: ParseOptions = {},
-): z.output<S> {
-  const parsed = schema.safeParse(getQuery(event));
-  if (!parsed.success) {
+): SchemaOutput<S> {
+  const result = validateNow(schema, getQuery(event));
+  if (result.issues) {
     fail(400, options.message ?? INVALID_QUERY_MESSAGE, options.data);
   }
-  return parsed.data;
+  return result.value;
 }
 
 /**

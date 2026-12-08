@@ -7,7 +7,7 @@ import type {
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { useSheetObservations } from "~/composables/document/useSheetObservations";
 import { AMENDMENT_NOTE_MAX_LENGTH } from "~~/shared/utils/amendmentNotes";
-import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "~~/shared/utils/schemas/controlSheet";
+import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "~~/shared/constants/controlSheet";
 
 /**
  * The account's private notes on an amendment, about the whole of it

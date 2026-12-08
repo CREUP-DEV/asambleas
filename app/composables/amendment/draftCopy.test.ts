@@ -9,6 +9,7 @@ import {
   isTransactionalComposerCopy,
   pruneDraftCopies,
   readDraftCopy,
+  restoreDraftCopy,
   sameIdList,
   writeDraftCopy,
   type AmendmentComposerCopy,
@@ -211,6 +212,39 @@ describe("writeDraftCopy and readDraftCopy", () => {
     expect(() => dropDraftCopy(blocked, key)).not.toThrow();
     expect(() => pruneDraftCopies(blocked, NOW)).not.toThrow();
     expect(writeDraftCopy(null, key, { a: 1 }, stamp, NOW)).toBe(false);
+  });
+});
+
+describe("restoreDraftCopy", () => {
+  it("puts back a discarded copy as it was, offered again", () => {
+    const { storage } = memoryStorage();
+    writeDraftCopy(storage, key, { a: 1 }, stamp, NOW);
+    const entry = readDraftCopy(storage, key, stamp, NOW)!;
+    dropDraftCopy(storage, key);
+    expect(restoreDraftCopy(storage, key, entry)).toBe(true);
+    expect(readDraftCopy(storage, key, stamp, NOW + 1000)).toEqual(entry);
+  });
+
+  it("never overwrites what was written since", () => {
+    const { storage } = memoryStorage();
+    writeDraftCopy(storage, key, { a: 1 }, stamp, NOW);
+    const entry = readDraftCopy(storage, key, stamp, NOW)!;
+    dropDraftCopy(storage, key);
+    writeDraftCopy(storage, key, { a: 2 }, stamp, NOW + 5000);
+    expect(restoreDraftCopy(storage, key, entry)).toBe(false);
+    expect(readDraftCopy(storage, key, stamp, NOW + 6000)?.data).toEqual({
+      a: 2,
+    });
+  });
+
+  it("is false without a storage or with one blocked", () => {
+    const entry = {
+      savedAt: new Date(NOW).toISOString(),
+      ...stamp,
+      data: { a: 1 },
+    };
+    expect(restoreDraftCopy(null, key, entry)).toBe(false);
+    expect(restoreDraftCopy(blocked, key, entry)).toBe(false);
   });
 });
 

@@ -161,15 +161,73 @@ confirm_no_session() {
   esac
 }
 
-# The image is built into the local Docker, in the background, while verify
-# runs (the two used to take some 6 and 4 minutes one after the other), and
-# pushed only once both are done: nothing that failed verify ever reaches the
-# registry. Its output goes to BUILD_LOG, so the two logs never interleave.
+# The image is built in the background, its output in BUILD_LOG so the two
+# logs never interleave. While verify runs beside it (the two used to take
+# some 6 and 4 minutes one after the other), the build only keeps the image
+# in the local Docker and push_image sends it once both are done: nothing
+# that failed verify ever reaches the registry. With the containerd image
+# store (Docker Desktop's default) and a builder of the `docker` driver it is
+# kept without being unpacked into containers' layers, which nothing here
+# needs; otherwise (the classic store, or a docker-container or remote
+# builder, whose `type=image` output stays in BuildKit's own store) it is
+# loaded, as before. When verify already passed, or is skipped, BuildKit
+# pushes it itself, both tags at once, with any driver.
 BUILD_PID=
 BUILD_LOG=
 BUILD_STARTED=
+BUILD_PUSHED=false
 
+# True when the local Docker keeps images in containerd's store.
+containerd_image_store() {
+  local status
+  status="$(docker info --format '{{range .DriverStatus}}{{index . 1}} {{end}}' 2>/dev/null || true)"
+  [[ "$status" == *io.containerd.snapshotter* ]]
+}
+
+# True when the active buildx builder uses the `docker` driver, the only one
+# whose `type=image` output lands in the local Docker's image store. This
+# buildx's `inspect` has no --format, so its "Driver:" line is read, whole,
+# since `docker-container` also starts with docker.
+docker_driver_builder() {
+  docker buildx inspect 2>/dev/null | tr -d '\r' | grep -Eq '^Driver:[[:space:]]+docker[[:space:]]*$'
+}
+
+# The Dockerfile pins its bases by digest, so a Node or Debian security
+# release never reaches a build by itself. Beside the build, the registry is
+# asked which digest each pinned tag names today; a pin that no longer
+# matches is a warning once the build is done, never a stop, and nothing is
+# said when the registry could not be asked or has not answered by then.
+BASE_CHECK_FILE=
+start_base_check() {
+  BASE_CHECK_FILE="$(mktemp)"
+  (
+    while read -r ref; do
+      tag="${ref%@*}"
+      current="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}' </dev/null 2>/dev/null | tr -d '\r\n')" || continue
+      if [[ "$current" == sha256:* ]] && [ "$current" != "${ref##*@}" ]; then
+        printf 'WARNING: %s now names %s, not the digest the Dockerfile pins: move the pin (the comment above its FROM says how)\n' "$tag" "$current"
+      fi
+    done < <(sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]*@sha256:[0-9a-f]\{64\}\).*/\1/p' Dockerfile)
+    # Not once report_base_check has given up on it and removed the file.
+    if [ -e "$BASE_CHECK_FILE" ]; then
+      : >"$BASE_CHECK_FILE.done"
+    fi
+  )>"$BASE_CHECK_FILE" 2>/dev/null &
+}
+
+# Never waits: a check still running is left to finish on its own.
+report_base_check() {
+  [ -n "$BASE_CHECK_FILE" ] || return 0
+  if [ -e "$BASE_CHECK_FILE.done" ]; then
+    cat "$BASE_CHECK_FILE" >&2
+  fi
+  rm -f "$BASE_CHECK_FILE" "$BASE_CHECK_FILE.done"
+  BASE_CHECK_FILE=
+}
+
+# $1: "push" (verify passed or is skipped) or "keep" (verify still to pass).
 start_build() {
+  local output="$1"
   local args=(
     --platform "$DOCKER_PLATFORM"
     --build-arg "NUXT_SITE_URL=$BUILD_SITE_URL"
@@ -184,10 +242,19 @@ start_build() {
 
   BUILD_LOG="$(mktemp)"
   BUILD_STARTED=$SECONDS
-  log "Build $IMAGE (embeds $BUILD_SITE_URL), log in $BUILD_LOG"
   if docker buildx version >/dev/null 2>&1; then
-    docker buildx build "${args[@]}" --load . >"$BUILD_LOG" 2>&1 &
+    if [ "$output" = push ]; then
+      args+=(--push)
+      BUILD_PUSHED=true
+    elif docker_driver_builder && containerd_image_store; then
+      args+=(--output type=image,unpack=false)
+    else
+      args+=(--load)
+    fi
+    log "Build $IMAGE (embeds $BUILD_SITE_URL), log in $BUILD_LOG"
+    docker buildx build "${args[@]}" . >"$BUILD_LOG" 2>&1 &
   else
+    log "Build $IMAGE (embeds $BUILD_SITE_URL), log in $BUILD_LOG"
     docker build "${args[@]}" . >"$BUILD_LOG" 2>&1 &
   fi
   BUILD_PID=$!
@@ -226,11 +293,17 @@ finish_build() {
   fi
   # Nuxt's own split of its build time, the one line worth keeping.
   grep -E 'config [0-9.]+m?s · modules' "$BUILD_LOG" | sed 's/^#[0-9]* [0-9.]* /    nuxt build: /' || true
-  printf '    image built in %ds\n' $((SECONDS - BUILD_STARTED))
+  if [ "$BUILD_PUSHED" = true ]; then
+    printf '    image built and pushed in %ds\n' $((SECONDS - BUILD_STARTED))
+  else
+    printf '    image built in %ds\n' $((SECONDS - BUILD_STARTED))
+  fi
   rm -f "$BUILD_LOG"
 }
 
+# Only when the build did not push it itself.
 push_image() {
+  [ "$BUILD_PUSHED" = false ] || return 0
   log "Push $IMAGE"
   docker push "$IMAGE"
   if [ "$DIRTY" = false ]; then
@@ -324,6 +397,17 @@ for dir in "$REMOTE_DIR/data/exports" "$REMOTE_DIR/data/uploads"; do
   fi
 done
 
+# Whether this Compose can recreate the app and wait for it in one call
+# (`up --wait-timeout`, Compose 2.17), asked now, before anything is dumped
+# or migrated: an older one polls the healthcheck as before.
+UP_WAIT=false
+up_help="$(docker compose up --help </dev/null 2>/dev/null || true)"
+if [[ "$up_help" == *--wait-timeout* ]]; then
+  UP_WAIT=true
+else
+  echo "    docker compose up has no --wait-timeout: the app's health is polled instead"
+fi
+
 step "Check PostgreSQL"
 # The database is shared by every project: never recreate it from here.
 if [ -z "$(docker compose ps -q --status running "$POSTGRES_SERVICE" </dev/null 2>/dev/null || true)" ]; then
@@ -401,11 +485,20 @@ if [ "$RUN_SEED" = true ]; then
   docker compose run -T --rm --no-deps "$APP_SERVICE" /app/ops/seed.mjs </dev/null
 fi
 
-step "Recreate app container"
-docker compose up -d --no-deps "$APP_SERVICE" </dev/null
-
-step "Wait for the app to be healthy"
-if ! wait_healthy "$APP_SERVICE" 120; then
+step "Recreate app container and wait for it to be healthy"
+# `up --wait` returns as soon as the healthcheck passes (every second while
+# the app starts, Dockerfile HEALTHCHECK) instead of the next 3 s poll. Its
+# failure, like a container that could not even be created, takes the same
+# way out as an unhealthy one: logs, the dump and how to roll back.
+app_healthy=false
+if [ "$UP_WAIT" = true ]; then
+  if docker compose up -d --no-deps --wait --wait-timeout 120 "$APP_SERVICE" </dev/null; then
+    app_healthy=true
+  fi
+elif docker compose up -d --no-deps "$APP_SERVICE" </dev/null && wait_healthy "$APP_SERVICE" 120; then
+  app_healthy=true
+fi
+if [ "$app_healthy" != true ]; then
   echo "Last logs:" >&2
   docker compose logs --tail 80 "$APP_SERVICE" </dev/null >&2 || true
   # rollback.sh refuses an image older than the database's migrations, so
@@ -431,6 +524,16 @@ step "Persist ASAMBLEAS_IMAGE in .env"
 # app is healthy, so that `up -d` after a failed deploy brings back the last
 # good image.
 persist_image "$IMAGE"
+
+# The hardening lives in the VPS's own compose, edited by hand (DEPLOYMENT.md,
+# «Endurecimiento del contenedor»), so the deploy says when the app runs
+# without it; only a warning, the app is already up and healthy.
+app_container="$(docker compose ps -q "$APP_SERVICE" </dev/null 2>/dev/null || true)"
+hardening="$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}|{{.HostConfig.CapDrop}}|{{.HostConfig.PidsLimit}}|{{.HostConfig.SecurityOpt}}' "$app_container" </dev/null 2>/dev/null || true)"
+IFS='|' read -r ro_rootfs cap_drop pids_limit security_opt <<<"$hardening" || true
+if [ "$ro_rootfs" != true ] || [[ " ${cap_drop//[][]/} " != *" ALL "* ]] || ! [[ "$pids_limit" =~ ^[1-9][0-9]*$ ]] || [[ "$security_opt" != *no-new-privileges* ]]; then
+  echo "WARNING: $APP_SERVICE runs without the hardening (read-only: ${ro_rootfs:-?}, cap_drop: ${cap_drop:-?}, pids: ${pids_limit:-?}, security_opt: ${security_opt:-?}); see DEPLOYMENT.md, «Endurecimiento del contenedor»" >&2
+fi
 
 services="$(docker compose config --services </dev/null)"
 if grep -qx "$NGINX_SERVICE" <<<"$services"; then
@@ -617,11 +720,15 @@ else
     verify
     VERIFY=false
   fi
-  start_build
+  start_base_check
   if [ "$VERIFY" = true ]; then
+    start_build keep
     verify
+  else
+    start_build push
   fi
   finish_build
+  report_base_check
   push_image
 fi
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NuxtError } from "#app";
-import { en, es } from "@nuxt/ui/locale";
+import { htmlLangFor, uiLocaleFor } from "~/composables/locale/-uiLocale";
 
 const props = defineProps<{
   error: NuxtError;
@@ -9,11 +9,10 @@ const props = defineProps<{
 const { t, te, locale } = useI18n();
 
 // Nuxt renders this page instead of app.vue, so it needs its own UApp (the
-// banner's toasts and tooltips) with the same locale.
-const uiLocales = { en, es };
-const currentUiLocale = computed(
-  () => uiLocales[locale.value as keyof typeof uiLocales] ?? uiLocales.es,
-);
+// banner's toasts and tooltips) with the same locale, and its own
+// `<html lang>`: app.vue's goes with it.
+const currentUiLocale = computed(() => uiLocaleFor(locale.value));
+const htmlLang = computed(() => htmlLangFor(locale.value));
 const localePath = useLocalePath();
 const router = useRouter();
 
@@ -52,6 +51,7 @@ const description = computed(() =>
 
 useHead({
   title: () => `${title.value} | ${t("app.title")}`,
+  htmlAttrs: { lang: htmlLang },
 });
 
 const goHome = () => clearError({ redirect: localePath("/") });

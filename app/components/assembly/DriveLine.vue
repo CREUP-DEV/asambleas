@@ -6,7 +6,8 @@ import { driveLineMoment, driveLineState } from "~/composables/assembly/-drive";
 
 /**
  * One line on how the copy in Google Drive stands: «Copia en Drive
- * actualizada hace 3 min», «La copia en Drive falló hace 5 min»… With
+ * actualizada hace 3 min», «La copia en Drive falló hace 5 min» (only once
+ * the failure lasts, driveFailureLasts: a passing one keeps the line calm)… With
  * `to`, the line leads there (the overview, to the settings' panel).
  * Nothing without the server's Drive account.
  */
@@ -20,7 +21,10 @@ const props = defineProps<{
 const { t, locale } = useI18n();
 const now = useAppNow();
 
-const state = computed(() => driveLineState(props.drive, props.status));
+// The clock turns a passing failure into one worth telling once it lasts.
+const state = computed(() =>
+  driveLineState(props.drive, props.status, now.value),
+);
 
 const text = computed(() => {
   if (!state.value) return "";

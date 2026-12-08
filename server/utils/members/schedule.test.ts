@@ -10,7 +10,7 @@ const recheckIntranetAccess = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
 
-/** The pg-boss instances startIntranetSchedules created. */
+/** The pg-boss instances created (none: the app's one is passed in). */
 const instances: FakeBoss[] = [];
 
 class FakeBoss {
@@ -58,7 +58,6 @@ const {
   setupAccessRecheckSchedule,
   setupRosterSyncSchedule,
   startIntranetSchedules,
-  stopIntranetSchedules,
 } = await import("./schedule");
 
 beforeEach(() => {
@@ -73,8 +72,7 @@ beforeEach(() => {
   instances.length = 0;
 });
 
-afterEach(async () => {
-  await stopIntranetSchedules();
+afterEach(() => {
   vi.unstubAllEnvs();
 });
 
@@ -276,50 +274,56 @@ describe("runScheduledAccessRecheck", () => {
 });
 
 describe("startIntranetSchedules", () => {
-  it("does nothing without a database", async () => {
-    await expect(startIntranetSchedules()).resolves.toBeNull();
+  // A starter of the app's one pg-boss instance (onExportQueueStart): it
+  // never creates, starts or stops an instance of its own.
+  it("sets both jobs up on the instance it is given", async () => {
+    const boss = new FakeBoss({});
+    instances.length = 0;
+    await startIntranetSchedules(boss as never);
     expect(instances).toEqual([]);
-  });
-
-  it("starts one instance, however many times it is called", async () => {
-    vi.stubEnv("DATABASE_URL", "postgres://test");
-    const [first, second] = await Promise.all([
-      startIntranetSchedules(),
-      startIntranetSchedules(),
-    ]);
-    expect(instances).toHaveLength(1);
-    expect(first).toBe(instances[0]);
-    expect(second).toBe(first);
-    expect(instances[0]!.started).toBe(true);
-    // Retried at boot: PostgreSQL may not accept connections yet.
-    expect(instances[0]!.startOptions).toEqual({ attempts: 20 });
-    expect(instances[0]!.work).toHaveBeenCalled();
-
-    await stopIntranetSchedules();
-    expect(instances[0]!.stopped).toBe(true);
-  });
-
-  it("keeps the instance for the re-check when the roster sync is off", async () => {
-    vi.stubEnv("DATABASE_URL", "postgres://test");
-    vi.stubEnv("NUXT_INTRANET_ROSTER_SYNC", "false");
-    const boss = await startIntranetSchedules();
-    expect(boss).toBe(instances[0]);
-    expect(instances[0]!.unschedule).toHaveBeenCalledWith(ROSTER_SYNC_QUEUE);
-    expect(instances[0]!.work).toHaveBeenCalledWith(
+    expect(boss.started).toBe(false);
+    expect(boss.work).toHaveBeenCalledWith(
+      ROSTER_SYNC_QUEUE,
+      expect.anything(),
+      handleRosterSyncJobs,
+    );
+    expect(boss.work).toHaveBeenCalledWith(
       ACCESS_RECHECK_QUEUE,
       expect.anything(),
       handleAccessRecheckJobs,
     );
-    expect(instances[0]!.stopped).toBe(false);
   });
 
-  it("stops the instance again when both jobs are off", async () => {
-    vi.stubEnv("DATABASE_URL", "postgres://test");
+  it("keeps the re-check when the roster sync is off", async () => {
+    vi.stubEnv("NUXT_INTRANET_ROSTER_SYNC", "false");
+    const boss = new FakeBoss({});
+    await startIntranetSchedules(boss as never);
+    expect(boss.unschedule).toHaveBeenCalledWith(ROSTER_SYNC_QUEUE);
+    expect(boss.work).toHaveBeenCalledWith(
+      ACCESS_RECHECK_QUEUE,
+      expect.anything(),
+      handleAccessRecheckJobs,
+    );
+  });
+
+  it("schedules nothing when both jobs are off, and never stops the instance", async () => {
     vi.stubEnv("NUXT_INTRANET_ROSTER_SYNC", "false");
     isAccessRecheckEnabled.mockReturnValue(false);
-    await expect(startIntranetSchedules()).resolves.toBeNull();
-    expect(instances[0]!.unschedule).toHaveBeenCalledWith(ROSTER_SYNC_QUEUE);
-    expect(instances[0]!.unschedule).toHaveBeenCalledWith(ACCESS_RECHECK_QUEUE);
-    expect(instances[0]!.stopped).toBe(true);
+    const boss = new FakeBoss({});
+    await startIntranetSchedules(boss as never);
+    expect(boss.unschedule).toHaveBeenCalledWith(ROSTER_SYNC_QUEUE);
+    expect(boss.unschedule).toHaveBeenCalledWith(ACCESS_RECHECK_QUEUE);
+    expect(boss.work).not.toHaveBeenCalled();
+    expect(boss.stopped).toBe(false);
+  });
+
+  it("logs a setup that fails instead of throwing", async () => {
+    const boss = new FakeBoss({});
+    const error = new Error("down");
+    boss.createQueue.mockRejectedValueOnce(error);
+    await expect(startIntranetSchedules(boss as never)).resolves.toBe(
+      undefined,
+    );
+    expect(logError).toHaveBeenCalledWith("members.schedule", error);
   });
 });

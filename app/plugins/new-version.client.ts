@@ -1,4 +1,7 @@
-import { isProjectionPath } from "~/composables/shell/newVersion";
+import {
+  checkForNewVersion,
+  isProjectionPath,
+} from "~/composables/shell/newVersion";
 
 /**
  * When a new version of the platform is deployed while a page is open
@@ -8,8 +11,18 @@ import { isProjectionPath } from "~/composables/shell/newVersion";
  * writing. The projection, shown to the room, reloads at once instead (it
  * reads everything again from the server: what is on screen, where the
  * Mesa has it scrolled).
+ *
+ * A chunk that fails to load (Vite's `vite:preloadError`, which Nuxt passes
+ * on as `app:chunkError`) is most often one a deploy replaced: the editor
+ * and the composers load on demand, so a page open across a deploy asks for
+ * them by their old names. Nuxt only acts on that when a route changes, so
+ * the check runs at once and the notice comes without waiting for the next
+ * minute's check.
  */
 export default defineNuxtPlugin((nuxtApp) => {
+  nuxtApp.hooks.hook("app:chunkError", () => {
+    void checkForNewVersion(nuxtApp);
+  });
   let handled = false;
   nuxtApp.hooks.hook("app:manifest:update", () => {
     if (handled) return;

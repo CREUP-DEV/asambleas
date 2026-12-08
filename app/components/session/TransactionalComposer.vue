@@ -617,6 +617,7 @@ function voteCreated(): void {
 <template>
   <USlideover
     v-model:open="open"
+    :content="session.menuDialogContent"
     side="right"
     :title="
       created
@@ -715,7 +716,7 @@ function voteCreated(): void {
               @click="widenPassage('before')"
             />
             <ClientOnly>
-              <ContentBlockEditor
+              <LazyContentBlockEditor
                 :key="editorKey"
                 ref="editor"
                 v-model="edited"

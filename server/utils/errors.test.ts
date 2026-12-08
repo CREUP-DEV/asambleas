@@ -11,6 +11,7 @@ const {
   isUniqueConstraintViolation,
   pgErrorCode,
   throwMutationError,
+  violatedUniqueConstraint,
 } = await import("./errors");
 
 // Invented names: never real attendees.
@@ -121,6 +122,19 @@ describe("pgErrorCode and isUniqueConstraintViolation", () => {
     });
     expect(pgErrorCode(outer)).toBe("25P02");
     expect(isUniqueConstraintViolation(outer)).toBe(true);
+  });
+});
+
+describe("violatedUniqueConstraint", () => {
+  it("names the unique index a violation hit, through drizzle's wrapping", () => {
+    expect(
+      violatedUniqueConstraint(failedInsert("23505", "members_acronym_unique")),
+    ).toBe("members_acronym_unique");
+    expect(violatedUniqueConstraint(failedInsert("23505"))).toBeNull();
+    expect(
+      violatedUniqueConstraint(failedInsert("23503", "members_acronym_unique")),
+    ).toBeNull();
+    expect(violatedUniqueConstraint(new Error("x"))).toBeNull();
   });
 });
 

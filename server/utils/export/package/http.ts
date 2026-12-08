@@ -4,9 +4,9 @@ import type { z } from "zod/v4";
 import {
   assemblyPackageQuerySchema,
   assemblyPackageRequestSchema,
-  type ExportLocale,
   type packageSelectionSchema,
 } from "~~/shared/utils/schemas/export";
+import type { ExportLocale } from "~~/shared/constants/export";
 import { requireActor, type Actor } from "../../domain/actor";
 import { resolveAssembly } from "../../domain/resolvers";
 import { isFullPackageFilter, type PackageFilter } from "./filter";

@@ -8,6 +8,7 @@ import {
   attendanceFileName,
   attendanceRows,
   attendanceTsv,
+  attendanceTsvCell,
   attendanceWorkbook,
 } from "./-export";
 
@@ -100,15 +101,46 @@ describe("attendanceTsv", () => {
   });
 });
 
+describe("attendanceTsvCell", () => {
+  it("pastes a cell that would start a formula as text", () => {
+    expect(attendanceTsvCell('=HYPERLINK("https://example.test","x")')).toBe(
+      `'=HYPERLINK("https://example.test","x")`,
+    );
+    expect(attendanceTsvCell("+34 600")).toBe("'+34 600");
+    expect(attendanceTsvCell("-1")).toBe("'-1");
+    expect(attendanceTsvCell("@SUM(A1)")).toBe("'@SUM(A1)");
+  });
+
+  it("leaves any other cell as it is, a sign inside it too", () => {
+    expect(attendanceTsvCell("Consejo de Estudiantes")).toBe(
+      "Consejo de Estudiantes",
+    );
+    expect(attendanceTsvCell("CEU - Campus Sur")).toBe("CEU - Campus Sur");
+    expect(attendanceTsvCell("")).toBe("");
+  });
+
+  it("flattens a tab or a line end first, and still marks a formula after a blank", () => {
+    expect(attendanceTsvCell("\t=1+1")).toBe("' =1+1");
+    expect(attendanceTsvCell(" =1+1")).toBe("' =1+1");
+    expect(attendanceTsvCell(" +34")).toBe("' +34");
+    expect(attendanceTsvCell("\n@SUM(A1)")).toBe("' @SUM(A1)");
+    expect(attendanceTsvCell(" Ana")).toBe(" Ana");
+  });
+
+  it("is what the copied list holds", () => {
+    expect(attendanceTsv(["A"], [["=1+1"]])).toBe("A\n'=1+1");
+  });
+});
+
 describe("attendanceFileName", () => {
-  it("names the file after the assembly and the day, in Madrid", () => {
+  it("names the file after the assembly, the day and the time, in Madrid", () => {
     expect(
       attendanceFileName(
         "asistencia",
         "80-ago",
         new Date("2026-12-04T23:30:00Z"),
       ),
-    ).toBe("asistencia-80-ago-2026-12-05.xlsx");
+    ).toBe("asistencia-80-ago-2026-12-05-0030.xlsx");
   });
 });
 
@@ -117,7 +149,10 @@ describe("attendanceWorkbook", () => {
     const at = new Date("2026-12-04T10:00:00Z");
     const book = attendanceWorkbook({
       title: "Asistencia de la 80.ª AGO",
-      lines: ["2 asistentes en 3 recuentos"],
+      lines: [
+        "2 asistentes en 3 recuentos",
+        "Exportada el 4 de diciembre de 2026 a las 11:00",
+      ],
       sheetName: "Asistencia",
       headers,
       rows: cells(),
@@ -129,6 +164,7 @@ describe("attendanceWorkbook", () => {
     expect(sheet!.lines).toEqual([
       "Asistencia de la 80.ª AGO",
       "2 asistentes en 3 recuentos",
+      "Exportada el 4 de diciembre de 2026 a las 11:00",
     ]);
     expect(sheet!.columns.map((column) => column.header)).toEqual(headers);
     expect(sheet!.rows).toHaveLength(4);

@@ -16,7 +16,7 @@ import type {
   SpeakingTurnDto,
   VoteDto,
 } from "~~/shared/types/api";
-import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "~~/shared/utils/schemas/controlSheet";
+import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "~~/shared/constants/controlSheet";
 import {
   amendmentTreatedControl,
   itemTreatedControl,

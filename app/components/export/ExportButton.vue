@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { toLocaleCode } from "~~/shared/constants/locales";
-import type { ExportVariant } from "~~/shared/utils/schemas/export";
+import type { ExportVariant } from "~~/shared/constants/export";
 
 /**
  * Asks the server for a PDF export, polls the job and offers the file.

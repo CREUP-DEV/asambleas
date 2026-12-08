@@ -1,5 +1,13 @@
 import { z } from "zod/v4";
 import {
+  JUSTIFICATION_MAX_LENGTH,
+  NOTE_MAX_LENGTH,
+  MAX_AUTHORS,
+  MAX_TRANSACTIONAL_SOURCES,
+  MAX_ADMISSION_BATCH,
+  MAX_PASSAGE_AMENDMENTS,
+} from "../../constants/amendment";
+import {
   AMENDMENT_KINDS,
   APPROVAL_METHODS,
   DECISION_METHODS,
@@ -24,12 +32,8 @@ import type {
   VoteInput,
 } from "../../types/api";
 import { RECLASSIFIABLE_KINDS } from "../amendmentReclassify";
-import {
-  amendmentOpsSchema,
-  BLOCK_ID_PATTERN,
-  DOCUMENT_MAX_BLOCKS,
-  normalizeText,
-} from "./content";
+import { amendmentOpsSchema, normalizeText } from "./content";
+import { BLOCK_ID_PATTERN, DOCUMENT_MAX_BLOCKS } from "../../constants/content";
 import { voteInputSchema } from "./vote";
 import { entityIdSchema, updatedAtSchema } from "./primitives";
 
@@ -37,12 +41,6 @@ import { entityIdSchema, updatedAtSchema } from "./primitives";
  * Request bodies of the amendment API (docs/api.md, "Amendments"). Each
  * schema is checked against its type in shared/types/api.ts below.
  */
-
-export const JUSTIFICATION_MAX_LENGTH = 20_000;
-export const NOTE_MAX_LENGTH = 2_000;
-export const MAX_AUTHORS = 20;
-export const MAX_TRANSACTIONAL_SOURCES = 20;
-export const MAX_ADMISSION_BATCH = 500;
 
 const noteSchema = z
   .string()
@@ -229,9 +227,6 @@ export const relationBodySchema = z
     message: "same_amendment",
     path: ["toId"],
   });
-
-/** Approved amendments a passage holds, at most. */
-export const MAX_PASSAGE_AMENDMENTS = 200;
 
 /**
  * Body of PUT .../documents/[document]/wordings (PassageWordingBody): the

@@ -18,6 +18,7 @@ import { loadSharp } from "../core/sharp";
 import { getUploadDir } from "../core/uploadPaths";
 import { buildDocumentExportData } from "../export/buildData";
 import type { ExportImage } from "../export/content";
+import { loadExportLabels } from "../export/labels";
 import { renderPdf } from "../export/pdfRender";
 import {
   INTRANET_TIMEOUT_MS,
@@ -172,8 +173,10 @@ async function fetchSignature(path: string): Promise<ExportImage | null> {
     logWarn("agreementsSigning.signature", { reason: "not an image" });
     return null;
   }
+  // Outside the try: sharp failing to load fails the preparation (logged
+  // as sharp.load), never a PDF prepared without its signature (ARR-2).
+  const sharp = await loadSharp();
   try {
-    const sharp = await loadSharp();
     const { data: png, info } = await sharp(data, {
       limitInputPixels: SIGNATURE_MAX_INPUT_PIXELS,
       failOn: "error",
@@ -296,6 +299,7 @@ export async function prepareForSigning(
     fetchSignatureOf(subject.signature),
     loadBrand(),
     loadPdfFonts(),
+    loadExportLabels("es"),
   ]);
   const { pdf } = await renderPdf(
     buildDocumentPdf(
@@ -560,13 +564,19 @@ export async function attachSignedRecord(
 
 /**
  * Takes a document's signed PDF away (the generated one stands again), and
- * removes its file once that commits.
+ * removes its file once that commits. `updatedAt` is the signing's lock, as
+ * the page read it (FIR-4): a PDF signed or prepared since answers 409
+ * `stale_write` instead of being taken away unseen. `undefined` is a page of
+ * the previous release, which sent no lock: for one release it removes
+ * unchecked, and without a signed PDF does nothing, as before; an empty
+ * token is still refused.
  */
 export async function removeSigned(
   actor: Actor,
   assembly: AssemblyRow,
   document: DocumentRow,
   eventType: string,
+  updatedAt: string | undefined,
 ): Promise<void> {
   const removed = await db.transaction(async (tx) => {
     // As attachSigned: the document, then the signing row.
@@ -576,6 +586,9 @@ export async function removeSigned(
       .from(agreementRecordSignings)
       .where(eq(agreementRecordSignings.documentId, document.id))
       .for("update");
+    assertOptimisticLock(updatedAt, row?.updatedAt, STALE_MESSAGE, {
+      optional: updatedAt === undefined,
+    });
     if (!row?.signedFileUrl) return null;
     await tx
       .update(agreementRecordSignings)
@@ -605,10 +618,17 @@ export async function removeSigned(
 export async function removeSignedRecord(
   actor: Actor,
   assembly: AssemblyRow,
+  updatedAt: string | undefined,
 ): Promise<AgreementsRecordDto> {
   requireRecordManager(actor);
   const document = await findAgreementsRecord(assembly.id);
   if (!document) fail(404, "La asamblea no tiene acta de acuerdos");
-  await removeSigned(actor, assembly, document, RECORD_EVENTS.removed);
+  await removeSigned(
+    actor,
+    assembly,
+    document,
+    RECORD_EVENTS.removed,
+    updatedAt,
+  );
   return loadAgreementsRecordDto(assembly);
 }

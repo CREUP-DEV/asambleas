@@ -1,9 +1,7 @@
 import { z } from "zod/v4";
+import { READ_MARKS_MAX_IDS } from "../../constants/readMarks";
 import type { ReadMarksBody } from "../../types/api";
 import { entityIdSchema } from "./primitives";
-
-/** Most documents or amendments one request marks. */
-export const READ_MARKS_MAX_IDS = 500;
 
 const ids = z.array(entityIdSchema).max(READ_MARKS_MAX_IDS).optional();
 

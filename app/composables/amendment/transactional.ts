@@ -25,7 +25,7 @@ import {
   transactionalSeed,
   type TransactionalSeed,
 } from "~~/shared/utils/content/transactionalSeed";
-import { MAX_TRANSACTIONAL_SOURCES } from "~~/shared/utils/schemas/amendment";
+import { MAX_TRANSACTIONAL_SOURCES } from "~~/shared/constants/amendment";
 import { sessionReplacingIds } from "~/composables/session/sessionModel";
 import {
   amendmentAwaitsPosition,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { signedRemoveQuerySchema } from "./agreementsRecord";
 import {
   amendmentDraftBodySchema,
   amendmentUpdateBodySchema,
@@ -191,6 +192,16 @@ describe("item vote body", () => {
         ...recorded,
         expectedLatestVoteId: "not an id",
       }).success,
+    ).toBe(false);
+  });
+});
+
+describe("removing a signed PDF", () => {
+  it("takes the lock, and for one release a page that sends none", () => {
+    expect(signedRemoveQuerySchema.parse({ updatedAt: at }).updatedAt).toBe(at);
+    expect(signedRemoveQuerySchema.parse({}).updatedAt).toBeUndefined();
+    expect(
+      signedRemoveQuerySchema.safeParse({ updatedAt: "yesterday" }).success,
     ).toBe(false);
   });
 });

@@ -1,4 +1,19 @@
 import { z } from "zod/v4";
+import {
+  ASSEMBLY_LOCATION_MAX_LENGTH,
+  CONVOCATION_INTRO_MAX_LENGTH,
+  AGENDA_TITLE_MAX_LENGTH,
+  AGENDA_DESCRIPTION_MAX_LENGTH,
+  AGENDA_MAX_ITEMS,
+  LIVE_MESSAGE_MAX_LENGTH,
+  SPEAKING_LIMIT_MIN_SECONDS,
+  SPEAKING_LIMIT_MAX_SECONDS,
+  MILESTONE_NOTE_MAX_LENGTH,
+  LIVE_BLOC_MAX_AMENDMENTS,
+  LIVE_POINTER_MAX_POINTS,
+  LIVE_POINTER_MAX_EVENTS,
+  LIVE_TALLY_REVEALS,
+} from "../../constants/assembly";
 import { ALL_ASSEMBLY_TYPES } from "../../constants/assemblyTypes";
 import type { AssemblyType } from "../../constants/assemblyTypes";
 import {
@@ -30,7 +45,7 @@ import {
   ELECTION_MAX_CANDIDATES,
   ELECTION_RULES,
 } from "../election";
-import { VOTE_QUESTION_MAX_LENGTH } from "./vote";
+import { VOTE_QUESTION_MAX_LENGTH } from "../../constants/vote";
 import {
   entityIdSchema,
   isoInstantSchema,
@@ -42,22 +57,6 @@ import {
  * session API (docs/api.md). Dates stay ISO strings, as in shared/types/api.ts;
  * handlers turn them into Date objects.
  */
-
-export const ASSEMBLY_LOCATION_MAX_LENGTH = 200;
-export const CONVOCATION_INTRO_MAX_LENGTH = 20_000;
-export const AGENDA_TITLE_MAX_LENGTH = 300;
-export const AGENDA_DESCRIPTION_MAX_LENGTH = 5_000;
-export const AGENDA_MAX_ITEMS = 500;
-export const LIVE_MESSAGE_MAX_LENGTH = 500;
-/** A speaking turn's limit: from 10 seconds to an hour. */
-export const SPEAKING_LIMIT_MIN_SECONDS = 10;
-export const SPEAKING_LIMIT_MAX_SECONDS = 3600;
-/** The default limit of a speaking turn: three minutes (the column's default). */
-export const DEFAULT_SPEAKING_LIMIT_SECONDS = 180;
-export const MILESTONE_NOTE_MAX_LENGTH = 500;
-/** The most amendments a bloc on screen holds (LiveStateBody.amendmentBloc). */
-export const LIVE_BLOC_MAX_AMENDMENTS = 200;
-export const ASSEMBLY_LIST_PAGE_SIZE = 20;
 
 const assemblyTypeSchema = z.enum(
   ALL_ASSEMBLY_TYPES as [AssemblyType, ...AssemblyType[]],
@@ -317,10 +316,6 @@ const spanPointSchema = z.object({
   offset: z.number().int().min(0).max(1_000_000),
 });
 
-/** Points a stroke may carry in one piece, and events in one request. */
-export const LIVE_POINTER_MAX_POINTS = 400;
-export const LIVE_POINTER_MAX_EVENTS = 60;
-
 /** POST .../live-pointer: what the Mesa's pointer did on the document. */
 export const livePointerBodySchema = z.object({
   documentId: entityIdSchema,
@@ -353,17 +348,6 @@ export const livePointerBodySchema = z.object({
 });
 
 const ballotCount = z.number().int().min(0).max(100_000);
-
-/** How the room follows a secret vote's count (LiveTallyReveal). */
-export const LIVE_TALLY_REVEALS = ["end", "live"] as const;
-
-/**
- * A secret vote's count nobody has sent again for this long ends, on the
- * server and on the projection: the console repeats it every 15 s while
- * its form is open, and a hidden tab's timers fire once a minute, so 90 s
- * (as the projection control's CONTROL_TTL_MS) keeps a live count alive.
- */
-export const LIVE_TALLY_TTL_MS = 90_000;
 
 /**
  * POST .../live-tally: a secret vote the Mesa is counting (what is voted,

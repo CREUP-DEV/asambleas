@@ -239,12 +239,44 @@ export const LARGE_DEACTIVATION_REASON = "large_deactivation";
 export const PROJECTION_CONTROL_REASON = "projection_control";
 
 /**
+ * The 409 of `PUT .../live-state` that puts under debate a document the
+ * Secretaría has not published (a draft, or presented and not validated;
+ * UXS-8, user's decision of 2026-12-08): it is published first.
+ */
+export const DOCUMENT_NOT_PUBLISHED_REASON = "document_not_published";
+
+/**
+ * The 409 of `PUT .../live-state` that puts under debate a withdrawn
+ * document (UXS-8): only a public one is debated, and a withdrawn one is
+ * not public (isPublicDocumentStatus).
+ */
+export const DOCUMENT_WITHDRAWN_REASON = "document_withdrawn";
+
+/**
  * The 422 of a roll call whose ballots do not match the latest headcount (a
  * delegation that is not a voter, one that votes twice, or a choice the
  * vote does not take): the form only offers the headcount's voters, so it
  * happens only when that headcount changed meanwhile.
  */
 export const ROLL_CALL_MISMATCH_REASON = "roll_call_mismatch";
+
+/**
+ * The 409 of a vote that ends in a tie the request did not say how to
+ * settle (the tie rule «repeat», or alternatives with no winner): nothing
+ * is stored. `data.tie` is the flag before ERR-4, sent with it for one
+ * release; `data.undecided` says "tie" or "short" for alternatives. The
+ * vote dialogs word it (`isVoteTie`), the key covers a dialog that does not.
+ */
+export const VOTE_TIE_REASON = "vote_tie";
+
+/**
+ * The 409 of an assembly created or renumbered to a type and number
+ * another assembly has (`assemblies_type_number_unique`).
+ */
+export const ASSEMBLY_NUMBER_TAKEN_REASON = "assembly_number_taken";
+
+/** The 409 of a member created or renamed to another's acronym. */
+export const MEMBER_ACRONYM_TAKEN_REASON = "member_acronym_taken";
 
 // Copy in Drive (server/utils/drive/service.ts) --------------------------------
 
@@ -307,8 +339,9 @@ export const DRIVE_COPY_PENDING_REASON = "drive_copy_pending";
 
 /**
  * Every code of `data.reason`, and the i18n key `notifyError` words it with.
- * `null`: the form that causes it words it itself (or the interface keeps it
- * from happening), and `notifyError` falls back to the status. Giving one a
+ * `null`: the form that causes it words it itself, importing the code (a
+ * test in `useApi.test.ts` checks that some file of `app/` does, ERR-1), or
+ * its `messageKey` does, and `notifyError` falls back to the status. Giving one a
  * key is a wording decision: a 409 with a key no longer reads the neutral
  * `common.errors.conflictState`.
  */
@@ -320,7 +353,8 @@ export const ERROR_REASONS = {
   [EXECUTIVE_MAIN_REFUSED_REASON]: "common.errors.executiveMain",
   [EXECUTIVE_AUTHOR_REFUSED_REASON]: "common.errors.executiveAuthor",
   [CONTROL_SHEET_STALE_REASON]: "common.errors.controlSheetStale",
-  [CONTROL_SHEET_OBSERVATIONS_TOO_LONG_REASON]: null,
+  [CONTROL_SHEET_OBSERVATIONS_TOO_LONG_REASON]:
+    "common.errors.controlSheetObservationsTooLong",
   [CONTROL_SHEET_WITHDRAWN_REASON]: "common.errors.controlSheetWithdrawn",
   [CONTROL_SHEET_AWAITING_VOTE_REASON]:
     "common.errors.controlSheetAwaitingVote",
@@ -333,20 +367,21 @@ export const ERROR_REASONS = {
   [SEATING_SEATS_OCCUPIED_REASON]: "common.errors.seatingSeatsOccupied",
   [SEATING_NOT_FOUND_REASON]: "common.errors.seatingNotFound",
   [SUBMISSION_KIND_REFUSED_REASON]: null,
-  [AUTO_ITEM_REFUSED_REASON]: null,
+  [AUTO_ITEM_REFUSED_REASON]: "common.errors.autoItem",
   [AGENDA_DELETE_AMENDMENTS_REASON]: null,
   [AGENDA_DELETE_LIVE_REASON]: null,
   [AGENDA_DELETE_SHEET_REASON]: null,
   [AGENDA_FINAL_CONFLICT_REASON]: null,
-  [FILE_FORMAT_REFUSED_REASON]: null,
+  [FILE_FORMAT_REFUSED_REASON]: "common.errors.fileKind",
   [DOCX_EMPTY_REASON]: null,
-  [FORM_CORRECTION_STALE_REASON]: null,
-  [FORM_CORRECTION_PENDING_CONCILIATION_REASON]: null,
-  [FORM_CORRECTION_NO_CHANGE_REASON]: null,
-  [PASSAGE_CHANGED_REASON]: null,
-  [WORDING_OUTSIDE_REASON]: null,
-  [PRESENTER_KIND_REASON]: null,
-  [PRESENTERS_MAIN_ONLY_REASON]: null,
+  [FORM_CORRECTION_STALE_REASON]: "common.errors.formCorrectionStale",
+  [FORM_CORRECTION_PENDING_CONCILIATION_REASON]:
+    "common.errors.formCorrectionPendingConciliation",
+  [FORM_CORRECTION_NO_CHANGE_REASON]: "common.errors.formCorrectionNoChange",
+  [PASSAGE_CHANGED_REASON]: "common.errors.passageChanged",
+  [WORDING_OUTSIDE_REASON]: "common.errors.wordingOutside",
+  [PRESENTER_KIND_REASON]: "common.errors.presenterKind",
+  [PRESENTERS_MAIN_ONLY_REASON]: "common.errors.presentersMainOnly",
   [SIGNING_PREPARED_MISMATCH_REASON]: "common.errors.signingPreparedMismatch",
   [SIGNING_UNSIGNED_REASON]: "common.errors.signingUnsigned",
   [AMENDMENT_DECIDED_REASON]: "common.errors.amendmentDecided",
@@ -356,7 +391,12 @@ export const ERROR_REASONS = {
   [DOCUMENT_VOTED_REASON]: "common.errors.documentVoted",
   [LARGE_DEACTIVATION_REASON]: null,
   [PROJECTION_CONTROL_REASON]: null,
-  [ROLL_CALL_MISMATCH_REASON]: null,
+  [DOCUMENT_NOT_PUBLISHED_REASON]: "common.errors.documentNotPublished",
+  [DOCUMENT_WITHDRAWN_REASON]: "common.errors.documentWithdrawn",
+  [ROLL_CALL_MISMATCH_REASON]: "common.errors.rollCallMismatch",
+  [VOTE_TIE_REASON]: "common.errors.voteTie",
+  [ASSEMBLY_NUMBER_TAKEN_REASON]: "common.errors.assemblyNumberTaken",
+  [MEMBER_ACRONYM_TAKEN_REASON]: "common.errors.memberAcronymTaken",
   // Worded by the Drive panel of the assembly's settings.
   [DRIVE_UNCONFIGURED_REASON]: null,
   [DRIVE_FOLDER_NOT_FOUND_REASON]: null,

@@ -188,12 +188,29 @@ export async function findRemovableAutoItem(
 }
 
 /**
+ * What makes a control sheet row of these items part of the session's
+ * record: a result by hand, a treated mark or observations. An empty row
+ * left by a change that changed nothing does not count, nor does the old
+ * `listed` mark: every item is on the sheet since «Añadir punto» went away,
+ * so a mark left from then no longer keeps an item from being deleted.
+ */
+export function sheetNoteCondition(itemIds: readonly string[]) {
+  return and(
+    inArray(controlSheetItems.agendaItemId, [...itemIds]),
+    or(
+      sql`${controlSheetItems.manualResult} is not null`,
+      sql`${controlSheetItems.treatedAt} is not null`,
+      ne(controlSheetItems.observations, ""),
+    ),
+  );
+}
+
+/**
  * Whether the session's record holds anything about these agenda items:
- * what the control sheet noted (a listing, a result by hand, a treated mark
- * or observations; an empty row left by a change that changed nothing does
- * not count) or a vote on the item itself, a voided one included, since it
- * stays for the record. Item votes point at their item with no foreign key,
- * so whatever would delete the item asks this first.
+ * what the control sheet noted (sheetNoteCondition) or a vote on the item
+ * itself, a voided one included, since it stays for the record. Item votes
+ * point at their item with no foreign key, so whatever would delete the
+ * item asks this first.
  */
 export async function sheetNotesIn(
   tx: Executor,
@@ -204,17 +221,7 @@ export async function sheetNotesIn(
     tx
       .select({ id: controlSheetItems.id })
       .from(controlSheetItems)
-      .where(
-        and(
-          inArray(controlSheetItems.agendaItemId, [...itemIds]),
-          or(
-            eq(controlSheetItems.listed, true),
-            sql`${controlSheetItems.manualResult} is not null`,
-            sql`${controlSheetItems.treatedAt} is not null`,
-            ne(controlSheetItems.observations, ""),
-          ),
-        ),
-      )
+      .where(sheetNoteCondition(itemIds))
       .limit(1),
     tx
       .select({ id: votes.id })

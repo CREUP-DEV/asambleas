@@ -4,7 +4,7 @@
 // builders live in server/testing/docx.ts.
 
 import { describe, expect, it, vi } from "vitest";
-import { DOCUMENT_MAX_BLOCKS } from "../../../shared/utils/schemas/content";
+import { DOCUMENT_MAX_BLOCKS } from "../../../shared/constants/content";
 import { DOCX_LIMITS } from "./docx";
 import {
   convert,

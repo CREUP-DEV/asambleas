@@ -1,8 +1,5 @@
 import { createError } from "h3";
-import {
-  ENTITY_ID_PATTERN,
-  USER_ID_PATTERN,
-} from "~~/shared/utils/schemas/primitives";
+import { ENTITY_ID_PATTERN, USER_ID_PATTERN } from "~~/shared/constants/ids";
 
 /**
  * Route params of handlers without a resolver: a malformed id answers 400.

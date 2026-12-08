@@ -4,6 +4,51 @@ import type {
   VoteMethod,
   VoteResult,
 } from "../constants/domain";
+import { VOTE_METHODS } from "../constants/domain";
+import { ASSEMBLY_TYPES, type AssemblyType } from "../constants/assemblyTypes";
+
+/**
+ * The methods a vote form offers in an assembly of this type, in the order
+ * of `methods`: the voting portal only in an AGET (a telematic assembly;
+ * the others vote in the room), and assent only when the form takes it.
+ * Every vote form asks this, the console's and the control sheet's alike.
+ * The server takes any method: this is what the forms offer.
+ */
+export function voteMethodsFor(
+  type: AssemblyType | null | undefined,
+  options: { assent?: boolean; methods?: readonly VoteMethod[] } = {},
+): VoteMethod[] {
+  const { assent = true, methods = VOTE_METHODS } = options;
+  return methods.filter(
+    (method) =>
+      (method !== "portal" || type === ASSEMBLY_TYPES.AGET) &&
+      (method !== "assent" || assent),
+  );
+}
+
+/**
+ * The method a vote form starts on (ENM-12): assent for the final vote of
+ * minutes (approved by assent, docs/proceso-asambleas.md), the voting portal
+ * in an AGET (it votes on the portal after its oral session), else a show
+ * of hands; each only when the form offers it (`offered`, from
+ * voteMethodsFor), falling back to the next, then to the first offered.
+ * Never the last method used: that would carry a secret vote over.
+ */
+export function defaultVoteMethod(
+  type: AssemblyType | null | undefined,
+  offered: readonly VoteMethod[],
+  options: { documentKind?: string | null } = {},
+): VoteMethod {
+  const preferred: VoteMethod[] = [];
+  if (options.documentKind === "minutes") preferred.push("assent");
+  if (type === ASSEMBLY_TYPES.AGET) preferred.push("portal");
+  preferred.push("show_of_hands");
+  return (
+    preferred.find((method) => offered.includes(method)) ??
+    offered[0] ??
+    "show_of_hands"
+  );
+}
 
 /**
  * The counts of a vote (user's decision of 2026-11-19): in favour, against

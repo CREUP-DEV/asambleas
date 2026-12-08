@@ -15,6 +15,7 @@ import {
   attendanceWorkbook,
 } from "~/components/attendance/-export";
 import { affectsHeadcounts } from "~/components/live-view/-attendance";
+import { formatDate, formatTime } from "~/utils/format";
 
 /**
  * Who attended the assembly (document:manage; user's decision of
@@ -25,7 +26,7 @@ import { affectsHeadcounts } from "~/components/live-view/-attendance";
  * open it too (it reads every count already).
  */
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const assemblyLabel = useAssemblyLabel();
 const { can } = useMe();
@@ -134,7 +135,14 @@ async function exportList(): Promise<void> {
     await downloadXlsx(
       attendanceWorkbook({
         title,
-        lines: [summary.value],
+        // When it was exported, as the control sheet's Excel says it (ASI-1).
+        lines: [
+          summary.value,
+          t("controlSheet.export.exportedAt", {
+            date: formatDate(at, { locale: locale.value }),
+            time: formatTime(at, { locale: locale.value }),
+          }),
+        ],
         sheetName: t("attendance.title"),
         headers: headers.value,
         rows: attendanceCells(rows.value),

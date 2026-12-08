@@ -31,12 +31,17 @@ import {
   sessionEmptyVote,
   sessionFinalVoteResult,
   sessionLapseOffer,
+  sessionInadmissionLapseOffer,
   sessionSameBlocks,
   sessionSameIds,
   sessionTransactionalSeed,
   sessionTransactionalParties,
   sessionVoteOutcome,
   buildSessionAgendaRows,
+  isSessionDocumentUnpublished,
+  sessionDocumentDebateRefusal,
+  isVoteTie,
+  sessionRollCallKept,
   sessionErrorData,
   sessionQueueOrder,
   sessionQueueCounts,
@@ -492,6 +497,81 @@ describe("session model", () => {
     expect(offer.lapse).toEqual(["a3"]);
   });
 
+  it("marks the agenda's documents not published yet (UXS-8)", () => {
+    expect(isSessionDocumentUnpublished({ status: "draft" })).toBe(true);
+    expect(isSessionDocumentUnpublished({ status: "submitted" })).toBe(true);
+    for (const status of ["published", "withdrawn", "postponed"] as const) {
+      expect(isSessionDocumentUnpublished({ status })).toBe(false);
+    }
+  });
+
+  it("refuses debating a document that is not public, on the console in control, unless already in debate (UXS-8)", () => {
+    const refusal = (
+      status: DocumentSummaryDto["status"],
+      debated: string | null,
+      inControl = true,
+    ) => sessionDocumentDebateRefusal({ id: "d1", status }, debated, inControl);
+    for (const status of ["draft", "submitted"] as const) {
+      expect(refusal(status, null)).toBe("common.errors.documentNotPublished");
+      expect(refusal(status, "d2")).toBe("common.errors.documentNotPublished");
+      // On screen from before the rule: pressing it again changes nothing.
+      expect(refusal(status, "d1")).toBeNull();
+      // Without control only this console's cursor moves: nothing on screen.
+      expect(refusal(status, null, false)).toBeNull();
+    }
+    // Withdrawn, whether it was ever published or not: not public.
+    expect(refusal("withdrawn", null)).toBe("common.errors.documentWithdrawn");
+    expect(refusal("withdrawn", "d2")).toBe("common.errors.documentWithdrawn");
+    expect(refusal("withdrawn", "d1")).toBeNull();
+    expect(refusal("withdrawn", null, false)).toBeNull();
+    for (const status of ["published", "postponed"] as const) {
+      expect(refusal(status, null)).toBeNull();
+      expect(refusal(status, "d2")).toBeNull();
+    }
+  });
+
+  it("offers the dependants of one that no longer goes on (SES-14)", () => {
+    const dependsOn = (fromId: string, toId: string, id = `r-${fromId}`) => ({
+      id,
+      fromId,
+      toId,
+      kind: "depends_on" as const,
+      note: null,
+      createdAt: "",
+    });
+    const relations = [dependsOn("a2", "a1"), dependsOn("a3", "a2")];
+    for (const status of [
+      "rejected",
+      "withdrawn",
+      "lapsed",
+      "inadmissible",
+    ] as const) {
+      const target = { ...a1, status };
+      expect(
+        sessionLapseOffer(target, [target, a2, a3], relations).lapse,
+      ).toEqual(["a2"]);
+    }
+    // Still open, or replaced by a transactional: nothing to offer.
+    for (const status of ["submitted", "transacted"] as const) {
+      const target = { ...a1, status };
+      expect(
+        sessionLapseOffer(target, [target, a2, a3], relations).lapse,
+      ).toEqual([]);
+    }
+
+    // Declared inadmissible together, before the list catches up: one
+    // offer for all, never one of those just inadmitted.
+    expect(
+      sessionInadmissionLapseOffer(["a1", "a2"], [a1, a2, a3], relations).lapse,
+    ).toEqual(["a3"]);
+    expect(
+      sessionInadmissionLapseOffer(["a1"], [a1, a2, a3], relations).lapse,
+    ).toEqual(["a2"]);
+    expect(
+      sessionInadmissionLapseOffer(["missing"], [a1, a2, a3], relations).lapse,
+    ).toEqual([]);
+  });
+
   it("plans bulk assent", () => {
     const accept = {
       position: "accept" as const,
@@ -679,6 +759,39 @@ describe("session model", () => {
       }),
     ).toEqual({ undecided: ["a1"] });
     expect(sessionErrorData(new Error("x"))).toBe(null);
+  });
+
+  it("reads a tie from its reason, and from the flag of the previous release", () => {
+    const refusal = (data: Record<string, unknown>) => ({
+      statusCode: 409,
+      data: { statusCode: 409, data },
+    });
+    expect(isVoteTie(refusal({ reason: "vote_tie", tie: true }))).toBe(true);
+    expect(isVoteTie(refusal({ reason: "vote_tie", undecided: "short" }))).toBe(
+      true,
+    );
+    expect(isVoteTie(refusal({ tie: true }))).toBe(true);
+    expect(isVoteTie(refusal({ reason: "stale_write" }))).toBe(false);
+    expect(isVoteTie(refusal({}))).toBe(false);
+    expect(isVoteTie(new Error("x"))).toBe(false);
+  });
+
+  it("drops the roll call's ballots of delegations no longer voting", () => {
+    const ballots = [
+      { memberId: "m1", choice: "in_favor" as const },
+      { memberId: "m2", choice: "against" as const },
+      { memberId: "m3", choice: "abstention" as const },
+    ];
+    // The headcount corrected in place: m2 left, m4 came.
+    const kept = sessionRollCallKept(ballots, [
+      { memberId: "m1" },
+      { memberId: "m3" },
+      { memberId: "m4" },
+    ]);
+    expect(kept.map((ballot) => ballot.memberId)).toEqual(["m1", "m3"]);
+    // Nothing to drop: the same array, so the form is not rewritten.
+    const voters = ["m1", "m2", "m3", "m4"].map((memberId) => ({ memberId }));
+    expect(sessionRollCallKept(ballots, voters)).toBe(ballots);
   });
 
   it("decides who can be admitted or declared inadmissible", () => {

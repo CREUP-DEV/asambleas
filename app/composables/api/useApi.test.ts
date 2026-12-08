@@ -1,5 +1,9 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createError } from "h3";
+import * as reasonCodes from "~~/shared/constants/errorReasons";
 import {
   ERROR_REASONS,
   LISTED_ERROR_REASONS,
@@ -17,6 +21,33 @@ import {
 } from "./useApi";
 import es from "../../../i18n/locales/es.json";
 import en from "../../../i18n/locales/en.json";
+import ca from "../../../i18n/locales/ca.json";
+import eu from "../../../i18n/locales/eu.json";
+import gl from "../../../i18n/locales/gl.json";
+import val from "../../../i18n/locales/val.json";
+
+const LOCALES = { es, en, ca, eu, gl, val };
+
+const appDir = fileURLToPath(new URL("../..", import.meta.url));
+
+/** The app's source files, tests left out. */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.(vue|ts)$/.test(entry.name) && !entry.name.endsWith(".test.ts")
+      ? [path]
+      : [];
+  });
+}
+
+/**
+ * The codes without a key that no form needs to word: their refusal carries
+ * a `messageKey`, which words it.
+ */
+const WORDED_BY_MESSAGE_KEY = new Set<string>([
+  reasonCodes.PROJECTION_CONTROL_REASON,
+]);
 
 /** The message at a dotted key of a locale file, or undefined. */
 function messageIn(locale: unknown, key: string): unknown {
@@ -118,7 +149,9 @@ describe("errorReasonKey", () => {
   });
 
   it("is null for other reasons and for none", () => {
-    expect(errorReasonKey(fetchError(422, { reason: "file_kind" }))).toBeNull();
+    expect(
+      errorReasonKey(fetchError(422, { reason: "submission_kind" })),
+    ).toBeNull();
     expect(errorReasonKey(fetchError(422, { reason: "toString" }))).toBeNull();
     expect(errorReasonKey(fetchError(422, { reason: 3 }))).toBeNull();
     expect(errorReasonKey(fetchError(422))).toBeNull();
@@ -150,7 +183,7 @@ describe("isIdentityChanged", () => {
 });
 
 describe("the catalog of refusals", () => {
-  it("has every key it words a code with in both locales", () => {
+  it("has every key it words a code with in every locale", () => {
     const keys = [
       ...Object.values(ERROR_REASONS).filter(
         (key): key is NonNullable<typeof key> => key !== null,
@@ -158,9 +191,32 @@ describe("the catalog of refusals", () => {
       ...LISTED_ERROR_REASONS.map(listedErrorReasonMessageKey),
     ];
     for (const key of keys) {
-      expect(messageIn(es, key), key).toBeTypeOf("string");
-      expect(messageIn(en, key), key).toBeTypeOf("string");
+      for (const [name, locale] of Object.entries(LOCALES)) {
+        expect(messageIn(locale, key), `${name}: ${key}`).toBeTypeOf("string");
+      }
     }
+  });
+
+  it("leaves a code without a key only when a form of the app words it (ERR-1)", () => {
+    const source = sourceFiles(appDir)
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    const constantOf = new Map(
+      Object.entries(reasonCodes)
+        .filter(
+          ([name, value]) =>
+            name.endsWith("_REASON") && typeof value === "string",
+        )
+        .map(([name, value]) => [value as string, name]),
+    );
+    const unworded = Object.entries(ERROR_REASONS)
+      .filter(([code, key]) => key === null && !WORDED_BY_MESSAGE_KEY.has(code))
+      .filter(([code]) => {
+        const constant = constantOf.get(code);
+        return !constant || !new RegExp(`\\b${constant}\\b`).test(source);
+      })
+      .map(([code]) => code);
+    expect(unworded).toEqual([]);
   });
 
   it("names its codes in snake_case", () => {

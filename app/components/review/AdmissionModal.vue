@@ -14,6 +14,7 @@ import {
   sessionEmptyVote,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 
 /**
  * "Anotar la decisión de la asamblea" on one or more late amendments: how it
@@ -63,6 +64,12 @@ const emit = defineEmits<{ confirm: [choice: AdmissionChoice] }>();
 const { t } = useI18n();
 const api = useApi();
 const formId = useId();
+const { assembly } = useCurrentAssembly();
+
+/** The vote's counted methods; the voting portal only in an AGET. */
+const voteMethods = computed(() =>
+  voteMethodsFor(assembly.value?.type, { assent: false }),
+);
 
 /**
  * The latest headcount, read when the dialog opens on an assembly whose
@@ -94,7 +101,12 @@ watch(open, (isOpen) => {
   if (!isOpen) return;
   method.value = undefined;
   decision.value = props.initialDecision;
-  vote.value = sessionEmptyVote("simple");
+  // The assembly's usual method: the portal in an AGET (ENM-12).
+  vote.value = sessionEmptyVote(
+    "simple",
+    null,
+    defaultVoteMethod(assembly.value?.type, voteMethods.value),
+  );
   note.value = "";
   void loadHeadcount();
 });
@@ -255,6 +267,7 @@ function submit() {
             v-model="vote"
             :settings="props.settings"
             :headcount="headcount"
+            :methods="voteMethods"
             :show-majority="false"
             :show-note="false"
           />

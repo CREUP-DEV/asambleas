@@ -10,7 +10,12 @@ vi.mock("../../db", () => ({
     },
   },
 }));
-vi.mock("../export/queue", () => ({ getExportQueue: vi.fn() }));
+const createNotifiedQueue = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../export/queue", () => ({
+  NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
+  createNotifiedQueue,
+  getExportQueue: vi.fn(),
+}));
 const logger = vi.hoisted(() => ({
   logError: vi.fn(),
   logInfo: vi.fn(),
@@ -18,8 +23,12 @@ const logger = vi.hoisted(() => ({
 }));
 vi.mock("../core/logger", () => logger);
 
-const { AvatarSourceUnavailableError, fetchAvatarSource, refreshUserAvatar } =
-  await import("./avatars");
+const {
+  AvatarSourceUnavailableError,
+  fetchAvatarSource,
+  refreshUserAvatar,
+  startUserAvatars,
+} = await import("./avatars");
 
 const SOURCE = "https://lh3.googleusercontent.com/a/ACg8oc-photo=s96-c";
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -127,6 +136,26 @@ describe("a failure while refreshing a photo", () => {
     );
     expect(JSON.stringify(logger.logError.mock.calls)).not.toContain(
       "googleusercontent",
+    );
+  });
+});
+
+// A photo after a sign-in starts when queued, not at the next poll, and a
+// backlog (the boot backfill) drains at the base poll, not every 30 s.
+describe("startUserAvatars", () => {
+  it("creates its queue notified and starts its worker", async () => {
+    const work = vi.fn(async () => "worker");
+    const boss = { work };
+    await startUserAvatars(boss as never);
+    expect(createNotifiedQueue).toHaveBeenCalledWith(
+      boss,
+      "user-avatars",
+      expect.objectContaining({ policy: "short" }),
+    );
+    expect(work).toHaveBeenCalledWith(
+      "user-avatars",
+      expect.objectContaining({ notifyPollingIntervalSeconds: 2 }),
+      expect.any(Function),
     );
   });
 });

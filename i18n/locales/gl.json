@@ -110,10 +110,26 @@
       "signingPreparedMismatch": "O PDF non é o que se preparou para asinar: descarga o último preparado, asínao sen modificalo e vólveo subir.",
       "signingUnsigned": "O PDF non leva ningunha sinatura dixital.",
       "driveCopyPending": "A copia en Drive aínda ten que retirar os documentos desta asemblea, e xa se lle pediu. Téntao de novo nuns minutos ou escolle «Deixar de copiar» en «Copia en Drive».",
+      "controlSheetObservationsTooLong": "As observacións da folla xa son demasiado longas para engadir este texto. Acúrtao ou resume antes as observacións.",
+      "autoItem": "Ese subpunto pertence a outro documento. Escolle outro.",
+      "fileKind": "Este tipo de documento admite emendas e preséntase como texto na plataforma. Só a Secretaría pode subilo en PDF.",
+      "formCorrectionStale": "Outra corrección cambiou o texto desde esta proposta. Aplica o cambio a man sobre o texto actual.",
+      "formCorrectionPendingConciliation": "Primeiro hai que conciliar as emendas pendentes do texto aprobado.",
+      "formCorrectionNoChange": "Non cambiaches nada no texto.",
+      "passageChanged": "Esa pasaxe cambiou ou xa non está pendente de conciliar. Cargarase a versión actual.",
+      "wordingOutside": "A redacción só pode cambiar o texto desa pasaxe.",
+      "presenterKind": "Unha sectorial non pode presentar unha moción interna: quítaa de quen a presenta.",
+      "presentersMainOnly": "Só o proponente principal ou a Secretaría poden cambiar quen é o proponente principal.",
+      "rollCallMismatch": "Algún voto nominal non coincide co último reconto de presentes ou con esta votación: unha delegación que xa non está, que vota dúas veces ou unha opción que non existe. Revisa os votos e volve rexistrala.",
+      "voteTie": "A votación rematou en empate e non se gardou. Repite a votación.",
+      "assemblyNumberTaken": "Xa existe unha asemblea dese tipo con ese número.",
+      "memberAcronymTaken": "Xa existe un membro con esas siglas.",
       "amendmentDecided": "Esta emenda xa está decidida.",
       "amendmentNotValidated": "A Secretaría aínda non validou esta emenda.",
       "amendmentAdmissionPending": "Esta emenda chegou fóra de prazo e a asemblea aínda non decidiu se se trata.",
-      "documentVoted": "O documento xa se votou: o seu texto e as súas emendas xa non cambian."
+      "documentVoted": "O documento xa se votou: o seu texto e as súas emendas xa non cambian.",
+      "documentNotPublished": "A Secretaría ten que publicar o documento antes de debatelo.",
+      "documentWithdrawn": "O documento está retirado: non se debate."
     },
     "content": {
       "empty": "Non hai contido que amosar.",
@@ -2174,7 +2190,9 @@
       "copy": {
         "notice": "Este navegador gardou unha copia do que escribías aquí ({when}).",
         "recover": "Recuperar",
-        "discard": "Descartar"
+        "discard": "Descartar",
+        "discarded": "Copia descartada.",
+        "undo": "Desfacer"
       },
       "sameParagraphs": {
         "notice": "Xa hai {count} emenda sobre o que cambias. Vela | Xa hai {count} emendas sobre o que cambias. Velas",
@@ -2534,7 +2552,7 @@
         "tooLong": "É demasiado longo",
         "duplicate": "Xa existe un membro con esas siglas",
         "conflictTitle": "Non se gardaron os cambios",
-        "conflict": "Outro membro usa esas siglas ou alguén editou este membro. Revisa a lista actualizada.",
+        "conflict": "Alguén editou este membro mentres tanto. Revisa a lista actualizada.",
         "saveFailed": "Non se puido gardar o membro"
       },
       "largeDeactivation": {
@@ -3180,7 +3198,6 @@
       "executive": "CEA",
       "other": "Outro"
     },
-    "toastRegion": "Notificacións (F8)",
     "impersonation": {
       "actingAs": "Estás a actuar como {name}.",
       "actingAsMember": "Estás a actuar como {name} ({member}).",
@@ -3439,6 +3456,11 @@
         "transactionals": "{count} transaccionais",
         "codesMore": "{codes} e {rest} máis",
         "codesNone": "sen número",
+        "yourAmendments": "{count} das túas emendas",
+        "yourTransactionals": "{count} das túas transaccionais",
+        "ownValidated": "Validáronse {amendment}: {codes}. Xa se poden debater.",
+        "ownValidatedLate": "Validáronse {amendment} que chegaron fóra de prazo: {codes}. Falta que a asemblea decida tratalas.",
+        "ownPublished": "Publicáronse {amendment}: {codes}. Xa as pode ler toda a asemblea.",
         "arrived": "Chegaron {amendment} ao teu documento: {codes}.",
         "arrivedAwaiting": "Chegaron {amendment} ao teu documento: {codes}. Algunha agarda resposta.",
         "withdrawn": "Retiráronse {amendment}: {codes}. Xa non se debaterán.",
@@ -3995,6 +4017,7 @@
     "loadError": "Non se puido cargar o documento",
     "loadErrorDescription": "Comproba a conexión e téntao de novo.",
     "retry": "Reintentar",
+    "editorLoadError": "Non se puido abrir o editor",
     "editDraft": "Editar borrador",
     "consolidatedPage": "Texto consolidado",
     "detailDescription": "Detalle da emenda",
@@ -4626,11 +4649,12 @@
       "title": "Tras decidir {code}",
       "titleBatch": "Tras a aprobación en bloque",
       "descriptionApproved": "Estas emendas están vinculadas á aprobada: incompatibles, duplicadas ou absorbidas por ela. Márcalas como decaídas?",
-      "descriptionRejected": "Estas emendas dependían da rexeitada. Márcalas como decaídas?",
       "candidates": "Emendas afectadas",
       "select": "Marcar {code} como decaída",
       "keep": "Mantelas",
-      "submit": "Marcar como decaídas | Marcar 1 como decaída | Marcar {count} como decaídas"
+      "submit": "Marcar como decaídas | Marcar 1 como decaída | Marcar {count} como decaídas",
+      "descriptionDropped": "Estas emendas dependían dunha que xa non segue adiante. Márcalas como decaídas?",
+      "titleInadmission": "Tras a inadmisión"
     },
     "bloc": {
       "select": "Seleccionar para bloque",
@@ -5195,6 +5219,7 @@
       "title": "Sentido do voto de cada delegación",
       "all": "Todas:",
       "notVoting": "Non vota",
+      "abstention": "Abstención",
       "votedBy": "vota {code}",
       "nameVotedBy": "{code} (vota {by})",
       "unmarked": "Sen marcar ningunha | Sen marcar: 1 (non vota) | Sen marcar: {count} (non votan)",
@@ -5342,7 +5367,9 @@
         "admitted": "Admitida a debate: {what} | Admitidas a debate: {what}",
         "notAdmitted": "Non admitida: {what} | Non admitidas: {what}",
         "amendments": "unha emenda | {count} emendas",
-        "more": "{codes} e unha máis | {codes} e {count} máis"
+        "more": "{codes} e unha máis | {codes} e {count} máis",
+        "outcomeAdmitted": "Admitida | Admitidas",
+        "outcomeNotAdmitted": "Non admitida | Non admitidas"
       }
     },
     "stale": "Amosando os últimos datos recibidos",
@@ -6008,7 +6035,17 @@
       "treatedAmendment": "Tratada",
       "untreated": "Sen tratar",
       "item": "Punto {number}",
-      "filePrefix": "folla-de-control"
+      "filePrefix": "folla-de-control",
+      "ballots": {
+        "sheet": "Votacións rexistradas",
+        "vote": "Votación",
+        "recordedAt": "Data e hora",
+        "acronym": "Siglas",
+        "choice": "Voto",
+        "delegate": "Vota no seu nome",
+        "abstention": "Abstención",
+        "finalVote": "Votación final"
+      }
     },
     "download": {
       "button": "Descargar",
@@ -6771,8 +6808,6 @@
         "accepted": "Acéptaa",
         "rejected": "Rexéitaa"
       },
-      "accept": "Acepta",
-      "reject": "Rexeita",
       "accepted": "Resposta rexistrada: acéptaa",
       "rejected": "Resposta rexistrada: rexéitaa",
       "validate": "Validar a inclusión",
@@ -6781,7 +6816,10 @@
       "cancelled": "Inclusión retirada",
       "failed": "Non se puido completar a inclusión",
       "includeIn": "Incluír nunha transaccional",
-      "includeMore": "Incluír outra emenda"
+      "includeMore": "Incluír outra emenda",
+      "rejectConfirm": "Se a rexeitas, a inclusión péchase para todas as partes e a transaccional segue como estaba. Non se pode desfacer.",
+      "recordRejectConfirm": "Se rexistras que {member} a rexeita, a inclusión péchase para todas as partes e a transaccional segue como estaba. Non se pode desfacer.",
+      "recordCompleteConfirm": "É a última resposta que falta: se rexistras que {member} a acepta, a inclusión aplícase nese momento e cambia o texto da transaccional. Non se pode desfacer."
     },
     "composer": {
       "alreadyGrouped": "Xa a agrupa",

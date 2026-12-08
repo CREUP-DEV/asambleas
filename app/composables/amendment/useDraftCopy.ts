@@ -5,6 +5,7 @@ import {
   isDraftCopyRename,
   pruneDraftCopies,
   readDraftCopy,
+  restoreDraftCopy,
   writeDraftCopy,
   type DraftCopyComposer,
   type DraftCopyEntry,
@@ -12,6 +13,9 @@ import {
   type DraftCopyStamp,
   type DraftCopyStorage,
 } from "./draftCopy";
+
+/** How long «Deshacer» stays after «Descartar». */
+const DRAFT_COPY_UNDO_MS = 8000;
 
 /** Expired copies are pruned once per page load. */
 let pruned = false;
@@ -78,7 +82,9 @@ export interface UseDraftCopyOptions<T> {
  *   «Salir sin guardar», a confirmed cancel or leave): no later write brings
  *   it back until `resume()` (a composer that stays mounted and starts a new
  *   draft). `dismiss()` is the offer's «Descartar»: the old copy goes and
- *   new writing is kept as usual.
+ *   new writing is kept as usual. A toast offers «Deshacer» for a few
+ *   seconds, which puts the copy and its offer back while nothing was
+ *   written since (TRV-1: one slip of the finger on a phone would lose it).
  * - A change of key (another document, the account signing out or its
  *   session expiring) leaves the old copy where it is: an unanswered offer is
  *   offered again until it is answered, expires or is overwritten. Only a
@@ -88,6 +94,8 @@ export interface UseDraftCopyOptions<T> {
  */
 export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
   const { me } = useMe();
+  const toast = useToast();
+  const { t } = useI18n();
   const offer = shallowRef<DraftCopyEntry<T> | null>(null);
   /** Set by discard(), cleared only by resume(). */
   let halted = false;
@@ -115,6 +123,19 @@ export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
 
   /** The key the offer was read from. */
   let offerKey: string | null = null;
+
+  /**
+   * The copy «Descartar» took away, while «Deshacer» can still put it back:
+   * gone once anything is written, read, recovered or given up.
+   */
+  let dismissed: { key: string; entry: DraftCopyEntry<T> } | null = null;
+  const undoToastId = `draft-copy-undo-${options.composer}`;
+
+  function forgetDismissed(): void {
+    if (!dismissed) return;
+    dismissed = null;
+    toast.remove(undoToastId);
+  }
 
   // An offer belongs to its key: on another key it goes from the screen,
   // stays stored, and is offered again the next time `open()` reads it.
@@ -157,6 +178,8 @@ export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
       writeDraftCopy(storage, target, data, options.stamp(), Date.now())
     ) {
       ownKey = target;
+      // New work is there: an undo would no longer be what was discarded.
+      forgetDismissed();
     }
   }
 
@@ -190,11 +213,13 @@ export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
   onScopeDispose(() => {
     flush();
     disposed = true;
+    forgetDismissed();
   });
 
   /** Reads the copy to offer, if one still fits (only once `ready`). */
   function open(): void {
     if (!ready()) return;
+    forgetDismissed();
     const storage = browserStorage();
     if (!storage) return;
     if (!pruned) {
@@ -219,6 +244,7 @@ export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
 
   /** The offered work, for the composer to put back; the offer goes. */
   function recover(): T | null {
+    forgetDismissed();
     const data = offer.value?.data ?? null;
     offer.value = null;
     // What it holds is this composer's work now, as if it had written it.
@@ -233,6 +259,7 @@ export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
    * changes while it closes bring it back.
    */
   function discard(): void {
+    forgetDismissed();
     halted = true;
     offer.value = null;
     drop();
@@ -248,8 +275,44 @@ export function useDraftCopy<T>(options: UseDraftCopyOptions<T>) {
    * from now on is kept as usual.
    */
   function dismiss(): void {
+    const entry = offer.value;
+    const target = key.value;
     offer.value = null;
     drop();
+    if (!entry || !target || offerKey !== target) return;
+    dismissed = { key: target, entry };
+    toast.add({
+      id: undoToastId,
+      title: t("amendment.composer.copy.discarded"),
+      color: "neutral",
+      icon: "i-lucide-history",
+      duration: DRAFT_COPY_UNDO_MS,
+      actions: [
+        {
+          label: t("amendment.composer.copy.undo"),
+          color: "neutral",
+          variant: "outline",
+          onClick: undoDismiss,
+        },
+      ],
+    });
+  }
+
+  /**
+   * «Deshacer» on the toast: the discarded copy comes back with its offer,
+   * unless the composer moved to another key, wrote anything since, or is
+   * gone. A write still waiting for its debounce counts: it is written first
+   * (which forgets the undo when anything was typed), so it never lands on
+   * the copy put back.
+   */
+  function undoDismiss(): void {
+    flush();
+    const kept = dismissed;
+    dismissed = null;
+    if (!kept || halted || disposed || key.value !== kept.key) return;
+    if (!restoreDraftCopy(browserStorage(), kept.key, kept.entry)) return;
+    offerKey = kept.key;
+    offer.value = kept.entry;
   }
 
   /** Removes the copy under the current key. */

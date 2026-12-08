@@ -181,6 +181,7 @@ import {
   PRESENTERS_MAIN_ONLY_REASON,
   PRESENTER_KIND_REASON,
   SUBMISSION_KIND_REFUSED_REASON,
+  VOTE_TIE_REASON,
 } from "~~/shared/constants/errorReasons";
 
 /**
@@ -2592,22 +2593,28 @@ export interface DeletedDocumentFiles {
   /** Its PDFs: the current one and the ones it replaced once published. */
   fileUrls: string[];
   images: { id: string; mimeType: string }[];
+  /**
+   * Its signing's PDFs, prepared and signed (removeAllSigningFiles): the
+   * prepared one carries a person's signature image (FIR-6).
+   */
+  signing: SigningFiles;
 }
 
 /**
  * Removes a document inside a transaction, whoever asked for it: the
  * projection stops showing it (clearLiveDocument), the votes of its final
  * vote go (their subject would point at nothing), the row goes with its
- * versions, co-presenters, PDFs and images (cascade), and `document_deleted`
- * closes its history. Its automatic sub-item, if it has one left empty,
- * goes too unless `keepAgendaItem` (the agenda delete removes the items
- * itself). An item that carries its title and stays keeps it withheld
- * unless the document was public (withholdItemTitles).
+ * versions, co-presenters, PDFs, images and signing (cascade), and
+ * `document_deleted` closes its history. Its automatic sub-item, if it has
+ * one left empty, goes too unless `keepAgendaItem` (the agenda delete
+ * removes the items itself). An item that carries its title and stays
+ * keeps it withheld unless the document was public (withholdItemTitles).
  *
  * The caller checks whether the document may go (deleteBlocker, or the
  * amendments rule of the agenda delete) and holds the assembly lock
  * (lockAssembly) and the document FOR UPDATE, in that order. Returns what
- * to remove from disk after the commit (removeStoredPdf, removeImageFiles).
+ * to remove from disk after the commit (removeStoredPdf, removeImageFiles,
+ * removeAllSigningFiles).
  */
 export async function removeDocument(
   tx: Executor,
@@ -2636,6 +2643,10 @@ export async function removeDocument(
       ...files.map((file) => `${PDF_URL_PREFIX}${file.storedName}`),
     ]),
   ];
+  // The signing row goes with the document (cascade), but its PDFs would
+  // stay on disk: read them now, with no event (`document_deleted` closes
+  // the history, and nobody is to sign a document that is gone).
+  const signing = await discardSigning(tx, document.id);
   await clearLiveDocument(tx, {
     assemblyId,
     documentId: document.id,
@@ -2686,7 +2697,7 @@ export async function removeDocument(
       actor,
     });
   }
-  return { fileUrls, images };
+  return { fileUrls, images, signing };
 }
 
 /**
@@ -2739,8 +2750,8 @@ export async function lockDocumentsUnder(
  * document is locked FOR UPDATE before counting its amendments: an
  * amendment insert takes FOR KEY SHARE on it, so one in flight finishes
  * first and is counted, and one that starts later fails its foreign key.
- * Returns the image files to remove (removeImageFiles); the PDF is already
- * removed.
+ * Returns the image files to remove (removeImageFiles); the PDFs, its
+ * signing's included, are already removed.
  */
 export async function deleteDocument(
   ctx: DocumentRouteContext,
@@ -2766,6 +2777,7 @@ export async function deleteDocument(
   });
 
   for (const fileUrl of files.fileUrls) await removeStoredPdf(fileUrl);
+  await removeAllSigningFiles([files.signing]);
   return { success: true, images: files.images };
 }
 
@@ -3066,7 +3078,7 @@ async function clearLiveDocument(
 
 /**
  * Result of a final vote. Assent approves without counts; a tie under
- * tieRule "repeat" answers 409 with `{ tie: true }` and stores nothing.
+ * tieRule "repeat" answers 409 `vote_tie` (VOTE_TIE_REASON) and stores nothing.
  */
 export function evaluateFinalVote(
   vote: VoteInput,
@@ -3093,7 +3105,11 @@ export function evaluateFinalVote(
     });
   }
   if (outcome.result === "tie") {
-    fail(409, "Empate: hay que repetir la votación", { tie: true });
+    // `tie` is the flag before ERR-4: drop it in the release after.
+    fail(409, "Empate: hay que repetir la votación", {
+      reason: VOTE_TIE_REASON,
+      tie: true,
+    });
   }
   return outcome.result;
 }

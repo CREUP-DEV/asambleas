@@ -112,6 +112,7 @@ import {
   type SheetReturnTab,
 } from "~/components/control-sheet/-return";
 import { scrollParentOf } from "~/utils/scrollAnchor";
+import { mapInBatches } from "~/utils/batches";
 import { intlLocale } from "~/utils/format";
 import { holdEarlyLive } from "~/composables/assembly/-liveWiring";
 import { followLiveState } from "~/composables/live/-liveState";
@@ -588,55 +589,76 @@ const amendmentRows = computed(() => {
 const sheetExport = useControlSheetExport();
 const exporting = ref(false);
 
+/** Amendment lists the export asks for at once. */
+const EXPORT_BATCH_SIZE = 4;
+
 /**
  * Downloads the sheet as an Excel workbook (user's decision of 2026-11-21):
- * «General» as it reads now and a sheet per document with amendments, read
- * one after another with the same rows «Enmiendas» shows, without the
- * history; who spoke, by acronym, only with a sheet key.
+ * «General» as it reads now, a sheet per document with amendments, with the
+ * same rows «Enmiendas» shows, and «Votaciones registradas» when a vote has
+ * ballots; without the history; who spoke, by acronym, only with a sheet
+ * key. The sheet's own state (General, turns, presenter positions, treated
+ * marks, what is projected) is read once, when the download starts (ASI-3),
+ * so the live events that replace `sheet` while the lists arrive never leave
+ * a turn in some sheets and not in others. The amendment lists, with each
+ * amendment's state and deciding vote, are asked for after that moment,
+ * EXPORT_BATCH_SIZE at a time, so they may already carry a vote recorded
+ * during the download.
  */
 async function exportExcel(): Promise<void> {
   if (exporting.value || !assembly.value) return;
   exporting.value = true;
   try {
-    const numbers = new Map(
-      generalRows.value.map((row) => [row.id, row.number]),
+    // The moment the file says it was exported, and what it reads.
+    const exportedAt = new Date();
+    const snapshot = sheet.value;
+    const general = generalRows.value;
+    const projected = projectedAmendmentIds.value;
+    const liveAmendmentId = live.value?.amendmentId ?? null;
+    const withKey = internal.value;
+    const label = assemblyLabel(assembly.value);
+    const base = apiBase.value;
+    const numbers = new Map(general.map((row) => [row.id, row.number]));
+    const treatedIds = new Set(snapshot?.treated?.amendmentIds ?? []);
+    const documents = await mapInBatches(
+      [...documentOptions.value],
+      EXPORT_BATCH_SIZE,
+      async (document) => {
+        const dto = await api.get<DocumentAmendmentsDto>(
+          `${base}/documents/${encodeURIComponent(document.id)}/amendments`,
+        );
+        let rows = buildAmendmentRows(
+          dto.amendments,
+          projected,
+          liveAmendmentId,
+          snapshot?.amendmentRows ?? [],
+          snapshot?.positions ?? [],
+          snapshot?.turns ?? [],
+          { byAnswer: true },
+          treatedIds,
+        );
+        if (document.presenting) {
+          rows = rows.map((row) => ({
+            ...row,
+            awaitsAnswer: awaitsPresenterAnswer(row, true),
+          }));
+        }
+        return {
+          title: document.title,
+          number: numbers.get(document.agendaItemId) ?? null,
+          rows,
+          showPositions:
+            withKey ||
+            positionsArePublic(document) ||
+            rows.some((row) => row.position !== null),
+        };
+      },
     );
-    const documents = [];
-    for (const document of documentOptions.value) {
-      const dto = await api.get<DocumentAmendmentsDto>(
-        `${apiBase.value}/documents/${encodeURIComponent(document.id)}/amendments`,
-      );
-      let rows = buildAmendmentRows(
-        dto.amendments,
-        projectedAmendmentIds.value,
-        live.value?.amendmentId ?? null,
-        sheet.value?.amendmentRows ?? [],
-        sheet.value?.positions ?? [],
-        sheet.value?.turns ?? [],
-        { byAnswer: true },
-        new Set(sheet.value?.treated?.amendmentIds ?? []),
-      );
-      if (document.presenting) {
-        rows = rows.map((row) => ({
-          ...row,
-          awaitsAnswer: awaitsPresenterAnswer(row, true),
-        }));
-      }
-      documents.push({
-        title: document.title,
-        number: numbers.get(document.agendaItemId) ?? null,
-        rows,
-        showPositions:
-          internal.value ||
-          positionsArePublic(document) ||
-          rows.some((row) => row.position !== null),
-      });
-    }
     const input = {
-      assemblyLabel: assemblyLabel(assembly.value),
-      exportedAt: new Date(),
-      internal: internal.value,
-      general: generalRows.value,
+      assemblyLabel: label,
+      exportedAt,
+      internal: withKey,
+      general,
       documents,
     };
     await downloadXlsx(

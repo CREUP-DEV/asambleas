@@ -1,5 +1,5 @@
 import { readBodyWith } from "../../../utils/core/http";
-import { createError, defineEventHandler } from "h3";
+import { defineEventHandler } from "h3";
 import { and, eq, sql } from "drizzle-orm";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
@@ -11,6 +11,7 @@ import {
   assertDateRange,
   findAssemblyByTypeNumber,
   loadAssemblyDto,
+  assemblyNumberTaken,
   throwAssemblyMutationError,
 } from "../../../utils/domain/assemblies";
 import { diffChanges } from "../../../utils/domain/changes";
@@ -64,10 +65,7 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
         (nextType !== assembly.type || nextNumber !== assembly.number) &&
         (await findAssemblyByTypeNumber(nextType, nextNumber, tx, assembly.id))
       ) {
-        throw createError({
-          statusCode: 409,
-          message: "Ya existe una asamblea de ese tipo con ese número",
-        });
+        assemblyNumberTaken();
       }
 
       const [row] = await tx

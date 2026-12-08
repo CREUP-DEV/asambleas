@@ -3,7 +3,7 @@ import { db } from "../../db";
 import { assemblies, documentPageMaps, documents } from "../../db/schema";
 import { logInfo, logWarn } from "../core/logger";
 import { hasCover } from "./brand";
-import type { ExportLocale } from "./labels";
+import { loadExportLabels, type ExportLocale } from "./labels";
 import {
   cleanDocumentPageKey,
   forgetQueuedPages,
@@ -37,6 +37,7 @@ export async function storeDocumentPages(
   order: readonly string[],
   raw: RawPages,
 ): Promise<void> {
+  await loadExportLabels(locale);
   const target = cleanDocumentPageKey(assembly, document, version, locale);
   if (!target) return;
   try {
@@ -81,6 +82,7 @@ export async function processDocumentPagesJob(
   if (!assembly) return;
   const source = await pageSource(assembly, document);
   if (!source) return;
+  await loadExportLabels(PAGE_MAP_LOCALE);
   const target = cleanDocumentPageKey(
     source.assembly,
     source.document,

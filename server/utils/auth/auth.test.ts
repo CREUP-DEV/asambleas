@@ -19,7 +19,7 @@ const transaction = vi.fn(async (run: (tx: unknown) => Promise<unknown>) =>
   run(tx),
 );
 
-vi.mock("better-auth", () => ({
+vi.mock("better-auth/minimal", () => ({
   betterAuth: (options: unknown) => ({ options, $Infer: {} }),
 }));
 vi.mock("better-auth/adapters/drizzle", () => ({ drizzleAdapter: vi.fn() }));

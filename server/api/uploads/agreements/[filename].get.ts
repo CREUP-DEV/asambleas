@@ -1,4 +1,4 @@
-import { notFound, sendReadStream } from "../../../utils/core/http";
+import { notFound } from "../../../utils/core/http";
 import {
   createError,
   defineEventHandler,
@@ -8,7 +8,6 @@ import {
   setResponseHeaders,
 } from "h3";
 import { eq } from "drizzle-orm";
-import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { db } from "../../../db";
@@ -22,6 +21,7 @@ import {
   fileEtag,
   REVALIDATED_FILE_CACHE_CONTROL,
 } from "../../../utils/core/fileValidators";
+import { sendFileRange } from "../../../utils/core/byteRange";
 import { getUploadDir } from "../../../utils/core/uploadPaths";
 import { requireActor } from "../../../utils/domain/actor";
 import {
@@ -52,9 +52,11 @@ function contentDisposition(name: string): string {
 }
 
 /**
- * Serves the signed acta de acuerdos (agreementsSigning.ts) to whoever sees
- * its document, while it signs the text in force. Files no record points
- * to answer 404.
+ * Serves the signed PDF of a document (documentSigning.ts) or of the acta
+ * de acuerdos (agreementsSigning.ts) to whoever sees that document, while
+ * it signs the text in force, in parts when asked (`Range`, as the other
+ * PDFs; a bucket of its own, `PDF_FILE_RATE_LIMIT`). Files no signing
+ * points to answer 404.
  */
 export default defineEventHandler(async (event) => {
   const actor = await requireActor(event);
@@ -113,6 +115,7 @@ export default defineEventHandler(async (event) => {
   setResponseHeaders(event, {
     "Cache-Control": REVALIDATED_FILE_CACHE_CONTROL,
     ETag: etag,
+    "Accept-Ranges": "bytes",
     "X-Content-Type-Options": "nosniff",
   });
   if (etagMatches(getRequestHeader(event, "if-none-match"), etag)) {
@@ -126,5 +129,5 @@ export default defineEventHandler(async (event) => {
     ),
   });
 
-  return sendReadStream(event, createReadStream(filePath));
+  return sendFileRange(event, filePath, fileStat.size, etag);
 });

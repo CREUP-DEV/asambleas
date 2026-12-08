@@ -5,7 +5,7 @@ import type {
   VoteDto,
   VoteInput,
 } from "~~/shared/types/api";
-import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/utils/schemas/vote";
+import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/constants/vote";
 import type { ElectionInput } from "~~/shared/utils/election";
 import { SECRET_BALLOT_KEYS } from "~~/shared/utils/votes";
 import { latestSender } from "~/utils/latestSender";

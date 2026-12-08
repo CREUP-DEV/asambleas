@@ -7,7 +7,7 @@
  */
 
 import type { CellFillName } from "../constants/cellFills";
-import { ENTITY_ID_PATTERN } from "../utils/schemas/primitives";
+import { ENTITY_ID_PATTERN } from "../constants/ids";
 
 /**
  * - `formula`: a displayed formula, its `text` the LaTeX source (user's

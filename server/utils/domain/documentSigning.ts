@@ -162,8 +162,10 @@ export async function attachSignedDocument(
   return loadDocumentDto(ctx.assembly, ctx.document.id, ctx.actor);
 }
 
+/** Takes the signed PDF away; `updatedAt` is the signing's lock. */
 export async function removeSignedDocument(
   ctx: DocumentRouteContext,
+  updatedAt: string | undefined,
 ): Promise<DocumentDto> {
   requireDocumentSigner(ctx, true);
   await removeSigned(
@@ -171,6 +173,7 @@ export async function removeSignedDocument(
     ctx.assembly,
     ctx.document,
     SIGNING_EVENTS.removed,
+    updatedAt,
   );
   return loadDocumentDto(ctx.assembly, ctx.document.id, ctx.actor);
 }

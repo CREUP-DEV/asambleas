@@ -1,8 +1,10 @@
 import { z } from "zod/v4";
 import {
   ACTIVITY_CATEGORIES,
+  ACTIVITY_FILTER_MAX_VALUES,
   ACTIVITY_KINDS,
   ACTIVITY_PAGE_DEFAULT_LIMIT,
+  ACTIVITY_SEARCH_MAX_LENGTH,
   ADMIN_ACTIVITY_MAX_LIMIT,
   AUDIT_SOURCES,
   CONTROL_SHEET_ACTIVITY_GROUP_KEYS,
@@ -19,13 +21,8 @@ import type {
   MeActivityQuery,
 } from "../../types/api";
 import { normalizeText } from "./content";
-import {
-  ENTITY_ID_PATTERN,
-  ENTITY_ID_SOURCE,
-  entityIdSchema,
-  isoInstantSchema,
-  userIdSchema,
-} from "./primitives";
+import { entityIdSchema, isoInstantSchema, userIdSchema } from "./primitives";
+import { ENTITY_ID_PATTERN, ENTITY_ID_SOURCE } from "../../constants/ids";
 
 /**
  * Bodies and queries of impersonation and the activity lists (docs/api.md,
@@ -38,10 +35,6 @@ const ASSEMBLY_REF_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Cursor times: UTC ISO 8601 with up to microseconds. */
 const CURSOR_AT_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
-
-export const ACTIVITY_SEARCH_MAX_LENGTH = 100;
-/** Most values one list filter takes. */
-export const ACTIVITY_FILTER_MAX_VALUES = 50;
 
 const assemblyRef = z.string().regex(ASSEMBLY_REF_PATTERN);
 // Cursor -------------------------------------------------------------------

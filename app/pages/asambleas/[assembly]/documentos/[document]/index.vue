@@ -1038,6 +1038,34 @@ function closeTransactional(): void {
   transactionalPassage.value = [];
 }
 
+/**
+ * Both composers load on demand, with the editor (Lazy*): if that load
+ * fails (a deploy replaced the chunk, or the connection dropped), the
+ * composer would be an empty space in place of the text, with its own
+ * close button never shown. Close it instead and say so; opening it again
+ * asks for it again (Vue clears a failed loader; a browser that keeps a
+ * failed import still needs a reload), and the new-version notice comes
+ * on its own when a deploy was the cause (app/plugins/new-version.client.ts).
+ * Matched by the async wrapper's key, which is the open composer's, so
+ * nothing else's error closes one.
+ */
+onErrorCaptured((_error, instance) => {
+  const wrapper = instance?.$;
+  if (!wrapper || !("__asyncLoader" in wrapper.type)) return;
+  const key = wrapper.vnode.key;
+  if (key == null) return;
+  if (composer.value?.key === key) closeComposer();
+  else if (transactional.value?.key === key) closeTransactional();
+  else return;
+  toast.add({
+    id: "composer-load-error",
+    title: t("workspace.editorLoadError"),
+    description: t("workspace.loadErrorDescription"),
+    color: "error",
+    icon: "i-lucide-circle-alert",
+  });
+});
+
 function onTransactionalCreated(amendment: AmendmentDto): void {
   list.upsert(amendment);
   // Its sources now link to it: take the server's view of them too.
@@ -2274,7 +2302,7 @@ const filteredBlockLabel = computed(() =>
         />
 
         <!-- The amendment composer, in place of the text and the list -->
-        <AmendmentComposer
+        <LazyAmendmentComposer
           v-if="composer"
           :key="composer.key"
           :base="base"
@@ -2820,7 +2848,7 @@ const filteredBlockLabel = computed(() =>
             <template #body>
               <!-- The transactional composer; else the open amendment's
                    detail (wide screens); else my amendments or all. -->
-              <TransactionalComposer
+              <LazyTransactionalComposer
                 v-if="transactional"
                 :key="transactional.key"
                 :base="base"

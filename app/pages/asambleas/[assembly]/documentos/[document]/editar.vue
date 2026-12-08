@@ -475,7 +475,8 @@ async function confirmAction(addAnother = false): Promise<void> {
     if (!stays) leaving.value = true;
     storeDocument(updated);
     dialogOpen.value = false;
-    actionStatus.value = t(`document.${key}.success`);
+    // The toast says it: the live region would read it twice.
+    actionStatus.value = "";
     toast.add({
       title: t(`document.${key}.success`),
       description:

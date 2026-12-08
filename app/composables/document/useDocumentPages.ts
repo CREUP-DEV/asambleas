@@ -6,6 +6,7 @@ import type {
   VersionDto,
 } from "~~/shared/types/api";
 import { isPublicDocumentStatus } from "~~/shared/utils/agendaSubmissions";
+import { annexStart } from "~~/shared/utils/content/writtenClosing";
 import type { ContentPages } from "~/components/content/ContentView.vue";
 
 /**
@@ -255,16 +256,21 @@ export function documentPagesTarget(
 /**
  * The pages a ContentView shows for `version`'s text: the map only when it
  * is that version's, with the version's blocks in order (so a page whose
- * block the view leaves out moves to the next one it shows).
+ * block the view leaves out moves to the next one it shows). A map that
+ * stops before the annexes (`annexesUnmapped`) ends at the first one.
  */
 export function contentPages(
   map: PageMapDto | null | undefined,
   version: Pick<VersionDto, "id" | "blocks"> | null | undefined,
 ): ContentPages | null {
   if (!map || !version || map.versionId !== version.id) return null;
+  const until = map.annexesUnmapped
+    ? version.blocks[annexStart(version.blocks)]?.id
+    : undefined;
   return {
     starts: map.starts,
     order: version.blocks.map((block) => block.id),
     total: map.total,
+    ...(until ? { until } : {}),
   };
 }

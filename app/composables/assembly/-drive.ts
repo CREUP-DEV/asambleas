@@ -8,6 +8,7 @@
 import type { AssemblyStatus } from "~~/shared/constants/domain";
 import {
   DRIVE_ERROR_CODES,
+  DRIVE_FAILING_NOTICE_MS,
   type DriveFailureCode,
 } from "~~/shared/constants/drive";
 import {
@@ -31,7 +32,11 @@ import type {
 /**
  * Where the copy stands, in the order it is told:
  * - `unbound`: no folder yet;
- * - `failing`: the last syncs failed (failures in a row);
+ * - `failing`: the last syncs failed with what waiting does not mend
+ *   (LASTING_FAILURES), or have failed for DRIVE_FAILING_NOTICE_MS
+ *   (`failingSince`), when «Avisos» tells it too. A passing failure (a
+ *   429, a 5xx, retried within minutes) is not told: the line goes on
+ *   with the state below, and only the panel words its cause;
  * - `draft`: bound, but a draft publishes nothing, so nothing is copied;
  * - `draftRetired`: back in draft once the copy may have written into its
  *   folder (`copyWritten`, the server's): what was copied goes to
@@ -51,16 +56,39 @@ export type DriveLineState =
 export function driveLineState(
   drive: Pick<
     AssemblyDriveDto,
-    "configured" | "bound" | "failures" | "syncedAt" | "copyWritten"
+    | "configured"
+    | "bound"
+    | "failures"
+    | "lastError"
+    | "failingSince"
+    | "syncedAt"
+    | "copyWritten"
   >,
   status: AssemblyStatus,
+  now: number,
 ): DriveLineState | null {
   if (!drive.configured) return null;
   if (!drive.bound) return "unbound";
-  if (drive.failures > 0) return "failing";
+  if (driveFailureLasts(drive, now)) return "failing";
   if (status === "draft") return drive.copyWritten ? "draftRetired" : "draft";
   if (!drive.syncedAt) return "first";
   return "synced";
+}
+
+/**
+ * Whether the failures in a row are worth telling: a code that waiting does
+ * not mend at once, any other once they have lasted as long as «Avisos»
+ * waits (`loadDriveNotices`). Without `failingSince` (never, since 0067)
+ * only a lasting code is told, as «Avisos» tells nothing then either.
+ */
+export function driveFailureLasts(
+  drive: Pick<AssemblyDriveDto, "failures" | "lastError" | "failingSince">,
+  now: number,
+): boolean {
+  if (drive.failures <= 0) return false;
+  if (drive.lastError && LASTING_FAILURES.has(drive.lastError)) return true;
+  if (!drive.failingSince) return false;
+  return now - Date.parse(drive.failingSince) >= DRIVE_FAILING_NOTICE_MS;
 }
 
 /**
@@ -68,14 +96,11 @@ export function driveLineState(
  * nor a closed assembly that was never bound (no copy is coming).
  */
 export function driveLineOnOverview(
-  drive: Pick<
-    AssemblyDriveDto,
-    "configured" | "bound" | "failures" | "syncedAt" | "copyWritten"
-  >,
+  drive: Pick<AssemblyDriveDto, "configured" | "bound">,
   status: AssemblyStatus,
 ): boolean {
-  const state = driveLineState(drive, status);
-  return state !== null && !(state === "unbound" && status === "closed");
+  if (!drive.configured) return false;
+  return drive.bound || status !== "closed";
 }
 
 /** The moment the line counts from: the last failure, or the last copy. */

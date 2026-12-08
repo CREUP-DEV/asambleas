@@ -3,7 +3,9 @@
  * A short yes-or-no question before a console action that cannot be undone
  * or that shows something to the whole room. Opened through useOverlay (see
  * the console's `confirm`): it closes with `true` when confirmed and with
- * `false` (or nothing) when cancelled or dismissed.
+ * `false` (or nothing) when cancelled or dismissed. `content` goes to the
+ * modal: the console's gives the focus back to the «Más» it was asked
+ * from (useMenuDialogFocus).
  */
 withDefaults(
   defineProps<{
@@ -14,8 +16,14 @@ withDefaults(
     confirmLabel: string;
     confirmIcon?: string;
     confirmColor?: "primary" | "warning" | "error";
+    content?: { onCloseAutoFocus?: (event: Event) => void };
   }>(),
-  { items: () => [], confirmIcon: undefined, confirmColor: "primary" },
+  {
+    items: () => [],
+    confirmIcon: undefined,
+    confirmColor: "primary",
+    content: undefined,
+  },
 );
 
 const emit = defineEmits<{ close: [confirmed: boolean] }>();
@@ -28,6 +36,7 @@ const { t } = useI18n();
     :title="title"
     :description="description"
     :close="{ onClick: () => emit('close', false) }"
+    :content="content"
   >
     <template v-if="items.length > 0" #body>
       <ul

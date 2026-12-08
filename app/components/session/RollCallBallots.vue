@@ -12,7 +12,12 @@ import type {
  * come from these rows. `choices` are what a delegation may vote: in
  * favour, against, abstention and «No vota», or, in a vote between
  * alternatives, each option, abstention and «No vota». A row left unmarked
- * does not vote. «Todos …» marks every row at once, to correct after.
+ * does not vote. «Todas: …» marks every row at once, to correct after.
+ *
+ * Fifty delegations are called in a hurry (M-119, E-129): each row is a
+ * radio group named by its acronym (SessionChoiceRadios: buttons apart, 36
+ * px tall on a phone, one Tab stop per row, arrows to move), and the list
+ * grows with the dialog, whose body is the only thing that scrolls.
  */
 const props = defineProps<{
   voters: RollCallVoter[];
@@ -22,6 +27,7 @@ const props = defineProps<{
 const ballots = defineModel<VoteBallotInput[]>({ required: true });
 
 const { t } = useI18n();
+const allId = useId();
 
 function key(choice: RollCallChoice, option?: number | null): string {
   return choice === "option" ? `option:${option ?? 0}` : choice;
@@ -37,10 +43,25 @@ const byMember = computed(
     ),
 );
 
-function choose(
-  memberId: string,
-  entry: { choice: RollCallChoice; option?: number },
-): void {
+/** Each choice as a radio, coloured once checked as before. */
+const items = computed(() =>
+  props.choices.map((entry) => ({
+    value: key(entry.choice, entry.option),
+    label: entry.label,
+    color:
+      entry.choice === "against"
+        ? ("error" as const)
+        : entry.choice === "in_favor" || entry.choice === "option"
+          ? ("primary" as const)
+          : ("neutral" as const),
+  })),
+);
+
+function choose(memberId: string, value: string | null): void {
+  const entry = props.choices.find(
+    (item) => key(item.choice, item.option) === value,
+  );
+  if (!entry) return;
   const rest = ballots.value.filter((ballot) => ballot.memberId !== memberId);
   ballots.value = [
     ...rest,
@@ -79,26 +100,34 @@ const unmarked = computed(
 
 <template>
   <div class="space-y-2">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-muted text-xs">{{ t("session.rollCall.all") }}</span>
+    <div
+      role="group"
+      :aria-labelledby="allId"
+      class="flex flex-wrap items-center gap-1.5"
+    >
+      <span :id="allId" class="text-muted text-sm">
+        {{ t("session.rollCall.all") }}
+      </span>
       <UButton
         v-for="entry in choices.filter((item) => item.choice !== 'not_voting')"
         :key="key(entry.choice, entry.option)"
-        size="xs"
+        size="sm"
         color="neutral"
         variant="outline"
+        class="max-sm:min-h-9"
         :label="entry.label"
+        :aria-label="`${t('session.rollCall.all')} ${entry.label}`"
         @click="chooseAll(entry)"
       />
     </div>
     <ul
-      class="border-default divide-default max-h-80 divide-y overflow-y-auto rounded-lg border"
+      class="border-default divide-default divide-y rounded-lg border"
       :aria-label="t('session.rollCall.title')"
     >
       <li
         v-for="voter in voters"
         :key="voter.memberId"
-        class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-sm"
+        class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
       >
         <span class="min-w-0">
           <span class="text-highlighted font-medium">{{ voter.acronym }}</span>
@@ -109,32 +138,13 @@ const unmarked = computed(
             }}
           </span>
         </span>
-        <UFieldGroup size="xs">
-          <UButton
-            v-for="entry in choices"
-            :key="key(entry.choice, entry.option)"
-            :label="entry.label"
-            :color="
-              byMember.get(voter.memberId) === key(entry.choice, entry.option)
-                ? entry.choice === 'against'
-                  ? 'error'
-                  : entry.choice === 'in_favor' || entry.choice === 'option'
-                    ? 'primary'
-                    : 'neutral'
-                : 'neutral'
-            "
-            :variant="
-              byMember.get(voter.memberId) === key(entry.choice, entry.option)
-                ? 'solid'
-                : 'outline'
-            "
-            :aria-pressed="
-              byMember.get(voter.memberId) === key(entry.choice, entry.option)
-            "
-            :aria-label="`${voter.acronym}: ${entry.label}`"
-            @click="choose(voter.memberId, entry)"
-          />
-        </UFieldGroup>
+        <SessionChoiceRadios
+          class="w-full sm:w-auto"
+          :label="voter.acronym"
+          :items="items"
+          :model-value="byMember.get(voter.memberId) ?? null"
+          @update:model-value="(value) => choose(voter.memberId, value)"
+        />
       </li>
     </ul>
     <p class="text-muted text-xs tabular-nums" aria-live="polite">

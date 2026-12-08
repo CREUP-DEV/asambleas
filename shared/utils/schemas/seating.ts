@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { SEATING_LIMITS } from "../../constants/seating";
 import { SEATING_MANUAL_GROUP_KINDS } from "../../constants/domain";
 import type {
   SeatingAssignmentsBody,
@@ -27,29 +28,6 @@ import { entityIdSchema, updatedAtSchema, userIdSchema } from "./primitives";
  * Intranet's attendees of an assembly (docs/intranet.md, «Rutas de la vista
  * de la sala»). They mirror the types in shared/types/api.ts.
  */
-
-/** The limits of a layout (docs/seating-plan.md, section 4). */
-export const SEATING_LIMITS = {
-  tables: 200,
-  /** Tables' seats and loose chairs together. */
-  seats: 600,
-  fixtures: 60,
-  /** ±100 m. */
-  coordinate: 10_000,
-  /** The longest side of a table or a landmark. */
-  size: 5_000,
-  label: 60,
-  seatIndex: 99,
-  /** Seat changes in one batch. */
-  ops: 600,
-  acronym: 20,
-  groupName: 200,
-  firstName: 100,
-  surname: 150,
-  position: 9_999,
-  /** Rows of each list the Intranet sends. */
-  intranetRows: 5_000,
-} as const;
 
 /**
  * Control characters, which Postgres refuses in a text column (NUL) or

@@ -32,7 +32,7 @@ import {
   markerOf,
   orderedListNumbers,
 } from "../../../shared/utils/content/lists";
-import { isSafeHref } from "../../../shared/utils/content/render";
+import { isSafeHref } from "../../../shared/utils/content/safeHref";
 import { formulaRuns } from "../../../shared/utils/content/formula";
 import { formulaToDocx } from "./formulaDocx";
 import {
@@ -69,6 +69,13 @@ export interface DocxDocumentData {
   assemblyLabel: string;
   /** The footer's page count, "{page} de {total}" (export.pdf.footer.page). */
   pageCount: string;
+  /**
+   * The lines the PDF prints under the title, already worded
+   * (documentLeadLines): how the text was approved when its template's
+   * approval line does not say it, and the passages pending conciliation
+   * (`strong`, in bold burgundy as in the PDF).
+   */
+  lead?: { text: string; strong?: true }[];
   blocks: Block[];
   /** The images the text shows, by asset id. */
   images?: Record<string, ExportImage>;
@@ -247,11 +254,28 @@ function imageParagraph(
   });
 }
 
+/**
+ * The style an annex's heading takes (Block.annex): centred in burgundy and
+ * bold as the PDF's, a heading of the outline's first level for Word, and
+ * the style the import reads back as an annex (docx.ts, STYLE_MAP).
+ */
+const ANNEX_STYLE = { id: "CREUPAnexo", name: "CREUP Anexo" } as const;
+
+/**
+ * The style of the lines under the title (DocxDocumentData.lead): the
+ * platform prints them from the final vote, so the import leaves them out
+ * (docx.ts, STYLE_MAP) and a text prepared from this file carries no stale
+ * approval.
+ */
+const LEAD_STYLE = { id: "CREUPAprobacion", name: "CREUP Aprobación" } as const;
+
 function blockParagraph(
   block: Block,
   numbers: Map<string, number>,
   images: Record<string, ExportImage> | undefined,
   style: RunStyle = {},
+  /** The text's first block, which never opens with an empty page. */
+  first = false,
 ): Paragraph {
   if (block.type === "image") return imageParagraph(block, images);
   if (block.type === "formula") {
@@ -263,21 +287,19 @@ function blockParagraph(
     });
   }
   const align = alignment(block);
-  // «Empezar en una página nueva», never inside a table.
+  // «Empezar en una página nueva», never inside a table, as the paragraph's
+  // own setting: Word lays it out as the PDF does, and the import reads it
+  // back (docx.ts, insertPageBreaksBefore).
   const newPage =
-    (block.pageBreak || block.annex) && !block.cell
+    (block.pageBreak || block.annex) && !block.cell && !first
       ? { pageBreakBefore: true }
       : {};
-  // An annex's heading: centred in burgundy and bold, as the PDF's.
+  // An annex's heading, in its own style (ANNEX_STYLE).
   if (block.type === "heading" && block.annex && !block.cell) {
     return new Paragraph({
-      alignment: AlignmentType.CENTER,
+      style: ANNEX_STYLE.id,
       ...newPage,
-      children: markedRuns(block.text, block.marks, {
-        ...style,
-        bold: true,
-        color: RED,
-      }),
+      children: markedRuns(block.text, block.marks, style),
     });
   }
   if (block.type === "heading") {
@@ -354,12 +376,9 @@ function bodyOf(
   for (const run of groupTables(blocks)) {
     if (run.kind === "blocks") {
       for (const block of run.items) {
-        // The text's first block never opens with an empty page.
-        const placed =
-          children.length === 0 && (block.pageBreak || block.annex)
-            ? { ...block, pageBreak: undefined, annex: undefined }
-            : block;
-        children.push(blockParagraph(placed, numbers, images));
+        children.push(
+          blockParagraph(block, numbers, images, {}, children.length === 0),
+        );
       }
       continue;
     }
@@ -605,6 +624,24 @@ export async function buildDocumentDocx(
           run: { italics: true, color: "3D3D3D" },
           paragraph: { indent: { left: twips(18), right: twips(18) } },
         },
+        {
+          ...LEAD_STYLE,
+          basedOn: "Normal",
+          next: "Normal",
+        },
+        {
+          ...ANNEX_STYLE,
+          basedOn: "Normal",
+          next: "Normal",
+          quickFormat: true,
+          run: { font: "Raleway", size: half(14), bold: true, color: RED },
+          paragraph: {
+            alignment: AlignmentType.CENTER,
+            spacing: { after: twips(12) },
+            keepNext: true,
+            outlineLevel: 0,
+          },
+        },
       ],
     },
     numbering: {
@@ -649,6 +686,21 @@ export async function buildDocumentDocx(
             heading: HeadingLevel.TITLE,
             children: [new TextRun({ text: data.title })],
           }),
+          ...(data.lead ?? []).map(
+            (line, index, lines) =>
+              new Paragraph({
+                style: LEAD_STYLE.id,
+                // The text starts after a paragraph's worth of space.
+                spacing:
+                  index === lines.length - 1 ? { after: twips(16) } : undefined,
+                children: [
+                  new TextRun({
+                    text: line.text,
+                    ...(line.strong ? { bold: true, color: RED } : {}),
+                  }),
+                ],
+              }),
+          ),
           ...bodyOf(data.blocks, data.images),
         ],
       },

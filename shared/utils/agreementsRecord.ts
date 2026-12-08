@@ -36,7 +36,7 @@ import type { DocumentKind, DocumentStatus } from "../constants/domain";
 import type { Block, Mark } from "../types/content";
 import { ASSEMBLY_NAMES } from "./content/approvalLine";
 import { formatLongDate } from "./dates";
-import { ENTITY_ID_SOURCE } from "./schemas/primitives";
+import { ENTITY_ID_SOURCE } from "../constants/ids";
 import {
   isItemVotedDocument,
   isUnanimousVote,

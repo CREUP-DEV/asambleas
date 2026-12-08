@@ -28,6 +28,8 @@ import type {
   Majority,
   VoteMethod,
 } from "~~/shared/constants/domain";
+import { isUnpublishedDocumentStatus } from "~~/shared/constants/domain";
+import { isPublicDocumentStatus } from "~~/shared/utils/agendaSubmissions";
 import {
   amendmentAcceptBlocked,
   amendmentMainAuthor,
@@ -75,6 +77,7 @@ import {
   type VoteOutcome,
 } from "~~/shared/utils/votes";
 import { errorPayload } from "../api/useApi";
+import { VOTE_TIE_REASON } from "~~/shared/constants/errorReasons";
 
 // Errors ---------------------------------------------------------------------
 
@@ -87,6 +90,17 @@ export function sessionErrorData(
 ): Record<string, unknown> | null {
   const { data } = errorPayload(error);
   return Object.keys(data).length > 0 ? data : null;
+}
+
+/**
+ * Whether a vote was refused because it ended in a tie the request did not
+ * settle (409 VOTE_TIE_REASON, nothing stored): every vote form reads it
+ * here, never the flag by hand (ERR-4). `tie: true` is how the previous
+ * release says it: drop it in the release after.
+ */
+export function isVoteTie(error: unknown): boolean {
+  const { reason, data } = errorPayload(error);
+  return reason === VOTE_TIE_REASON || data.tie === true;
 }
 
 /** String ids found under `key` of an error's data, e.g. `undecided`. */
@@ -1561,14 +1575,28 @@ function unique(ids: string[]): string[] {
 }
 
 /**
+ * Statuses of an amendment that no longer goes on, after which those that
+ * depend on it may lapse (SES-14): rejected, withdrawn, lapsed, or
+ * declared inadmissible.
+ */
+export const SESSION_LAPSE_DROPPED: ReadonlySet<AmendmentDto["status"]> =
+  new Set<AmendmentDto["status"]>([
+    "rejected",
+    "withdrawn",
+    "lapsed",
+    "inadmissible",
+  ]);
+
+/**
  * What to offer after deciding `target`. Changing the same text is no
  * reason to lapse: the next amendment is debated over the text as it
  * stands, and where approved ones collide the Mesa words the passage
  * (user's decisions of 2026-11-19). Only what is linked by hand is offered:
  * - approved: undecided amendments linked as incompatible, duplicate, or
  *   subsumed by it;
- * - rejected: undecided amendments that depend on it, or are a consequence
- *   of it.
+ * - rejected, withdrawn, lapsed or declared inadmissible (it no longer goes
+ *   on, SESSION_LAPSE_DROPPED): undecided amendments that depend on it, or
+ *   are a consequence of it.
  * The server's `warnings.incompatible` are merged in. A transactional's own
  * sources are never offered: approving it already marks them transacted.
  */
@@ -1589,7 +1617,7 @@ export function sessionLapseOffer(
     );
   };
 
-  if (target.status === "rejected") {
+  if (SESSION_LAPSE_DROPPED.has(target.status)) {
     const dependants = relations
       .filter(
         (relation) =>
@@ -1625,6 +1653,35 @@ export function sessionLapseOffer(
       undecided,
     ),
   };
+}
+
+/**
+ * What to offer after declaring `ids` inadmissible together (SES-14): the
+ * undecided amendments that depend on any of them, in one offer. The
+ * admission answer carries no amendments, and the list may not have caught
+ * up yet, so each is taken as inadmissible here and none of them is ever
+ * offered.
+ */
+export function sessionInadmissionLapseOffer(
+  ids: readonly string[],
+  list: AmendmentDto[],
+  relations: RelationDto[],
+): SessionLapseOffer {
+  const inadmitted = new Set(ids);
+  const lapse = new Set<string>();
+  for (const id of inadmitted) {
+    const amendment = list.find((item) => item.id === id);
+    if (!amendment) continue;
+    const offer = sessionLapseOffer(
+      { ...amendment, status: "inadmissible" },
+      list,
+      relations,
+    );
+    for (const other of offer.lapse) {
+      if (!inadmitted.has(other)) lapse.add(other);
+    }
+  }
+  return { lapse: [...lapse] };
 }
 
 // Bulk assent ----------------------------------------------------------------
@@ -2041,15 +2098,17 @@ export function sessionPartySourceIds(
 // Votes ----------------------------------------------------------------------
 
 /**
- * A blank vote form: show of hands, no counts yet. `present` is the latest
- * headcount's, when majorities are on the members present.
+ * A blank vote form: no counts yet, on `method` (the form's default,
+ * defaultVoteMethod; a show of hands when none is given). `present` is the
+ * latest headcount's, when majorities are on the members present.
  */
 export function sessionEmptyVote(
   majority: Majority,
   present: number | null = null,
+  method: VoteMethod = "show_of_hands",
 ): VoteInput {
   return {
-    method: "show_of_hands",
+    method,
     inFavor: 0,
     against: 0,
     abstentions: 0,
@@ -2096,6 +2155,21 @@ export function sessionRollCallPresent(
 ): number | null {
   if (method !== "roll_call" || !headcount) return null;
   return rollCallVoters(headcount.entries).length || null;
+}
+
+/**
+ * A roll call's ballots of the delegations still voting, once the headcount
+ * is corrected under it: the ballot of a delegation that left the count (or
+ * no longer votes) has no row to show it, and the server refuses it
+ * (roll_call_mismatch) on every retry. The same array when nothing goes.
+ */
+export function sessionRollCallKept<T extends { memberId: string }>(
+  ballots: T[],
+  voters: readonly { memberId: string }[],
+): T[] {
+  const ids = new Set(voters.map((voter) => voter.memberId));
+  const kept = ballots.filter((ballot) => ids.has(ballot.memberId));
+  return kept.length === ballots.length ? ballots : kept;
 }
 
 /**
@@ -2410,6 +2484,40 @@ export function buildSessionAgendaRows(
   };
   walk(null, 0);
   return rows;
+}
+
+/**
+ * A document of the agenda the Secretaría has not published yet (a draft,
+ * or presented and not validated; isUnpublishedDocumentStatus): the
+ * console marks it «Sin publicar».
+ */
+export function isSessionDocumentUnpublished(document: {
+  status: DocumentSummaryDto["status"];
+}): boolean {
+  return isUnpublishedDocumentStatus(document.status);
+}
+
+/**
+ * Why «Debatir» on a document of the agenda is refused, as the i18n key of
+ * the server's reason, or null when it is not. Only a public document is
+ * debated (UXS-8, user's decision of 2026-12-08; isPublicDocumentStatus,
+ * the server's rule, which answers 409 `document_not_published` or
+ * `document_withdrawn`). Only the console in control is refused: without
+ * control «Debatir» moves this console's own cursor and puts nothing on
+ * screen (moveDebate), as requestDebate does with private amendments. One
+ * already under debate is not refused either: pressing it again changes
+ * nothing, and moving off it or clearing it always works.
+ */
+export function sessionDocumentDebateRefusal(
+  document: { id: string; status: DocumentSummaryDto["status"] },
+  debatedDocumentId: string | null,
+  inControl: boolean,
+): string | null {
+  if (!inControl || document.id === debatedDocumentId) return null;
+  if (isPublicDocumentStatus(document.status)) return null;
+  return document.status === "withdrawn"
+    ? "common.errors.documentWithdrawn"
+    : "common.errors.documentNotPublished";
 }
 
 /**

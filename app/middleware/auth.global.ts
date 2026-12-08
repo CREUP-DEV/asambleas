@@ -26,10 +26,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     nuxtApp.$i18n.defaultLocale,
   );
 
-  const fetchSession = () =>
-    $fetch<SessionAnswer>("/api/auth/session", {
-      headers: import.meta.server ? useRequestHeaders(["cookie"]) : undefined,
-    });
+  const fetchSession = () => $fetch<SessionAnswer>("/api/auth/session");
 
   if (isLoginPath(to.path)) {
     // A refused sign-in comes back here with `?error=`: show it.

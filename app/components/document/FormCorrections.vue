@@ -8,7 +8,7 @@ import type {
 import type { Block } from "~~/shared/types/content";
 import type { ContentPages } from "~/components/content/ContentView.vue";
 import { diffPassage } from "~~/shared/utils/content/diff";
-import { FORM_CORRECTION_REASON_MAX_LENGTH } from "~~/shared/utils/schemas/document";
+import { FORM_CORRECTION_REASON_MAX_LENGTH } from "~~/shared/constants/document";
 import { formatDateTime } from "~/utils/format";
 import { usePendingConciliation } from "~/composables/document/pendingConciliation";
 
@@ -398,7 +398,7 @@ function when(value: string | null): string {
       @submit.prevent="submit"
     >
       <ClientOnly>
-        <ContentBlockEditor
+        <LazyContentBlockEditor
           :key="editorKey"
           ref="editorRef"
           v-model="draft"
@@ -427,7 +427,7 @@ function when(value: string | null): string {
               />
             </UTooltip>
           </template>
-        </ContentBlockEditor>
+        </LazyContentBlockEditor>
         <template #fallback>
           <USkeleton aria-hidden="true" class="h-96 w-full" />
         </template>

@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import type { AmendmentDto } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
+import {
+  revisionAnswerAsksFirst,
+  revisionAnswerCompletes,
+  revisionAnswerConfirm,
+  revisionAnswerLabel,
+  revisionConfirmingOpen,
+  type RevisionAnswer,
+  type RevisionAnswerText,
+  type RevisionConfirming,
+} from "./-revisionAnswer";
 
 /**
  * An inclusion proposed on a transactional and not resolved yet (user's
@@ -9,6 +19,15 @@ import type { Block } from "~~/shared/types/content";
  * Mesa records answers given in the room), the Secretaría validates a
  * member's once all accept, and whoever proposed it, the Mesa or the
  * Secretaría withdraw it. A rejection leaves the transactional as it was.
+ *
+ * The answer buttons follow AmendmentAcceptances (M-147/E-156): the
+ * viewer's own party reads «Aceptar» (primary) and «Rechazar»; the Mesa
+ * recording another party's answer reads «Registrar que CEUM la acepta».
+ * What cannot be taken back asks first, in line, with the focus on its
+ * button: a rejection, which closes the inclusion for every party, and the
+ * Mesa's acceptance that completes one the Mesa or the Secretaría proposed,
+ * which applies it at once. «Cancelar» gives the focus back to the button
+ * that asked.
  */
 const props = defineProps<{
   amendment: AmendmentDto;
@@ -45,6 +64,101 @@ function answerable(memberId: string): boolean {
 
 const busy = ref<string | null>(null);
 
+function isOwn(memberId: string): boolean {
+  return member.value?.id === memberId;
+}
+
+function text(entry: RevisionAnswerText): string {
+  return entry.params ? t(entry.key, entry.params) : t(entry.key);
+}
+
+/** The answer asked about, whose and which. */
+const asked = ref<RevisionConfirming | null>(null);
+/**
+ * The confirmation on screen: dropped as soon as its party answered
+ * elsewhere or may no longer be answered (same revision id), so it never
+ * keeps the other buttons disabled with nothing left to cancel.
+ */
+const confirming = computed(() =>
+  revisionConfirmingOpen(
+    asked.value,
+    revision.value?.acceptances ?? [],
+    answerable,
+  ),
+);
+const confirmId = useId();
+/** The answer buttons, by "member:answer", to give focus back on cancel. */
+const answerButtons = new Map<string, HTMLElement>();
+/** The confirming button (inside the list, so a function ref). */
+let confirmButton: HTMLElement | null = null;
+
+function elementOf(el: unknown): HTMLElement | null {
+  return (el as { $el?: HTMLElement } | null)?.$el ?? null;
+}
+
+function rememberConfirmButton(el: unknown): void {
+  confirmButton = elementOf(el);
+}
+
+function rememberAnswerButton(
+  memberId: string,
+  decision: RevisionAnswer,
+  el: unknown,
+): void {
+  const key = `${memberId}:${decision}`;
+  const node = elementOf(el);
+  if (node) answerButtons.set(key, node);
+  else answerButtons.delete(key);
+}
+
+// Another inclusion, or none, or the confirmation gone: forget it, so it
+// never comes back.
+watch(
+  () => revision.value?.id ?? null,
+  () => {
+    asked.value = null;
+  },
+);
+watch(confirming, (open) => {
+  if (!open) asked.value = null;
+});
+
+function completes(memberId: string): boolean {
+  return revision.value
+    ? revisionAnswerCompletes(revision.value, memberId)
+    : false;
+}
+
+async function choose(
+  memberId: string,
+  decision: RevisionAnswer,
+): Promise<void> {
+  if (
+    !revisionAnswerAsksFirst(decision, isOwn(memberId), completes(memberId))
+  ) {
+    answer(memberId, decision);
+    return;
+  }
+  asked.value = { memberId, decision };
+  await nextTick();
+  confirmButton?.focus();
+}
+
+/** Records the answer the confirmation asked about. */
+function confirmAnswer(memberId: string): void {
+  const open = confirming.value;
+  if (open?.memberId === memberId) answer(memberId, open.decision);
+}
+
+async function cancelConfirm(): Promise<void> {
+  const open = confirming.value;
+  asked.value = null;
+  await nextTick();
+  if (open) {
+    answerButtons.get(`${open.memberId}:${open.decision}`)?.focus();
+  }
+}
+
 async function post(
   path: string,
   body: Record<string, unknown> | undefined,
@@ -58,6 +172,7 @@ async function post(
       `${props.amendmentsUrl}/${encodeURIComponent(props.amendment.id)}/revisions/${encodeURIComponent(revision.value.id)}/${path}`,
       body ? { body } : {},
     );
+    asked.value = null;
     emit("updated", result);
     toast.add({ title: done, color: "success", icon: "i-lucide-check" });
   } catch (error) {
@@ -67,12 +182,12 @@ async function post(
   }
 }
 
-function answer(memberId: string, decision: "accepted" | "rejected"): void {
+function answer(memberId: string, decision: RevisionAnswer): void {
   void post(
     "acceptance",
     {
       decision,
-      ...(memberId !== member.value?.id ? { memberId } : {}),
+      ...(isOwn(memberId) ? {} : { memberId }),
     },
     `${memberId}:${decision}`,
     decision === "accepted"
@@ -144,35 +259,114 @@ function answer(memberId: string, decision: "accepted" | "rejected"): void {
       <li
         v-for="party in revision.acceptances"
         :key="party.member.id"
-        class="flex flex-wrap items-center gap-2 text-sm"
+        class="flex flex-col gap-2 text-sm"
       >
-        <CommonMemberBadge :member="party.member" />
-        <span class="text-muted">
-          {{ t(`transactional.revision.decision.${party.decision}`) }}
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+          <CommonMemberBadge :member="party.member" />
+          <span class="text-muted">
+            {{ t(`transactional.revision.decision.${party.decision}`) }}
+          </span>
+        </div>
         <template
           v-if="party.decision === 'pending' && answerable(party.member.id)"
         >
-          <UButton
-            size="xs"
-            color="success"
-            variant="soft"
-            icon="i-lucide-check"
-            :label="t('transactional.revision.accept')"
-            :loading="busy === `${party.member.id}:accepted`"
-            :disabled="busy !== null"
-            @click="answer(party.member.id, 'accepted')"
-          />
-          <UButton
-            size="xs"
-            color="error"
-            variant="soft"
-            icon="i-lucide-x"
-            :label="t('transactional.revision.reject')"
-            :loading="busy === `${party.member.id}:rejected`"
-            :disabled="busy !== null"
-            @click="answer(party.member.id, 'rejected')"
-          />
+          <!-- What cannot be taken back: confirm first. -->
+          <div
+            v-if="confirming?.memberId === party.member.id"
+            class="flex flex-col gap-2"
+            role="group"
+            :aria-labelledby="confirmId"
+          >
+            <p :id="confirmId" class="text-default">
+              {{
+                text(
+                  revisionAnswerConfirm(
+                    isOwn(party.member.id),
+                    confirming.decision,
+                    party.member.acronym,
+                  ).text,
+                )
+              }}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <UButton
+                :ref="rememberConfirmButton"
+                size="sm"
+                :color="
+                  confirming.decision === 'rejected' ? 'error' : 'primary'
+                "
+                :icon="
+                  confirming.decision === 'rejected'
+                    ? 'i-lucide-x'
+                    : 'i-lucide-check'
+                "
+                :label="
+                  text(
+                    revisionAnswerConfirm(
+                      isOwn(party.member.id),
+                      confirming.decision,
+                      party.member.acronym,
+                    ).confirm,
+                  )
+                "
+                :loading="busy === `${party.member.id}:${confirming.decision}`"
+                :disabled="busy !== null"
+                @click="confirmAnswer(party.member.id)"
+              />
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="ghost"
+                :label="t('amendment.actions.cancel')"
+                :disabled="busy !== null"
+                @click="cancelConfirm"
+              />
+            </div>
+          </div>
+          <div v-else class="flex flex-wrap gap-2">
+            <!-- The viewer's own answer is the primary action. -->
+            <UButton
+              :ref="
+                (el) => rememberAnswerButton(party.member.id, 'accepted', el)
+              "
+              size="sm"
+              icon="i-lucide-check"
+              :color="isOwn(party.member.id) ? 'primary' : 'neutral'"
+              :variant="isOwn(party.member.id) ? 'solid' : 'outline'"
+              :label="
+                text(
+                  revisionAnswerLabel(
+                    isOwn(party.member.id),
+                    'accepted',
+                    party.member.acronym,
+                  ),
+                )
+              "
+              :loading="busy === `${party.member.id}:accepted`"
+              :disabled="busy !== null || confirming !== null"
+              @click="choose(party.member.id, 'accepted')"
+            />
+            <UButton
+              :ref="
+                (el) => rememberAnswerButton(party.member.id, 'rejected', el)
+              "
+              size="sm"
+              icon="i-lucide-x"
+              color="neutral"
+              variant="outline"
+              :label="
+                text(
+                  revisionAnswerLabel(
+                    isOwn(party.member.id),
+                    'rejected',
+                    party.member.acronym,
+                  ),
+                )
+              "
+              :disabled="busy !== null || confirming !== null"
+              @click="choose(party.member.id, 'rejected')"
+            />
+          </div>
         </template>
       </li>
     </ul>

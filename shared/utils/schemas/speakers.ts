@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import { SPEAKER_NAME_MAX_LENGTH } from "../../constants/speakers";
 import { SPEAKING_TURN_STATUSES } from "../../constants/domain";
 import type {
   SpeakerNoteBody,
@@ -9,7 +10,7 @@ import { normalizeText } from "./content";
 import {
   SPEAKING_LIMIT_MAX_SECONDS,
   SPEAKING_LIMIT_MIN_SECONDS,
-} from "./assembly";
+} from "../../constants/assembly";
 import { entityIdSchema, updatedAtSchema } from "./primitives";
 
 /**
@@ -17,10 +18,6 @@ import { entityIdSchema, updatedAtSchema } from "./primitives";
  * Each schema is checked against its type in shared/types/api.ts below.
  */
 
-/** Longest name the Mesa can write for the person who asks to speak. */
-export const SPEAKER_NAME_MAX_LENGTH = 120;
-/** Waiting turns of one assembly; a longer queue is refused. */
-export const SPEAKING_QUEUE_MAX_LENGTH = 200;
 const MAX_QUEUE_POSITION = 10_000;
 
 /** A single line; blank means no name (null). */

@@ -1,4 +1,6 @@
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
+import { PDF_OUTLINE_KEY } from "./brandOutline";
+import { PDF_FORMULA_KEY } from "./formulaSvg";
 
 /**
  * pdfmake definitions that cross into the render process (pdfRender.ts) as
@@ -13,7 +15,11 @@ import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
  * (PDF_FUNCTIONS_SCRIPT, the one copy of `materialize` outside this file).
  * Anything else JSON cannot carry (an untagged function, a Buffer, a Date, a
  * class instance) makes serializing throw, so a builder change never drops
- * part of a PDF in silence.
+ * part of a PDF in silence. A letterhead outline left as a placeholder
+ * (`PDF_OUTLINE_KEY`, brandOutline.ts) or a formula left as one
+ * (`PDF_FORMULA_KEY`, formulaSvg.ts) crosses as plain data, and the render
+ * process draws it as it reads the definition (parseDefinition). A
+ * formula's LaTeX source crosses as typed, never through pdfText.
  */
 
 /** Where the footer's page count puts the page and the total. */
@@ -221,18 +227,20 @@ function inlineRuns(inline: unknown): unknown[] {
  * latin-ext cut: a node's `text` string becomes runs, an inline of a text
  * array is cut into inlines (inlineRuns), and a bare string where a node
  * goes (an item of `content`, `stack`, a table row, a list) becomes a node
- * with runs. Strings under any other key (styles, ids, links, metadata) stay
- * as they are. What has nothing to change is returned as it was.
+ * with runs. A heading's `tocText`, the text its index line prints
+ * (pdfToc.ts), is cut as its `text` is. Strings under any other key
+ * (styles, ids, links, metadata) stay as they are. What has nothing to
+ * change is returned as it was.
  */
 function withLatinExtFont(value: unknown, key: string | null): unknown {
   if (typeof value === "string") {
     if (!LATIN_EXT.test(value)) return value;
-    if (key === "text") return latinExtRuns(value);
+    if (key === "text" || key === "tocText") return latinExtRuns(value);
     return key === null ? { text: latinExtRuns(value) } : value;
   }
   if (Array.isArray(value)) {
     const items =
-      key === "text"
+      key === "text" || key === "tocText"
         ? value.flatMap(inlineRuns)
         : value.map((item) => withLatinExtFont(item, null));
     return items.length === value.length &&
@@ -296,7 +304,12 @@ function toSerial(value: unknown, path: string): unknown {
     // JSON leaves an undefined property out, as pdfmake reads it.
     if (item === undefined) continue;
     Object.defineProperty(result, key, {
-      value: toSerial(item, `${path}.${key}`),
+      value:
+        key === "source" &&
+        typeof item === "string" &&
+        path.endsWith(`.${PDF_FORMULA_KEY}`)
+          ? item
+          : toSerial(item, `${path}.${key}`),
       enumerable: true,
       writable: true,
       configurable: true,
@@ -321,10 +334,16 @@ export function serializePdfDefinition(
  * The render process's copy of `materialize` and its reviver, as CommonJS
  * source (pdfRender.ts embeds it). Kept in step with the functions above:
  * export.test.ts ("render process") renders the same definition here and
- * there and compares the bytes.
+ * there and compares the bytes. The reviver hands each outline placeholder
+ * to `drawOutline` and each formula placeholder to `drawFormula`
+ * (pdfRender.ts), which answer the node to draw; JSON.parse
+ * revives the innermost values first, so a placeholder in a page's
+ * background is drawn before the background's function is made.
  */
 export const PDF_FUNCTIONS_SCRIPT = `
 const PDF_FUNCTION_KEY = ${JSON.stringify(PDF_FUNCTION_KEY)};
+const PDF_OUTLINE_KEY = ${JSON.stringify(PDF_OUTLINE_KEY)};
+const PDF_FORMULA_KEY = ${JSON.stringify(PDF_FORMULA_KEY)};
 const PAGE_NUMBER_MARK = String.fromCharCode(${PAGE_NUMBER_MARK.charCodeAt(0)});
 const PAGE_TOTAL_MARK = String.fromCharCode(${PAGE_TOTAL_MARK.charCodeAt(0)});
 const FRAMED_HEADING_STYLES = ${JSON.stringify(FRAMED_HEADING_STYLES)};
@@ -364,12 +383,27 @@ function materialize(spec) {
   }
   throw new Error("unknown PDF function");
 }
-function parseDefinition(json) {
-  return JSON.parse(json, (key, value) =>
-    value && typeof value === "object" && !Array.isArray(value) &&
-    Object.prototype.hasOwnProperty.call(value, PDF_FUNCTION_KEY)
-      ? materialize(value[PDF_FUNCTION_KEY])
-      : value,
-  );
+function parseDefinition(json, drawOutline, drawFormula) {
+  return JSON.parse(json, (key, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return value;
+    }
+    if (Object.prototype.hasOwnProperty.call(value, PDF_FUNCTION_KEY)) {
+      return materialize(value[PDF_FUNCTION_KEY]);
+    }
+    if (Object.prototype.hasOwnProperty.call(value, PDF_OUTLINE_KEY)) {
+      if (typeof drawOutline !== "function") throw new Error("no outline font");
+      return drawOutline(value[PDF_OUTLINE_KEY]);
+    }
+    if (Object.prototype.hasOwnProperty.call(value, PDF_FORMULA_KEY)) {
+      if (typeof drawFormula !== "function") throw new Error("no formula drawer");
+      // The keys content.ts set beside the placeholder (a page tag, a page
+      // break, a table cell's margin and type) override the drawn node's,
+      // as they did when the app drew it (drawPdfFormulas, the same).
+      const { [PDF_FORMULA_KEY]: spec, ...beside } = value;
+      return Object.assign({}, drawFormula(spec), beside);
+    }
+    return value;
+  });
 }
 `;

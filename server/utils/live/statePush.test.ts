@@ -141,7 +141,9 @@ describe("coalescedLoader", () => {
     let n = 0;
     const request = coalescedLoader({
       load: async () => `s${++n}`,
-      deliver: (_key, value: string) => delivered.push(value),
+      deliver: (_key, value: string) => {
+        delivered.push(value);
+      },
       onError: vi.fn(),
     });
     request("a");
@@ -163,6 +165,32 @@ describe("coalescedLoader", () => {
     await flush();
     expect(deliver).toHaveBeenCalledWith("a", "a");
     expect(deliver).toHaveBeenCalledWith("b", "b");
+  });
+
+  it("waits for a delivery that takes its time, and loads again for a request during it", async () => {
+    const delivering = deferred<undefined>();
+    const delivered: string[] = [];
+    let n = 0;
+    const load = vi.fn(async () => `s${++n}`);
+    const request = coalescedLoader({
+      load,
+      deliver: (_key, value: string) => {
+        delivered.push(value);
+        return value === "s1" ? delivering.promise : undefined;
+      },
+      onError: vi.fn(),
+    });
+    request("a");
+    await flush();
+    expect(delivered).toEqual(["s1"]);
+    // While s1 is still being delivered: no load overlaps it.
+    request("a");
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    delivering.resolve(undefined);
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(delivered).toEqual(["s1", "s2"]);
   });
 
   it("delivers nothing when the load fails, and loads again on the next request", async () => {

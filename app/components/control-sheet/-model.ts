@@ -62,6 +62,8 @@ export interface SheetRowDocument {
   id: string;
   slug: string;
   title: string;
+  /** Its kind: the final vote of minutes starts on assent (ENM-12). */
+  kind: DocumentSummaryDto["kind"];
   status: DocumentSummaryDto["status"];
   voted: boolean;
   finalVote: VoteDto | null;
@@ -212,6 +214,7 @@ export function buildGeneralRows(
       id: document.id,
       slug: document.slug,
       title: document.title,
+      kind: document.kind,
       status: document.status,
       voted: document.voted,
       finalVote: finalVotes.get(document.id) ?? null,

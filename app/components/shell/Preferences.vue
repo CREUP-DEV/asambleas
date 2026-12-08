@@ -35,6 +35,8 @@ interface IconItem {
   value: string;
   label: string;
   icon: string;
+  /** A language's own BCP 47 tag, for its name (WCAG 3.1.2). */
+  language?: string;
 }
 
 const languageItems = computed<IconItem[]>(() =>
@@ -42,6 +44,7 @@ const languageItems = computed<IconItem[]>(() =>
     value: item.value,
     label: item.label,
     icon: item.icon,
+    language: item.language,
   })),
 );
 const themeItems = computed<IconItem[]>(() =>
@@ -83,6 +86,9 @@ function iconOf(item: unknown): string {
 function labelOf(item: unknown): string {
   return (item as IconItem).label;
 }
+function languageOf(item: unknown): string | undefined {
+  return (item as IconItem).language;
+}
 </script>
 
 <template>
@@ -102,7 +108,7 @@ function labelOf(item: unknown): string {
             class="size-5 shrink-0"
             aria-hidden="true"
           />
-          {{ labelOf(item) }}
+          <span :lang="languageOf(item)">{{ labelOf(item) }}</span>
         </span>
       </template>
     </URadioGroup>

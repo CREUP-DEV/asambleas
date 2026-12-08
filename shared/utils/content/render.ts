@@ -18,6 +18,7 @@ import type { FragmentBlock } from "./consolidate";
 import { withAutolinks } from "./autolink";
 import { renderFormula } from "./formula";
 import { markerOf } from "./lists";
+import { isSafeHref } from "./safeHref";
 import {
   cellBorderTokens,
   gridSides,
@@ -57,10 +58,6 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
-}
-
-export function isSafeHref(href: string | undefined): href is string {
-  return Boolean(href && /^(https?:|mailto:)/i.test(href.trim()));
 }
 
 function escapeText(text: string): string {

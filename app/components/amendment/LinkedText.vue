@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAmendmentLinks } from "~/composables/amendment/amendmentLinks";
+import { matchesNotAfter } from "~~/shared/utils/content/notAfter";
 
 /**
  * A sentence already written («Incluida en la transaccional T3», «Choca con
@@ -39,13 +40,15 @@ const parts = computed(() => {
   if (byLabel.size === 0) return [{ id: null, text: props.text }];
   // Longest first, so «T12» is not read as «T1».
   const labels = [...byLabel.keys()].sort((a, b) => b.length - a.length);
+  // The character before is checked by matchesNotAfter, not a lookbehind,
+  // which Safari before 16.4 cannot parse.
   const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${labels.map(escape).join("|")})(?![\\p{L}\\p{N}])`,
+    `(${labels.map(escape).join("|")})(?![\\p{L}\\p{N}])`,
     "gu",
   );
   const out: { id: string | null; text: string }[] = [];
   let last = 0;
-  for (const match of props.text.matchAll(pattern)) {
+  for (const match of matchesNotAfter(props.text, pattern, /[\p{L}\p{N}]$/u)) {
     const at = match.index;
     if (at > last) out.push({ id: null, text: props.text.slice(last, at) });
     out.push({ id: byLabel.get(match[0]) ?? null, text: match[0] });

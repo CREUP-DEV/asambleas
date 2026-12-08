@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { z } from "zod/v4";
 import type { FormSubmitEvent } from "@nuxt/ui";
-import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/utils/schemas/document";
+import { CORRECTION_NOTE_MAX_LENGTH } from "~~/shared/constants/document";
 
 /**
  * "Pedir corrección" (a document) or "Devolver" (an amendment, user's

@@ -19,7 +19,7 @@ import {
   editorToBlocks,
   type EditorNode,
 } from "~~/shared/utils/content/editor";
-import { isSafeHref } from "~~/shared/utils/content/render";
+import { isSafeHref } from "~~/shared/utils/content/safeHref";
 import {
   isEditorLinkAllowed,
   normalizeHref,
@@ -43,7 +43,7 @@ import {
   type BlockImageAttrs,
 } from "~/utils/editor/blockImageExtension";
 import { NodeSelection } from "@tiptap/pm/state";
-import { IMAGE_ALT_MAX_LENGTH } from "~~/shared/utils/schemas/content";
+import { IMAGE_ALT_MAX_LENGTH } from "~~/shared/constants/content";
 import { headingAtReadingLine, scrollParent } from "~/utils/outline";
 import type { ContentPages, OutlineEntry } from "./ContentView.vue";
 import {

@@ -19,7 +19,12 @@ import {
 } from "~~/shared/constants/notifications";
 import type { LocaleCode } from "~~/shared/constants/locales";
 import { composeNotice } from "./compose";
-import { emailLocale, emailTranslator, localizedOrigin } from "./locale";
+import {
+  emailLocale,
+  emailTranslator,
+  loadEmailLabels,
+  localizedOrigin,
+} from "./locale";
 import {
   describeSmtpError,
   readSmtpConfig,
@@ -230,7 +235,10 @@ async function loadRecipient(
   }
   const actor = await loadActorForUser(userId);
   if (!actor) return "no_access";
-  return { email: user.email, actor, locale: emailLocale(user.locale) };
+  const locale = emailLocale(user.locale);
+  // Every email to this account is rendered in its language from here on.
+  await loadEmailLabels(locale);
+  return { email: user.email, actor, locale };
 }
 
 /** The notice of one delivery for its account, or why it does not go. */
@@ -450,6 +458,7 @@ export async function sendTestEmail(actor: Actor): Promise<{
     .from(users)
     .where(eq(users.id, actor.user.id));
   const locale = emailLocale(account?.locale);
+  await loadEmailLabels(locale);
   const t = emailTranslator(locale);
   const email = renderNoticeEmail(
     {

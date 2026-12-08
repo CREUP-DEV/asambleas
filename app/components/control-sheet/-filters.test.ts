@@ -110,6 +110,7 @@ const rows: GeneralSheetRow[] = [
         id: "d1",
         slug: "d1",
         title: "Resolución sobre becas",
+        kind: "resolution",
         status: "published",
         voted: true,
         finalVote: vote({ result: "rejected" }),

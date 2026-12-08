@@ -84,7 +84,7 @@ function dedupe(events: LiveEventDto[]): LiveEventDto[] {
  * - Once the stream is ready a `poll` event is delivered too: after a
  *   reconnection, since changes made while disconnected were never received,
  *   and after the first connection, since changes made between the page's
- *   own fetch (SSR or client) and the stream's `ready` were never sent.
+ *   own fetch and the stream's `ready` were never sent.
  * - A stream that died in silence is found (./-watchdog.ts): the server
  *   sends a `ping` every 25 s, and a visible page that heard nothing for a
  *   minute counts it as a failure and reconnects. A page shown again after
@@ -168,7 +168,6 @@ export function useAssemblyLive(
     statePushed: () =>
       Boolean(options.onState) && connected.value && statePushes.covered(),
   };
-  if (import.meta.server) return result;
   const nuxtApp = useNuxtApp();
   /**
    * The pushes this page follows (`?channels=`): the server sends the

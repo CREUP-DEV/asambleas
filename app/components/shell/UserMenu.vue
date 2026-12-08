@@ -2,6 +2,7 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { roleLabelKey } from "./RoleBadge.vue";
 import { avatarDisplayText, avatarTextClass } from "~/utils/accountAvatar";
+import { useMenuDialogFocus } from "~/composables/accessibility/useMenuDialogFocus";
 
 /**
  * Sidebar footer: who is signed in (avatar, name, member acronym, role) and
@@ -32,15 +33,9 @@ const signingOut = ref(false);
  * The dialog opens from a menu item that is gone once the menu closes, so
  * on close focus goes back to the menu button instead of the page body.
  */
-const menuButton = useTemplateRef<{ $el?: unknown }>("menuButton");
-const preferencesContent = {
-  onCloseAutoFocus: (event: Event) => {
-    const button = menuButton.value?.$el;
-    if (!(button instanceof HTMLElement) || !button.isConnected) return;
-    event.preventDefault();
-    button.focus();
-  },
-};
+const { content: preferencesContent } = useMenuDialogFocus({
+  open: preferencesOpen,
+});
 
 const name = computed(() => me.value?.name || me.value?.email || "");
 
@@ -155,7 +150,6 @@ const items = computed<DropdownMenuItem[][]>(() => [
       }"
     >
       <UButton
-        ref="menuButton"
         color="neutral"
         variant="ghost"
         :block="!props.collapsed"

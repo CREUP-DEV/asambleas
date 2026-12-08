@@ -1,4 +1,4 @@
-import { isSafeHref } from "~~/shared/utils/content/render";
+import { isSafeHref } from "~~/shared/utils/content/safeHref";
 
 /**
  * Which addresses the editor turns into a link. Content keeps only http,

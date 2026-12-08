@@ -89,7 +89,7 @@ import {
   formatAssemblyLabel,
   parseAssemblySlug,
 } from "~~/shared/utils/slug";
-import { ENTITY_ID_PATTERN } from "~~/shared/utils/schemas/primitives";
+import { ENTITY_ID_PATTERN } from "~~/shared/constants/ids";
 import { deletedTitleWithheld } from "~~/shared/utils/agendaSubmissions";
 import {
   endImpersonations,

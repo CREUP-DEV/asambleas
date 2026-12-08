@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveScrollDto, LiveTallyDto } from "~~/shared/types/api";
-import { LIVE_TALLY_TTL_MS } from "~~/shared/utils/schemas/assembly";
+import { LIVE_TALLY_TTL_MS } from "~~/shared/constants/assembly";
 import { CONTROL_TTL_MS } from "./projectionControl";
 import {
   clearLiveScrollForTests,

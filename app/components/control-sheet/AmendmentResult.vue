@@ -13,7 +13,7 @@ import {
   isSessionPendingAdmission,
   isSessionReopenable,
   sessionCleanVote,
-  sessionErrorData,
+  isVoteTie,
   sessionMissingAcceptances,
 } from "~/composables/session/sessionModel";
 import type { ItemVoteContext } from "./-model";
@@ -135,7 +135,7 @@ async function run(action: OutcomeAction): Promise<boolean> {
     emit("changed", result);
     return true;
   } catch (error) {
-    if (sessionErrorData(error)?.tie === true) {
+    if (isVoteTie(error)) {
       toast.add({
         title: t("session.vote.tieTitle"),
         description: t("session.vote.tieRepeat"),

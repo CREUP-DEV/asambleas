@@ -10,7 +10,7 @@ import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
 import { FORMAT_CHANGE_CODES } from "../../../shared/types/content";
-import { EXPORT_LOCALES } from "../../../shared/utils/schemas/export";
+import { EXPORT_LOCALES } from "../../../shared/constants/export";
 import { consolidate } from "../../../shared/utils/content/consolidate";
 import {
   BRAND_FILES,
@@ -71,10 +71,14 @@ import {
 } from "./pdfRender";
 import { RENDER_TEST_LIMITS, renderTestTimeout } from "../../testing/pdfRender";
 import { serializePdfDefinition } from "./pdfSerial";
+import { PDF_OUTLINE_KEY } from "./brandOutline";
 import {
   ACTA_CLOSING_FORMULA,
   SIGNED_CLOSING_FORMULA,
 } from "../../../shared/utils/agreementsRecord";
+import { loadAllExportLabels } from "../../testing/labels";
+
+await loadAllExportLabels();
 
 const FONTS_DIR = resolve(__dirname, "../../assets/fonts");
 const ASSETS_DIR = resolve(__dirname, "../../assets");
@@ -698,7 +702,7 @@ describe("acta de acuerdos", () => {
     expect(text).toContain("Secretaría Ejecutiva");
     // The empty paragraphs are gone; a blank space stands for the signature.
     expect(stack!.stack).toHaveLength(4);
-    expect(stack!.stack[1]).toMatchObject({ text: "" });
+    expect(stack!.stack[1]).toMatchObject({ canvas: [] });
   });
 
   it("draws the signature above the name when there is one", () => {
@@ -748,7 +752,7 @@ describe("acta de acuerdos", () => {
     const stack = closingStack(definition)!;
     // The formula, the signature's room and the box: no blank lines.
     expect(stack.stack).toHaveLength(3);
-    expect(stack.stack[1]).toMatchObject({ text: "" });
+    expect(stack.stack[1]).toMatchObject({ canvas: [] });
     const box = stack.stack[2] as {
       table: { body: { border?: boolean[] }[][] };
     };
@@ -1208,8 +1212,15 @@ describe("pdf rendering", () => {
     expect(flatFor({ ...assent, unanimous: true })).toContain(
       "Aprobado en la 80.ª AGO el 22 de noviembre de 2026 por unanimidad.",
     );
-    expect(flatFor({ ...assent, unanimous: true }, "en")).toContain(
-      "Approved unanimously at the 80th AGO on 22 November 2026.",
+    // Official text: in Spanish in a PDF of any language, as the
+    // template's approval line it stands for.
+    const english = flatFor({ ...assent, unanimous: true }, "en");
+    expect(english).toContain(
+      "Aprobado en la 80.ª AGO el 22 de noviembre de 2026 por unanimidad.",
+    );
+    expect(english).not.toContain("Approved");
+    expect(flatFor(meta.finalVote!, "en")).toContain(
+      "por mayoría de dos tercios (votos a favor: 40, en contra: 2, abstenciones: 1).",
     );
     // A counted vote keeps its majority and counts, whatever `unanimous`.
     expect(flatFor({ ...meta.finalVote!, unanimous: true })).toContain(
@@ -1926,6 +1937,61 @@ describe("render process", () => {
   );
 
   it(
+    "draws the band and the watermark there as the brand's font draws them here",
+    async () => {
+      // The export worker's brand has no font (loadBrand): the app leaves
+      // placeholders and the render process draws them (brandOutline.ts),
+      // which must give the PDF the tests' brand gives here, byte for byte.
+      // A draft (the watermark) of an executive report, whose band names the
+      // association in full and starts higher.
+      const { labelFont: _font, ...workerBrand } = brand;
+      const build = (letterhead: ExportBrand) =>
+        buildDocumentPdf(
+          {
+            assembly,
+            document: { ...meta, kind: "executive_report" },
+            body: { variant: "clean", source: "working", blocks: base },
+            generatedAt: new Date("2026-11-20T10:00:00Z"),
+          },
+          "es",
+          letterhead,
+        );
+      const json = serializePdfDefinition(build(workerBrand));
+      expect(json.split(PDF_OUTLINE_KEY)).toHaveLength(3);
+      expect(serializePdfDefinition(build(brand))).not.toContain(
+        PDF_OUTLINE_KEY,
+      );
+      const [here, { pdf: there }] = await Promise.all([
+        pdfmake.createPdf(build(brand)).getBuffer(),
+        renderPdf(build(workerBrand), fonts, RENDER_TEST_LIMITS),
+      ]);
+      expect(stable(there)).toBe(stable(here));
+    },
+    renderTestTimeout(),
+  );
+
+  it(
+    "answers an outline that fails to draw as failed, not invalid",
+    async () => {
+      // The outline code throwing there is named in the log, never read as
+      // a definition that does not parse.
+      await expect(
+        renderPdf(
+          {
+            content: ["Texto"],
+            background: {
+              [PDF_OUTLINE_KEY]: { kind: "watermark", label: null },
+            },
+          } as unknown as TDocumentDefinitions,
+          fonts,
+          RENDER_TEST_LIMITS,
+        ),
+      ).rejects.toThrow("PDF render failed");
+    },
+    renderTestTimeout(),
+  );
+
+  it(
     "lays out letters Raleway lacks in its latin-ext cut",
     async () => {
       const { pdf } = await renderPdf(
@@ -2223,5 +2289,54 @@ describe("the index a text opens with", () => {
     expect(out).toContain("Nombre Apellido");
     expect(out).not.toContain(" de la Coordinadora");
     expect(out.indexOf('"toc"')).toBeLessThan(out.indexOf("Y por tanto"));
+  });
+
+  it("prints a heading's text in its line, a formula's scripts raised", () => {
+    const tocTexts = (blocks: Block[]) => {
+      const found: unknown[] = [];
+      JSON.stringify(
+        buildDocumentPdf(
+          {
+            assembly,
+            document: { ...meta, kind: "regulation" },
+            body: { variant: "clean", source: "consolidated", blocks },
+            generatedAt: new Date("2026-11-26T10:00:00Z"),
+          },
+          "es",
+        ).content,
+        (key, value: unknown) => {
+          if (key === "tocText") found.push(value);
+          return value;
+        },
+      );
+      return found;
+    };
+    expect(
+      tocTexts([
+        {
+          ...heading("t1", "Becas  y ayudas ", 1),
+          marks: [
+            { type: "link", from: 0, to: 5, href: "https://creup.es/becas" },
+          ],
+        },
+        {
+          ...heading("t2", "Energía E = mc^2 y c_t", 2),
+          marks: [
+            { type: "formula", from: 8, to: 16 },
+            { type: "formula", from: 19, to: 22 },
+            { type: "link", from: 0, to: 7, href: "https://creup.es" },
+          ],
+        },
+      ]),
+    ).toEqual([
+      // No link number, no colour, no link: the line's own style.
+      "Becas y ayudas",
+      [
+        { text: "Energía E = mc" },
+        { text: "2", sup: true },
+        { text: " y c" },
+        { text: "t", sub: true },
+      ],
+    ]);
   });
 });

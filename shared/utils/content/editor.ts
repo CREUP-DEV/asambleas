@@ -14,7 +14,7 @@ import {
   isListMarker,
   markerOf,
 } from "./lists";
-import { isSafeHref } from "./render";
+import { isSafeHref } from "./safeHref";
 import {
   formatCellBorders,
   groupTables,

@@ -1,6 +1,13 @@
-# syntax=docker/dockerfile:1.7
-
-FROM node:22 AS base
+# No `# syntax=` line: the frontend built into BuildKit reads cache mounts,
+# and the line cost a registry lookup on every build.
+#
+# Both bases are pinned to the digest of their multi-arch index, so a build
+# never looks a tag up and never picks up a new base unnoticed;
+# scripts/deploy.sh warns when a tag has moved on (a Node or Debian
+# security release). To move one:
+#   docker buildx imagetools inspect <tag>     (its first "Digest:")
+# node:24 (24.23.0 when pinned)
+FROM node:24@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc AS base
 WORKDIR /app
 
 RUN corepack enable \
@@ -32,7 +39,11 @@ RUN NODE_ENV=production pnpm run build && pnpm run build:ops
 
 RUN mkdir -p /app/storage/exports /app/storage/uploads
 
-FROM gcr.io/distroless/nodejs22-debian12:nonroot AS runner
+# Node 24 (LTS until 2028-04-30) on Debian 13: the -debian12 images are no
+# longer updated. Still glibc, so MALLOC_ARENA_MAX below applies, and still
+# /nodejs/bin/node, which the HEALTHCHECK calls.
+# gcr.io/distroless/nodejs24-debian13:nonroot
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6 AS runner
 
 # Links the GHCR package to the repository, so it inherits the repository's
 # access instead of starting as a private package nobody else can pull.
@@ -69,6 +80,8 @@ COPY --from=builder --chown=1000:1000 /app/storage /app/storage
 
 EXPOSE 3000
 # /api/health answers 404 to proxied requests, so it only works from inside.
-# Distroless has no `node` on PATH: the binary is /nodejs/bin/node.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=3s --retries=3 CMD ["/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:'+(process.env.NITRO_PORT||'3000')+'/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+# Distroless has no `node` on PATH: the binary is /nodejs/bin/node. During the
+# start period it checks every second, so a deploy's `up --wait` sees the new
+# app healthy about a second after it listens instead of up to three.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s --retries=3 CMD ["/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:'+(process.env.NITRO_PORT||'3000')+'/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["/app/.output/server/index.mjs"]

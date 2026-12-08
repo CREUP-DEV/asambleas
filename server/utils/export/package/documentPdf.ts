@@ -1,7 +1,8 @@
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
+import { annexStart } from "../../../../shared/utils/content/writtenClosing";
 import type { ExportBrand } from "../brand";
 import { loadExportImages, loadVersionBlocks } from "../buildData";
-import type { ExportLocale } from "../labels";
+import { loadExportLabels, type ExportLocale } from "../labels";
 import { cleanDocumentVersionId, type CleanDocumentSource } from "../pageKeys";
 import {
   buildDocumentPdf,
@@ -32,13 +33,20 @@ export function cleanDocumentMeta(
     finalVote: version === "consolidated" ? document.finalVote : null,
     pendingConciliation:
       version === "consolidated" ? (document.pendingConciliation ?? []) : [],
+    // The acta de acuerdos is laid out as its own export lays it out (its
+    // closing and the room for the signature), the PDF it signs.
+    generated:
+      document.generated === "agreements_record" ? document.generated : null,
   };
 }
 
 /**
  * The definition of a text's clean PDF, and its blocks' ids in order. With
  * `pageTags`, its blocks carry their ids for the pages the render reads
- * back (the PDF comes out the same).
+ * back (the PDF comes out the same). For the text a signed PDF with the
+ * closing of its signing stands for (signedVersion), the ids stop before
+ * its annexes: the closing goes before them in that PDF and may move them a
+ * page on, so their marks are left out rather than shown wrong.
  */
 export async function cleanDocumentDefinition(
   assembly: ExportAssembly,
@@ -51,17 +59,23 @@ export async function cleanDocumentDefinition(
   const versionId = cleanDocumentVersionId(document, version);
   if (!versionId) throw new Error("Package document has no such version");
   const blocks = (await loadVersionBlocks([versionId])).get(versionId) ?? [];
+  const images = await loadExportImages([document.id], blocks);
+  await loadExportLabels(locale);
   const definition = buildDocumentPdf(
     {
       assembly,
       document: cleanDocumentMeta(document, version),
       body: { variant: "clean", source: version, blocks },
       generatedAt: new Date(),
-      images: await loadExportImages([document.id], blocks),
+      images,
     },
     locale,
     brand,
     options,
   );
-  return { definition, order: blocks.map((block) => block.id) };
+  const shown =
+    document.signedVersion === version
+      ? blocks.slice(0, annexStart(blocks))
+      : blocks;
+  return { definition, order: shown.map((block) => block.id) };
 }

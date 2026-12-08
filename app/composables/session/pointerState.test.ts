@@ -10,7 +10,7 @@ import {
   queuePointerEvent,
 } from "./pointerState";
 import type { LivePoint, LivePointerEvent } from "~~/shared/types/api";
-import { LIVE_POINTER_MAX_POINTS } from "~~/shared/utils/schemas/assembly";
+import { LIVE_POINTER_MAX_POINTS } from "~~/shared/constants/assembly";
 
 const p = (x: number, y = 0.5) => ({ page: 1, x, y });
 

@@ -92,7 +92,8 @@ const typeItems = computed(() => [
 /**
  * The filters' menus take the width of their longest option, never less
  * than the trigger nor more than the screen, and a label that still does
- * not fit wraps: `text-clip` is what takes the theme's `truncate` out.
+ * not fit wraps: `text-clip` and `whitespace-normal` override the theme's
+ * `truncate`, which Tailwind writes before them (app.config.ts, dropdownMenu).
  */
 const filterMenuUi = {
   content: "min-w-(--reka-select-trigger-width) w-max max-w-[calc(100vw-2rem)]",

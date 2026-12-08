@@ -160,6 +160,8 @@ function voteKey(vote: ExportVote | null) {
 /** Everything a clean text's PDF lays out from (its definition's inputs). */
 export interface PageLayoutInputs {
   locale: ExportLocale;
+  /** The language's labels (exportLabelsFingerprint): the band, the index. */
+  labels: string;
   versionId: string;
   version: "base" | "consolidated";
   title: string;
@@ -169,12 +171,18 @@ export interface PageLayoutInputs {
   finalVote: ExportVote | null;
   /** Passages left pending conciliation, as their notes print them. */
   pendingConciliation: { blockId: string | null; codes: string[] }[];
+  /**
+   * A signed PDF with the closing of its signing stands for this text: the
+   * map leaves out its annexes' pages (CleanDocumentSource.signedVersion).
+   */
+  signedClosing?: boolean;
 }
 
 /**
  * The key a stored map is valid for: it changes with anything that moves the
  * PDF's layout (the text, its title or cover, the vote line or the filled
- * approval line, the notes of a passage pending conciliation, the language)
+ * approval line, the notes of a passage pending conciliation, the language
+ * and its labels)
  * and with the renderer (PACKAGE_RENDERER_VERSION, PAGE_MAP_VERSION). A
  * map whose key no longer matches is never shown: no number is better than
  * a wrong one.
@@ -190,6 +198,7 @@ export function pageLayoutKey(
         PAGE_MAP_VERSION,
         rendererVersion,
         inputs.locale,
+        inputs.labels,
         inputs.versionId,
         inputs.version,
         inputs.title,
@@ -199,6 +208,7 @@ export function pageLayoutKey(
         inputs.assembly.type,
         consolidated ? voteKey(inputs.finalVote) : null,
         consolidated ? inputs.pendingConciliation : [],
+        inputs.signedClosing === true,
       ]),
     )
     .digest("hex")

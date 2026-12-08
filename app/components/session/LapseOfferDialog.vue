@@ -4,7 +4,8 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
 /**
  * After a decision, offers to mark as lapsed ("decae") the undecided
  * amendments someone linked to it by hand (sessionLapseOffer): incompatible,
- * duplicate or subsumed ones, or those that depended on a rejected one.
+ * duplicate or subsumed ones, or those that depended on one that no longer
+ * goes on (rejected, withdrawn, lapsed or declared inadmissible, SES-14).
  * Nothing is ticked: the Mesa picks which ones lapse.
  */
 const session = useSessionConsoleContext();
@@ -55,11 +56,13 @@ async function submit(): Promise<void> {
     :title="
       target
         ? t('session.lapse.title', { code: session.label(target.id) })
-        : t('session.lapse.titleBatch')
+        : session.lapseDialog.cause === 'dropped'
+          ? t('session.lapse.titleInadmission')
+          : t('session.lapse.titleBatch')
     "
     :description="
-      target?.status === 'rejected'
-        ? t('session.lapse.descriptionRejected')
+      session.lapseDialog.cause === 'dropped'
+        ? t('session.lapse.descriptionDropped')
         : t('session.lapse.descriptionApproved')
     "
   >

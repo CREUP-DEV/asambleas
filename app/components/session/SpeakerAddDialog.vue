@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { MemberKind } from "~~/shared/constants/domain";
 import type { MemberDto } from "~~/shared/types/api";
-import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/utils/schemas/speakers";
-import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/utils/schemas/assembly";
+import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/constants/speakers";
+import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/constants/assembly";
 import { sessionFormatDuration } from "~/composables/session/sessionModel";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 

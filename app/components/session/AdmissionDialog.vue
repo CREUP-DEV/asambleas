@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AmendmentDto, VoteInput } from "~~/shared/types/api";
+import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import {
   DECISION_METHODS,
   type DecisionMethod,
@@ -45,6 +46,11 @@ const ADMISSION_ANNOUNCE: LiveTallyAnnounce = {
 const session = useSessionConsoleContext();
 const { t } = useI18n();
 
+/** The vote's counted methods; the voting portal only in an AGET. */
+const voteMethods = computed(() =>
+  voteMethodsFor(session.assembly.value?.type, { assent: false }),
+);
+
 const open = computed({
   get: () => session.admissionDialog.open,
   set: (value: boolean) => {
@@ -60,7 +66,14 @@ const decision = ref<SessionAdmissionDecision>("admitted");
  */
 const method = ref<DecisionMethod | undefined>(undefined);
 const note = ref("");
-const vote = ref<VoteInput>(sessionEmptyVote("simple"));
+/** A blank vote on the assembly's usual method (ENM-12). */
+const emptyVote = () =>
+  sessionEmptyVote(
+    "simple",
+    null,
+    defaultVoteMethod(session.assembly.value?.type, voteMethods.value),
+  );
+const vote = ref<VoteInput>(emptyVote());
 // A vote counted or a roll call under way is not lost by a stray Escape or
 // click outside; the X and «Cancelar» ask first, as in the other vote
 // dialogs of the console (M-117).
@@ -99,7 +112,7 @@ watch(open, (isOpen) => {
   method.value = undefined;
   note.value = "";
   // "Present" opens empty: the latest headcount fills it (VoteDialog).
-  vote.value = sessionEmptyVote("simple");
+  vote.value = emptyVote();
 });
 
 const allSelected = computed(
@@ -263,6 +276,7 @@ async function submit(): Promise<void> {
   <UModal
     :open="open"
     :dismissible="false"
+    :content="session.menuDialogContent"
     :title="
       decision === 'admitted'
         ? t('session.admission.titleAdmit')
@@ -410,6 +424,7 @@ async function submit(): Promise<void> {
         <SessionVoteFields
           v-if="method === 'vote'"
           v-model="vote"
+          :methods="voteMethods"
           :settings="session.settings.value"
           :headcount="session.voteHeadcount.value"
           :show-note="false"

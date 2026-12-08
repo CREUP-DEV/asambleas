@@ -197,7 +197,7 @@ async function lockItemVotes(tx: Executor, itemId: string): Promise<void> {
  * state never both store. It needs no «Se vota el punto». Counted
  * votes take the latest headcount as any vote (fillPresent) and a simple
  * majority unless the body names one; a tie under tieRule "repeat" answers
- * 409 `{ tie: true }` and stores nothing. Only an assent may be unanimous. With
+ * 409 `vote_tie` and stores nothing. Only an assent may be unanimous. With
  * `project` (the Mesa only, from the console that controls the projection)
  * it goes on screen while the projection is still on the item; `projected`
  * says whether it did, and it is stored either way.

@@ -66,6 +66,10 @@ const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 const uploading = ref(false);
 const removing = ref(false);
 const confirmRemove = ref(false);
+// Asked from «Más»: the focus goes back to it on close (E-026).
+const { content: removeDialogContent } = useMenuDialogFocus({
+  open: confirmRemove,
+});
 const announcement = ref("");
 
 function chooseFile(): void {
@@ -107,7 +111,8 @@ async function onFileChosen(event: Event): Promise<void> {
     );
     current.setAssembly(updated);
     showGenerated.value = false;
-    announcement.value = t("convocation.signed.uploaded");
+    // The toast says it: the live region only carried the upload under way.
+    announcement.value = "";
     toast.add({
       title: t("convocation.signed.uploaded"),
       color: "success",
@@ -137,7 +142,7 @@ async function removeSigned(): Promise<void> {
     current.setAssembly(updated);
     confirmRemove.value = false;
     showGenerated.value = false;
-    announcement.value = t("convocation.signed.removed");
+    announcement.value = "";
     toast.add({
       title: t("convocation.signed.removed"),
       color: "success",
@@ -325,6 +330,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
     <UModal
       v-model:open="confirmRemove"
       :title="t('convocation.signed.removeTitle')"
+      :content="removeDialogContent"
       :description="t('convocation.signed.removeDescription')"
     >
       <template #footer>

@@ -500,7 +500,7 @@ async function backToAutomatic(): Promise<void> {
             </div>
           </div>
           <ClientOnly>
-            <ContentBlockEditor
+            <LazyContentBlockEditor
               :key="editorKey"
               v-model="edited"
               compact

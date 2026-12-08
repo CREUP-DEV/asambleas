@@ -13,11 +13,61 @@
 // --tree-hash` prints that hash and verifies nothing: deploy.sh asks it here,
 // so both sides always work it out the same way.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const VERIFIED_TREE_FILE = "node_modules/.cache/verify/tree";
+// Where every project of `vue-tsc -b` keeps its incremental build info
+// (nuxt.config.ts `typescript`, tsconfig.scripts.json), and the stamp of the
+// checker that wrote it, in `nuxt typecheck`'s format so both agree.
+const TSC_CACHE_DIR = "node_modules/.cache/tsc";
+const TSC_STAMP = join(TSC_CACHE_DIR, "checker.stamp");
+
+/** `vue-tsc@x+typescript@y`, as `nuxt typecheck` keys its build info; null when unknown. */
+function checkerKey() {
+  try {
+    const vueTsc = realpathSync("node_modules/vue-tsc/package.json");
+    const typescript = createRequire(vueTsc).resolve("typescript/package.json");
+    return [vueTsc, typescript]
+      .map((file) => JSON.parse(readFileSync(file, "utf8")))
+      .map(({ name, version }) => `${name}@${version}`)
+      .join("+");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Drops the build info another vue-tsc or TypeScript wrote: `vue-tsc -b`
+ * trusts it as long as the files did not change, so after an upgrade it would
+ * keep the old checker's verdict on every unchanged file.
+ */
+function discardStaleBuildInfo() {
+  const key = checkerKey();
+  if (!key) return;
+  let stamp = null;
+  try {
+    stamp = readFileSync(TSC_STAMP, "utf8");
+  } catch {
+    // No stamp yet: whatever is there is of unknown origin.
+  }
+  if (stamp === key) return;
+  mkdirSync(TSC_CACHE_DIR, { recursive: true });
+  for (const file of readdirSync(TSC_CACHE_DIR)) {
+    if (file.endsWith(".tsbuildinfo")) rmSync(join(TSC_CACHE_DIR, file));
+  }
+  writeFileSync(TSC_STAMP, key);
+}
 
 /**
  * The git tree of the working directory as it is, uncommitted and untracked
@@ -54,12 +104,31 @@ if (process.argv.includes("--tree-hash")) {
 
 const PREPARE = "pnpm exec nuxt prepare";
 const serial = process.env.VERIFY_SERIAL === "1";
+// ESLint lints in worker threads only when it has no cache yet (package.json
+// `lint` keeps it in node_modules/.cache/eslint/): each worker loads the
+// whole config again, which costs more than a warm run saves (measured on a
+// busy 16-core PC: 17 to 24 s on one thread, 31 to 47 s on 2, 36 to 58 s on
+// `auto`), while a cold run went from 150-220 s on one thread to 105-140 s
+// on 2 and 70-90 s on `auto` (half the cores, 8 here). Side by side with
+// vue-tsc and Vitest it gets 2. A cache that a new config or plugin version
+// invalidates still counts as warm: that run is slow once.
+const ESLINT_CACHE_DIR = "node_modules/.cache/eslint";
+function lintConcurrency() {
+  let cached = false;
+  try {
+    cached = readdirSync(ESLINT_CACHE_DIR).length > 0;
+  } catch {
+    // No cache directory: a cold run.
+  }
+  if (cached) return "";
+  return serial ? " --concurrency auto" : " --concurrency 2";
+}
 // Each step is a script of package.json, but side by side the tests run with
 // half the cores instead of all but one: vue-tsc and ESLint use one core each,
 // and Vitest starving them made the whole run some 40 % slower.
 const STEPS = [
   ["typecheck:tsc"],
-  ["lint"],
+  ["lint", `pnpm run -s lint${lintConcurrency()}`],
   ["format:check"],
   ["i18n:check"],
   ["i18n:audit-identical"],
@@ -107,6 +176,7 @@ const prepared = await run("nuxt prepare", PREPARE, {
   NODE_ENV: process.env.NODE_ENV || "production",
 });
 if (!prepared.ok) process.exit(1);
+discardStaleBuildInfo();
 
 const results = [];
 if (serial) {

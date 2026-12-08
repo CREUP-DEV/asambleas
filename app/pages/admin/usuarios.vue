@@ -903,6 +903,11 @@ const impersonationOpen = computed({
   },
 });
 
+// Opened from a row's «⋯»: the focus goes back to it on close (E-026).
+const { content: impersonationContent } = useMenuDialogFocus({
+  open: impersonationOpen,
+});
+
 const impersonationReasonReady = computed(
   () => impersonationReason.value.trim().length > 0,
 );
@@ -1837,6 +1842,7 @@ function goToPage(next: number): void {
 
       <UModal
         v-model:open="impersonationOpen"
+        :content="impersonationContent"
         :title="
           t('admin.users.impersonation.title', {
             user: impersonationTarget ? displayName(impersonationTarget) : '',
