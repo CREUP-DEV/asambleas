@@ -91,6 +91,24 @@ describe("matchesNotAfter", () => {
     ).toEqual([[5, "T1"]]); // 𝐀 takes two code units
   });
 
+  it("reads an astral letter in a class before a match, on V8 14.6 too", () => {
+    // Node 26.14 answers false to /[\p{L}\p{N}]$/u.test("𝐀"): the class must
+    // still reject the second 𝐀, as the lookbehind did (run 24 above).
+    expect(
+      positions(
+        matchesNotAfter("1--𝐀𝐀)1", /𝐀(?![\p{L}\p{N}])/gu, /[\p{L}\p{N}]$/u),
+      ),
+    ).toEqual([]);
+    expect(
+      positions(
+        matchesNotAfter("-𝐀 𝐀", /𝐀(?![\p{L}\p{N}])/gu, /[\p{L}\p{N}]$/u),
+      ),
+    ).toEqual([
+      [1, "𝐀"],
+      [4, "𝐀"],
+    ]);
+  });
+
   it("takes the longest label first, as LinkedText orders them", () => {
     const pattern = /(T12|T1)(?![\p{L}\p{N}])/gu;
     expect(

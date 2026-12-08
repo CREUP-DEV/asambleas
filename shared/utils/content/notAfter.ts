@@ -22,12 +22,18 @@ export function matchesNotAfter(
     : `${pattern.flags}g`;
   const scan = new RegExp(pattern.source, flags);
   const unicode = /[uv]/.test(flags);
+  // Anchored at its start too, and run on the code point before alone: V8
+  // 14.6 (Node 26.14) misses `/[\p{L}\p{N}]$/u` on an astral letter it has to
+  // scan for («1--𝐀», even «𝐀» alone), but not with `^` in front.
+  const before = new RegExp(
+    `^(?:${previous.source})`,
+    previous.flags.replace(/[gy]/g, ""),
+  );
   const out: RegExpExecArray[] = [];
   let match: RegExpExecArray | null;
   while ((match = scan.exec(text)) !== null) {
     const at = match.index;
-    const rejected =
-      at > 0 && previous.test(text.slice(Math.max(0, at - 2), at));
+    const rejected = at > 0 && before.test(codePointBefore(text, at));
     if (!rejected) out.push(match);
     // A rejected position, or an empty match, moves on by one character
     // (a whole code point in unicode mode), as the engine itself would.
@@ -36,6 +42,15 @@ export function matchesNotAfter(
     }
   }
   return out;
+}
+
+/** The code point that ends right before `at`, a surrogate pair whole. */
+function codePointBefore(text: string, at: number): string {
+  const low = text.charCodeAt(at - 1);
+  const high = at >= 2 ? text.charCodeAt(at - 2) : 0;
+  const pair =
+    low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
+  return text.slice(pair ? at - 2 : at - 1, at);
 }
 
 function step(text: string, at: number, unicode: boolean): number {
