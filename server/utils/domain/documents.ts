@@ -186,9 +186,16 @@ import {
   FILE_FORMAT_REFUSED_REASON,
   PRESENTERS_MAIN_ONLY_REASON,
   PRESENTER_KIND_REASON,
+  FINAL_VOTE_AMENDMENTS_OPEN_REASON,
   SUBMISSION_KIND_REFUSED_REASON,
   VOTE_TIE_REASON,
 } from "~~/shared/constants/errorReasons";
+import {
+  FINAL_VOTE_ANNULLED_REASON,
+  FINAL_VOTE_LAPSE_REASON,
+  finalVoteGate,
+  finalVoteLapsesToRestore,
+} from "~~/shared/utils/finalVoteGate";
 
 /**
  * The document API (docs/api.md, "Documents"). Handlers resolve the route
@@ -1770,7 +1777,7 @@ async function loadSubmissionContainer(
 
 /** What a presenter reads when a PDF is refused (fileFormatRefused). */
 export const FILE_FORMAT_REFUSED_MESSAGE =
-  "Este tipo de documento admite enmiendas, así que se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.";
+  "Este tipo de documento admite enmiendas, así que se presenta como texto en la plataforma. Solo la Secretaría puede subirlo en PDF.";
 
 /**
  * Updates the metadata of a document. Presenters may change title, summary,
@@ -3315,9 +3322,147 @@ export function finalVoteConsolidation(
 }
 
 /**
+ * The amendments a final vote lapses (finalVoteGate `lapsing`: presented,
+ * never validated by the Secretaría), in its transaction (user's decision
+ * of 2026-12-09): once the text is voted they lose their object. A lapse is
+ * the Mesa's to record (unlike declaring one inadmissible, the
+ * Secretaría's), so the vote records it: `amendment_lapsed` with
+ * FINAL_VOTE_LAPSE_REASON and the vote's id, which tells their authors in
+ * the platform only (eventMayNotify sends no email) and lets
+ * annulFinalVote bring back exactly these. Their outcome note stays: it
+ * is what they had while presented. They cannot be the parents of a
+ * transactional (only published amendments are), so nothing closes with
+ * them. Rows read under the document's lock: one changed meanwhile is a
+ * stale write.
+ */
+async function lapseUnvalidated(
+  tx: Executor,
+  input: {
+    assemblyId: string;
+    documentId: string;
+    voteId: string;
+    ids: readonly string[];
+    actor: Actor;
+  },
+): Promise<void> {
+  if (input.ids.length === 0) return;
+  const lapsed = await tx
+    .update(amendments)
+    .set({ status: "lapsed", decidedAt: new Date() })
+    .where(
+      and(
+        eq(amendments.documentId, input.documentId),
+        inArray(amendments.id, [...input.ids]),
+        eq(amendments.status, "submitted"),
+        isNull(amendments.validatedAt),
+      ),
+    )
+    .returning({ id: amendments.id });
+  if (lapsed.length !== input.ids.length) {
+    fail(
+      409,
+      "Las enmiendas han cambiado. Recarga la página",
+      STALE_WRITE_DATA,
+    );
+  }
+  for (const row of lapsed) {
+    await recordEvent(tx, {
+      assemblyId: input.assemblyId,
+      documentId: input.documentId,
+      entityType: "amendment",
+      entityId: row.id,
+      type: "amendment_lapsed",
+      payload: { reason: FINAL_VOTE_LAPSE_REASON, voteId: input.voteId },
+      actor: input.actor,
+    });
+  }
+}
+
+/**
+ * Brings back what the annulled final vote `voteId` lapsed
+ * (lapseUnvalidated), and only that: each amendment still lapsed goes back
+ * to presented and pending validation (`submitted`, no decision), as it
+ * was, with `amendment_reopened` (`previousStatus: "lapsed"`, reason
+ * FINAL_VOTE_ANNULLED_REASON) for its history and its authors' news.
+ */
+async function restoreFinalVoteLapses(
+  tx: Executor,
+  input: {
+    assemblyId: string;
+    documentId: string;
+    voteId: string;
+    actor: Actor;
+  },
+): Promise<void> {
+  const lapses = await tx
+    .select({ entityId: events.entityId, payload: events.payload })
+    .from(events)
+    .where(
+      and(
+        eq(events.assemblyId, input.assemblyId),
+        eq(events.type, "amendment_lapsed"),
+        eq(events.entityType, "amendment"),
+        sql`${events.payload}->>'reason' = ${FINAL_VOTE_LAPSE_REASON}`,
+        sql`${events.payload}->>'voteId' = ${input.voteId}`,
+      ),
+    );
+  if (lapses.length === 0) return;
+  const current = await tx
+    .select({ id: amendments.id, status: amendments.status })
+    .from(amendments)
+    .where(
+      and(
+        eq(amendments.documentId, input.documentId),
+        inArray(amendments.id, [
+          ...new Set(lapses.map((event) => event.entityId)),
+        ]),
+      ),
+    );
+  const ids = finalVoteLapsesToRestore(
+    lapses,
+    input.voteId,
+    new Map(current.map((row) => [row.id, row.status])),
+  );
+  if (ids.length === 0) return;
+  const restored = await tx
+    .update(amendments)
+    .set({ status: "submitted", decidedAt: null })
+    .where(
+      and(
+        eq(amendments.documentId, input.documentId),
+        inArray(amendments.id, ids),
+        eq(amendments.status, "lapsed"),
+      ),
+    )
+    .returning({ id: amendments.id });
+  for (const row of restored) {
+    await recordEvent(tx, {
+      assemblyId: input.assemblyId,
+      documentId: input.documentId,
+      entityType: "amendment",
+      entityId: row.id,
+      type: "amendment_reopened",
+      payload: {
+        previousStatus: "lapsed",
+        reason: FINAL_VOTE_ANNULLED_REASON,
+        voteId: input.voteId,
+      },
+      actor: input.actor,
+    });
+  }
+}
+
+/**
  * The final vote on the whole text (session:moderate).
  *
- * - Every amendment must be decided first: 409 `{ undecided: ids }`.
+ * - Whatever the result, no amendment that matters for the text may be
+ *   unpublished (validated, undecided or approved) or published and
+ *   undecided (user's decision of 2026-12-09, finalVoteGate): 409
+ *   FINAL_VOTE_AMENDMENTS_OPEN_REASON with `{ blocking: [{ id, cause }] }`
+ *   (and `undecided`, the same ids, one release for the pages before).
+ * - Amendments presented and never validated lapse in the vote's transaction
+ *   (`amendment_lapsed` with `reason: "final_vote"` and the vote's id, in-app
+ *   news for their authors, no email): annulFinalVote brings them back.
  * - Approved amendments are consolidated over the base in approval order, or
  *   in `body.order`, which must list exactly those amendments. Approved
  *   amendments that cannot be applied no longer answer 409 (user's decision
@@ -3378,14 +3523,30 @@ export async function recordFinalVote(
         number: amendments.number,
         decidedAt: amendments.decidedAt,
         createdAt: amendments.createdAt,
+        validatedAt: amendments.validatedAt,
+        publishedAt: amendments.publishedAt,
       })
       .from(amendments)
       .where(eq(amendments.documentId, document.id));
-    const undecided = rows
-      .filter((row) => row.status === "submitted")
-      .map((row) => row.id);
-    if (undecided.length > 0) {
-      fail(409, "Quedan enmiendas sin decidir", { undecided });
+    // Read under the document's lock: a validation, a publication or a
+    // decision waits for this vote (they take it too), and refuses once it
+    // is recorded. The gate holds whatever the result, as the undecided
+    // amendments always did: a rejection also closes them.
+    const gate = finalVoteGate(
+      rows.map((row) => ({
+        id: row.id,
+        status: row.status,
+        validated: row.validatedAt !== null,
+        published: row.publishedAt !== null,
+      })),
+    );
+    if (gate.blocking.length > 0) {
+      fail(409, "Quedan enmiendas por publicar o por decidir", {
+        reason: FINAL_VOTE_AMENDMENTS_OPEN_REASON,
+        blocking: gate.blocking,
+        // The pages of the release before read the ids here.
+        undecided: gate.blocking.map((entry) => entry.id),
+      });
     }
 
     const approved = inApprovalOrder(
@@ -3530,6 +3691,13 @@ export async function recordFinalVote(
       },
       actor,
     });
+    await lapseUnvalidated(tx, {
+      assemblyId: assembly.id,
+      documentId: document.id,
+      voteId: voteRow!.id,
+      ids: gate.lapsing,
+      actor,
+    });
     if (project) {
       await pointLiveVote(tx, {
         assemblyId: assembly.id,
@@ -3552,8 +3720,9 @@ export async function recordFinalVote(
  * closed), with the optimistic lock on the document. The vote row and the
  * consolidated version stay for the record; the document loses `finalVoteId`
  * and `consolidatedVersionId`, so its amendments can be decided (or
- * reopened) and the final vote taken again. Records `final_vote_annulled` and
- * stops projecting the vote.
+ * reopened) and the final vote taken again; the amendments it lapsed for
+ * want of validation are presented again (restoreFinalVoteLapses). Records
+ * `final_vote_annulled` and stops projecting the vote.
  */
 export async function annulFinalVote(
   ctx: DocumentRouteContext,
@@ -3570,7 +3739,15 @@ export async function annulFinalVote(
 
   const voided = await db.transaction(async (tx) => {
     // The projection may stop showing the vote: assembly before document.
-    await shareLockAssembly(tx, assembly.id);
+    // A close that committed meanwhile wins: the status read under the lock
+    // decides, so a closed assembly never keeps an acta de acuerdos without
+    // its final vote (art. 29.2 RFAG, user's decision of 2026-12-09).
+    const locked = await shareLockAssembly(tx, assembly.id);
+    if (locked?.status === "closed") {
+      fail(409, "La asamblea ya está cerrada", {
+        messageKey: VOTE_MESSAGE_KEYS.closed,
+      });
+    }
     const document = await lockDocument(tx, ctx.document.id);
     assertOptimisticLock(
       body.updatedAt,
@@ -3589,6 +3766,14 @@ export async function annulFinalVote(
       .update(documents)
       .set({ finalVoteId: null, consolidatedVersionId: null })
       .where(eq(documents.id, document.id));
+    // What the vote lapsed for want of validation is presented again
+    // (user's decision of 2026-12-09).
+    await restoreFinalVoteLapses(tx, {
+      assemblyId: assembly.id,
+      documentId: document.id,
+      voteId: document.finalVoteId,
+      actor,
+    });
     // The proposals of correction of form still waiting lose their text;
     // the applied ones stay for the record (formCorrections.ts).
     await tx

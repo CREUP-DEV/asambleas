@@ -118,6 +118,15 @@ const startMoved = computed(() => {
   );
 });
 
+// Whether closing needs the acta de acuerdos voted depends on the type
+// (art. 29.2 RFAG): the server refuses to change it from the session on
+// (user's decision of 2026-12-09).
+const typeLocked = computed(
+  () =>
+    assembly.value?.status === "in_session" ||
+    assembly.value?.status === "closed",
+);
+
 const typeItems = computed(() =>
   ALL_ASSEMBLY_TYPES.map((type) => ({
     label: `${type} · ${t(`assembly.types.${type}`)}`,
@@ -399,12 +408,17 @@ async function confirmDelete() {
               class="w-full"
             />
           </UFormField>
-          <UFormField :label="t('assembly.basics.type')" name="type" required>
+          <UFormField
+            :label="t('assembly.basics.type')"
+            :hint="typeLocked ? t('assembly.basics.typeLocked') : undefined"
+            name="type"
+            required
+          >
             <USelect
               v-model="basics.type"
               :items="typeItems"
               value-key="value"
-              :disabled="savingBasics"
+              :disabled="savingBasics || typeLocked"
               class="w-full"
             />
           </UFormField>

@@ -19,6 +19,7 @@ import type {
   AgendaItemDto,
   AmendmentDto,
   ControlSheetAmendmentRowDto,
+  ControlSheetDocumentDto,
   ControlSheetDto,
   ControlSheetItemRowDto,
   ControlSheetPositionDto,
@@ -69,8 +70,15 @@ export interface SheetRowDocument {
   finalVote: VoteDto | null;
   /** The majority its final vote takes. */
   majority: DocumentSummaryDto["majority"];
-  /** Its amendments still undecided, which hold back the final vote. */
+  /** Its amendments still presented and undecided, validated or not. */
   undecided: number;
+  /**
+   * What holds its final vote back, and what that vote lapses
+   * (ControlSheetDocumentDto.finalVoteBlocking and finalVoteLapsing, user's
+   * decision of 2026-12-09): never validated amendments no longer hold it.
+   */
+  finalVoteBlocking: NonNullable<ControlSheetDocumentDto["finalVoteBlocking"]>;
+  finalVoteLapsing: NonNullable<ControlSheetDocumentDto["finalVoteLapsing"]>;
   /**
    * The reader presents it, main or co-presenter («Mis documentos»;
    * ControlSheetDocumentDto.presenting).
@@ -220,6 +228,9 @@ export function buildGeneralRows(
       finalVote: finalVotes.get(document.id) ?? null,
       majority: document.majority,
       undecided: undecidedBy.get(document.id) ?? 0,
+      finalVoteBlocking:
+        sheetDocuments.get(document.id)?.finalVoteBlocking ?? [],
+      finalVoteLapsing: sheetDocuments.get(document.id)?.finalVoteLapsing ?? [],
       presenting: sheetDocuments.get(document.id)?.presenting ?? false,
       awaitingAnswer: sheetDocuments.get(document.id)?.awaitingAnswer ?? 0,
       updatedAt: document.updatedAt,

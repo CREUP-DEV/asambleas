@@ -19,8 +19,9 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * While the final vote is blocked, each reason says who has to act: the
  * Mesa decides the amendments still open; the assembly decides whether to
  * treat the late ones; the main authors accept (or not) the transactionals
- * over their amendments; the Secretaría validates (or sends back) those it
- * has not checked yet.
+ * drafted in the room over their amendments; the Secretaría publishes those
+ * it validated (user's decision of 2026-12-09: those it never validated
+ * lapse with the final vote instead).
  */
 const session = useSessionConsoleContext();
 const { t } = useI18n();
@@ -51,14 +52,17 @@ const PASSAGE_COLORS = {
   worded: "success",
 } as const;
 const blockers = computed(() => session.finalVoteBlockers.value);
-/** Whoever can validate the waiting amendments gets a way to do it. */
+/**
+ * Whoever can publish the validated amendments that hold the vote back gets
+ * a way to do it (user's decision of 2026-12-09).
+ */
 const validationPath = computed(() => {
   const assembly = session.assembly.value;
   if (!assembly) return null;
-  const canValidate = blockers.value.awaitingValidation.some(
-    (id) => session.byId.value.get(id)?.can.validate,
+  const canPublish = blockers.value.unpublished.some(
+    (id) => session.byId.value.get(id)?.can.publish,
   );
-  return canValidate
+  return canPublish
     ? localePath(assemblyPath(assembly.slug, "validation"))
     : null;
 });
@@ -169,9 +173,7 @@ const finalBlockedReasons = computed<string[]>(() =>
 const finalBlocked = computed(() => finalBlockedReasons.value.length > 0);
 /** The reasons describe the disabled button to screen readers. */
 const reasonsId = useId();
-const awaitingValidation = computed(
-  () => blockers.value.awaitingValidation.length,
-);
+const unpublished = computed(() => blockers.value.unpublished.length);
 </script>
 
 <template>
@@ -268,7 +270,7 @@ const awaitingValidation = computed(
             </ul>
           </div>
           <UButton
-            v-if="finalBlocked && awaitingValidation > 0 && validationPath"
+            v-if="finalBlocked && unpublished > 0 && validationPath"
             :to="validationPath"
             target="_blank"
             size="xs"

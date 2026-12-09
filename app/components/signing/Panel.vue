@@ -164,7 +164,7 @@ async function signHere(): Promise<void> {
   // The lock of the PDF about to be signed, before it is fetched.
   const lock = signing.value?.updatedAt ?? "";
   try {
-    const pdf = await $fetch<ArrayBuffer>(`${props.base}/prepared`, {
+    const pdf = await readFetch<ArrayBuffer>(`${props.base}/prepared`, {
       responseType: "arrayBuffer",
     });
     let result: Uint8Array<ArrayBuffer>;

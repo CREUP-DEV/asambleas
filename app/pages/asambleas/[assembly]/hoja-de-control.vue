@@ -181,7 +181,7 @@ const speakerNotesOpen = computed(
     assembly.value?.status === "in_session",
 );
 
-const sheetFetch = useFetch<ControlSheetDto>(
+const sheetFetch = useReadFetch<ControlSheetDto>(
   () => `${apiBase.value}/control-sheet`,
   {
     key: computed(() => `control-sheet-${assembly.value?.id ?? "none"}`),
@@ -204,12 +204,15 @@ const liveFollower = followLiveState({
   },
 });
 onScopeDispose(liveFollower.dispose);
-const liveFetch = useFetch<LiveStateDto>(() => `${apiBase.value}/live-state`, {
-  key: computed(() => `control-sheet-live-${assembly.value?.id ?? "none"}`),
-  dedupe: "defer",
-  // A push that overtook the read stays.
-  transform: (state: LiveStateDto) => liveFollower.fetched(state) ?? state,
-});
+const liveFetch = useReadFetch<LiveStateDto>(
+  () => `${apiBase.value}/live-state`,
+  {
+    key: computed(() => `control-sheet-live-${assembly.value?.id ?? "none"}`),
+    dedupe: "defer",
+    // A push that overtook the read stays.
+    transform: (state: LiveStateDto) => liveFollower.fetched(state) ?? state,
+  },
+);
 
 const agenda = useAssemblyAgenda();
 // The page's live handler is registered far below, after this await; a
@@ -228,7 +231,7 @@ onLiveState(liveFollower.pushed);
  * Every member, inactive ones too, for the card a presenter's tag opens
  * (its university and avatar). Lazy: the tags show without it.
  */
-const membersFetch = useLazyFetch<MemberDto[]>("/api/members", {
+const membersFetch = useLazyReadFetch<MemberDto[]>("/api/members", {
   key: "control-sheet-members",
   query: { all: 1 },
   server: false,

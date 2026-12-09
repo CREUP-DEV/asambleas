@@ -13,12 +13,20 @@ export function useItemVoteText() {
   const { t } = useI18n();
   const electionText = useElectionText();
 
-  /** An election: who was elected (or the second round) and how. */
+  /**
+   * An election: who was elected (or the second round) and how; a venue
+   * chosen by assent «Elegida: … · Por asentimiento» (or «Por
+   * unanimidad»).
+   */
   function electionLine(vote: VoteDto): string | null {
     if (!vote.election) return null;
     return [
       electionText.outcome(vote.election),
-      t(`session.enums.voteMethod.${vote.method}`),
+      vote.method === "assent"
+        ? vote.unanimous
+          ? t("projection.vote.unanimous")
+          : t("session.enums.approvalMethod.assent")
+        : t(`session.enums.voteMethod.${vote.method}`),
     ].join(" · ");
   }
 

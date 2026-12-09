@@ -298,7 +298,7 @@ export function useAssemblyLive(
    */
   async function checkSession(gen: number): Promise<void> {
     try {
-      await $fetch("/api/auth/session");
+      await readFetch("/api/auth/session");
     } catch (error) {
       if (gen !== generation) return;
       if (sessionFailureAction(error) !== "redirect") return;

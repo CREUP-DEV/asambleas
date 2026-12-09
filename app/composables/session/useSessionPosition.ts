@@ -22,7 +22,7 @@ const POSITION_ICONS = {
  *   "La acepta" is disabled while accepting would put unpublished text into
  *   the document. Null when there is nothing to offer.
  * - `waitHint`: the same reason as a sentence for the card itself
- *   ("Respuesta de UPV: se podrá dar cuando Secretaría la publique."), since
+ *   ("Respuesta de UPV: se podrá dar cuando la Secretaría la publique."), since
  *   keyboards and screen readers skip a disabled menu entry. Null when
  *   nothing waits.
  */

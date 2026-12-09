@@ -11,7 +11,7 @@ import {
 import { formatDateTime, toDate } from "~/utils/format";
 
 /**
- * Confirmation of "Enviar a Secretaría" (a presenter sends the draft for
+ * Confirmation of "Enviar a la Secretaría" (a presenter sends the draft for
  * validation) or "Publicar" (Secretaría publishes it and freezes the text;
  * "Validar y publicar" when the document was sent to it), with a checklist
  * of what will happen and what is missing. Blocking items disable the

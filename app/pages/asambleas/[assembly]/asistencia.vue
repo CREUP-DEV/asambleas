@@ -49,7 +49,7 @@ const allowed = computed(
     assembly.value?.can.moderate === true,
 );
 
-const { data, pending, error, refresh } = await useFetch<AttendanceDto>(
+const { data, pending, error, refresh } = await useReadFetch<AttendanceDto>(
   () => `${apiBase.value}/attendance`,
   {
     key: computed(() => `attendance-${assembly.value?.id ?? "none"}`),

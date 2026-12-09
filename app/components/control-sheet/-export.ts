@@ -202,7 +202,13 @@ export function useControlSheetExport() {
         : isUnanimousVote(vote)
           ? t("controlSheet.result.approved_unanimous")
           : t(`common.status.vote.${vote.result}`);
-    lines.push(`${head} · ${t(`amendment.vote.methods.${vote.method}`)}`);
+    // A venue chosen by assent nobody objected to: «Elección · Por
+    // unanimidad», as its line in the sheet.
+    const method =
+      vote.election && isUnanimousVote(vote)
+        ? t("projection.vote.unanimous")
+        : t(`amendment.vote.methods.${vote.method}`);
+    lines.push(`${head} · ${method}`);
     if (vote.election) lines.push(electionText.outcome(vote.election));
     if (vote.method !== "assent") {
       let counts: string;

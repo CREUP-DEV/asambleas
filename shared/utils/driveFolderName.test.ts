@@ -3,6 +3,8 @@ import {
   cleanDriveFolderName,
   driveAssemblyFolderName,
   driveFolderDay,
+  driveHostAcronym,
+  driveHostOptions,
   isDriveAssemblyFolderName,
   isDriveTypeFolderName,
   parseDriveAssemblyFolderName,
@@ -155,5 +157,78 @@ describe("cleanDriveFolderName", () => {
     expect(cleanDriveFolderName("  20261119\t80  AGO\nULE ")).toBe(
       "20261119 80 AGO ULE",
     );
+  });
+});
+
+describe("driveHostAcronym", () => {
+  const council = (
+    id: string,
+    university: string,
+    universityAcronym: string | null,
+    active = true,
+  ) => ({
+    id,
+    kind: "asociado" as const,
+    active,
+    university,
+    universityAcronym,
+  });
+  const options = driveHostOptions([
+    council("leon", "Universidad de León", "ULE"),
+    council("upv", "Universitat Politècnica de València", "UPV"),
+    council("uv", "Universitat de València", "UV"),
+    council("nueva", "Universidad Nueva", null),
+    council("vieja", "Universidad Vieja", "UVI", false),
+  ]);
+
+  it("is the acronym of the university the location names", () => {
+    expect(
+      driveHostAcronym(options, {
+        type: "AGO",
+        location: "Universidad de León (León)",
+      }),
+    ).toBe("ULE");
+    expect(
+      driveHostAcronym(options, {
+        type: "AGE",
+        location: "Universitat Politècnica de València",
+      }),
+    ).toBe("UPV");
+  });
+
+  it("is null for an AGET, a location naming no host or a host without one", () => {
+    expect(
+      driveHostAcronym(options, {
+        type: "AGET",
+        location: "Universidad de León",
+      }),
+    ).toBe(null);
+    expect(driveHostAcronym(options, { type: "AGO", location: "Madrid" })).toBe(
+      null,
+    );
+    expect(driveHostAcronym(options, { type: "AGO", location: "" })).toBe(null);
+    expect(
+      driveHostAcronym(options, { type: "AGO", location: "Universidad Nueva" }),
+    ).toBe(null);
+    // An inactive council hosts nothing.
+    expect(
+      driveHostAcronym(options, { type: "AGO", location: "Universidad Vieja" }),
+    ).toBe(null);
+  });
+
+  it("names the folder as the form suggests it", () => {
+    const assembly = {
+      startDate: new Date("2026-11-19T09:00:00Z"),
+      number: 80,
+      type: "AGO",
+      location: "Universidad de León",
+    };
+    expect(
+      driveAssemblyFolderName(assembly, driveHostAcronym(options, assembly)),
+    ).toBe("20261119 80 AGO ULE");
+    const online = { ...assembly, number: 33, type: "AGET" };
+    expect(
+      driveAssemblyFolderName(online, driveHostAcronym(options, online)),
+    ).toBe("20261119 33 AGET");
   });
 });

@@ -96,7 +96,10 @@
       "seatingSeatsOccupied": "El cambio quita asientos en los que hay gente sentada.",
       "seatingNotFound": "Eso ya no está en la sala. Se muestra lo que hay ahora.",
       "assemblyClosed": "La asamblea ya está cerrada: no admite cambios.",
-      "documentsDeadlinePassed": "El plazo de presentación de documentos ha terminado. Solo Secretaría puede presentar documentos fuera de plazo.",
+      "assemblyCloseAgreementsUnvoted": "La asamblea no puede finalizar sin votar antes el acta de acuerdos (art. 29.2 del RFAG).",
+      "agendaDeleteAgreements": "Este punto contiene el acta de acuerdos ya votada: no se elimina con el orden del día.",
+      "assemblyTypeLocked": "El tipo de la asamblea no se puede cambiar en sesión ni una vez terminada.",
+      "documentsDeadlinePassed": "El plazo de presentación de documentos ha terminado. Solo la Secretaría puede presentar documentos fuera de plazo.",
       "itemHasVotedDocuments": "Este punto se vota con sus documentos: registra la votación final de cada uno.",
       "sessionNotOpen": "La sesión no está abierta: hasta que la Mesa la abra no se proyecta ni se registra nada.",
       "voteAssemblyClosed": "La asamblea ya está cerrada: sus votaciones no cambian.",
@@ -107,19 +110,20 @@
       "itemIsContainer": "En este punto presentan documentos los miembros: cada uno se vota en su propio subpunto.",
       "itemTakesNoVote": "Este punto no admite ahora una votación propia.",
       "itemVoteChanged": "Se ha registrado otra votación de este punto mientras tanto. Revísala antes de registrar esta.",
+      "electionAssentRefused": "Por asentimiento solo se elige una sede cuando es la única que se presenta.",
       "signingPreparedMismatch": "El PDF no es el que se preparó para firmar: descarga el último preparado, fírmalo sin modificarlo y vuelve a subirlo.",
       "signingUnsigned": "El PDF no lleva ninguna firma digital.",
       "driveCopyPending": "La copia en Drive aún tiene que retirar los documentos de esta asamblea, y ya se le ha pedido. Inténtalo de nuevo en unos minutos o elige «Dejar de copiar» en «Copia en Drive».",
       "controlSheetObservationsTooLong": "Las observaciones de la hoja ya son demasiado largas para añadir este texto. Acórtalo o resume antes las observaciones.",
       "autoItem": "Ese subpunto pertenece a otro documento. Elige otro.",
-      "fileKind": "Este tipo de documento admite enmiendas, así que se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.",
+      "fileKind": "Este tipo de documento admite enmiendas, así que se presenta como texto en la plataforma. Solo la Secretaría puede subirlo en PDF.",
       "formCorrectionStale": "Otra corrección ha cambiado el texto desde esta propuesta. Aplica el cambio a mano sobre el texto actual.",
       "formCorrectionPendingConciliation": "Primero hay que conciliar las enmiendas pendientes del texto aprobado.",
       "formCorrectionNoChange": "No has cambiado nada en el texto.",
-      "passageChanged": "Ese pasaje ha cambiado o ya no está pendiente de conciliar. Se cargará la versión actual.",
+      "passageChanged": "Ese pasaje ha cambiado: se ha aprobado o reabierto una enmienda que lo toca, o ya no está pendiente de conciliar. Se cargará la versión actual.",
       "wordingOutside": "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página.",
       "presenterKind": "Una sectorial no puede presentar una moción interna: quítala de quienes la presentan.",
-      "presentersMainOnly": "Solo el proponente principal o Secretaría pueden cambiar quién es el proponente principal.",
+      "presentersMainOnly": "Solo el proponente principal o la Secretaría pueden cambiar quién es el proponente principal.",
       "rollCallMismatch": "Algún voto nominal no coincide con el último recuento de presentes o con esta votación: una delegación que ya no está, que vota dos veces o una opción que no existe. Revisa los votos y vuelve a registrarla.",
       "voteTie": "La votación ha terminado en empate y no se ha guardado. Repite la votación.",
       "assemblyNumberTaken": "Ya existe una asamblea de ese tipo con ese número.",
@@ -128,6 +132,7 @@
       "amendmentNotValidated": "La Secretaría aún no ha validado esta enmienda.",
       "amendmentAdmissionPending": "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata.",
       "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian.",
+      "finalVoteAmendmentsOpen": "Quedan enmiendas por publicar o por decidir: la Secretaría tiene que publicarlas, o la Mesa decidirlas, antes de la votación final.",
       "documentNotPublished": "La Secretaría tiene que publicar el documento antes de debatirlo.",
       "documentWithdrawn": "El documento está retirado: no se debate."
     },
@@ -522,6 +527,11 @@
       "confirmResume": "Levantar la sesión",
       "confirmFinish": "Finalizar la asamblea"
     },
+    "closeBlock": {
+      "missing": "Para finalizar la asamblea falta crear y votar el acta de acuerdos (art. 29.2 del RFAG).",
+      "unvoted": "Para finalizar la asamblea falta votar el acta de acuerdos (art. 29.2 del RFAG).",
+      "link": "Ir al acta"
+    },
     "transitions": {
       "draft_convened": {
         "label": "Convocar",
@@ -627,6 +637,7 @@
       "locationRequired": "Indica el lugar",
       "tooLong": "Como máximo {max} caracteres",
       "endBeforeStart": "El fin no puede ser anterior al inicio",
+      "typeLocked": "No se cambia en sesión ni una vez terminada.",
       "startMoved": "Los plazos del calendario no se recalculan al cambiar el inicio. Revísalos después de guardar.",
       "reviewCalendar": "Ir al calendario",
       "slugChanges": "Cambiar el número o el tipo cambia la dirección de la asamblea. Los enlaces antiguos dejarán de funcionar.",
@@ -853,7 +864,7 @@
       "itemHidden": "Punto sin título público",
       "wholeItem": "Todo el punto ({count} documento) | Todo el punto ({count} documentos)",
       "texts": "Textos de los documentos",
-      "textsHelp": "El texto presentado y, si ya se ha votado, el consolidado.",
+      "textsHelp": "El texto presentado y, si ya se ha votado, el consolidado; de los que no admiten enmiendas, solo el texto en vigor.",
       "amendments": "Enmiendas",
       "amendmentsAll": "Todas",
       "amendmentsAuthors": "De ciertos enmendantes",
@@ -895,7 +906,7 @@
     "deleted": "Documento eliminado correctamente",
     "statusChanged": "Estado actualizado correctamente",
     "accept": "Aceptar",
-    "pending": "Pendiente de revisión por Secretaría.",
+    "pending": "Pendiente de revisión por la Secretaría.",
     "submittedBy": "Presentado por",
     "proponent": "Proponente",
     "titleLabel": "Título",
@@ -989,8 +1000,8 @@
       "noLongerEditable": "Este documento ya no se puede editar",
       "leaveConfirm": "Tienes cambios sin guardar. ¿Quieres salir de todas formas?",
       "submittedTitle": "Presentado y pendiente de publicación",
-      "submittedDescription": "Se presentó el {date}. Secretaría puede revisarlo y publicarlo.",
-      "submittedNoDate": "Secretaría puede revisarlo y publicarlo.",
+      "submittedDescription": "Se presentó el {date}. La Secretaría puede revisarlo y publicarlo.",
+      "submittedNoDate": "La Secretaría puede revisarlo y publicarlo.",
       "inactive": {
         "withdrawn": "Este documento está retirado.",
         "postponed": "Este documento está aplazado."
@@ -1038,10 +1049,10 @@
         "what": "Qué es",
         "text": "El texto",
         "pdf": "El PDF",
-        "send": "Enviar a Secretaría"
+        "send": "Enviar a la Secretaría"
       },
-      "sendHelp": "Cuando el texto esté listo, envíalo a Secretaría. Lo revisará antes de publicarlo y, si hace falta cambiar algo, te pedirá una corrección.",
-      "dueAt": "Fecha límite de Secretaría",
+      "sendHelp": "Cuando el texto esté listo, envíalo a la Secretaría. Lo revisará antes de publicarlo y, si hace falta cambiar algo, te pedirá una corrección.",
+      "dueAt": "Fecha límite de la Secretaría",
       "wordCard": {
         "title": "¿Tienes el documento en Word?",
         "description": "Súbelo y su texto aparecerá aquí. Podrás revisarlo antes de guardarlo.",
@@ -1050,7 +1061,7 @@
       },
       "sendNeedsText": "Primero añade el texto en el paso 2.",
       "sendNeedsPdf": "Primero sube el PDF en el paso 2.",
-      "sendClosed": "El plazo de presentación ha terminado. Solo Secretaría puede presentarlo fuera de plazo, y la asamblea decide si lo trata.",
+      "sendClosed": "El plazo de presentación ha terminado. Solo la Secretaría puede presentarlo fuera de plazo, y la asamblea decide si lo trata.",
       "returningToHome": "Volviendo al inicio",
       "saveAndAddAnother": "Guardar y añadir otro",
       "savedForLater": "Documento guardado"
@@ -1175,9 +1186,9 @@
       "searchMember": "Buscar por siglas o nombre",
       "searchAgendaItem": "Buscar punto del orden del día",
       "noProponent": "Sin proponente",
-      "managerOnly": "Solo Secretaría puede cambiar quién lo presenta.",
+      "managerOnly": "Solo la Secretaría puede cambiar quién lo presenta.",
       "procedure": "Enmiendas y votación",
-      "kindDefaultsHint": "Si admite enmiendas, si se vota y con qué mayoría depende del tipo de documento. Secretaría puede ajustarlo.",
+      "kindDefaultsHint": "Si admite enmiendas, si se vota y con qué mayoría depende del tipo de documento. La Secretaría puede ajustarlo.",
       "applyDefaults": "Usar los valores del tipo",
       "amendable": "Admite enmiendas",
       "fileNotAmendable": "Los documentos en PDF no admiten enmiendas.",
@@ -1211,23 +1222,23 @@
       "more": "Más opciones",
       "agendaItemHelp": "Cámbialo solo si el documento corresponde a otro punto.",
       "dueAt": "Fecha límite interna",
-      "dueAtDescription": "Hasta cuándo tiene quien lo presenta para enviarlo a Secretaría.",
+      "dueAtDescription": "Hasta cuándo tiene quien lo presenta para enviarlo a la Secretaría.",
       "advanced": "Más opciones",
       "invalid": "Revisa los datos del documento"
     },
     "submit": {
-      "button": "Enviar a Secretaría",
-      "title": "Enviar a Secretaría",
-      "description": "Secretaría lo revisará antes de publicarlo. Mientras tanto no podrás editarlo; si hace falta cambiar algo, te pedirá una corrección.",
-      "confirm": "Enviar a Secretaría",
+      "button": "Enviar a la Secretaría",
+      "title": "Enviar a la Secretaría",
+      "description": "La Secretaría lo revisará antes de publicarlo. Mientras tanto no podrás editarlo; si hace falta cambiar algo, te pedirá una corrección.",
+      "confirm": "Enviar a la Secretaría",
       "deadline": "Plazo de presentación",
       "reportDeadline": "Plazo de los informes",
       "reportLate": "Ya ha pasado: llegará fuera de plazo, pero se tratará igual.",
-      "working": "Enviando el documento a Secretaría...",
-      "success": "Enviado a Secretaría",
+      "working": "Enviando el documento a la Secretaría...",
+      "success": "Enviado a la Secretaría",
       "error": "No se ha podido enviar el documento",
-      "resend": "Volver a enviar a Secretaría",
-      "resendDescription": "Secretaría revisará de nuevo el documento corregido. Mientras tanto no podrás editarlo.",
+      "resend": "Volver a enviar a la Secretaría",
+      "resendDescription": "La Secretaría revisará de nuevo el documento corregido. Mientras tanto no podrás editarlo.",
       "confirmAndAddAnother": "Enviar y presentar otro"
     },
     "publish": {
@@ -1275,11 +1286,11 @@
         "referenceNone": "Este tipo de documento no lleva referencia",
         "scheduled": "Publicación prevista en el calendario: {date}",
         "assemblyDraft": "La asamblea aún es un borrador: solo quien la gestiona verá el documento hasta que se convoque",
-        "dueOpen": "Fecha límite de Secretaría: {date}",
-        "duePassed": "La fecha límite de Secretaría era el {date}",
+        "dueOpen": "Fecha límite de la Secretaría: {date}",
+        "duePassed": "La fecha límite de la Secretaría era el {date}",
         "duePassedHint": "Puedes enviarlo igualmente.",
         "metadataWillSave": "Los cambios en los datos del documento se guardarán antes de continuar",
-        "correctionReopen": "Secretaría te ha pedido la corrección: puedes volver a enviarlo."
+        "correctionReopen": "La Secretaría te ha pedido la corrección: puedes volver a enviarlo."
       },
       "confirmAndAddAnother": "Publicar y añadir otro"
     },
@@ -1299,7 +1310,7 @@
       "withdraw": {
         "label": "Retirar",
         "title": "¿Retirar el documento?",
-        "description": "No se tratará en la asamblea. Secretaría puede recuperarlo más adelante para publicarlo.",
+        "description": "No se tratará en la asamblea. La Secretaría puede recuperarlo más adelante para publicarlo.",
         "descriptionPublished": "Deja de estar publicado: no admitirá enmiendas ni se tratará en la asamblea. Conserva su texto, su referencia y sus enmiendas, y se puede volver a publicar.",
         "confirm": "Retirar documento",
         "success": "Documento retirado"
@@ -1314,7 +1325,7 @@
       "restore": {
         "label": "Recuperar",
         "title": "¿Recuperar el documento?",
-        "description": "Vuelve a quedar presentado, pendiente de que Secretaría lo publique.",
+        "description": "Vuelve a quedar presentado, pendiente de que la Secretaría lo publique.",
         "confirm": "Recuperar documento",
         "success": "Documento recuperado"
       },
@@ -1336,35 +1347,35 @@
         "overdue": "Fuera de plazo"
       },
       "presenter": {
-        "expected": "Todavía no tiene texto. Añádelo y envíalo a Secretaría.",
-        "expectedDue": "Secretaría espera este documento antes del {date}.",
-        "expectedOverdue": "Secretaría esperaba este documento antes del {date}. Envíalo cuanto antes.",
-        "preparing": "Borrador: cuando esté listo, envíalo a Secretaría.",
-        "preparingDue": "Borrador: cuando esté listo, envíalo a Secretaría antes del {date}.",
-        "preparingOverdue": "Borrador: Secretaría lo esperaba antes del {date}. Envíalo cuanto antes.",
-        "correction": "Secretaría pide una corrección: {note}",
-        "correctionNoNote": "Secretaría pide una corrección. Corrígelo y vuelve a enviarlo.",
-        "submitted": "Enviado a Secretaría: lo revisará antes de publicarlo.",
-        "expectedFile": "Todavía no se ha subido el PDF. Súbelo y envíalo a Secretaría.",
-        "expectedFileDue": "Secretaría espera el PDF antes del {date}.",
-        "expectedFileOverdue": "Secretaría esperaba el PDF antes del {date}. Súbelo y envíalo cuanto antes."
+        "expected": "Todavía no tiene texto. Añádelo y envíalo a la Secretaría.",
+        "expectedDue": "La Secretaría espera este documento antes del {date}.",
+        "expectedOverdue": "La Secretaría esperaba este documento antes del {date}. Envíalo cuanto antes.",
+        "preparing": "Borrador: cuando esté listo, envíalo a la Secretaría.",
+        "preparingDue": "Borrador: cuando esté listo, envíalo a la Secretaría antes del {date}.",
+        "preparingOverdue": "Borrador: la Secretaría lo esperaba antes del {date}. Envíalo cuanto antes.",
+        "correction": "La Secretaría pide una corrección: {note}",
+        "correctionNoNote": "La Secretaría pide una corrección. Corrígelo y vuelve a enviarlo.",
+        "submitted": "Enviado a la Secretaría: lo revisará antes de publicarlo.",
+        "expectedFile": "Todavía no se ha subido el PDF. Súbelo y envíalo a la Secretaría.",
+        "expectedFileDue": "La Secretaría espera el PDF antes del {date}.",
+        "expectedFileOverdue": "La Secretaría esperaba el PDF antes del {date}. Súbelo y envíalo cuanto antes."
       },
       "manager": {
         "expected": "Todavía no tiene texto.",
         "expectedDue": "Esperando el texto. Fecha límite: {date}.",
         "expectedOverdue": "Esperando el texto. La fecha límite ({date}) ya ha pasado.",
-        "preparing": "En preparación: aún no se ha enviado a Secretaría.",
+        "preparing": "En preparación: aún no se ha enviado a la Secretaría.",
         "preparingDue": "En preparación. Fecha límite: {date}.",
         "preparingOverdue": "En preparación. La fecha límite ({date}) ya ha pasado.",
         "correction": "Le toca a quien lo presenta: corregirlo y volver a enviarlo. Nota: {note}",
         "correctionNoNote": "Le toca a quien lo presenta: corregirlo y volver a enviarlo.",
-        "submitted": "Enviado a Secretaría: falta validarlo y publicarlo, o pedir una corrección.",
+        "submitted": "Enviado a la Secretaría: falta validarlo y publicarlo, o pedir una corrección.",
         "expectedFile": "Todavía no se ha subido el PDF.",
         "expectedFileDue": "Esperando el PDF. Fecha límite: {date}.",
         "expectedFileOverdue": "Esperando el PDF. La fecha límite ({date}) ya ha pasado."
       },
       "other": {
-        "submitted": "Enviado a Secretaría: pendiente de validación."
+        "submitted": "Enviado a la Secretaría: pendiente de validación."
       },
       "all": {
         "published": "Publicado: todas las personas de la asamblea pueden verlo.",
@@ -1379,11 +1390,11 @@
       },
       "banner": {
         "correctionTitle": {
-          "presenter": "Secretaría pide una corrección",
+          "presenter": "La Secretaría pide una corrección",
           "manager": "Se ha pedido una corrección"
         },
         "correctionHint": {
-          "presenter": "Corrígelo y vuelve a enviarlo a Secretaría.",
+          "presenter": "Corrígelo y vuelve a enviarlo a la Secretaría.",
           "manager": "Quien lo presenta lo corregirá y lo volverá a enviar."
         },
         "submittedOn": "Enviado el {date}.",
@@ -1393,8 +1404,8 @@
     "correction": {
       "button": "Pedir corrección",
       "title": "Pedir una corrección",
-      "description": "El documento vuelve a quien lo presenta con tu nota. Cuando lo corrija, lo volverá a enviar a Secretaría.",
-      "descriptionMember": "El documento vuelve a {member} con tu nota. Cuando lo corrija, lo volverá a enviar a Secretaría. | El documento vuelve a {member} con tu nota. Cuando lo corrijan, lo volverán a enviar a Secretaría.",
+      "description": "El documento vuelve a quien lo presenta con tu nota. Cuando lo corrija, lo volverá a enviar a la Secretaría.",
+      "descriptionMember": "El documento vuelve a {member} con tu nota. Cuando lo corrija, lo volverá a enviar a la Secretaría. | El documento vuelve a {member} con tu nota. Cuando lo corrijan, lo volverán a enviar a la Secretaría.",
       "note": "Qué hay que corregir",
       "noteHelp": "Explícalo con claridad: es lo que leerá quien lo presenta.",
       "noteRequired": "Escribe qué hay que corregir.",
@@ -1435,13 +1446,13 @@
       },
       "coLabel": "Otros miembros que lo presentan",
       "coHelp": {
-        "presenter": "Podrán preparar el texto contigo y responder a las enmiendas. Solo el proponente principal o Secretaría pueden cambiar quién es el proponente principal.",
-        "manager": "Prepararán el texto juntos y podrán responder a las enmiendas. Solo el proponente principal o Secretaría pueden cambiar quién es el proponente principal."
+        "presenter": "Podrán preparar el texto contigo y responder a las enmiendas. Solo el proponente principal o la Secretaría pueden cambiar quién es el proponente principal.",
+        "manager": "Prepararán el texto juntos y podrán responder a las enmiendas. Solo el proponente principal o la Secretaría pueden cambiar quién es el proponente principal."
       },
       "coPlaceholder": "Elige los miembros",
       "main": "Proponente principal",
       "mainHelp": "Figura como proponente del documento. Él y los demás miembros que lo presentan pueden aceptar o rechazar las enmiendas, y todos ven quién respondió y cuándo.",
-      "mainLockedHelp": "Solo ese miembro o Secretaría pueden cambiarlo.",
+      "mainLockedHelp": "Solo ese miembro o la Secretaría pueden cambiarlo.",
       "mainRequired": "Elige el proponente principal.",
       "yours": "Tu miembro",
       "sentence": "Presenta {main} con {others}",
@@ -1451,7 +1462,7 @@
       "mainIsYours": "{member} es el proponente principal. Quienes lo presentan contigo también pueden responder a las enmiendas.",
       "mainIsOther": "{member} es el proponente principal. Tú también puedes responder a las enmiendas.",
       "moreLabel": "{count} más: ver quién más lo presenta | {count} más: ver quiénes más lo presentan",
-      "handOver": "Si lo dejas así, {member} será el proponente principal y solo {member} o Secretaría podrán cambiarlo.",
+      "handOver": "Si lo dejas así, {member} será el proponente principal y solo {member} o la Secretaría podrán cambiarlo.",
       "answers": "Proponente principal: {member}.",
       "droppedWithoutLead": "Si no lo presenta nadie, se quita también {members}. | Si no lo presenta nadie, se quitan también {members}."
     },
@@ -1547,24 +1558,24 @@
         "pending_authors": "Esperando a los autores principales"
       },
       "states": {
-        "draft": "Todavía no la has enviado. Cuando la envíes, Secretaría la revisará antes de que los demás puedan verla.",
-        "correction": "Secretaría te pide que la corrijas. Cuando esté lista, vuelve a enviarla.",
-        "correction_sent": "Secretaría la ha devuelto para que la corrijan. Ahora les toca a quienes la presentan: cuando la vuelvan a enviar, Secretaría la revisará de nuevo.",
+        "draft": "Todavía no la has enviado. Cuando la envíes, la Secretaría la revisará antes de que los demás puedan verla.",
+        "correction": "La Secretaría te pide que la corrijas. Cuando esté lista, vuelve a enviarla.",
+        "correction_sent": "La Secretaría la ha devuelto para que la corrijan. Ahora les toca a quienes la presentan: cuando la vuelvan a enviar, la Secretaría la revisará de nuevo.",
         "to_validate": "Revísala: valídala o pide a quienes la presentan que la corrijan.",
-        "pending": "Secretaría la está revisando. Hasta entonces, solo la veis quienes la presentáis, Secretaría y la Mesa.",
+        "pending": "La Secretaría la está revisando. Hasta entonces, solo la veis quienes la presentáis, la Secretaría y la Mesa.",
         "to_publish": "Está validada, pero el resto de la asamblea aún no la ve. Publícala cuando quieras.",
-        "validated": "Secretaría la ha validado. Todos la verán cuando se publique; hasta entonces, la veis quienes la presentáis, la CEA, Secretaría y la Mesa.",
+        "validated": "La Secretaría la ha validado. Todos la verán cuando se publique; hasta entonces, la veis quienes la presentáis, la CEA, la Secretaría y la Mesa.",
         "published": "La puede ver toda la asamblea.",
-        "pending_others": "Secretaría aún no la ha revisado. El resto de la asamblea todavía no la ve.",
-        "validated_others": "Secretaría la ha validado, pero aún no la ha publicado: el resto de la asamblea todavía no la ve.",
-        "pending_authors": "Tienen que aceptarla los autores principales de las enmiendas que sustituiría. Después la revisará Secretaría; hasta entonces solo la ven las partes, Secretaría y la Mesa."
+        "pending_others": "La Secretaría aún no la ha revisado. El resto de la asamblea todavía no la ve.",
+        "validated_others": "La Secretaría la ha validado, pero aún no la ha publicado: el resto de la asamblea todavía no la ve.",
+        "pending_authors": "Tienen que aceptarla los autores principales de las enmiendas que sustituiría. Después la revisará la Secretaría; hasta entonces solo la ven las partes, la Secretaría y la Mesa."
       },
       "awaitingAdmission": "Llegó fuera de plazo: está pendiente de que la asamblea decida tratarla.",
       "lateHint": "Llegó fuera de plazo: aunque la valides, la asamblea tendrá que decidir si la trata.",
-      "noteFromSecretaria": "Nota de Secretaría",
+      "noteFromSecretaria": "Nota de la Secretaría",
       "audience": {
-        "author": "Solo la veis quienes la presentáis, Secretaría y la Mesa.",
-        "authorValidated": "La veis quienes la presentáis, la CEA, Secretaría y la Mesa.",
+        "author": "Solo la veis quienes la presentáis, la Secretaría y la Mesa.",
+        "authorValidated": "La veis quienes la presentáis, la CEA, la Secretaría y la Mesa.",
         "others": "El resto de la asamblea no la ve."
       },
       "actions": {
@@ -1575,7 +1586,7 @@
         "sendCorrection": "Devolver para corregir",
         "publish": "Publicar"
       },
-      "validateOnlyHint": "Si la validas sin publicarla, hasta que la publiques solo la verán quienes la presentan, la CEA, Secretaría y la Mesa.",
+      "validateOnlyHint": "Si la validas sin publicarla, hasta que la publiques solo la verán quienes la presentan, la CEA, la Secretaría y la Mesa.",
       "correctionNote": "Qué tienen que corregir",
       "correctionHelp": "Lo verán quienes la presentan. La enmienda vuelve a ser un borrador hasta que la envíen de nuevo.",
       "correctionPlaceholder": "Por ejemplo: el cambio afecta a otro artículo; indica cuál.",
@@ -1670,7 +1681,7 @@
       "delete": "Eliminar borrador",
       "edit": "Editar",
       "retry": "Reintentar",
-      "submit": "Enviar a Secretaría",
+      "submit": "Enviar a la Secretaría",
       "withdraw": "Retirar",
       "more": "Más"
     },
@@ -1769,8 +1780,8 @@
       "transactional": "Transacciones",
       "sources": "Enmiendas de origen:",
       "transactedIn": "Incluida en:",
-      "submitted": "Enmienda enviada a Secretaría",
-      "submittedLate": "Ha llegado fuera de plazo: Secretaría la revisará y la Mesa decidirá si la admite.",
+      "submitted": "Enmienda enviada a la Secretaría",
+      "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la Mesa decidirá si la admite.",
       "submitFailed": "No se ha podido presentar la enmienda",
       "withdrawConfirm": "¿Retirar esta enmienda? No se debatirá.",
       "withdrawReplacingConfirm": "¿Retirar esta transaccional? Las enmiendas que agrupa ya quedaron sustituidas y no volverán al debate.",
@@ -1844,8 +1855,8 @@
       "answerProposed": "{member} la acepta al presentarla",
       "answerOnProposing": "La acepta al presentarla",
       "blocked": {
-        "publication": "Se podrá responder cuando Secretaría la publique.",
-        "validation": "Se podrá responder cuando Secretaría la valide.",
+        "publication": "Se podrá responder cuando la Secretaría la publique.",
+        "validation": "Se podrá responder cuando la Secretaría la valide.",
         "authors": "Se podrá responder cuando la acepten los autores principales de las enmiendas que agrupa.",
         "admission": "Se podrá responder cuando la asamblea decida tratarla."
       },
@@ -1888,7 +1899,7 @@
       "none": "Nadie tiene que aceptarla.",
       "presentedBy": "La ha presentado {member}",
       "presenterAccepts": "{member}, que presenta el documento, la acepta al presentarla",
-      "presenterLater": "{member}, que presenta el documento, responde cuando Secretaría la valide",
+      "presenterLater": "{member}, que presenta el documento, responde cuando la Secretaría la valide",
       "roles": {
         "proponent": "presenta el documento",
         "mainAuthor": "autor principal de una enmienda que sustituiría",
@@ -1968,7 +1979,7 @@
         "transactional_source_dropped": "Sale una enmienda no admitida",
         "transactional_revision_proposed": "Propuesta de incluir enmiendas",
         "transactional_revision_answered": "Respuesta a una inclusión",
-        "transactional_revision_ready": "Inclusión aceptada: pasa a Secretaría",
+        "transactional_revision_ready": "Inclusión aceptada: pasa a la Secretaría",
         "transactional_revision_applied": "Inclusión aplicada",
         "transactional_revision_rejected": "Inclusión rechazada: sigue como estaba",
         "transactional_revision_cancelled": "Inclusión retirada",
@@ -1983,14 +1994,14 @@
         "other": "Cambio registrado",
         "amendment_validated": "Validada por Secretaría",
         "amendment_published": "Publicada",
-        "amendment_correction_requested": "Secretaría pidió una corrección",
-        "amendment_reclassified": "Secretaría cambió el tipo de enmienda",
-        "amendment_authors_changed": "Secretaría cambió quién la presenta",
-        "amendment_validation_undone": "Validación deshecha por Secretaría"
+        "amendment_correction_requested": "La Secretaría pidió una corrección",
+        "amendment_reclassified": "La Secretaría cambió el tipo de enmienda",
+        "amendment_authors_changed": "La Secretaría cambió quién la presenta",
+        "amendment_validation_undone": "Validación deshecha por la Secretaría"
       },
       "admissionMethods": {
         "mesa": "Por decisión de la Mesa",
-        "secretaria": "Por decisión de Secretaría",
+        "secretaria": "Por decisión de la Secretaría",
         "assent": "Por asentimiento",
         "vote": "Por votación"
       },
@@ -2009,6 +2020,8 @@
       "lapsedBySources": "La transaccional {label} ya sustituyó a las mismas enmiendas",
       "lapsedBySourcesUnknown": "Otra transaccional ya sustituyó a las mismas enmiendas",
       "lapsedByInadmission": "La asamblea no admitió la enmienda fuera de plazo que agrupaba ({codes})",
+      "lapsedByFinalVote": "Decayó al registrarse la votación final del documento sin que la Secretaría la hubiera validado",
+      "restoredByFinalVoteAnnulment": "Se anuló la votación final del documento: vuelve a estar pendiente de validar",
       "sourceDroppedDetail": "No admitida: {source}. La transaccional sigue con las demás",
       "replacedBy": "La sustituye {label}",
       "validatedPublished": "Publicada a la vez: ya la ve toda la asamblea",
@@ -2109,14 +2122,14 @@
       "lateTitle": "Plazo de enmiendas cerrado",
       "lateWarning": "Llegará fuera de plazo: la Mesa decidirá si la admite.",
       "noMember": "Tu cuenta no está vinculada a ningún miembro",
-      "noMemberDescription": "Solo los miembros pueden presentar enmiendas. Contacta con Secretaría si crees que es un error.",
+      "noMemberDescription": "Solo los miembros pueden presentar enmiendas. Contacta con la Secretaría si crees que es un error.",
       "saveDraft": "Guardar borrador",
       "submit": "Enviar",
       "saved": "Borrador guardado",
       "saveFailed": "No se ha podido guardar la enmienda",
       "authorsFailed": "No se ha podido abrir el borrador: no se ha podido leer quién lo presenta",
-      "submitted": "Enmienda enviada a Secretaría",
-      "submittedLate": "Ha llegado fuera de plazo: Secretaría la revisará y la Mesa decidirá si la admite.",
+      "submitted": "Enmienda enviada a la Secretaría",
+      "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la Mesa decidirá si la admite.",
       "submitFailed": "No se ha podido presentar la enmienda",
       "onBehalfOnlyHint": "Tu cuenta no presenta enmiendas propias: elige el miembro en cuyo nombre la registras.",
       "sync": {
@@ -2138,9 +2151,9 @@
         "overwriteConfirm": "¿Sobrescribir la versión guardada con la tuya? Se perderán los cambios de la otra persona."
       },
       "titleCorrection": "Corregir la enmienda",
-      "correctionTitle": "Secretaría te pide que la corrijas",
+      "correctionTitle": "La Secretaría te pide que la corrijas",
       "step": "Paso {n}:",
-      "reviewNotice": "Secretaría la revisará antes de que los demás puedan verla.",
+      "reviewNotice": "La Secretaría la revisará antes de que los demás puedan verla.",
       "submittedDescription": "La revisará antes de que los demás puedan verla. Puedes seguirla en «Mis enmiendas».",
       "lateKeptTitle": "Llegó fuera de plazo",
       "lateKeptWarning": "Aunque la corrijas, la Mesa tendrá que decidir si la admite.",
@@ -2293,8 +2306,8 @@
     },
     "validationUndo": {
       "label": "Validación de la enmienda",
-      "stateValidated": "Validada por Secretaría, sin publicar.",
-      "statePublished": "Validada y publicada por Secretaría.",
+      "stateValidated": "Validada por la Secretaría, sin publicar.",
+      "statePublished": "Validada y publicada por la Secretaría.",
       "undo": "Deshacer la validación",
       "correct": "Devolver para corregir",
       "correctionHelp": "Explica por qué no puede seguir así. Sus autores podrán corregirla y volver a presentarla, o dejarla.",
@@ -2414,7 +2427,7 @@
       "ownAdminRoleWarningTitle": "Vas a dejar de ser Administrador",
       "ownAdminRoleWarning": "Solo tendrás los permisos del rol {role}. Para volver a ser Administrador, tendrá que dártelo otro Administrador.",
       "leadershipRoleOnlyAdmins": "Solo lo puede dar un Administrador",
-      "leadershipLocked": "El rol y los permisos de Secretaría y Presidencia solo los cambia un Administrador.",
+      "leadershipLocked": "El rol y los permisos de la Secretaría y la Presidencia solo los cambia un Administrador.",
       "actions": "Acciones",
       "viewActivity": "Ver actividad",
       "viewActivityFor": "Ver actividad de {user}",
@@ -2492,7 +2505,7 @@
       "yourRole": "Tu rol",
       "ownRoleLosesWarning": "Vas a quitar permisos a tu propio rol. Tú también los perderás y, para recuperarlos, normalmente tendrá que devolvértelos otra persona que gestione roles.",
       "notHeldLocked": "Las filas con candado son permisos que tú no tienes: solo puedes dar o quitar los permisos que tú también tienes.",
-      "leadershipLocked": "Los permisos de Secretaría y Presidencia solo los cambia un Administrador.",
+      "leadershipLocked": "Los permisos de la Secretaría y la Presidencia solo los cambia un Administrador.",
       "pickRole": "Rol",
       "roleUnsaved": "{role} (sin guardar)",
       "permissionsOf": "Permisos de {role}"
@@ -3116,7 +3129,7 @@
       "descriptionMesa": "Lo que otros han decidido sobre tus documentos y enmiendas y lo último de las enmiendas de las asambleas, en los últimos 30 días.",
       "descriptionMesaNoMember": "Lo último de las enmiendas de las asambleas en los últimos 30 días.",
       "emptyDescriptionMesa": "Aquí verás las transaccionales que aceptan todas sus partes, las enmiendas que aceptan incluir en ellas, los rechazos de las partes y las enmiendas que retiran sus autores.",
-      "emptyDescriptionMesaValidated": "Aquí verás las enmiendas que valida Secretaría, las transaccionales que aceptan todas sus partes, las enmiendas que aceptan incluir en ellas, los rechazos de las partes y las enmiendas que retiran sus autores.",
+      "emptyDescriptionMesaValidated": "Aquí verás las enmiendas que valida la Secretaría, las transaccionales que aceptan todas sus partes, las enmiendas que aceptan incluir en ellas, los rechazos de las partes y las enmiendas que retiran sus autores.",
       "emptyDescriptionMesaMember": "También verás lo que se decida sobre tus documentos y enmiendas.",
       "announce": "Tienes {count} aviso nuevo | Tienes {count} avisos nuevos",
       "openMenu": "Abrir menú",
@@ -3318,7 +3331,7 @@
       "loading": "Cargando lo que tienes pendiente",
       "loadFailed": "No se ha podido cargar lo que tienes pendiente",
       "emptyTitle": "No tienes nada pendiente",
-      "emptyDescription": "Si Secretaría te pide un documento o una corrección, lo verás aquí.",
+      "emptyDescription": "Si la Secretaría te pide un documento o una corrección, lo verás aquí.",
       "emptyNoMember": "Para presentar documentos o enmiendas, tu cuenta tiene que estar vinculada a un miembro."
     },
     "readOnly": "Esta cuenta no está vinculada a ningún miembro: puedes consultar las asambleas, sus documentos y sus enmiendas, pero no presentar nada. Si representas a un miembro, entra con la cuenta de Google que usas en la Intranet o escribe a la Secretaría.",
@@ -3351,29 +3364,29 @@
       "amendmentDraft": "Enmienda sin enviar",
       "amendmentSent": "Enmienda enviada",
       "amendmentTo": "Documento: {document}",
-      "note": "Nota de Secretaría:",
+      "note": "Nota de la Secretaría:",
       "due": "Fecha límite: {date}",
       "overdue": "El plazo terminó el {date}. Entrégalo cuanto antes.",
       "actionFor": "{action} «{item}»",
       "tasks": {
         "document_correction": {
-          "text": "Secretaría te ha pedido que lo corrijas. Cuando lo tengas, vuelve a enviárselo.",
+          "text": "La Secretaría te ha pedido que lo corrijas. Cuando lo tengas, vuelve a enviárselo.",
           "action": "Corregir"
         },
         "document_prepare": {
-          "text": "Tienes que prepararlo y enviarlo a Secretaría.",
+          "text": "Tienes que prepararlo y enviarlo a la Secretaría.",
           "action": "Preparar"
         },
         "document_send": {
-          "text": "Está en borrador. Cuando esté listo, envíalo a Secretaría.",
+          "text": "Está en borrador. Cuando esté listo, envíalo a la Secretaría.",
           "action": "Revisar y enviar"
         },
         "amendment_correction": {
-          "text": "Secretaría te ha pedido que la corrijas. Cuando la tengas, vuelve a enviársela.",
+          "text": "La Secretaría te ha pedido que la corrijas. Cuando la tengas, vuelve a enviársela.",
           "action": "Corregir"
         },
         "amendment_draft": {
-          "text": "Está en borrador. Cuando esté lista, envíala a Secretaría.",
+          "text": "Está en borrador. Cuando esté lista, envíala a la Secretaría.",
           "action": "Abrir"
         },
         "proponent_review": {
@@ -3393,17 +3406,17 @@
         }
       },
       "updates": {
-        "document_review": "Secretaría lo está revisando. Si hay que cambiar algo, te lo pedirá aquí.",
+        "document_review": "La Secretaría lo está revisando. Si hay que cambiar algo, te lo pedirá aquí.",
         "document_published": "Publicado. Ya lo puede leer toda la asamblea.",
         "document_withdrawn": "Retirado. No se tratará en la asamblea.",
         "document_postponed": "Aplazado. Se tratará en otra asamblea.",
-        "amendment_review": "Secretaría la está revisando. Si hay que cambiar algo, te lo pedirá aquí.",
-        "amendment_validated": "Validada. Será visible para todos cuando Secretaría la publique.",
+        "amendment_review": "La Secretaría la está revisando. Si hay que cambiar algo, te lo pedirá aquí.",
+        "amendment_validated": "Validada. Será visible para todos cuando la Secretaría la publique.",
         "amendment_published": "Publicada. Se debatirá en la asamblea.",
         "amendment_other": "Estado: {status}.",
-        "amendment_authors": "Espera a que la acepten los autores principales de las enmiendas que sustituiría. Después la revisará Secretaría.",
+        "amendment_authors": "Espera a que la acepten los autores principales de las enmiendas que sustituiría. Después la revisará la Secretaría.",
         "amendment_late": "Fuera de plazo: falta que la asamblea decida tratarla.",
-        "document_closed": "El plazo terminó el {date}. Solo Secretaría puede presentarlo fuera de plazo, y la asamblea decide si lo trata."
+        "document_closed": "El plazo terminó el {date}. Solo la Secretaría puede presentarlo fuera de plazo, y la asamblea decide si lo trata."
       },
       "transactional": "Transaccional {code}",
       "transactionalBy": "Transaccional {code} de {member}",
@@ -3442,13 +3455,13 @@
       "amendment": {
         "validated": "Se ha validado {amendment}: ya se puede debatir.",
         "published": "Se ha publicado {amendment}: ya la puede leer toda la asamblea.",
-        "correction": "Secretaría te pide que corrijas {amendment}. Cuando la tengas, vuelve a enviarla.",
-        "reclassifiedFormal": "Secretaría ha pasado {amendment} a enmienda de forma.",
-        "reclassifiedContent": "Secretaría ha pasado {amendment} a enmienda de contenido.",
-        "authorsChanged": "Secretaría ha cambiado quién presenta {amendment}.",
+        "correction": "La Secretaría te pide que corrijas {amendment}. Cuando la tengas, vuelve a enviarla.",
+        "reclassifiedFormal": "La Secretaría ha pasado {amendment} a enmienda de forma.",
+        "reclassifiedContent": "La Secretaría ha pasado {amendment} a enmienda de contenido.",
+        "authorsChanged": "La Secretaría ha cambiado quién presenta {amendment}.",
         "admitted": "La asamblea ha decidido tratar {amendment}: se debatirá.",
         "inadmissible": "No se ha admitido {amendment}: no se debatirá.",
-        "inadmissibleReview": "Secretaría no ha admitido {amendment}: no se puede corregir ni se debatirá.",
+        "inadmissibleReview": "La Secretaría no ha admitido {amendment}: no se puede corregir ni se debatirá.",
         "approved": "Se ha aprobado {amendment}: su cambio pasa al texto.",
         "incorporated": "Quien presenta el documento aceptó {amendment}: ya está en el texto sin votación.",
         "rejected": "Se ha rechazado {amendment}: el texto queda como estaba.",
@@ -3467,7 +3480,7 @@
         "lapsedBy": "Ha decaído {amendment}: la transaccional {code} ya sustituye a esas enmiendas.",
         "closedBy": "Se ha cerrado {amendment}: la enmienda {code}, que agrupaba, ya se decidió o se retiró, así que no puede seguir adelante.",
         "restoredBy": "Vuelve a estar en curso {amendment}: se ha reabierto la enmienda {code} y todas las que agrupa vuelven a estar abiertas.",
-        "validationUndone": "Secretaría ha deshecho la validación de {amendment}: vuelve a revisarla.",
+        "validationUndone": "La Secretaría ha deshecho la validación de {amendment}: vuelve a revisarla.",
         "arrived": "Ha llegado {amendment} a tu documento.",
         "arrivedAwaiting": "Ha llegado {amendment} a tu documento y espera respuesta."
       },
@@ -3493,20 +3506,20 @@
       },
       "mesa": {
         "ready": "Todas las partes han aceptado {amendment}.",
-        "revisionReady": "Todas las partes han aceptado incluir más enmiendas en {amendment}: falta que Secretaría lo valide.",
+        "revisionReady": "Todas las partes han aceptado incluir más enmiendas en {amendment}: falta que la Secretaría lo valide.",
         "rejected": "Una parte ha rechazado {amendment}: se cierra y siguen las enmiendas originales.",
         "withdrawnByAuthor": "{who} ha retirado {amendment}: ya no se debatirá.",
         "group": {
           "validated": "Se han validado {amendment}: {codes}.",
           "validatedLate": "Se han validado {amendment} que llegaron fuera de plazo: {codes}. Falta que la asamblea decida tratarlas.",
           "ready": "Todas las partes han aceptado {amendment}: {codes}.",
-          "revisionReady": "Todas las partes han aceptado incluir más enmiendas en {amendment}: {codes}. Falta que Secretaría lo valide.",
+          "revisionReady": "Todas las partes han aceptado incluir más enmiendas en {amendment}: {codes}. Falta que la Secretaría lo valide.",
           "withdrawn": "Sus autores han retirado {amendment}: {codes}. Ya no se debatirán."
         }
       },
       "document": {
         "published": "Se ha publicado el documento: ya lo puede leer toda la asamblea.",
-        "correction": "Secretaría te pide que corrijas el documento. Cuando lo tengas, vuelve a enviarlo.",
+        "correction": "La Secretaría te pide que corrijas el documento. Cuando lo tengas, vuelve a enviarlo.",
         "approved": "La asamblea ha aprobado el texto final del documento.",
         "approvedPending": "La asamblea ha aprobado el documento, con pasajes pendientes de conciliar.",
         "rejected": "La asamblea ha rechazado el texto final del documento.",
@@ -3543,7 +3556,7 @@
     "retry": "Reintentar",
     "count": "Ninguna asamblea | {count} asamblea | {count} asambleas",
     "empty": "Aún no hay asambleas",
-    "emptyDescription": "Las asambleas aparecerán aquí cuando Secretaría las convoque.",
+    "emptyDescription": "Las asambleas aparecerán aquí cuando la Secretaría las convoque.",
     "emptyDescriptionManager": "Crea la primera asamblea para empezar a preparar su calendario y su orden del día.",
     "noMatches": "Ninguna asamblea coincide con los filtros",
     "noMatchesDescription": "Prueba con otro tipo o estado, o quita los filtros.",
@@ -3775,10 +3788,10 @@
       "kindPlaceholder": "Elige el tipo",
       "continue": "Continuar",
       "draftCreated": "Borrador guardado",
-      "draftCreatedDescription": "Ahora añade el texto. No se publicará hasta que Secretaría lo valide.",
+      "draftCreatedDescription": "Ahora añade el texto. No se publicará hasta que la Secretaría lo valide.",
       "dueAt": "Fecha límite interna",
       "optional": "Opcional",
-      "dueAtHelp": "Hasta cuándo tiene quien lo presenta para enviarlo a Secretaría.",
+      "dueAtHelp": "Hasta cuándo tiene quien lo presenta para enviarlo a la Secretaría.",
       "dueAtHelpMember": "Hasta cuándo tiene {member} para enviarlo. Lo verá en su página de inicio. | Hasta cuándo tienen {member} para enviarlo. Lo verán en su página de inicio.",
       "advanced": "Más opciones",
       "formatCards": {
@@ -3803,7 +3816,7 @@
         "label": "Pasos para presentar un documento",
         "what": "Qué es",
         "text": "El texto",
-        "send": "Enviar a Secretaría",
+        "send": "Enviar a la Secretaría",
         "position": "Paso {step} de {total}:"
       },
       "searchKind": "Buscar tipo de documento",
@@ -3832,7 +3845,7 @@
     },
     "container": {
       "question": "¿Los miembros presentan documentos aquí?",
-      "noDescription": "Solo Secretaría añade documentos, uno o varios, directamente en el punto. No se crean subpuntos.",
+      "noDescription": "Solo la Secretaría añade documentos, uno o varios, directamente en el punto. No se crean subpuntos.",
       "yesDescription": "Cada documento que se añada será un subpunto propio, con su título. Los miembros presentan hasta que cierre el plazo de documentos.",
       "kinds": "Qué tipos pueden presentar",
       "kindsHelp": "Si no eliges ninguno, pueden presentar cualquier tipo.",
@@ -3848,7 +3861,7 @@
       "title": "Añadir varios documentos",
       "intro": "Escribe un documento en cada línea. Se crean todos a la vez, como borradores.",
       "containerHint": "Cada uno tendrá su propio subpunto dentro de este punto.",
-      "dueAtHelp": "La misma para todos: hasta cuándo tiene quien presenta cada uno para enviarlo a Secretaría.",
+      "dueAtHelp": "La misma para todos: hasta cuándo tiene quien presenta cada uno para enviarlo a la Secretaría.",
       "pastWarning": "Esa fecha ya ha pasado: el documento aparecerá como fuera de plazo en cuanto lo crees. | Esa fecha ya ha pasado: los documentos aparecerán como fuera de plazo en cuanto los crees.",
       "row": "Documento {n}",
       "removeRow": "Quitar",
@@ -4099,7 +4112,7 @@
       "signedDocumentAt": "Firmado digitalmente el {date}",
       "pdfFrame": "PDF de «{title}»",
       "unpublished": "Documento sin publicar",
-      "unpublishedDescription": "Se podrán presentar enmiendas cuando Secretaría lo publique.",
+      "unpublishedDescription": "Se podrán presentar enmiendas cuando la Secretaría lo publique.",
       "empty": "El documento todavía no tiene texto",
       "filePending": "Este documento se entregará en PDF y no admite enmiendas en la plataforma. Aún no se ha subido el PDF."
     },
@@ -4143,7 +4156,13 @@
       "reasonHelp": "Qué se corrige y por qué. Lo ve todo el mundo junto a la corrección.",
       "reasonRequired": "Escribe el motivo de la corrección.",
       "noChange": "Todavía no has cambiado nada del texto.",
-      "unapplied": "Incorpora también {codes}, aprobadas sin poder aplicarse: la corrección que se aplique deja el texto definitivo.",
+      "noChangeUnapplied": "Todavía no has cambiado nada del texto. Si no necesita ningún cambio para incorporar {codes}, marca la casilla de arriba.",
+      "unapplied": "Falta incorporar {codes}, aprobada sin poder aplicarse. Junto al motivo, indica si esta corrección la incorpora: solo así el texto queda definitivo. | Falta incorporar {codes}, aprobadas sin poder aplicarse. Junto al motivo, indica si esta corrección las incorpora: solo así el texto queda definitivo.",
+      "incorporates": "Esta corrección incorpora {codes}",
+      "incorporatesFinal": "El texto quedará definitivo: incorpora {codes}.",
+      "incorporatesPending": "El texto seguirá pendiente de incorporar {codes}.",
+      "incorporatesEntry": "Incorpora {codes}",
+      "notIncorporatesEntry": "No incorpora {codes}",
       "apply": "Guardar la corrección",
       "send": "Enviar a la Secretaría",
       "applyShort": "Guardar…",
@@ -4215,7 +4234,7 @@
       "annotatedHint": "Un PDF con las enmiendas aprobadas marcadas en el texto y un anexo con todas."
     },
     "corrections": {
-      "title": "Secretaría te pide que corrijas una enmienda | Secretaría te pide que corrijas {count} enmiendas",
+      "title": "La Secretaría te pide que corrijas una enmienda | La Secretaría te pide que corrijas {count} enmiendas",
       "description": "Lee su nota, corrígela y vuelve a enviarla. | Lee sus notas, corrígelas y vuelve a enviarlas.",
       "action": "Ver qué corregir"
     },
@@ -4375,11 +4394,11 @@
       "clusterHint": "No pueden aprobarse todas tal cual: transaccionadlas, retirad alguna o votad una de ellas.",
       "transactCluster": "Transaccionar estas {count}",
       "validationTitle": "Aún sin validar ({count})",
-      "validationHint": "Secretaría tiene que validarlas antes de que la Mesa pueda debatirlas. Mientras tanto, solo las ven sus autores, Secretaría y la Mesa.",
-      "validationHintCanValidate": "Secretaría aún no las ha validado, así que no se pueden debatir. Valídalas aquí para que pasen a la lista y todos puedan verlas, o ábrelas en Validación si hay que devolverlas a sus autores.",
+      "validationHint": "La Secretaría tiene que validarlas antes de que la Mesa pueda debatirlas. Mientras tanto, solo las ven sus autores, la Secretaría y la Mesa.",
+      "validationHintCanValidate": "La Secretaría aún no las ha validado, así que no se pueden debatir. Valídalas aquí para que pasen a la lista y todos puedan verlas, o ábrelas en Validación si hay que devolverlas a sus autores.",
       "validateAll": "Validar y publicar todas ({count})",
       "loading": "Cargando las enmiendas",
-      "validationToValidate": "1 espera a Secretaría | {count} esperan a Secretaría",
+      "validationToValidate": "1 espera a la Secretaría | {count} esperan a la Secretaría",
       "validationInCorrection": "1 en corrección por sus autores | {count} en corrección por sus autores",
       "openValidation": "Revisar en Validación",
       "openValidationNewTab": "Revisar en Validación (se abre en una pestaña nueva)",
@@ -4411,15 +4430,15 @@
       "hide": "Ocultar cambios",
       "awaitingBadge": "Sin validar",
       "correctionBadge": "En corrección",
-      "awaiting": "Secretaría aún no la ha validado. Hasta entonces no se puede debatir.",
+      "awaiting": "La Secretaría aún no la ha validado. Hasta entonces no se puede debatir.",
       "awaitingCanValidate": "Aún no está validada. Revísala y valídala para poder debatirla.",
-      "correctionRequested": "Secretaría ha pedido a sus autores que la corrijan. Volverá aquí cuando la envíen de nuevo.",
+      "correctionRequested": "La Secretaría ha pedido a sus autores que la corrijan. Volverá aquí cuando la envíen de nuevo.",
       "correctionNote": "Nota:",
       "notPublic": "Aún no es pública",
-      "notPublicHint": "Solo la ven sus autores, Secretaría y la Mesa.",
-      "publishFirst": "Secretaría tiene que hacerla pública antes de decidirla.",
+      "notPublicHint": "Solo la ven sus autores, la Secretaría y la Mesa.",
+      "publishFirst": "La Secretaría tiene que hacerla pública antes de decidirla.",
       "authorsBadge": "Espera a los autores",
-      "awaitingAuthors": "Transaccional propuesta por un miembro: primero tienen que aceptarla los autores principales de {codes} y después la valida Secretaría. Hasta entonces no se puede debatir.",
+      "awaitingAuthors": "Transaccional propuesta por un miembro: primero tienen que aceptarla los autores principales de {codes} y después la valida la Secretaría. Hasta entonces no se puede debatir.",
       "incorporated": "Está en el texto sin votación: quien presenta el documento la aceptó. Si cambia su respuesta, vuelve a quedar pendiente.",
       "replacedBy": "La sustituye {codes}",
       "replaces": "Sustituye a {codes}"
@@ -4786,7 +4805,7 @@
       "undecided": "Queda 1 enmienda por decidir | Quedan {count} enmiendas por decidir",
       "amendmentsLoading": "Cargando las enmiendas del documento…",
       "pendingWordings": "Falta que la Mesa fije la redacción de 1 pasaje donde chocan enmiendas aprobadas. | Falta que la Mesa fije la redacción de {count} pasajes donde chocan enmiendas aprobadas.",
-      "awaitingValidation": "1 enmienda está pendiente de validar por Secretaría: tiene que validarla o devolverla a sus autores antes de la votación final. | {count} enmiendas están pendientes de validar por Secretaría: tiene que validarlas o devolverlas a sus autores antes de la votación final.",
+      "unpublished": "1 enmienda validada sigue sin publicar: la Secretaría tiene que publicarla antes de la votación final. | {count} enmiendas validadas siguen sin publicar: la Secretaría tiene que publicarlas antes de la votación final.",
       "awaitingProponent": "1 transaccional espera la aprobación de quien presenta el documento. | {count} transaccionales esperan la aprobación de quien presenta el documento.",
       "proponentRejected": "1 transaccional rechazada por quien presenta el documento sigue presentada: quien la propuso o la Mesa tiene que retirarla. | {count} transaccionales rechazadas por quien presenta el documento siguen presentadas: quien las propuso o la Mesa tiene que retirarlas.",
       "late": "1 enmienda fuera de plazo espera a que la asamblea decida si la trata. | {count} enmiendas fuera de plazo esperan a que la asamblea decida si las trata.",
@@ -4797,6 +4816,9 @@
       "title": "Votación final del texto",
       "open": "Votación final del texto",
       "undecided": "Queda 1 enmienda por decidir | Quedan {count} enmiendas por decidir",
+      "unpublished": "1 enmienda validada sin publicar: la Secretaría tiene que publicarla | {count} enmiendas validadas sin publicar: la Secretaría tiene que publicarlas",
+      "lapsing": "1 enmienda sin validar decaerá al registrar la votación final | {count} enmiendas sin validar decaerán al registrar la votación final",
+      "lapsingNote": "Decaerá 1 enmienda sin validar: {codes}. | Decaerán {count} enmiendas sin validar: {codes}.",
       "conflictsTitle": "Las enmiendas aprobadas no se pueden aplicar juntas",
       "conflictsHint": "Se puede votar igualmente: si se aprueba, el texto queda pendiente de conciliar sin ellas, y la Mesa o la Secretaría las incorporan después con una corrección de forma.",
       "leavePending": "Votar dejando el pasaje pendiente de conciliar | Votar dejando los {count} pasajes pendientes de conciliar",
@@ -4866,9 +4888,9 @@
     },
     "debateConfirm": {
       "title": "{code} aún no es pública",
-      "description": "Solo la ven sus autores, Secretaría y la Mesa. Si la pones en debate, aparecerá en la proyección y la verá toda la sala.",
+      "description": "Solo la ven sus autores, la Secretaría y la Mesa. Si la pones en debate, aparecerá en la proyección y la verá toda la sala.",
       "publishAndDebate": "Hacer pública y poner en debate",
-      "needsPublish": "{code} aún no es pública: Secretaría tiene que hacerla pública antes de debatirla.",
+      "needsPublish": "{code} aún no es pública: la Secretaría tiene que hacerla pública antes de debatirla.",
       "otherDocumentTitle": "¿Pasar el debate a {code}?",
       "otherDocument": "La sala está debatiendo otro documento: la proyección y los asistentes pasarán a este.",
       "moveDebate": "Pasar el debate aquí"
@@ -4919,7 +4941,7 @@
         "acceptances": "Falta la respuesta de 1 autor principal. Si todos la aceptan, sustituirá a {codes}; si alguno la rechaza, se cierra. | Faltan las respuestas de {count} autores principales. Si todos la aceptan, sustituirá a {codes}; si alguno la rechaza, se cierra.",
         "sources_admission": "Agrupa {codes}, presentada fuera de plazo: decide primero si se admite. Si no se admite, sale de la transaccional, que sigue con las demás o decae si no le queda ninguna.",
         "late": "Se presentó fuera de plazo. La asamblea tiene que decidir si la trata antes de debatirla.",
-        "awaiting_validation": "Secretaría aún no la ha validado: todavía no se puede debatir.",
+        "awaiting_validation": "La Secretaría aún no la ha validado: todavía no se puede debatir.",
         "correction_requested": "Está con sus autores para que la corrijan.",
         "approved": "Aprobada.",
         "rejected": "Rechazada.",
@@ -4929,7 +4951,7 @@
         "inadmissible": "Inadmitida: no se debate.",
         "draft": "Es un borrador: aún no se ha presentado.",
         "turned_down": "{members} la rechazó como autor principal: la transaccional se cierra y siguen las enmiendas originales.",
-        "awaiting_authors": "Espera a que la acepten los autores principales de las enmiendas que sustituiría; después la validará Secretaría.",
+        "awaiting_authors": "Espera a que la acepten los autores principales de las enmiendas que sustituiría; después la validará la Secretaría.",
         "incorporated": "Ya está en el texto sin votación: quien presenta el documento la aceptó. Si cambia su respuesta antes de la votación final, vuelve a quedar pendiente.",
         "superseded": "Ya no puede seguir adelante: otra transaccional se adelantó o ya se decidió sobre {codes}. Retírala para cerrarla.",
         "closed": "Se cerró automáticamente: {codes} ya se decidió o se retiró, así que esta transaccional no podía seguir adelante.",
@@ -4956,7 +4978,7 @@
       "undebateItem": "Quitar el punto del debate"
     },
     "stage": {
-      "awaiting_validation": "Espera a Secretaría",
+      "awaiting_validation": "Espera a la Secretaría",
       "correction_requested": "En corrección",
       "late": "Fuera de plazo",
       "acceptances": "Faltan aceptaciones",
@@ -5060,8 +5082,8 @@
       "bySecretaria": "La Secretaría, en nombre de {member}:",
       "byPresidencia": "La Presidencia, en nombre de {member}:",
       "auto": "Respuesta automática, por ser de forma:",
-      "waitsPublication": "Espera a que Secretaría la publique",
-      "waitsPublicationFor": "Respuesta de {member}: se podrá dar cuando Secretaría la publique."
+      "waitsPublication": "Espera a que la Secretaría la publique",
+      "waitsPublicationFor": "Respuesta de {member}: se podrá dar cuando la Secretaría la publique."
     },
     "headcount": {
       "title": "Recuentos y quórum",
@@ -5304,6 +5326,7 @@
         "empty": "Anota los votos de cada candidatura.",
         "ballots": "Alguna candidatura tiene más votos que papeletas con voto, o los votos superan lo que esas papeletas pueden marcar."
       },
+      "assentText": "Por asentimiento no hay recuento: la sede queda elegida.",
       "runoffReady": {
         "title": "Primera vuelta registrada: segunda vuelta preparada",
         "description": "{first}. Anota los votos de la segunda vuelta ({rule}) o cierra si la Mesa no la celebra ahora."
@@ -6045,7 +6068,6 @@
       "annul": "Anular",
       "annulTitle": "Anular la votación final",
       "annulHint": "La votación queda en el historial, pero el documento vuelve a estar pendiente de votación final y pierde su texto consolidado, con sus correcciones de forma si las tenía.",
-      "undecidedLeft": "Queda {count} enmienda por decidir antes de la votación final. | Quedan {count} enmiendas por decidir antes de la votación final.",
       "finalBlocked": "Todavía no se puede anotar la votación final",
       "finalFromConsole": "La Mesa lo resuelve desde la consola de la sesión."
     },
@@ -6825,7 +6847,7 @@
       "adds": "Añade: {list}",
       "addsNone": "ninguna enmienda que puedas ver",
       "awaitsParties": "Falta que respondan: {members}. Si alguna parte la rechaza, la transaccional sigue como estaba.",
-      "awaitsValidation": "Todas las partes la han aceptado: falta que Secretaría la valide.",
+      "awaitsValidation": "Todas las partes la han aceptado: falta que la Secretaría la valide.",
       "newText": "Texto de la nueva versión",
       "decision": {
         "pending": "Sin responder",
@@ -6856,7 +6878,7 @@
         "send": "Proponer la inclusión"
       },
       "title": "Proponer una transaccional",
-      "intro": "Une varias enmiendas en un texto de acuerdo. Si la aceptan los autores principales de esas enmiendas y Secretaría la valida, las sustituye.",
+      "intro": "Une varias enmiendas en un texto de acuerdo. Si la aceptan los autores principales de esas enmiendas y la Secretaría la valida, las sustituye.",
       "close": "Cerrar sin enviar",
       "steps": {
         "sources": "Qué enmiendas combinas",
@@ -6872,7 +6894,7 @@
       "lateSource": "Fuera de plazo, pendiente de admisión: entra solo si la asamblea la admite",
       "noSourcesChosen": "Elige al menos una enmienda.",
       "noCandidates": "No hay enmiendas que combinar",
-      "noCandidatesHint": "Cuando Secretaría publique enmiendas que aún no se hayan decidido, podrás combinarlas aquí.",
+      "noCandidatesHint": "Cuando la Secretaría publique enmiendas que aún no se hayan decidido, podrás combinarlas aquí.",
       "blockedTitle": "Algunas enmiendas ya no se pueden combinar",
       "widenBefore": "Incluir el párrafo anterior",
       "ownMissing": "Solo pueden presentar una transaccional quienes presentaron alguna de las enmiendas que combina y quienes presentan el documento: incluye una de tus enmiendas.",
@@ -6903,10 +6925,10 @@
       "authorsHint": "Por defecto, quienes presentaron las enmiendas que combina.",
       "authorsPlaceholder": "Elige quién la presenta",
       "next": {
-        "member": "Primero tienen que aceptarla {members}, como autores principales de las enmiendas que combina; si alguno la rechaza, se cierra. Después la revisará Secretaría y, cuando la valide, se publicará y sustituirá a esas enmiendas.",
+        "member": "Primero tienen que aceptarla {members}, como autores principales de las enmiendas que combina; si alguno la rechaza, se cierra. Después la revisará la Secretaría y, cuando la valide, se publicará y sustituirá a esas enmiendas.",
         "mesa": "Se publicará al momento y sustituirá a las enmiendas que combina en cuanto sus autores principales la acepten.",
-        "memberGeneric": "Primero tienen que aceptarla los autores principales de las enmiendas que combina; si alguno la rechaza, se cierra. Después la revisará Secretaría y, cuando la valide, se publicará y sustituirá a esas enmiendas.",
-        "self": "Eres autor principal de todas las enmiendas que combina, así que pasa directamente a Secretaría. Cuando la valide, se publicará y sustituirá a esas enmiendas."
+        "memberGeneric": "Primero tienen que aceptarla los autores principales de las enmiendas que combina; si alguno la rechaza, se cierra. Después la revisará la Secretaría y, cuando la valide, se publicará y sustituirá a esas enmiendas.",
+        "self": "Eres autor principal de todas las enmiendas que combina, así que pasa directamente a la Secretaría. Cuando la valide, se publicará y sustituirá a esas enmiendas."
       },
       "send": "Enviar la transaccional",
       "sendFailed": "No se ha podido enviar la transaccional",
@@ -6928,14 +6950,14 @@
       "mainAuthorHint": "Si se propone una transaccional sobre esta, solo responde el autor principal."
     },
     "nextSteps": {
-      "secretaria": "Secretaría la revisa y la publica para toda la asamblea.",
+      "secretaria": "La Secretaría la revisa y la publica para toda la asamblea.",
       "authors": "La aceptan o la rechazan los autores principales que faltan: {members}. Si alguno la rechaza, se cierra y siguen las enmiendas originales.",
       "replaces": "Sustituye a {list}.",
       "answer": {
         "incorporate": "Después responde quien presenta el documento: si la acepta, se incorpora sin votación; si no, la vota la asamblea.",
         "vote": "Después responde quien presenta el documento y la vota la asamblea.",
         "proposed": {
-          "incorporate": "Como presentas el documento, al presentarla ya la aceptas: cuando Secretaría la valide, se incorpora sin votación.",
+          "incorporate": "Como presentas el documento, al presentarla ya la aceptas: cuando la Secretaría la valide, se incorpora sin votación.",
           "vote": "Como presentas el documento, al presentarla ya la aceptas. Después la vota la asamblea."
         }
       }
@@ -6946,8 +6968,8 @@
         "proponentUnknown": "Espera la aprobación de quien presenta el documento",
         "yourApproval": "Te toca aprobarla",
         "proponent_rejected": "{member} no la ha aprobado",
-        "validation": "Espera la revisión de Secretaría",
-        "publication": "Espera a que Secretaría la publique",
+        "validation": "Espera la revisión de la Secretaría",
+        "publication": "Espera a que la Secretaría la publique",
         "rejected": "Rechazada por {members}",
         "parties": "Falta que la acepten: {members}",
         "yourAcceptance": "Te toca aceptarla",
@@ -6960,10 +6982,10 @@
         "accepted": "Aceptada por los autores principales"
       },
       "long": {
-        "proponent": "{member} presenta el documento y tiene que aprobarla. Después la revisará Secretaría y, antes de votarla, tendrán que aceptarla quienes presentaron las enmiendas que combina.",
-        "proponentUnknown": "Quien presenta el documento tiene que aprobarla. Después la revisará Secretaría y, antes de votarla, tendrán que aceptarla quienes presentaron las enmiendas que combina.",
-        "yourApproval": "Presentas el documento: apruébala o recházala en la lista de partes. Si la apruebas, pasará a Secretaría.",
-        "proponent_rejected": "{member}, que presenta el documento, no la ha aprobado, así que no pasa a Secretaría.",
+        "proponent": "{member} presenta el documento y tiene que aprobarla. Después la revisará la Secretaría y, antes de votarla, tendrán que aceptarla quienes presentaron las enmiendas que combina.",
+        "proponentUnknown": "Quien presenta el documento tiene que aprobarla. Después la revisará la Secretaría y, antes de votarla, tendrán que aceptarla quienes presentaron las enmiendas que combina.",
+        "yourApproval": "Presentas el documento: apruébala o recházala en la lista de partes. Si la apruebas, pasará a la Secretaría.",
+        "proponent_rejected": "{member}, que presenta el documento, no la ha aprobado, así que no pasa a la Secretaría.",
         "rejected": "Rechazada por {members}: se cierra y las enmiendas originales siguen adelante.",
         "parties": "Antes de votarla tienen que aceptarla todas las partes. Falta: {members}.",
         "yourAcceptance": "Antes de votarla tienen que aceptarla todas las partes, también tú: responde en la lista de partes. Falta: {members}.",
@@ -6975,13 +6997,13 @@
         "replaced": "Ya ha sustituido a las enmiendas que combina. Ahora sigue como cualquier otra enmienda.",
         "accepted": "La han aceptado los autores principales y sustituye a las enmiendas que combina. Ahora sigue como cualquier otra enmienda."
       },
-      "afterSecretaria": "Cuando Secretaría la valide, se publicará y sustituirá a {list}.",
+      "afterSecretaria": "Cuando la Secretaría la valide, se publicará y sustituirá a {list}.",
       "alreadyReplaced": "Ya ha sustituido a {list}."
     },
     "answer": {
       "open": "Abrir la transaccional {label}",
       "question": "¿Aceptas la transaccional {label}?",
-      "hint": "Si la rechazas, se cierra y esta enmienda sigue adelante. Si la aceptas, sustituirá a esta enmienda cuando la acepten todos los autores principales y Secretaría la valide y la publique.",
+      "hint": "Si la rechazas, se cierra y esta enmienda sigue adelante. Si la aceptas, sustituirá a esta enmienda cuando la acepten todos los autores principales y la Secretaría la valide y la publique.",
       "state": {
         "pending": "{member} todavía no ha respondido",
         "accepted": "{member} la ha aceptado",
@@ -7145,7 +7167,7 @@
     },
     "empty": {
       "title": "No hay enmiendas que responder",
-      "description": "Aparecerán aquí cuando Secretaría valide y publique enmiendas a este documento. Si lo presenta un cargo de la CEA, en cuanto las valide.",
+      "description": "Aparecerán aquí cuando la Secretaría valide y publique enmiendas a este documento. Si lo presenta un cargo de la CEA, en cuanto las valide.",
       "waitingDescription": "Todavía no hay enmiendas que puedas responder. Estas están en camino:",
       "allDecided": "Todas las enmiendas de este documento ya están decididas."
     },
@@ -7159,7 +7181,7 @@
     },
     "unpublished": {
       "title": "El documento aún no está publicado",
-      "description": "Cuando Secretaría lo publique, se podrán presentar enmiendas y aquí podrás responderlas."
+      "description": "Cuando la Secretaría lo publique, se podrán presentar enmiendas y aquí podrás responderlas."
     },
     "file": {
       "title": "Este documento es un PDF",
@@ -7180,18 +7202,18 @@
       "authors": "{label}: todavía no se puede responder",
       "authorsDescription": "Es una transaccional que los autores principales de las enmiendas que sustituye todavía no han aceptado. Podrás responderla cuando lo hagan.",
       "validation": "{label}: todavía no se puede responder",
-      "validationDescription": "Secretaría todavía no la ha validado. Podrás responderla cuando lo haga.",
+      "validationDescription": "La Secretaría todavía no la ha validado. Podrás responderla cuando lo haga.",
       "admission": "{label}: todavía no se puede responder",
       "admissionDescription": "Llegó fuera de plazo y la asamblea todavía no ha decidido si la trata. Podrás responderla cuando lo decida.",
       "publication": "{label}: todavía no se puede responder",
-      "publicationDescription": "Secretaría todavía no la ha publicado. Podrás responderla cuando la publique.",
+      "publicationDescription": "La Secretaría todavía no la ha publicado. Podrás responderla cuando la publique.",
       "voted": "{label}: no se ha guardado la respuesta",
       "votedDescription": "El documento se ha votado mientras tanto, así que las respuestas ya no se pueden cambiar."
     },
     "waiting": {
       "authors": "{count} transaccional espera a que la acepten los autores principales de las enmiendas que sustituye. | {count} transaccionales esperan a que las acepten los autores principales de las enmiendas que sustituyen.",
-      "publication": "{count} enmienda validada espera a que Secretaría la publique para poder responderla. | {count} enmiendas validadas esperan a que Secretaría las publique para poder responderlas.",
-      "validation": "{count} enmienda espera a que Secretaría la valide. | {count} enmiendas esperan a que Secretaría las valide."
+      "publication": "{count} enmienda validada espera a que la Secretaría la publique para poder responderla. | {count} enmiendas validadas esperan a que la Secretaría las publique para poder responderlas.",
+      "validation": "{count} enmienda espera a que la Secretaría la valide. | {count} enmiendas esperan a que la Secretaría las valide."
     },
     "goneTransacted": "{label} ya no está pendiente: la ha sustituido una transaccional, que se responde en su lugar.",
     "mainAuthor": "principal",
@@ -7566,8 +7588,8 @@
       "document_file_uploaded": "PDF del documento subido",
       "document_image_uploaded": "Imagen subida al texto del documento",
       "document_images_imported": "Imágenes importadas desde Word al texto del documento",
-      "document_submitted": "Documento enviado a Secretaría",
-      "document_correction_requested": "Secretaría pidió corregir el documento",
+      "document_submitted": "Documento enviado a la Secretaría",
+      "document_correction_requested": "La Secretaría pidió corregir el documento",
       "document_published": "Documento publicado",
       "document_positions_published": "Respuestas del proponente publicadas",
       "document_positions_unpublished": "Respuestas del proponente reservadas de nuevo",
@@ -7597,7 +7619,7 @@
       "amendment_correction_requested": "@:amendment.history.events.amendment_correction_requested",
       "amendment_reclassified": "@:amendment.history.events.amendment_reclassified",
       "amendment_authors_changed": "@:amendment.history.events.amendment_authors_changed",
-      "amendment_validated": "Enmienda validada por Secretaría",
+      "amendment_validated": "Enmienda validada por la Secretaría",
       "amendment_published": "Enmienda publicada",
       "amendment_admitted": "Enmienda admitida",
       "amendment_inadmissible": "Enmienda inadmitida",
@@ -7716,7 +7738,7 @@
         "update": "Avisos por correo cambiados",
         "test": "Correo de prueba enviado"
       },
-      "amendment_validation_undone": "Validación de una enmienda deshecha por Secretaría",
+      "amendment_validation_undone": "Validación de una enmienda deshecha por la Secretaría",
       "vote_voided": "Votación de un punto anulada",
       "vote_unanimity_changed": "Unanimidad de una votación cambiada",
       "document_signing_prepared": "Acta preparada para firmar",

@@ -298,7 +298,24 @@ function agreementsRecord(
     title: "Acta de acuerdos",
     reference: null,
     kind: "minutes",
+    amendable: false,
     generated: "agreements_record",
+    amendments: [],
+    ...overrides,
+  });
+}
+
+/** An acta de sesión in «2. Ruegos y preguntas.», which admits no amendments. */
+function sessionMinutes(
+  overrides: Partial<PackageDocument> = {},
+): PackageDocument {
+  return document({
+    id: "min",
+    agendaItemId: "item-2",
+    title: "Acta de la 79.ª AGO",
+    reference: null,
+    kind: "minutes",
+    amendable: false,
     amendments: [],
     ...overrides,
   });
@@ -523,6 +540,83 @@ describe("planDrive", () => {
         entry: "document:rec:base:docx",
       },
     ]);
+  });
+
+  it("copies any text that admits no amendments as one file per format, decided by its flag", () => {
+    const texts = (plan: DrivePlan) =>
+      plan.files
+        .filter((file) => file.entry.documentId === "min")
+        .map(({ slot, name, entry }) => ({ slot, name, entry: entry.slot }));
+    const plan = (minutes: PackageDocument) =>
+      drivePlan(source({ documents: [document(), minutes] }));
+
+    // Presented: the text as presented.
+    expect(texts(plan(sessionMinutes()))).toEqual([
+      {
+        slot: "document:min:base:pdf",
+        name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+        entry: "document:min:base:pdf",
+      },
+      {
+        slot: "document:min:base:docx",
+        name: "80AGO_Acta_de_la_79.ª_AGO.docx",
+        entry: "document:min:base:docx",
+      },
+    ]);
+    // Approved: the approved text under the same slots and names.
+    const approved = { consolidatedVersionId: "v-cons", finalVote: APPROVED };
+    expect(texts(plan(sessionMinutes(approved)))).toEqual([
+      {
+        slot: "document:min:base:pdf",
+        name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+        entry: "document:min:consolidated:pdf",
+      },
+      {
+        slot: "document:min:base:docx",
+        name: "80AGO_Acta_de_la_79.ª_AGO.docx",
+        entry: "document:min:consolidated:docx",
+      },
+    ]);
+    // By the flag, not the kind: the same acta admitting amendments keeps
+    // its «[CONSOLIDADO]».
+    expect(
+      texts(plan(sessionMinutes({ ...approved, amendable: true }))).map(
+        (file) => file.name,
+      ),
+    ).toEqual([
+      "80AGO_Acta_de_la_79.ª_AGO.pdf",
+      "80AGO_Acta_de_la_79.ª_AGO.docx",
+      "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.pdf",
+      "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.docx",
+    ]);
+  });
+
+  it("names every file as the ZIP of «Descargar documentación» does", () => {
+    const input = source({
+      documents: [
+        document({
+          consolidatedVersionId: "v-cons",
+          finalVote: APPROVED,
+          amendments: [
+            amendment(),
+            amendment({ id: "am2", number: 2, code: "UGR2", kind: "formal" }),
+          ],
+        }),
+        sessionMinutes({
+          consolidatedVersionId: "v-cons",
+          finalVote: APPROVED,
+        }),
+      ],
+    });
+    const packagePlan = planPackage(
+      input,
+      { locale: "en", editable: true, justified: true },
+      createTranslator("en"),
+    );
+    // The ZIP in any language; the copy in Drive from the Spanish package.
+    expect(
+      packagePlan.entries.map((entry) => entry.path.split("/").pop()),
+    ).toEqual(drivePlan(input).files.map((file) => file.name));
   });
 });
 
@@ -1045,6 +1139,96 @@ describe("syncDrive", () => {
     const moved = api.files.get(old.id)!;
     expect(moved.trashed).toBe(false);
     expect(api.files.get(moved.parents[0]!)!.name).toBe(RETIRED_FOLDER_NAME);
+  });
+
+  it("turns a text that admits no amendments into one file per format, retiring the «[CONSOLIDADO]» copied before", async () => {
+    const { api, run } = setup();
+    const ofSlot = (slot: string) =>
+      [...api.files.values()].filter(
+        (file) => !file.trashed && file.appProperties[PROPERTY_SLOT] === slot,
+      );
+    const minutesOperations = (operations: { slot: string }[]) =>
+      operations.filter((operation) =>
+        operation.slot.startsWith("document:min:"),
+      );
+    const approved = (overrides: Partial<PackageDocument> = {}) =>
+      drivePlan(
+        source({
+          documents: [
+            document(),
+            sessionMinutes({
+              consolidatedVersionId: "v-cons",
+              finalVote: APPROVED,
+              ...overrides,
+            }),
+          ],
+        }),
+      );
+
+    // As an earlier release copied it, a «[CONSOLIDADO]» beside the text
+    // as presented.
+    await run(approved({ amendable: true }));
+    const pdf = ofSlot("document:min:base:pdf")[0]!.id;
+    const docx = ofSlot("document:min:base:docx")[0]!.id;
+    const consolidated = ofSlot("document:min:consolidated:pdf")[0]!;
+    expect(consolidated.name).toBe(
+      "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.pdf",
+    );
+
+    // One file per format: the approved text as new revisions of the same
+    // files, the «[CONSOLIDADO]» to «Retirados».
+    const single = await run(approved());
+    const operations = minutesOperations(single.operations);
+    expect(operations).toHaveLength(4);
+    expect(operations).toEqual(
+      expect.arrayContaining([
+        {
+          kind: "update",
+          slot: "document:min:base:pdf",
+          name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+        },
+        {
+          kind: "update",
+          slot: "document:min:base:docx",
+          name: "80AGO_Acta_de_la_79.ª_AGO.docx",
+        },
+        {
+          kind: "retire",
+          slot: "document:min:consolidated:pdf",
+          name: "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.pdf",
+        },
+        {
+          kind: "retire",
+          slot: "document:min:consolidated:docx",
+          name: "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.docx",
+        },
+      ]),
+    );
+    expect(ofSlot("document:min:base:pdf").map((file) => file.id)).toEqual([
+      pdf,
+    ]);
+    expect(ofSlot("document:min:base:docx").map((file) => file.id)).toEqual([
+      docx,
+    ]);
+    const retired = api.files.get(consolidated.id)!;
+    expect(retired.trashed).toBe(false);
+    expect(api.files.get(retired.parents[0]!)!.name).toBe(RETIRED_FOLDER_NAME);
+
+    // Signed: the signed PDF, on the same file.
+    const signed = await run(
+      approved({
+        signedStoredFile: "s.pdf",
+        signedFileUrl: "/api/uploads/signed/s.pdf",
+      }),
+    );
+    expect(minutesOperations(signed.operations)).toEqual([
+      {
+        kind: "update",
+        slot: "document:min:base:pdf",
+        name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+      },
+    ]);
+    expect(api.contents.get(pdf)).toBe("file:s.pdf");
   });
 
   it("retires a folder it made that no item uses, under a name with no title, and brings it back", async () => {

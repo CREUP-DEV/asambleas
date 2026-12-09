@@ -40,7 +40,8 @@ import { formatLongDate } from "./dates";
 import { ENTITY_ID_SOURCE } from "../constants/ids";
 import {
   ELECTION_ENTRY_TITLE_PREFIX,
-  isElectionDocumentKind,
+  isElectionEntry,
+  isVenueElectionPoint,
 } from "./election";
 import {
   isItemVotedDocument,
@@ -514,32 +515,26 @@ function itemElectionEntries(
 ): { names: string[]; venue: boolean } {
   // Published, and never one voted by itself (stored before), which keeps
   // its own agreement, as sessionElectionCandidates leaves it out.
-  const isEntry = (document: RecordDocument) =>
-    isElectionDocumentKind(document.kind) &&
-    document.status === "published" &&
-    !document.voted;
-  const kinds = new Set<DocumentKind>();
-  const children = subtree.filter((child) => {
-    if (child.parentId !== item.id) return false;
-    const entries = (documentsByItem.get(child.id) ?? []).filter(isEntry);
-    for (const document of entries) kinds.add(document.kind);
-    return entries.length > 0;
-  });
-  let names: string[];
-  if (children.length > 0) {
-    names = children.map((child) =>
-      child.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "").trim(),
-    );
-  } else {
-    const own = (documentsByItem.get(item.id) ?? []).filter(isEntry);
-    for (const document of own) kinds.add(document.kind);
-    names = own.map((document) =>
-      document.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "").trim(),
-    );
-  }
+  const documentsOf = (itemId: string) => documentsByItem.get(itemId) ?? [];
+  const children = subtree.filter(
+    (child) =>
+      child.parentId === item.id && documentsOf(child.id).some(isElectionEntry),
+  );
+  const names =
+    children.length > 0
+      ? children.map((child) =>
+          child.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "").trim(),
+        )
+      : documentsOf(item.id)
+          .filter(isElectionEntry)
+          .map((document) =>
+            document.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "").trim(),
+          );
   return {
     names: names.filter(Boolean),
-    venue: kinds.has("venue") && !kinds.has("candidacy"),
+    // The rule the console and the server read too (user's decision of
+    // 2026-12-09: a single venue is chosen by assent).
+    venue: isVenueElectionPoint(item.id, subtree, documentsOf),
   };
 }
 

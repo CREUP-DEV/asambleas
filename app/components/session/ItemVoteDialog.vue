@@ -10,6 +10,7 @@ import { VOTE_QUESTION_MAX_LENGTH } from "~~/shared/constants/vote";
 import {
   isSessionFinalVoteReady,
   sessionElectionCandidates,
+  sessionElectionOfVenues,
   sessionEmptyVote,
   sessionFinalVoteResult,
   sessionItemVotePlan,
@@ -31,7 +32,10 @@ import {
 import type { ComponentPublicInstance } from "vue";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import {
+  assentElectionRecord,
   computeElectionOutcome,
+  defaultElectionMethod,
+  electionMethodAllowed,
   electionRunoffRule,
   type ElectionInput,
   type ElectionRecord,
@@ -56,9 +60,13 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * beside «Es una elección» puts its count on screen as it is entered. An
  * item whose sub-items are candidacies or venues (or that holds them
  * itself) opens as an election among them
- * (sessionElectionCandidates). When a second round is due, once the first
- * is recorded the dialog stays open with it prepared: the candidates who
- * go, the posts left and a simple majority.
+ * (sessionElectionCandidates). Among venues alone (sessionElectionOfVenues;
+ * user's decision of 2026-12-09) a single venue opens by assent, which
+ * records it chosen with no count (assentElectionRecord), and several as a
+ * secret ballot; assent is offered only while one venue is left, so adding
+ * another goes back to a secret ballot. When a second round is due, once
+ * the first is recorded the dialog stays open with it prepared: the
+ * candidates who go, the posts left and a simple majority.
  *
  * Like the final vote, recording takes two steps: the Mesa checks the
  * result before confirming it, so Enter never records. It records on the
@@ -217,10 +225,19 @@ const election = ref<ElectionInput>(emptyElection());
 const electionProjected = ref(false);
 /** The first round just recorded, when the dialog prepared the second. */
 const runoffFrom = ref<ElectionRecord | null>(null);
-/** An election is secret, by show of hands or, in an AGET, on the portal. */
+/** The item's election chooses among venues only (sessionElectionOfVenues). */
+const venueElection = ref(false);
+/**
+ * An election is secret, by show of hands or, in an AGET, on the portal;
+ * by assent too while a venue point has a single venue
+ * (electionMethodAllowed, user's decision of 2026-12-09).
+ */
 const electionMethods = computed<VoteMethod[]>(() =>
-  methods.value.filter(
-    (method) => method !== "assent" && method !== "roll_call",
+  methods.value.filter((method) =>
+    electionMethodAllowed(method, {
+      venue: venueElection.value,
+      candidates: election.value.candidates.length,
+    }),
   ),
 );
 function setElectionMethod(method: VoteMethod): void {
@@ -245,6 +262,20 @@ watch(isElection, (on) => {
     electionProjected.value = false;
   }
 });
+// A second venue added while choosing by assent: back to a secret ballot.
+watch(electionMethods, (allowed) => {
+  if (isElection.value && !allowed.includes(vote.value.method)) {
+    setElectionMethod("secret");
+  }
+});
+/** An election by assent: a single venue chosen, nothing counted. */
+const electionAssent = computed(
+  () => isElection.value && vote.value.method === "assent",
+);
+// Nothing is counted, so nothing goes on screen until the result.
+watch(electionAssent, (on) => {
+  if (on) electionProjected.value = false;
+});
 const voteCount = (key: "blank" | "invalid" | "abstentions") =>
   computed({
     get: () => vote.value[key] ?? 0,
@@ -268,19 +299,28 @@ const electionOutcome = computed(() =>
   ),
 );
 /** The election as it would be recorded, for the check step. */
-const electionRecord = computed<ElectionRecord>(() => ({
-  ...election.value,
-  candidates: election.value.candidates.map((name) => name.trim()),
-  elected: electionOutcome.value.elected,
-  runoff: electionOutcome.value.runoff,
-  tie: electionOutcome.value.tie,
-}));
+const electionRecord = computed<ElectionRecord>(() => {
+  const candidates = election.value.candidates.map((name) => name.trim());
+  // By assent, as the server records it: the venue chosen, no count.
+  if (electionAssent.value) {
+    return assentElectionRecord({ ...election.value, candidates });
+  }
+  return {
+    ...election.value,
+    candidates,
+    elected: electionOutcome.value.elected,
+    runoff: electionOutcome.value.runoff,
+    tie: electionOutcome.value.tie,
+  };
+});
 /** Why the election cannot be recorded yet, if anything. */
 const electionProblem = computed<string | null>(() => {
   const current = election.value;
   if (current.candidates.some((name) => name.trim().length === 0)) {
     return t("session.election.problems.names");
   }
+  // By assent nothing is counted.
+  if (electionAssent.value) return null;
   const total = current.counts.reduce((sum, value) => sum + value, 0);
   if (total === 0 && (vote.value.blank ?? 0) === 0) {
     return t("session.election.problems.empty");
@@ -363,10 +403,16 @@ watch(open, (isOpen) => {
   election.value = emptyElection();
   electionProjected.value = false;
   // An election point opens as an election among its candidacies or venues
-  // (sessionElectionCandidates), which the Mesa can still edit.
+  // (sessionElectionCandidates), which the Mesa can still edit: a single
+  // venue by assent, anything else by secret ballot (defaultElectionMethod;
+  // user's decision of 2026-12-09). Set before the election turns on, so
+  // the methods it offers already take assent.
   const candidates = itemId.value
     ? sessionElectionCandidates(itemId.value, session.agendaRows.value)
     : [];
+  venueElection.value =
+    itemId.value !== null &&
+    sessionElectionOfVenues(itemId.value, session.agendaRows.value);
   if (candidates.length > 0) {
     isElection.value = true;
     election.value = {
@@ -374,7 +420,11 @@ watch(open, (isOpen) => {
       candidates,
       counts: candidates.map(() => 0),
     };
-    setElectionMethod("secret");
+    const start = defaultElectionMethod({
+      venue: venueElection.value,
+      candidates: candidates.length,
+    });
+    setElectionMethod(methods.value.includes(start) ? start : "secret");
   }
   runoffFrom.value = null;
   serverTie.value = false;
@@ -529,10 +579,20 @@ function cancelOrBack(close: () => void): void {
 async function record(): Promise<void> {
   const target = itemId.value;
   if (blocked.value || !confirming.value || !target) return;
+  // By assent, without any count typed before the method changed.
+  const elected: ElectionInput = electionAssent.value
+    ? {
+        ...election.value,
+        posts: 1,
+        maxChoices: 1,
+        counts: election.value.candidates.map(() => 0),
+        ballots: 0,
+      }
+    : election.value;
   const result = await session.recordItemVote(target, {
     question: question.value,
     vote: vote.value,
-    ...(isElection.value ? { election: election.value } : {}),
+    ...(isElection.value ? { election: elected } : {}),
     expectedLatestVoteId: seenVoteId.value,
   });
   if (result.ok) {
@@ -640,7 +700,7 @@ async function record(): Promise<void> {
             :description="t('session.election.toggleHelp')"
           />
           <div
-            v-if="isElection && session.inSession.value"
+            v-if="isElection && !electionAssent && session.inSession.value"
             class="min-w-0 space-y-1"
           >
             <USwitch
@@ -700,10 +760,25 @@ async function record(): Promise<void> {
             :headcount="session.voteHeadcount.value"
             :secret="vote.method === 'secret'"
             :method="vote.method"
+            :assent="electionAssent"
             :announce="announce"
           />
+          <!-- A single venue by assent: no count, it is chosen (user's
+               decision of 2026-12-09). -->
+          <template v-if="electionAssent">
+            <p class="text-muted text-sm">
+              {{ t("session.election.assentText") }}
+            </p>
+            <UCheckbox
+              v-model="unanimous"
+              :label="t('session.itemVote.unanimous')"
+              :description="t('session.itemVote.unanimousHint')"
+            />
+          </template>
           <p
-            v-if="electionProblem && election.counts.some((value) => value > 0)"
+            v-else-if="
+              electionProblem && election.counts.some((value) => value > 0)
+            "
             class="text-warning text-sm"
           >
             {{ electionProblem }}
@@ -745,10 +820,15 @@ async function record(): Promise<void> {
             <p class="text-highlighted text-sm font-medium">
               {{ electionText.outcome(electionRecord) }}
               <span class="text-muted font-normal">
-                · {{ t(`session.enums.voteMethod.${vote.method}`) }}
+                ·
+                {{
+                  assent
+                    ? methodText
+                    : t(`session.enums.voteMethod.${vote.method}`)
+                }}
               </span>
             </p>
-            <VoteElection :election="electionRecord" />
+            <VoteElection v-if="!assent" :election="electionRecord" />
           </div>
           <p
             v-else

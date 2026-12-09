@@ -80,7 +80,7 @@ export const EXPORT_REFUSAL_MESSAGES: Record<ExportRefusal, string> = {
   file_format: "Este documento es un PDF subido: descárgalo directamente",
   no_base:
     "El documento aún no está publicado, así que no tiene enmiendas que anotar",
-  draft_only: "Solo Secretaría puede exportar un borrador sin publicar",
+  draft_only: "Solo la Secretaría puede exportar un borrador sin publicar",
   no_text: "El documento no tiene texto que exportar",
 };
 

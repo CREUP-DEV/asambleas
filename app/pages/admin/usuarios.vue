@@ -216,7 +216,7 @@ const {
   status: usersStatus,
   error: usersError,
   refresh: refreshUsers,
-} = await useFetch<UsersResponse>("/api/admin/users", {
+} = await useReadFetch<UsersResponse>("/api/admin/users", {
   key: "admin-users",
   query: computed(() => ({
     page: page.value,
@@ -227,13 +227,13 @@ const {
   })),
 });
 
-const { data: rolesData } = await useFetch<{ data: RoleOption[] }>(
+const { data: rolesData } = await useReadFetch<{ data: RoleOption[] }>(
   "/api/admin/roles",
   { key: "admin-roles" },
 );
 
 // Every member, inactive ones too, so a link to one still shows.
-const { data: membersData } = await useFetch<MemberDto[]>("/api/members", {
+const { data: membersData } = await useReadFetch<MemberDto[]>("/api/members", {
   key: "admin-users-members",
   query: { all: 1 },
 });

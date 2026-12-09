@@ -32,6 +32,7 @@ import {
 } from "../errors";
 import {
   AGENDA_FINAL_CONFLICT_REASON,
+  ASSEMBLY_CLOSE_AGREEMENTS_UNVOTED_REASON,
   ASSEMBLY_NUMBER_TAKEN_REASON,
   DOCUMENT_NOT_PUBLISHED_REASON,
   DOCUMENT_WITHDRAWN_REASON,
@@ -68,6 +69,8 @@ import type {
   AgendaDto,
   AgendaItemDto,
   AssemblyCapabilities,
+  AssemblyCloseBlockDto,
+  AssemblyCloseRefusedData,
   AssemblyDto,
   AssemblyListDto,
   AssemblySummaryDto,
@@ -85,6 +88,8 @@ import {
   type Milestones,
 } from "~~/shared/utils/calendar";
 import {
+  agreementsRecordCloseBlock,
+  closeNeedsVotedAgreementsRecord,
   liveStateClearsOnly,
   liveStateMovesScreen,
 } from "~~/shared/utils/sessionGate";
@@ -396,6 +401,7 @@ export function toAssemblyDto(
     milestones: MilestoneDto[];
     calendarRules: CalendarRules;
     calendarDocuments: CalendarDocumentDto[];
+    closeBlock?: AssemblyCloseBlockDto | null;
     now?: Date;
   },
 ): AssemblyDto {
@@ -420,8 +426,80 @@ export function toAssemblyDto(
     ),
     calendarRules: extra.calendarRules,
     calendarDocuments: extra.calendarDocuments,
+    closeBlock: extra.closeBlock ?? null,
     can: assemblyCapabilities(actor),
   };
+}
+
+/** The assembly's acta de acuerdos, as finishing the assembly reads it. */
+async function findAgreementsRecordState(
+  executor: Executor,
+  assemblyId: string,
+): Promise<{ slug: string; finalVoteId: string | null } | null> {
+  // The `agreements_record` of agreementsRecord.ts, read here so this module
+  // does not load the record's writer (and the export code it imports).
+  const [row] = await executor
+    .select({ slug: documents.slug, finalVoteId: documents.finalVoteId })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.assemblyId, assemblyId),
+        eq(documents.generated, "agreements_record"),
+      ),
+    );
+  return row ?? null;
+}
+
+/**
+ * Why the assembly may not finish yet (`AssemblyDto.closeBlock`): for
+ * managers only, who close it, and only in session, the one status it is
+ * closed from; null otherwise and when it may.
+ */
+export async function loadCloseBlock(
+  actor: Actor,
+  row: Pick<AssemblyRow, "id" | "type" | "status">,
+  executor: Executor = db,
+): Promise<AssemblyCloseBlockDto | null> {
+  if (
+    row.status !== "in_session" ||
+    !canManageAssemblies(actor) ||
+    !closeNeedsVotedAgreementsRecord(row.type)
+  ) {
+    return null;
+  }
+  const record = await findAgreementsRecordState(executor, row.id);
+  const state = agreementsRecordCloseBlock(row.type, record);
+  return state ? { state, documentSlug: record?.slug ?? null } : null;
+}
+
+/**
+ * Refuses finishing an in-person assembly whose acta de acuerdos does not
+ * exist or has no final vote (RFAG art. 29.2, user's decision of
+ * 2026-12-09): 409 `assembly_close_agreements_unvoted` with `data.state`.
+ * Call it inside the transaction that closes the assembly, after the write
+ * that locks its row.
+ */
+export async function assertAgreementsRecordVoted(
+  tx: Executor,
+  assembly: Pick<AssemblyRow, "id" | "type">,
+): Promise<void> {
+  if (!closeNeedsVotedAgreementsRecord(assembly.type)) return;
+  const state = agreementsRecordCloseBlock(
+    assembly.type,
+    await findAgreementsRecordState(tx, assembly.id),
+  );
+  if (!state) return;
+  const data: AssemblyCloseRefusedData = {
+    reason: ASSEMBLY_CLOSE_AGREEMENTS_UNVOTED_REASON,
+    state,
+  };
+  fail(
+    409,
+    state === "missing"
+      ? "La asamblea no puede terminar sin acta de acuerdos: créala y vótala antes"
+      : "La asamblea no puede terminar sin votar el acta de acuerdos",
+    data,
+  );
 }
 
 /**
@@ -480,12 +558,13 @@ export async function loadAssemblyDto(
         )[0]
       : assembly;
   if (!row) fail(404, "Asamblea no encontrada");
-  const [milestones, counts, calendarRules, calendarDocuments] =
+  const [milestones, counts, calendarRules, calendarDocuments, closeBlock] =
     await Promise.all([
       loadMilestoneDtos([row.id], executor),
       countVisibleContent(actor, [row.id], executor),
       loadCalendarRules(row.type, executor),
       loadCalendarDocuments(actor, row.id, executor),
+      loadCloseBlock(actor, row, executor),
     ]);
   return toAssemblyDto(actor, row, {
     documentCount: counts.documents.get(row.id) ?? 0,
@@ -493,6 +572,7 @@ export async function loadAssemblyDto(
     milestones: milestones.get(row.id) ?? [],
     calendarRules,
     calendarDocuments,
+    closeBlock,
   });
 }
 

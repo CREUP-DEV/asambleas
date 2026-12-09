@@ -215,6 +215,15 @@ export interface RetryFailedOptions {
 const RETRY_BASE_MS = 3_000;
 const RETRY_MAX_MS = 30_000;
 
+/** What useRetryFailed gives back. */
+export interface RetryFailed {
+  /**
+   * Refreshes the failed sources at once («Reintentar»), with no request in
+   * flight, and starts the backoff over if any still fails.
+   */
+  retryNow: () => Promise<void>;
+}
+
 /**
  * Retries the sources whose last refresh failed until every one succeeds,
  * with exponential backoff, for screens nobody operates (the projection):
@@ -227,7 +236,7 @@ const RETRY_MAX_MS = 30_000;
 export function useRetryFailed(
   sources: RetryableSource[],
   options: RetryFailedOptions = {},
-): void {
+): RetryFailed {
   const baseDelay = options.baseDelay ?? RETRY_BASE_MS;
   const maxDelay = options.maxDelay ?? RETRY_MAX_MS;
   const anyFailed = computed(() =>
@@ -282,21 +291,62 @@ export function useRetryFailed(
       cancel();
     });
   }
+
+  async function retryNow(): Promise<void> {
+    if (disposed || !anyFailed.value) return;
+    cancel();
+    await retry();
+  }
+
+  return { retryNow };
 }
 
 /** Toast id shared by every source, so one failed poll shows one toast. */
 export const STALE_DATA_TOAST_ID = "stale-data";
 
 /**
+ * useState key: how many mounted views say in place that their data is not
+ * up to date (showStaleDataInPage). While any is, no stale-data toast shows.
+ */
+export const STALE_DATA_IN_PAGE_KEY = "stale-data-in-page";
+
+/**
+ * For a view that says in place that what it shows is not up to date, the
+ * Mesa's console (its connection badge, SES-10, user's decision of
+ * 2026-12-09): while it is mounted the shared toast stays away, from every
+ * source of the page (the hub's assembly and agenda included), the one on
+ * screen goes, and the hub leaves out its «Sin actualizar». Client-only;
+ * ends with the calling scope.
+ */
+export function showStaleDataInPage(): void {
+  const count = useState<number>(STALE_DATA_IN_PAGE_KEY, () => 0);
+  count.value += 1;
+  useToast().remove(STALE_DATA_TOAST_ID);
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      count.value = Math.max(0, count.value - 1);
+    });
+  }
+}
+
+/** Whether a mounted view says in place that its data is stale. */
+export function useStaleDataInPage(): Readonly<Ref<boolean>> {
+  const count = useState<number>(STALE_DATA_IN_PAGE_KEY, () => 0);
+  return computed(() => count.value > 0);
+}
+
+/**
  * Tells the user, once per failure, that a refresh failed and the last
  * data stays on screen. Every source shares one toast, with a retry that
- * refreshes all the page's data.
+ * refreshes all the page's data. Nothing shows while a view says it in
+ * place (showStaleDataInPage).
  */
 export function useStaleDataNotice(stale: WatchSource<boolean>): void {
   const toast = useToast();
   const { t } = useI18n();
+  const inPage = useStaleDataInPage();
   watch(stale, (isStale, wasStale) => {
-    if (!isStale || wasStale) return;
+    if (!isStale || wasStale || inPage.value) return;
     toast.add({
       id: STALE_DATA_TOAST_ID,
       title: t("common.staleData.title"),

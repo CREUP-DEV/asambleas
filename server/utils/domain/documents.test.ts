@@ -766,6 +766,68 @@ describe("the final vote counted under the assembly's lock (CON-3)", () => {
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(tables).toEqual([assemblies]);
   });
+
+  it("refuses while amendments are unpublished or undecided, saying which and why", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    // By assent (no headcount read): the assembly, the document, its
+    // co-presenters, then its amendments.
+    stubTransaction([
+      [{ status: "in_session", settings: DEFAULT_ASSEMBLY_SETTINGS }],
+      [
+        {
+          id: "doc",
+          status: "published",
+          voted: true,
+          finalVoteId: null,
+          majority: "simple",
+        },
+      ],
+      [],
+      [
+        // Published and undecided: the Mesa decides it first.
+        { id: "pub", status: "submitted", validatedAt: at, publishedAt: at },
+        // Accepted by an office of the CEA before its publication.
+        { id: "acc", status: "approved", validatedAt: at, publishedAt: null },
+        // Validated, not published, undecided.
+        { id: "val", status: "submitted", validatedAt: at, publishedAt: null },
+        // Never validated: it lapses, it does not block.
+        {
+          id: "new",
+          status: "submitted",
+          validatedAt: null,
+          publishedAt: null,
+        },
+        { id: "ok", status: "approved", validatedAt: at, publishedAt: at },
+        { id: "no", status: "rejected", validatedAt: at, publishedAt: null },
+        { id: "dr", status: "draft", validatedAt: null, publishedAt: null },
+      ],
+    ]);
+    await expect(
+      recordFinalVote(
+        {
+          actor: {},
+          assembly: {
+            id: "asm",
+            status: "in_session",
+            settings: DEFAULT_ASSEMBLY_SETTINGS,
+          },
+          document: { id: "doc" },
+        } as never,
+        { vote: { method: "assent" } } as never,
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: {
+        reason: "final_vote_amendments_open",
+        blocking: [
+          { id: "pub", cause: "undecided" },
+          { id: "acc", cause: "unpublished" },
+          { id: "val", cause: "unpublished" },
+        ],
+        undecided: ["pub", "acc", "val"],
+      },
+    });
+  });
 });
 
 describe("groupDocumentFiles", () => {

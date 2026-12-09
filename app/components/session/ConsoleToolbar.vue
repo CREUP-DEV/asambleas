@@ -4,6 +4,9 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
 import { formatTime } from "~/utils/format";
 import { recessTimeOf, recessUntilFromTime } from "~/utils/recess";
 import { projectionPath } from "~/composables/assembly/-sections";
+import { focusLost } from "~/composables/session/decisionFocus";
+import { isConsoleStale } from "~/composables/session/sessionModel";
+import type { ComponentPublicInstance } from "vue";
 
 /**
  * Top bar of the Mesa console: assembly status, live connection, the
@@ -26,16 +29,77 @@ const projectionLink = computed(() =>
 
 const CONNECTION = {
   live: { color: "success", icon: "i-lucide-wifi" },
+  // As Directo and the projection say it, in their colour (SES-10).
+  stale: { color: "warning", icon: "i-lucide-cloud-off" },
+  staleOffline: { color: "error", icon: "i-lucide-wifi-off" },
   polling: { color: "warning", icon: "i-lucide-refresh-cw" },
   connecting: { color: "neutral", icon: "i-lucide-loader-circle" },
   offline: { color: "error", icon: "i-lucide-wifi-off" },
 } as const;
 
-/** The live badge: "Conectando…" until the first connection is ready. */
+/**
+ * The live badge: "Conectando…" until the first connection is ready, and
+ * amber while the stream is up but a read of the console failed and has
+ * not recovered (SES-10, user's decision of 2026-12-09): «Conectado ·
+ * Mostrando los últimos datos recibidos» when what failed keeps data
+ * received earlier, «Conectado · No se han podido cargar los datos» when
+ * it never arrived, as Directo says it. While the stream is down and the
+ * polls fail too, «Sin conexión · …» instead of «Se actualiza cada pocos
+ * segundos», which would be false then. It goes back by itself once every
+ * read did. It is the console's only notice of it (no toast).
+ * The badge is the live region: its text changes only with the state, so
+ * the retries in between say nothing.
+ */
 const connection = computed(() => {
   const state = session.connection.value;
-  return { state, label: t(`session.toolbar.${state}`), ...CONNECTION[state] };
+  const behind = session.readsStale.value
+    ? "projection.stale"
+    : "projection.loadFailed";
+  const label =
+    state === "stale"
+      ? `${t("session.toolbar.live")} · ${t(behind)}`
+      : state === "staleOffline"
+        ? `${t("session.toolbar.offline")} · ${t(behind)}`
+        : t(`session.toolbar.${state}`);
+  return { state, stale: isConsoleStale(state), label, ...CONNECTION[state] };
 });
+
+const connectionBadge =
+  useTemplateRef<ComponentPublicInstance>("connectionBadge");
+const retryButton = useTemplateRef<ComponentPublicInstance>("retryButton");
+
+function focusComponent(component: ComponentPublicInstance | null): void {
+  (component?.$el as HTMLElement | undefined)?.focus();
+}
+
+/**
+ * «Reintentar», beside the amber badge: reads again at once what failed.
+ * The button is disabled while it loads, so the focus it held may be lost:
+ * it goes back to the button while something still fails, and to the
+ * badge, which says the new state, once that mends it and the button goes.
+ */
+async function retryReads(): Promise<void> {
+  await session.retryReads();
+  await nextTick();
+  if (!focusLost(document.activeElement, document.body)) return;
+  focusComponent(
+    connection.value.stale ? retryButton.value : connectionBadge.value,
+  );
+}
+
+// The backoff may mend it on its own while the button has the focus: the
+// button goes, and the focus with it, to the badge.
+const retryFocused = ref(false);
+watch(
+  () => connection.value.stale,
+  async (stale, previous) => {
+    if (!previous || stale || !retryFocused.value) return;
+    retryFocused.value = false;
+    await nextTick();
+    if (!focusLost(document.activeElement, document.body)) return;
+    focusComponent(connectionBadge.value);
+  },
+);
 
 const messageOpen = ref(false);
 const message = ref("");
@@ -126,6 +190,7 @@ const SHORTCUTS = [
           :value="assembly.status"
         />
         <UBadge
+          ref="connectionBadge"
           :color="connection.color"
           variant="subtle"
           :icon="connection.icon"
@@ -138,6 +203,22 @@ const SHORTCUTS = [
           }"
           :data-state="connection.state"
           role="status"
+          tabindex="-1"
+        />
+        <!-- In place of the shared toast (SES-10): what failed is retried
+             with backoff on its own; this only hurries it. -->
+        <UButton
+          v-if="connection.stale"
+          ref="retryButton"
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-refresh-ccw"
+          :label="t('common.staleData.retry')"
+          :loading="session.retryingReads.value"
+          @click="retryReads"
+          @focus="retryFocused = true"
+          @blur="retryFocused = false"
         />
         <!-- Which console decides what is on screen. -->
         <template v-if="control?.holder">

@@ -110,7 +110,7 @@ const statusItems = computed(() => [
   })),
 ]);
 
-const { data, status, error, refresh } = await useFetch<AssemblyListDto>(
+const { data, status, error, refresh } = await useReadFetch<AssemblyListDto>(
   "/api/assemblies",
   {
     key: "assemblies-list",

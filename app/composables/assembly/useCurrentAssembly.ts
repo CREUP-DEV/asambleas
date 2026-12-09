@@ -66,6 +66,13 @@ export interface CurrentAssemblyContext {
   assembly: Readonly<Ref<AssemblyDto | null>>;
   /** True while the last refresh failed and the last good DTO is shown. */
   stale: Readonly<Ref<boolean>>;
+  /**
+   * True while the last read failed (not gone), with or without a DTO to
+   * keep: the console retries it and says so (useRetryFailed, SES-10).
+   */
+  failed: Readonly<Ref<boolean>>;
+  /** The read's status, for useRetryFailed. */
+  status: Readonly<Ref<string>>;
   /** Canonical slug ("80-ago"), or the route param until the DTO loads. */
   slug: ComputedRef<string>;
   /** "/api/assemblies/<id>" (the route param until the DTO loads). */
@@ -297,6 +304,8 @@ export function provideCurrentAssembly(
   const context: CurrentAssemblyContext = {
     assembly,
     stale: lastGood.stale,
+    failed: lastGood.failed,
+    status: options.status,
     slug,
     apiBase,
     basePath,
@@ -343,6 +352,8 @@ export function useCurrentAssembly(): CurrentAssemblyContext {
   return {
     assembly,
     stale: readonly(ref(false)),
+    failed: readonly(ref(false)),
+    status: readonly(ref("idle")),
     slug,
     apiBase: computed(
       () => `/api/assemblies/${encodeURIComponent(shared.value?.id ?? "")}`,
@@ -406,7 +417,7 @@ function agendaFetchKey(assemblyId: string | undefined): string {
  */
 function useAgendaFetch(immediate: boolean) {
   const { assembly, apiBase } = useCurrentAssembly();
-  return useFetch<AgendaDto>(() => `${apiBase.value}/agenda`, {
+  return useReadFetch<AgendaDto>(() => `${apiBase.value}/agenda`, {
     key: computed(() => agendaFetchKey(assembly.value?.id)),
     dedupe: "defer",
     immediate,

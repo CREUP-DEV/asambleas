@@ -9,12 +9,23 @@ import type {
   MemberKind,
 } from "../../../../shared/constants/domain";
 import {
+  createTranslator,
   exportLabelsFingerprint,
   type ExportLocale,
   type Translate,
 } from "../labels";
 import type { ExportVote } from "../pdfBuilder";
-import { NameRegistry, safeName, sortableNumbering } from "./names";
+import {
+  CONVOCATION_FOLDER,
+  DOCUMENTATION_FOLDER,
+  DOCUMENTATION_FOLDER_NAME,
+  convocationFolderName,
+  layoutDocumentation,
+  singleText,
+  type DocumentationLayout,
+} from "./layout";
+import { NameRegistry, safeName } from "./names";
+import { driveAssemblyFolderName } from "../../../../shared/utils/driveFolderName";
 import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 
 /**
@@ -50,10 +61,39 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // (\dfrac, aligned or cases printed as text) (2026-12-08).
 export const PACKAGE_RENDERER_VERSION = 12;
 
-/** Longest folder name taken from an agenda item's title. */
-const FOLDER_TITLE_MAX = 50;
-/** Longest file name taken from a document's reference and title. */
-const FILE_TITLE_MAX = 60;
+/**
+ * Bumped whenever the ZIP's paths would come out different from the same
+ * data (how folders and files are named): every ZIP is zipped again from
+ * the pieces it has, and a ZIP of another layout is never handed out while
+ * the new one builds (servableState). 2: the shared drive's names, as the
+ * copy in Drive (layout.ts), and one file per format for a text that does
+ * not admit amendments (user's decisions of 2026-12-09). 3: the root
+ * carries the host university's acronym, «20261119 80 AGO ULE», as the
+ * assembly's folder in Drive is first named (user's decision of
+ * 2026-12-09).
+ */
+export const PACKAGE_LAYOUT_VERSION = 3;
+
+/**
+ * Longest name of a folder in the ZIP, cut at a word: the copy in Drive
+ * keeps an item's whole title, but Windows cannot extract a path past 259
+ * characters. With two levels of items the longest path,
+ * «20261119 80 AGO ULE/02. Documentación/<32>/<32>/[CONSOLIDADO]
+ * 80AGO_RES_12_<80>.docx», is 216 characters (212 for an AGET, whose root
+ * has no acronym), and «Extraer todo» puts it in a folder named as the
+ * ZIP, «C:\Users\<name>\Downloads\20261119 80 AGO ULE\»: 256 characters
+ * and the user's folder name, so a long title two items deep with a long
+ * user name can still pass 259 (the user's decision of 2026-12-09 keeps
+ * 32).
+ */
+const ZIP_FOLDER_MAX = 32;
+/**
+ * Longest name of a file in the ZIP, before its extension: never shorter
+ * than a document's name in Drive («[CONSOLIDADO] », the code, the
+ * reference and 80 characters of title), so only an uploaded PDF's own
+ * name may be cut.
+ */
+const ZIP_FILE_MAX = 110;
 
 export interface PackageAmendment {
   id: string;
@@ -83,6 +123,13 @@ export interface PackageDocument {
   reference: string | null;
   kind: DocumentKind;
   format: DocumentFormat;
+  /**
+   * «Admite enmiendas»: a text that admits amendments goes as presented and,
+   * once approved, as «[CONSOLIDADO]»; any other as its text in force alone
+   * (singleText in layout.ts). Never part of a piece's key, since the PDF
+   * does not show it.
+   */
+  amendable: boolean;
   /** Who presents it, as the public reads it. */
   proponent: string | null;
   finalVote: ExportVote | null;
@@ -103,8 +150,8 @@ export interface PackageDocument {
   fileUrl: string | null;
   storedFile: string | null;
   /**
-   * The uploaded PDF's own name, as its presenter uploaded it: what its copy
-   * in Drive is called (server/utils/drive/plan.ts). Never part of a key.
+   * The uploaded PDF's own name, as its presenter uploaded it: what it is
+   * called in Drive and in the ZIP (layout.ts). Never part of a key.
    */
   fileName?: string | null;
   /** A document the platform writes itself (`agreements_record`). */
@@ -143,12 +190,22 @@ export interface PackageAssembly {
   startDate: Date;
   endDate: Date;
   location: string;
+  /**
+   * The host university's acronym («ULE»), as the assembly's folder in
+   * Drive is first named (driveHostAcronym): the university of an active
+   * council its location names. Null or absent for an AGET and when the
+   * location names none. Only the root's name reads it: no piece prints it.
+   */
+  hostAcronym?: string | null;
   agendaFinal: boolean;
   convocationIntro: string | null;
   /** The signed convocatoria's URL and its name on disk. */
   convocationFileUrl: string | null;
   convocationStoredFile: string | null;
-  /** The signed convocatoria's own name, as uploaded (for its copy in Drive). */
+  /**
+   * The signed convocatoria's own name, as uploaded: its name in Drive and
+   * in the ZIP.
+   */
   convocationFileName?: string | null;
   milestones: { key: string; at: Date; note: string | null }[];
 }
@@ -225,7 +282,11 @@ export interface PackageIncludes {
 }
 
 export interface PackagePlan {
-  /** The folder everything sits in, which names the ZIP too. */
+  /**
+   * The folder everything sits in, which names the ZIP too: «20261119 80
+   * AGO ULE», as the assembly's folder in the shared drive is first named
+   * (the host's acronym only when it has one: «20261014 33 AGET»).
+   */
   root: string;
   entries: PackageEntry[];
   fingerprint: string;
@@ -287,13 +348,81 @@ function voteInputs(vote: ExportVote | null) {
   return vote ? { ...vote, recordedAt: vote.recordedAt.toISOString() } : null;
 }
 
-function documentName(document: PackageDocument): string {
-  return safeName(
-    document.reference
-      ? `${document.reference} ${document.title}`
-      : document.title,
-    FILE_TITLE_MAX,
+/** A package entry before the layout gives it its path. */
+type PlannedEntry = Omit<PackageEntry, "path">;
+
+/** «Informe.pdf» → «Informe» and «.pdf», by the format the layout says. */
+function splitExtension(
+  name: string,
+  format: "pdf" | "docx",
+): { stem: string; extension: string } {
+  const extension = `.${format}`;
+  return name.toLowerCase().endsWith(extension)
+    ? {
+        stem: name.slice(0, -extension.length),
+        extension: name.slice(-extension.length),
+      }
+    : { stem: name, extension };
+}
+
+/**
+ * The ZIP's paths, from the layout the copy in Drive has: under `root`,
+ * «01. Convocatoria(s)» and «02. Documentación», each folder and file named
+ * as in Drive, then made fit for Windows (names.ts: no character it
+ * refuses, no trailing dot, as «3. Título.» ends, no reserved name, folders
+ * cut at ZIP_FOLDER_MAX) and told apart again should two come out alike.
+ * Only the folders that hold something go in.
+ */
+function zipEntries(
+  root: string,
+  type: string,
+  layout: DocumentationLayout<PlannedEntry>,
+): PackageEntry[] {
+  const parents = new Map(
+    layout.folders.map((folder) => [folder.slot, folder.parent]),
   );
+  const used = new Set<string>();
+  for (const file of layout.files) {
+    for (
+      let slot: string | undefined = file.folder;
+      slot !== undefined && !used.has(slot);
+      slot = parents.get(slot)
+    ) {
+      used.add(slot);
+    }
+  }
+  const paths = new Map<string, string>([
+    [CONVOCATION_FOLDER, `${root}/${convocationFolderName(type)}`],
+    [DOCUMENTATION_FOLDER, `${root}/${DOCUMENTATION_FOLDER_NAME}`],
+  ]);
+  const registries = new Map<string, NameRegistry>();
+  const claim = (folder: string, name: string, extension = ""): string => {
+    let names = registries.get(folder);
+    if (!names) {
+      names = new NameRegistry();
+      registries.set(folder, names);
+    }
+    return names.claim(name, extension);
+  };
+  for (const folder of layout.folders) {
+    const parent = paths.get(folder.parent);
+    if (!used.has(folder.slot) || parent === undefined) continue;
+    paths.set(
+      folder.slot,
+      `${parent}/${claim(parent, safeName(folder.name, ZIP_FOLDER_MAX))}`,
+    );
+  }
+  const entries: PackageEntry[] = [];
+  for (const file of layout.files) {
+    const folder = paths.get(file.folder);
+    if (folder === undefined) continue;
+    const { stem, extension } = splitExtension(file.name, file.format);
+    entries.push({
+      ...file.entry,
+      path: `${folder}/${claim(folder, safeName(stem, ZIP_FILE_MAX), extension)}`,
+    });
+  }
+  return entries;
 }
 
 /** The package of `source`: every path, every piece and the fingerprint. */
@@ -305,20 +434,24 @@ export function planPackage(
   const { assembly } = source;
   const { locale } = options;
   const pdfLayout = options.justified ? locale : `${locale}:ragged`;
+  // Named as the copy in Drive names them, in Spanish whatever the
+  // package's language: only what the files say follows it (user's decision
+  // of 2026-12-09). The root as the assembly's folder in the shared drive
+  // is first named, with the host university's acronym when it has one
+  // (hostAcronym, user's decision of 2026-12-09), made fit for Windows as
+  // every other name: it also names the download.
+  const spanish = locale === "es" ? t : createTranslator("es");
   const root = safeName(
-    t("package.root", { assembly: formatAssemblyOrdinal(assembly, locale) }),
-    80,
+    driveAssemblyFolderName(assembly, assembly.hostAcronym),
   );
-  const entries: PackageEntry[] = [];
+  const planned: PlannedEntry[] = [];
   const add = (
-    path: string,
     slot: string,
     piece: PieceSpec,
     key: string,
     scope: { documentId?: string; amendmentId?: string } = {},
-  ) => entries.push({ path, slot, piece, key, ...scope });
+  ) => planned.push({ slot, piece, key, ...scope });
 
-  const rootNames = new NameRegistry();
   const rows = source.items.map((item) => ({
     numbering: item.numbering,
     title: item.title,
@@ -327,14 +460,12 @@ export function planPackage(
   }));
   if (assembly.convocationStoredFile) {
     add(
-      `${root}/${rootNames.claim(`00 ${t("package.convocation")}`, ".pdf")}`,
       "convocation",
       { kind: "file", stored: assembly.convocationStoredFile },
       `file:${assembly.convocationStoredFile}`,
     );
   } else {
     add(
-      `${root}/${rootNames.claim(`00 ${t("package.convocation")}`, ".pdf")}`,
       "convocation",
       { kind: "convocation" },
       pieceKey(pdfLayout, locale, "convocation", {
@@ -349,7 +480,6 @@ export function planPackage(
     );
   }
   add(
-    `${root}/${rootNames.claim(`00 ${t("package.agenda")}`, ".pdf")}`,
     "agenda",
     { kind: "agenda" },
     pieceKey(pdfLayout, locale, "agenda", {
@@ -358,8 +488,7 @@ export function planPackage(
     }),
   );
 
-  // Folders: an item gets one only when something under it is in the
-  // package; its path follows the agenda's numbers.
+  // The documents, in the agenda's order of their items.
   const itemById = new Map(source.items.map((item) => [item.id, item]));
   const documentsByItem = new Map<string, PackageDocument[]>();
   for (const document of source.documents) {
@@ -368,32 +497,6 @@ export function planPackage(
     list.push(document);
     documentsByItem.set(document.agendaItemId, list);
   }
-  const folders = new Map<string, string>();
-  const folderNames = new Map<string, NameRegistry>([[root, rootNames]]);
-  const registry = (folder: string) => {
-    let names = folderNames.get(folder);
-    if (!names) {
-      names = new NameRegistry();
-      folderNames.set(folder, names);
-    }
-    return names;
-  };
-  const folderOf = (item: PackageItem): string => {
-    const known = folders.get(item.id);
-    if (known) return known;
-    const parent = item.parentId ? itemById.get(item.parentId) : undefined;
-    const parentFolder = parent ? folderOf(parent) : root;
-    const title = item.title ?? t("agendaHiddenTitle");
-    const name = registry(parentFolder).claim(
-      safeName(
-        `${sortableNumbering(item.numbering)} ${safeName(title, FOLDER_TITLE_MAX)}`,
-        FOLDER_TITLE_MAX + 12,
-      ),
-    );
-    const folder = `${parentFolder}/${name}`;
-    folders.set(item.id, folder);
-    return folder;
-  };
 
   const includes: PackageIncludes = {
     documents: [],
@@ -402,20 +505,10 @@ export function planPackage(
   };
 
   for (const item of source.items) {
-    const documents = documentsByItem.get(item.id) ?? [];
-    if (documents.length === 0) continue;
-    const folder = folderOf(item);
-    const names = registry(folder);
-    const withAmendments = documents.filter(
-      (document) =>
-        document.format === "structured" && document.amendments.length > 0,
-    );
-    for (const document of documents) {
-      const name = documentName(document);
+    for (const document of documentsByItem.get(item.id) ?? []) {
       if (document.format === "file") {
         if (!document.storedFile) continue;
         add(
-          `${folder}/${names.claim(name, ".pdf")}`,
           `document:${document.id}:file`,
           { kind: "file", stored: document.storedFile },
           `file:${document.storedFile}`,
@@ -437,26 +530,26 @@ export function planPackage(
         proponent: document.proponent,
         assembly: assemblyInputs(assembly, locale),
       };
+      // The text as presented carries no approval: only the consolidated
+      // one, once voted, says how it was approved. A text that admits
+      // amendments keeps both; any other goes only as its text in force
+      // (singleText, user's decision of 2026-12-09).
       const versions: {
         version: "base" | "consolidated";
         versionId: string;
-        name: string;
         vote: ExportVote | null;
-      }[] = [
-        // The text as presented carries no approval: only the consolidated
-        // one, once voted, says how it was approved.
-        {
+      }[] = [];
+      if (!document.consolidatedVersionId || !singleText(document)) {
+        versions.push({
           version: "base",
           versionId: document.baseVersionId,
-          name,
           vote: null,
-        },
-      ];
+        });
+      }
       if (document.consolidatedVersionId) {
         versions.push({
           version: "consolidated",
           versionId: document.consolidatedVersionId,
-          name: `${name} (${t("package.consolidated")})`,
           vote: document.finalVote,
         });
       }
@@ -474,7 +567,6 @@ export function planPackage(
               !document.consolidatedVersionId)
           ) {
             add(
-              `${folder}/${names.claim(entry.name, ".pdf")}`,
               `document:${document.id}:${entry.version}:pdf`,
               { kind: "file", stored: document.signedStoredFile },
               `file:${document.signedStoredFile}`,
@@ -483,7 +575,6 @@ export function planPackage(
             continue;
           }
           add(
-            `${folder}/${names.claim(entry.name, `.${format}`)}`,
             `document:${document.id}:${entry.version}:${format}`,
             {
               kind: "document",
@@ -512,19 +603,8 @@ export function planPackage(
         fileUrl: document.signedFileUrl ?? null,
       });
 
-      if (document.amendments.length === 0) continue;
-      const amendmentsFolder = `${folder}/${names.claim(
-        withAmendments.length > 1
-          ? safeName(`${t("package.amendments")} ${name}`, FILE_TITLE_MAX + 12)
-          : t("package.amendments"),
-      )}`;
-      const amendmentNames = registry(amendmentsFolder);
       for (const { authorIds: _, ...amendment } of document.amendments) {
-        const label =
-          amendment.code ??
-          (amendment.number !== null ? String(amendment.number) : amendment.id);
         add(
-          `${amendmentsFolder}/${amendmentNames.claim(safeName(label), ".pdf")}`,
           `amendment:${amendment.id}`,
           {
             kind: "amendment",
@@ -544,12 +624,18 @@ export function planPackage(
     }
   }
 
+  const entries = zipEntries(
+    root,
+    assembly.type,
+    layoutDocumentation(source, planned, spanish("agendaHiddenTitle")),
+  );
   return {
     root,
     entries,
     includes,
     fingerprint: hash([
       PACKAGE_RENDERER_VERSION,
+      PACKAGE_LAYOUT_VERSION,
       locale,
       options.editable,
       options.justified,
@@ -586,4 +672,21 @@ export function packageStillPublic(
   if (!sameDocuments) return false;
   const amendments = new Set(now.amendmentIds);
   return shown.amendmentIds.every((id) => amendments.has(id));
+}
+
+/**
+ * Whether a ZIP built for an earlier state may be handed out while the
+ * current one builds: its paths named as PACKAGE_LAYOUT_VERSION names them
+ * (a ZIP of an earlier release's names never is: the build zips the
+ * current one again from the pieces it has) and all of it still public as
+ * it was (packageStillPublic).
+ */
+export function olderPackageServable(
+  state: { layout?: number; includes: PackageIncludes },
+  now: PackageIncludes,
+): boolean {
+  return (
+    state.layout === PACKAGE_LAYOUT_VERSION &&
+    packageStillPublic(state.includes, now)
+  );
 }

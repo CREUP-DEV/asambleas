@@ -142,7 +142,9 @@ const assentKey = computed(() => liveAssentKey(props.vote));
         </dd>
       </div>
     </dl>
-    <div v-else-if="vote.election" class="mt-2 space-y-2">
+    <!-- An election by assent (a single venue) reads its assent line: no
+         count (user's decision of 2026-12-09). -->
+    <div v-else-if="vote.election && !assentKey" class="mt-2 space-y-2">
       <VoteElection :election="vote.election" />
       <dl class="flex flex-wrap gap-x-6 gap-y-2">
         <div v-for="count in counts" :key="count.key">

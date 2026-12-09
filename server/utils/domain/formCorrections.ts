@@ -17,8 +17,10 @@ import {
 import {
   consolidateApproved,
   passageKey,
+  wordingTrialRefusal,
 } from "~~/shared/utils/content/passages";
 import {
+  correctionUnapplied,
   pendingPassagesOf,
   storedPendingPassages,
   storedUnappliedAmendments,
@@ -73,9 +75,14 @@ import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
  * overtook (409 `form_correction_stale`). Annulling the final vote voids the proposals still waiting
  * (voidPendingFormCorrections).
  * A text approved with amendments it could not apply (user's decision of
- * 2026-12-09, `unappliedAmendments`) waits for a correction of form: any
- * applied correction clears that list, even one that changes nothing while
- * the list is present, and a conciliation carries it forward.
+ * 2026-12-09, `unappliedAmendments`) waits for a correction of form marked
+ * «Esta corrección incorpora …» (`incorporatesUnapplied`, user's decision
+ * of 2026-12-09): only an applied correction with the mark clears that
+ * list, even one that changes nothing (accepted only marked); an unmarked
+ * one carries it over unchanged. A presenter's proposal keeps its mark,
+ * which the Secretaría may change on applying it when it holds
+ * document:correct_form. A conciliation carries the list forward,
+ * recomputed from its rebuild.
  */
 
 type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -93,6 +100,26 @@ const PENDING_CONCILIATION_DATA = {
   reason: FORM_CORRECTION_PENDING_CONCILIATION_REASON,
 } as const;
 
+/**
+ * A correction that changes nothing: refused unless it is marked as
+ * incorporating the amendments the text could not apply.
+ */
+const NO_CHANGE_MESSAGE = "El texto no tiene ningún cambio";
+const NO_CHANGE_DATA = { reason: FORM_CORRECTION_NO_CHANGE_REASON } as const;
+
+/**
+ * The mark in the record (`incorporates`), only for a correction made on a
+ * text with approved amendments it could not apply.
+ */
+function incorporatesPayload(
+  unapplied: readonly ConsolidationConflict[] | null | undefined,
+  incorporates: boolean,
+): { incorporates?: boolean } {
+  return storedUnappliedAmendments(unapplied).length > 0
+    ? { incorporates }
+    : {};
+}
+
 /** Reads the corrections that are not applied (and their texts). */
 function seesUnapplied(actor: Actor, document: PresentedDocumentRow): boolean {
   return (
@@ -109,16 +136,31 @@ function madeAsOf(actor: Actor): FormCorrectionAuthor {
   return "presenter";
 }
 
-async function versionBlocks(
+/** The texts corrections were made on, with what each could not apply. */
+async function fromVersions(
   executor: Executor,
   ids: string[],
-): Promise<Map<string, Block[]>> {
+): Promise<Map<string, { blocks: Block[]; unappliedIds: string[] }>> {
   if (ids.length === 0) return new Map();
   const rows = await executor
-    .select({ id: documentVersions.id, blocks: documentVersions.blocks })
+    .select({
+      id: documentVersions.id,
+      blocks: documentVersions.blocks,
+      unapplied: documentVersions.unappliedAmendments,
+    })
     .from(documentVersions)
     .where(inArray(documentVersions.id, [...new Set(ids)]));
-  return new Map(rows.map((row) => [row.id, row.blocks]));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        blocks: row.blocks,
+        unappliedIds: storedUnappliedAmendments(row.unapplied).map(
+          (conflict) => conflict.amendmentId,
+        ),
+      },
+    ]),
+  );
 }
 
 /**
@@ -167,7 +209,7 @@ export async function listFormCorrections(
   const rows = seesUnapplied(actor, ctx.document)
     ? all
     : all.filter((row) => row.status === "applied");
-  const befores = await versionBlocks(
+  const befores = await fromVersions(
     executor,
     rows.map((row) => row.fromVersionId),
   );
@@ -183,7 +225,7 @@ export async function listFormCorrections(
       madeAs: (row.madeAs as FormCorrectionAuthor) ?? "presenter",
       reason: row.reason,
       fromVersionId: row.fromVersionId,
-      before: befores.get(row.fromVersionId) ?? [],
+      before: befores.get(row.fromVersionId)?.blocks ?? [],
       blocks: row.blocks,
       onCurrentText,
       decisionNote: row.decisionNote,
@@ -194,6 +236,10 @@ export async function listFormCorrections(
             blockIds: row.passage.blockIds,
           }
         : null,
+      incorporatesUnapplied: row.incorporatesUnapplied,
+      unappliedAmendmentIds: row.passage
+        ? []
+        : (befores.get(row.fromVersionId)?.unappliedIds ?? []),
       createdAt: row.createdAt.toISOString(),
       decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
       updatedAt: row.updatedAt.toISOString(),
@@ -227,10 +273,12 @@ async function applyText(
     /** After a conciliation, the passages still pending (none: final). */
     pendingPassages?: PendingPassage[];
     /**
-     * After a conciliation, the approved amendments still unapplied; a
-     * correction of form clears them.
+     * The approved amendments the new version still cannot apply: after a
+     * conciliation, its rebuild's; after a correction of form, the list of
+     * the version it replaces, or none when it incorporates them
+     * (correctionUnapplied). Empty: none.
      */
-    unappliedAmendments?: ConsolidationConflict[];
+    unappliedAmendments: ConsolidationConflict[];
   },
   actor: Actor,
   /** Collects the signed PDFs it voids, removed once the caller commits. */
@@ -250,9 +298,7 @@ async function applyText(
           ? input.pendingPassages
           : null,
       unappliedAmendments:
-        input.unappliedAmendments && input.unappliedAmendments.length > 0
-          ? input.unappliedAmendments
-          : null,
+        input.unappliedAmendments.length > 0 ? input.unappliedAmendments : null,
       replacesVersionId: document.consolidatedVersionId,
       createdByUserId: actor.user.id,
     })
@@ -310,15 +356,16 @@ export async function createFormCorrection(
     if (storedPendingPassages(from?.pendingPassages).length > 0) {
       fail(409, PENDING_MESSAGE, PENDING_CONCILIATION_DATA);
     }
-    // While approved amendments are unapplied, the corrector may conclude
-    // that the text needs no change: saving it, with its reason, clears them.
-    if (
-      from?.contentHash === contentHash &&
-      storedUnappliedAmendments(from?.unapplied).length === 0
-    ) {
-      fail(422, "El texto no tiene ningún cambio", {
-        reason: FORM_CORRECTION_NO_CHANGE_REASON,
-      });
+    // Marked as incorporating the approved amendments the text could not
+    // apply, it empties their list; unmarked, the list carries over. While
+    // there are some, the corrector may conclude that the text needs no
+    // change to incorporate them: saved marked, with its reason.
+    const unapplied = correctionUnapplied(from?.unapplied, {
+      marked: body.incorporatesUnapplied === true,
+      changed: from?.contentHash !== contentHash,
+    });
+    if (unapplied.refused !== null) {
+      fail(422, NO_CHANGE_MESSAGE, NO_CHANGE_DATA);
     }
 
     const now = new Date();
@@ -327,7 +374,12 @@ export async function createFormCorrection(
       ? await applyText(
           tx,
           document,
-          { blocks: body.blocks, contentHash, reason: body.reason },
+          {
+            blocks: body.blocks,
+            contentHash,
+            reason: body.reason,
+            unappliedAmendments: unapplied.after,
+          },
           actor,
           cleanup,
         )
@@ -347,6 +399,7 @@ export async function createFormCorrection(
         resultVersionId,
         decidedByUserId: direct ? actor.user.id : null,
         decidedAt: direct ? now : null,
+        incorporatesUnapplied: unapplied.incorporates,
       })
       .returning({ id: documentFormCorrections.id });
     await recordEvent(tx, {
@@ -361,6 +414,7 @@ export async function createFormCorrection(
         correctionId: row!.id,
         reason: body.reason,
         madeAs: madeAsOf(actor),
+        ...incorporatesPayload(from?.unapplied, unapplied.incorporates),
         ...(resultVersionId ? { versionId: resultVersionId } : {}),
       },
       actor,
@@ -470,10 +524,40 @@ export async function decideFormCorrection(
     if ((await pendingOf(tx, document.consolidatedVersionId)).length > 0) {
       fail(409, PENDING_MESSAGE, PENDING_CONCILIATION_DATA);
     }
+    const [from] = await tx
+      .select({
+        contentHash: documentVersions.contentHash,
+        unapplied: documentVersions.unappliedAmendments,
+      })
+      .from(documentVersions)
+      .where(eq(documentVersions.id, row.fromVersionId));
+    // The proposal's mark, which the Secretaría may change on applying it
+    // when it may correct the text itself (user's decision of 2026-12-09).
+    const changesMark =
+      body.incorporatesUnapplied !== undefined &&
+      body.incorporatesUnapplied !== row.incorporatesUnapplied;
+    if (changesMark && formCorrectionMode(actor, document) !== "direct") {
+      fail(
+        403,
+        "No puedes cambiar si la corrección incorpora las enmiendas pendientes",
+      );
+    }
+    const unapplied = correctionUnapplied(from?.unapplied, {
+      marked: body.incorporatesUnapplied ?? row.incorporatesUnapplied,
+      changed: from?.contentHash !== row.contentHash,
+    });
+    if (unapplied.refused !== null) {
+      fail(422, NO_CHANGE_MESSAGE, NO_CHANGE_DATA);
+    }
     const versionId = await applyText(
       tx,
       document,
-      { blocks: row.blocks, contentHash: row.contentHash, reason: row.reason },
+      {
+        blocks: row.blocks,
+        contentHash: row.contentHash,
+        reason: row.reason,
+        unappliedAmendments: unapplied.after,
+      },
       actor,
       cleanup,
     );
@@ -485,6 +569,8 @@ export async function decideFormCorrection(
         decidedByUserId: actor.user.id,
         decidedAt: now,
         decisionNote: body.note ?? null,
+        // What it was applied with, so the record says what it did.
+        incorporatesUnapplied: unapplied.incorporates,
       })
       .where(eq(documentFormCorrections.id, row.id));
     await recordEvent(tx, {
@@ -497,6 +583,7 @@ export async function decideFormCorrection(
         correctionId: row.id,
         reason: row.reason,
         madeAs: row.madeAs,
+        ...incorporatesPayload(from?.unapplied, unapplied.incorporates),
         versionId,
         validated: true,
       },
@@ -630,11 +717,16 @@ async function conciliatedText(
       },
     ],
   });
-  if (
-    !outcome.passages.some(
-      (passage) => passage.key === key && passage.wordingId === TRIAL_WORDING,
-    )
-  ) {
+  // A passage pending in the version in force that the approved amendments
+  // no longer form is a changed passage, not a wording outside it (user's
+  // decision of 2026-12-09).
+  const refusal = wordingTrialRefusal(outcome.passages, key, TRIAL_WORDING);
+  if (refusal === "changed") {
+    fail(409, "Ese pasaje ha cambiado. Recarga la página", {
+      reason: PASSAGE_CHANGED_REASON,
+    });
+  }
+  if (refusal === "outside") {
     fail(
       422,
       "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página",

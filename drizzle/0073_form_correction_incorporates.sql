@@ -1,0 +1,1 @@
+ALTER TABLE "document_form_corrections" ADD COLUMN "incorporates_unapplied" boolean DEFAULT false NOT NULL;

@@ -9,7 +9,7 @@ import {
   sessionCleanVote,
   isVoteTie,
   sessionErrorData,
-  sessionErrorIds,
+  sessionFinalVoteBlocking,
 } from "~/composables/session/sessionModel";
 import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
 import type { ItemVoteContext, SheetRowDocument } from "./-model";
@@ -19,17 +19,21 @@ import type { ItemVoteContext, SheetRowDocument } from "./-model";
  * (user's decision of 2026-11-19) while the Mesa may have moved the
  * projection on: the same endpoint as the console (POST .../final-vote)
  * with `project: false`, so nothing goes on screen. A document whose
- * amendments are not all decided says how many are left; one with its
- * final vote shows it and can have it annulled (a mistake, until the
- * assembly closes). For the Mesa and whoever holds assembly:vote_result.
+ * amendments hold its final vote back (finalVoteBlocking: unpublished or
+ * undecided, user's decision of 2026-12-09) names them and who has to act;
+ * the form says which amendments never validated lapse when it is
+ * recorded (finalVoteLapsing). One with its final vote shows it and can
+ * have it annulled (a mistake, until the assembly closes), which brings
+ * those back. For the Mesa and whoever holds assembly:vote_result.
  *
- * The sheet knows only the undecided amendments; the console knows the
- * rest of what holds a final vote back (passages the Mesa still has to
+ * The sheet knows only the amendments its reader sees; the console knows
+ * the rest of what holds a final vote back (passages the Mesa still has to
  * word). The server refuses those with 409 and what is missing
- * (`undecided`, `pendingPassages`), and the sheet says which, never the
- * generic "someone changed this" of a stale write, which only reloading
- * would seem to fix. Approved amendments that cannot be applied never hold
- * it back (user's decision of 2026-12-09).
+ * (FINAL_VOTE_AMENDMENTS_OPEN_REASON with `blocking`, `pendingPassages`),
+ * and the sheet says which, never the generic "someone changed this" of a
+ * stale write, which only reloading would seem to fix. Approved amendments
+ * that cannot be applied never hold it back (user's decision of
+ * 2026-12-09).
  */
 const props = defineProps<{
   documents: readonly SheetRowDocument[];
@@ -57,8 +61,57 @@ const documentUrl = (id: string) =>
 
 // Recording -------------------------------------------------------------------
 
+type BlockingEntry = SheetRowDocument["finalVoteBlocking"][number];
+
+/**
+ * How the sheet names an amendment of these lists: its code, or its number
+ * while it has none («#4»), as the console does; null when it has neither.
+ */
+function entryLabel(entry: {
+  code: string | null;
+  number: number | null;
+}): string | null {
+  return entry.code ?? (entry.number ? `#${entry.number}` : null);
+}
+
+/** The labels of `entries` the reader can name, in order. */
+function entryLabels(
+  entries: readonly { code: string | null; number: number | null }[],
+): string[] {
+  return entries
+    .map(entryLabel)
+    .filter((label): label is string => label !== null);
+}
+
+/**
+ * What holds a final vote back, one sentence per who has to act, naming
+ * the amendments by code where the reader knows it: the Secretaría
+ * publishes the validated ones (nobody decides an unpublished one), the Mesa
+ * decides the published ones.
+ */
+function blockingLines(entries: readonly BlockingEntry[]): string[] {
+  const lines: string[] = [];
+  for (const cause of ["unpublished", "undecided"] as const) {
+    const listed = entries.filter((entry) => entry.cause === cause);
+    if (listed.length === 0) continue;
+    const codes = entryLabels(listed);
+    const sentence = t(
+      `session.finalVote.${cause}`,
+      { count: listed.length },
+      listed.length,
+    );
+    lines.push(
+      codes.length > 0 ? `${sentence} (${codes.join(", ")}).` : `${sentence}.`,
+    );
+  }
+  return lines;
+}
+
 /** What holds the final vote back, from the server's 409; null otherwise. */
-function finalVoteBlocker(error: unknown): string | null {
+function finalVoteBlocker(
+  error: unknown,
+  document: SheetRowDocument,
+): string | null {
   if (api.errorStatus(error) !== 409) return null;
   const passages = sessionErrorData(error)?.pendingPassages;
   if (Array.isArray(passages) && passages.length > 0) {
@@ -68,13 +121,19 @@ function finalVoteBlocker(error: unknown): string | null {
       passages.length,
     )} ${t("controlSheet.results.finalFromConsole")}`;
   }
-  const undecided = sessionErrorIds(error, "undecided");
-  if (undecided.length > 0) {
-    return `${t(
-      "session.finalVote.undecided",
-      { count: undecided.length },
-      undecided.length,
-    )}.`;
+  const blocking = sessionFinalVoteBlocking(error);
+  if (blocking.length > 0) {
+    // The server names ids only: the sheet names those its reader sees.
+    const known = new Map(
+      document.finalVoteBlocking.map((entry) => [entry.id, entry]),
+    );
+    return blockingLines(
+      blocking.map((entry) => ({
+        ...entry,
+        code: known.get(entry.id)?.code ?? null,
+        number: known.get(entry.id)?.number ?? null,
+      })),
+    ).join(" ");
   }
   return null;
 }
@@ -162,7 +221,7 @@ async function submit(vote: VoteInput): Promise<void> {
     });
     emit("changed");
   } catch (error) {
-    const blocker = finalVoteBlocker(error);
+    const blocker = finalVoteBlocker(error, target);
     const pendingCount = pendingPassageCount(error);
     if (pendingCount > 0 && recording.value?.id === target.id) {
       // The form stays open and says so: the Mesa may vote leaving them
@@ -269,15 +328,17 @@ async function annul(): Promise<void> {
             />
           </div>
         </template>
-        <p v-else-if="document.undecided > 0" class="text-muted text-sm">
-          {{
-            t(
-              "controlSheet.results.undecidedLeft",
-              { count: document.undecided },
-              document.undecided,
-            )
-          }}
-        </p>
+        <ul
+          v-else-if="document.finalVoteBlocking.length > 0"
+          class="text-muted space-y-0.5 text-sm"
+        >
+          <li
+            v-for="line in blockingLines(document.finalVoteBlocking)"
+            :key="line"
+          >
+            {{ line }}
+          </li>
+        </ul>
         <UButton
           v-else-if="inSession"
           size="sm"
@@ -304,6 +365,20 @@ async function annul(): Promise<void> {
       :focus-on-close="focusAfterRecord"
       @submit="submit"
     >
+      <UAlert
+        v-if="recording && recording.finalVoteLapsing.length > 0"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-hourglass"
+        :title="
+          t(
+            'session.finalVote.lapsing',
+            { count: recording.finalVoteLapsing.length },
+            recording.finalVoteLapsing.length,
+          )
+        "
+        :description="entryLabels(recording.finalVoteLapsing).join(', ')"
+      />
       <UAlert
         v-if="pending && pending.id === recording?.id"
         color="warning"

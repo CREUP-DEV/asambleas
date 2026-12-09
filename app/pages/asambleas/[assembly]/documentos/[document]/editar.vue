@@ -27,7 +27,7 @@ import {
  * Presenters use it while their draft is editable (`can.edit`), as a short
  * guided page in three numbered steps: 1) what it is (metadata), 2) the text
  * (upload a Word file, write it, or upload the PDF of a `file` document) and
- * 3) "Enviar a Secretaría" ("Volver a enviar" after a correction). A banner
+ * 3) "Enviar a la Secretaría" ("Volver a enviar" after a correction). A banner
  * says where the draft stands: expected by a date, or sent back with the
  * Secretaría's correction note. Co-presenters edit the draft like the main
  * presenter; the page tells each of them who they prepare it with and who

@@ -334,7 +334,7 @@ En producción se usa el docker-mailserver del VPS, con un buzón propio (`asamb
 
 Una carga masiva en producción por la API (como la recreación de la 80.ª AGO) dispara los avisos como cualquier otro cambio: «Documento asignado», «Documento publicado»… a cada miembro. Antes de una carga así, apaga el interruptor general en `/admin/notificaciones` y vuelve a encenderlo después; lo que se haga con el interruptor apagado no se avisa nunca.
 
-La versión que trae los avisos añade el permiso `notification:manage`: despliégala con `bash ./scripts/deploy.sh --seed` para que Secretaría y Presidencia lo reciban.
+La versión que trae los avisos añade el permiso `notification:manage`: despliégala con `bash ./scripts/deploy.sh --seed` para que la Secretaría y la Presidencia lo reciban.
 
 La versión que trae la hoja de control añade `control_sheet:view` y `control_sheet:edit`: despliégala también con `--seed`, para que la CEA, el Moderador, Secretaría y Presidencia los reciban. Sin él, nadie salvo un Admin ve la hoja.
 

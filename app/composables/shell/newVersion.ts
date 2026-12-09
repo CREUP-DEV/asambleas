@@ -30,7 +30,7 @@ function latestBuildUrl(app: {
 export async function checkForNewVersion(nuxtApp: NuxtApp): Promise<void> {
   const app = nuxtApp.$config.app;
   try {
-    const latest = await $fetch<{ id?: string }>(latestBuildUrl(app), {
+    const latest = await readFetch<{ id?: string }>(latestBuildUrl(app), {
       query: { t: Date.now() },
     });
     if (latest?.id && latest.id !== app.buildId) {

@@ -6,6 +6,7 @@ import {
 } from "~~/shared/constants/domain";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { defaultAdjournChoice } from "~/utils/adjourn";
+import { ASSEMBLY_SECTION_SEGMENTS } from "~/composables/assembly/-sections";
 
 /**
  * The assembly's status changes (assembly:manage), each asked before it is
@@ -22,6 +23,13 @@ import { defaultAdjournChoice } from "~/utils/adjourn";
  * assembly finishes (closed), and starts on the second when the
  * assembly's configured end is less than an hour away or past
  * (defaultAdjournChoice).
+ *
+ * An in-person assembly finishes only with its acta de acuerdos voted (RFAG
+ * art. 29.2, user's decision of 2026-12-09; `AssemblyDto.closeBlock`, which
+ * the server refuses with the same rule): until then finishing is offered
+ * but not confirmable, the dialog starts on resuming and one quiet line
+ * says what is missing, with a link to the acta (its section while it does
+ * not exist).
  */
 const props = withDefaults(
   defineProps<{
@@ -43,7 +51,18 @@ const { t } = useI18n();
 const assemblyLabel = useAssemblyLabel();
 const api = useApi();
 const toast = useToast();
-const { assembly, setAssembly, refresh } = useCurrentAssembly();
+const { assembly, setAssembly, refresh, sectionPath } = useCurrentAssembly();
+
+/** Why finishing waits for the acta de acuerdos, or null when it may. */
+const closeBlock = computed(() => assembly.value?.closeBlock ?? null);
+/** The acta's page, or its section while it does not exist yet. */
+const closeBlockLink = computed(() => {
+  const block = closeBlock.value;
+  if (!block) return null;
+  return block.documentSlug
+    ? sectionPath(`documentos/${encodeURIComponent(block.documentSlug)}`)
+    : sectionPath(ASSEMBLY_SECTION_SEGMENTS.agreements);
+});
 
 /** The two ways out of a session in progress, merged into one button. */
 const RESUME_KEY = "in_session_convened";
@@ -92,15 +111,22 @@ const adjournItems = computed(() => [
     description: t(`assembly.transitions.${FINISH_KEY}.description`, {
       label: assemblyLabel(assembly.value),
     }),
+    disabled: Boolean(closeBlock.value),
   },
 ]);
 function askAdjourn(): void {
-  adjournChoice.value = defaultAdjournChoice(assembly.value?.endDate);
+  adjournChoice.value = closeBlock.value
+    ? "resume"
+    : defaultAdjournChoice(assembly.value?.endDate);
   adjournOpen.value = true;
+}
+/** Whether this change finishes the assembly while its acta waits. */
+function blockedByAgreements(transition: TransitionAction | null): boolean {
+  return Boolean(closeBlock.value) && transition?.key === FINISH_KEY;
 }
 async function confirmAdjourn(): Promise<void> {
   const choice = adjourn.value?.[adjournChoice.value];
-  if (!choice) return;
+  if (!choice || blockedByAgreements(choice)) return;
   if (await apply(choice)) adjournOpen.value = false;
 }
 
@@ -143,6 +169,7 @@ function ask(transition: TransitionAction) {
 
 async function confirm() {
   const transition = pending.value;
+  if (blockedByAgreements(transition)) return;
   if (transition && (await apply(transition))) confirmOpen.value = false;
 }
 
@@ -214,6 +241,17 @@ async function apply(transition: TransitionAction): Promise<boolean> {
           variant="card"
           :legend="t('assembly.adjourn.legend')"
         />
+        <p v-if="closeBlock" class="text-muted mt-3 text-sm">
+          {{ t(`assembly.closeBlock.${closeBlock.state}`) }}
+          <ULink
+            v-if="closeBlockLink"
+            :to="closeBlockLink"
+            class="text-primary underline-offset-2 hover:underline"
+            @click="adjournOpen = false"
+          >
+            {{ t("assembly.closeBlock.link") }}
+          </ULink>
+        </p>
       </template>
       <template #footer>
         <div class="flex w-full flex-wrap justify-end gap-2">
@@ -236,6 +274,7 @@ async function apply(transition: TransitionAction): Promise<boolean> {
                 ? t('assembly.adjourn.confirmFinish')
                 : t('assembly.adjourn.confirmResume')
             "
+            :disabled="blockedByAgreements(adjourn?.[adjournChoice] ?? null)"
             :loading="busy"
             @click="confirmAdjourn"
           />
@@ -255,6 +294,19 @@ async function apply(transition: TransitionAction): Promise<boolean> {
       "
       :dismissible="!busy"
     >
+      <template v-if="closeBlock && blockedByAgreements(pending)" #body>
+        <p class="text-muted text-sm">
+          {{ t(`assembly.closeBlock.${closeBlock.state}`) }}
+          <ULink
+            v-if="closeBlockLink"
+            :to="closeBlockLink"
+            class="text-primary underline-offset-2 hover:underline"
+            @click="confirmOpen = false"
+          >
+            {{ t("assembly.closeBlock.link") }}
+          </ULink>
+        </p>
+      </template>
       <template #footer>
         <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
@@ -268,6 +320,7 @@ async function apply(transition: TransitionAction): Promise<boolean> {
             v-if="pending"
             :color="pending.forward ? 'primary' : 'warning'"
             :label="t(`assembly.transitions.${pending.key}.label`)"
+            :disabled="blockedByAgreements(pending)"
             :loading="busy"
             @click="confirm"
           />

@@ -3,6 +3,7 @@ import type { Block, ReplaceOp } from "../../types/content";
 import { consolidateApproved } from "./passages";
 import {
   awaitsFinalText,
+  correctionUnapplied,
   pendingPassagesOf,
   pendingPassageStarts,
   storedPendingPassages,
@@ -150,6 +151,41 @@ describe("storedUnappliedAmendments", () => {
     const read = storedUnappliedAmendments(stored);
     expect(read).toEqual(stored);
     expect(read).not.toBe(stored);
+  });
+});
+
+describe("correctionUnapplied", () => {
+  const list = [{ amendmentId: "E7", conflictsWith: [] }];
+  const incorporated = { refused: null, incorporates: true, after: [] };
+  const final = { refused: null, incorporates: false, after: [] };
+  const noChange = { refused: "no_change" };
+
+  it("empties the list when the correction is marked as incorporating it", () => {
+    const marked = { marked: true, changed: true };
+    expect(correctionUnapplied(list, marked)).toEqual(incorporated);
+  });
+
+  it("carries the list over unchanged when unmarked", () => {
+    const unmarked = { marked: false, changed: true };
+    const outcome = correctionUnapplied(list, unmarked);
+    expect(outcome).toEqual({ ...final, after: list });
+    if (outcome.refused === null) expect(outcome.after).not.toBe(list);
+  });
+
+  it("accepts a correction that changes nothing only when marked", () => {
+    const marked = { marked: true, changed: false };
+    const unmarked = { marked: false, changed: false };
+    expect(correctionUnapplied(list, marked)).toEqual(incorporated);
+    expect(correctionUnapplied(list, unmarked)).toEqual(noChange);
+  });
+
+  it("ignores the mark when nothing is unapplied", () => {
+    const marked = { marked: true, changed: true };
+    const unmarked = { marked: false, changed: true };
+    const markedNoChange = { marked: true, changed: false };
+    expect(correctionUnapplied(null, marked)).toEqual(final);
+    expect(correctionUnapplied([], unmarked)).toEqual(final);
+    expect(correctionUnapplied(undefined, markedNoChange)).toEqual(noChange);
   });
 });
 

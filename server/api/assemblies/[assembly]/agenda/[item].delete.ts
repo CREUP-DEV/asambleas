@@ -36,6 +36,7 @@ import {
   AGENDA_DELETE_AMENDMENTS_REASON,
   AGENDA_DELETE_LIVE_REASON,
   AGENDA_DELETE_SHEET_REASON,
+  AGENDA_DELETE_AGREEMENTS_REASON,
 } from "~~/shared/constants/errorReasons";
 import { resolveAssemblyRoute } from "../../../../utils/domain/assemblyRoute";
 
@@ -133,6 +134,22 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
             reason: AGENDA_DELETE_AMENDMENTS_REASON,
             ...blocker,
           },
+        );
+      }
+      // The acta de acuerdos once voted is the session's ratified record
+      // (art. 29.2 RFAG): it never goes with the agenda, so a closed
+      // assembly always keeps it (user's decision of 2026-12-09).
+      if (
+        held.some(
+          ({ document }) =>
+            document.generated === "agreements_record" &&
+            document.finalVoteId !== null,
+        )
+      ) {
+        fail(
+          409,
+          "No se puede eliminar: este punto contiene el acta de acuerdos ya votada",
+          { reason: AGENDA_DELETE_AGREEMENTS_REASON },
         );
       }
       if (await sheetNotesIn(tx, itemIds)) {

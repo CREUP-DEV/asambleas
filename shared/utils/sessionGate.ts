@@ -1,5 +1,10 @@
+import { ASSEMBLY_TYPES, type AssemblyType } from "../constants/assemblyTypes";
 import type { AssemblyStatus } from "../constants/domain";
-import type { LiveStateBody, SpeakingTurnUpdateBody } from "../types/api";
+import type {
+  AssemblyCloseBlockState,
+  LiveStateBody,
+  SpeakingTurnUpdateBody,
+} from "../types/api";
 
 /**
  * Nothing is projected or recorded in the room until the Mesa opens the
@@ -13,6 +18,34 @@ export function isSessionInProgress(
   status: AssemblyStatus | null | undefined,
 ): boolean {
   return status === "in_session";
+}
+
+/**
+ * Whether finishing the assembly (in_session → closed) waits for its acta de
+ * acuerdos to be voted: RFAG 2025 art. 29.2 has the General Assembly ratify
+ * the acta before an in-person session closes (user's decision of
+ * 2026-12-09: «que no se cierre la sesión sin el acta votada»). Every type
+ * but the AGET, held online (the type is the only modality the platform
+ * knows, as hasSeatingRoom and voteMethodsFor read it).
+ */
+export function closeNeedsVotedAgreementsRecord(type: AssemblyType): boolean {
+  return type !== ASSEMBLY_TYPES.AGET;
+}
+
+/**
+ * Why the assembly may not finish yet, or null when it may: its acta de
+ * acuerdos (the `agreements_record` document, null when the Secretaría has
+ * not created it) is `missing`, or has no final vote recorded (`unvoted`).
+ * A final vote of any result counts: rejected, the acta was still put to
+ * the vote. Going back to `convened` («Se retomará más adelante») never asks.
+ */
+export function agreementsRecordCloseBlock(
+  type: AssemblyType,
+  record: { finalVoteId: string | null } | null,
+): AssemblyCloseBlockState | null {
+  if (!closeNeedsVotedAgreementsRecord(type)) return null;
+  if (!record) return "missing";
+  return record.finalVoteId ? null : "unvoted";
 }
 
 /** The i18n key of the 409 a write gets while the session is not open. */

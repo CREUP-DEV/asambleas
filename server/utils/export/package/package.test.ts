@@ -33,8 +33,10 @@ import {
   packageFilterKey,
   type PackageFilter,
 } from "./filter";
-import { NameRegistry, safeName, sortableNumbering } from "./names";
+import { NameRegistry, safeName } from "./names";
 import {
+  PACKAGE_LAYOUT_VERSION,
+  olderPackageServable,
   packageStillPublic,
   planPackage,
   type PackageAmendment,
@@ -91,12 +93,10 @@ describe("package names", () => {
     expect(
       safeName("Informe de la Comisión Ejecutiva Ampliada (CEA)", 40),
     ).toBe("Informe de la Comisión Ejecutiva…");
-  });
-
-  it("pads agenda numbers so they sort as text", () => {
-    expect(sortableNumbering("3")).toBe("03");
-    expect(sortableNumbering("3.10")).toBe("03.10");
-    expect(sortableNumbering("12.1")).toBe("12.01");
+    // The drive's names join their words with «_».
+    expect(safeName("Enmiendas 80AGO_RES_4_Resolución_sobre_becas", 32)).toBe(
+      "Enmiendas 80AGO_RES_4…",
+    );
   });
 
   it("names twins apart, ignoring case", () => {
@@ -136,6 +136,7 @@ function document(overrides: Partial<PackageDocument> = {}): PackageDocument {
     reference: "RES 4",
     kind: "resolution",
     format: "structured",
+    amendable: true,
     proponent: "UGR",
     finalVote: null,
     baseVersionId: "v-base",
@@ -215,18 +216,20 @@ describe("package ZIP names", () => {
 });
 
 describe("planPackage", () => {
-  it("lays out the convocatoria, the agenda and a folder per item with documents", () => {
+  it("lays out the convocatoria, the agenda and a folder per item with documents, named as in Drive", () => {
     const plan = planPackage(
       source(),
       { locale: "es", editable: false, justified: true },
       t,
     );
-    expect(plan.root).toBe("Documentación 80.ª AGO");
+    expect(plan.root).toBe("20261118 80 AGO");
+    // The drive's names; an item's folder without its final dot, which
+    // Windows drops.
     expect(plan.entries.map((entry) => entry.path)).toEqual([
-      "Documentación 80.ª AGO/00 Convocatoria.pdf",
-      "Documentación 80.ª AGO/00 Orden del día.pdf",
-      "Documentación 80.ª AGO/01 Aprobación de Resoluciones/01.01 Resolución sobre becas/RES 4 Resolución sobre becas.pdf",
-      "Documentación 80.ª AGO/01 Aprobación de Resoluciones/01.01 Resolución sobre becas/Enmiendas/UGR1.pdf",
+      "20261118 80 AGO/01. Convocatorias/80AGO_Convocatoria_202611.pdf",
+      "20261118 80 AGO/01. Convocatorias/80AGO_ODD_202611.pdf",
+      "20261118 80 AGO/02. Documentación/1. Aprobación de Resoluciones/1. Resolución sobre becas/80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "20261118 80 AGO/02. Documentación/1. Aprobación de Resoluciones/1. Resolución sobre becas/Enmiendas/1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
     ]);
     expect(plan.entries[0]!.piece).toEqual({ kind: "convocation" });
     expect(plan.includes).toEqual({
@@ -305,13 +308,13 @@ describe("planPackage", () => {
       t,
     );
     const files = plan.entries
-      .map((entry) => entry.path.split("/").pop())
-      .filter((name) => name?.startsWith("RES 4"));
+      .filter((entry) => entry.slot.startsWith("document:doc1:"))
+      .map((entry) => entry.path.split("/").pop());
     expect(files).toEqual([
-      "RES 4 Resolución sobre becas.pdf",
-      "RES 4 Resolución sobre becas.docx",
-      "RES 4 Resolución sobre becas (texto consolidado).pdf",
-      "RES 4 Resolución sobre becas (texto consolidado).docx",
+      "80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "80AGO_RES_4_Resolución_sobre_becas.docx",
+      "[CONSOLIDADO] 80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "[CONSOLIDADO] 80AGO_RES_4_Resolución_sobre_becas.docx",
     ]);
     // The text as presented does not change when the vote is recorded.
     const before = planPackage(
@@ -320,10 +323,187 @@ describe("planPackage", () => {
       t,
     );
     const key = (plan: typeof before, name: string) =>
-      plan.entries.find((entry) => entry.path.endsWith(name))!.key;
-    expect(key(plan, "RES 4 Resolución sobre becas.pdf")).toBe(
-      key(before, "RES 4 Resolución sobre becas.pdf"),
+      plan.entries.find((entry) => entry.path.endsWith(`/${name}`))!.key;
+    expect(key(plan, "80AGO_RES_4_Resolución_sobre_becas.pdf")).toBe(
+      key(before, "80AGO_RES_4_Resolución_sobre_becas.pdf"),
     );
+  });
+
+  it("puts a text that admits no amendments as its text in force alone, as Drive does", () => {
+    const vote = {
+      inFavor: 30,
+      against: 0,
+      abstentions: 1,
+      blank: 0,
+      invalid: 0,
+      majority: "simple" as const,
+      result: "approved" as const,
+      method: "show_of_hands" as const,
+      unanimous: false,
+      rejectionBase: null,
+      recordedAt: new Date("2026-11-21T12:00:00Z"),
+    };
+    const minutes = (overrides: Partial<PackageDocument> = {}) =>
+      source({
+        documents: [
+          document({
+            title: "Acta de la 79.ª AGO",
+            reference: null,
+            kind: "minutes",
+            amendable: false,
+            amendments: [],
+            ...overrides,
+          }),
+        ],
+      });
+    const texts = (input: PackageSource) => {
+      const plan = planPackage(
+        input,
+        { locale: "es", editable: true, justified: true },
+        t,
+      );
+      return plan.entries
+        .filter((entry) => entry.slot.startsWith("document:doc1:"))
+        .map((entry) => ({
+          slot: entry.slot,
+          name: entry.path.split("/").pop(),
+          piece: entry.piece.kind,
+        }));
+    };
+
+    // Presented: the base text.
+    expect(texts(minutes())).toEqual([
+      {
+        slot: "document:doc1:base:pdf",
+        name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+        piece: "document",
+      },
+      {
+        slot: "document:doc1:base:docx",
+        name: "80AGO_Acta_de_la_79.ª_AGO.docx",
+        piece: "document",
+      },
+    ]);
+    // Approved: the approved text under the same names, no «[CONSOLIDADO]».
+    const approved = { consolidatedVersionId: "v-cons", finalVote: vote };
+    expect(texts(minutes(approved))).toEqual([
+      {
+        slot: "document:doc1:consolidated:pdf",
+        name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+        piece: "document",
+      },
+      {
+        slot: "document:doc1:consolidated:docx",
+        name: "80AGO_Acta_de_la_79.ª_AGO.docx",
+        piece: "document",
+      },
+    ]);
+    // Signed: the signed PDF stands for it.
+    expect(
+      texts(
+        minutes({
+          ...approved,
+          signedStoredFile: "s.pdf",
+          signedFileUrl: "/api/uploads/signed/s.pdf",
+        }),
+      )[0],
+    ).toEqual({
+      slot: "document:doc1:consolidated:pdf",
+      name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
+      piece: "file",
+    });
+    // Decided by the flag, not by the kind: an acta that admits amendments
+    // keeps the pair.
+    expect(
+      texts(minutes({ ...approved, amendable: true })).map(
+        (entry) => entry.name,
+      ),
+    ).toEqual([
+      "80AGO_Acta_de_la_79.ª_AGO.pdf",
+      "80AGO_Acta_de_la_79.ª_AGO.docx",
+      "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.pdf",
+      "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.docx",
+    ]);
+  });
+
+  it("names in Spanish whatever the language, only the files' content following it", () => {
+    const plan = (locale: "es" | "en") =>
+      planPackage(
+        source({
+          items: source().items.map((item) =>
+            item.id === "item-1" ? { ...item, title: null } : item,
+          ),
+        }),
+        { locale, editable: false, justified: true },
+        createTranslator(locale),
+      );
+    const es = plan("es");
+    const en = plan("en");
+    expect(en.root).toBe(es.root);
+    expect(en.entries.map((entry) => entry.path)).toEqual(
+      es.entries.map((entry) => entry.path),
+    );
+    // «1. Punto de un documento sin publicar.», cut for Windows.
+    expect(es.entries[2]!.path).toContain("/1. Punto de un documento sin…/");
+    expect(en.entries.map((entry) => entry.key)).not.toEqual(
+      es.entries.map((entry) => entry.key),
+    );
+  });
+
+  it("makes the drive's names fit Windows and keeps them apart", () => {
+    const base = source();
+    const plan = planPackage(
+      {
+        ...base,
+        assembly: {
+          ...base.assembly,
+          convocationFileUrl: "/api/uploads/convocations/a.pdf",
+          convocationStoredFile: "a.pdf",
+          convocationFileName: "Convocatoria: 80.ª AGO.PDF",
+        },
+        items: [
+          {
+            ...base.items[0]!,
+            title:
+              "¿Aprobación de las resoluciones presentadas a esta Asamblea General?",
+          },
+          ...base.items.slice(1),
+        ],
+        documents: [
+          document({
+            format: "file",
+            storedFile: "b.pdf",
+            fileUrl: "/api/uploads/documents/b.pdf",
+            fileName: "Informe?.pdf",
+            baseVersionId: null,
+            amendments: [],
+          }),
+          document({
+            id: "doc2",
+            format: "file",
+            storedFile: "c.pdf",
+            fileUrl: "/api/uploads/documents/c.pdf",
+            fileName: "Informe*.pdf",
+            baseVersionId: null,
+            amendments: [],
+          }),
+        ],
+      },
+      { locale: "es", editable: false, justified: true },
+      t,
+    );
+    expect(plan.entries.map((entry) => entry.path)).toEqual([
+      "20261118 80 AGO/01. Convocatorias/Convocatoria 80.ª AGO.PDF",
+      "20261118 80 AGO/01. Convocatorias/80AGO_ODD_202611.pdf",
+      "20261118 80 AGO/02. Documentación/1. ¿Aprobación de las…/1. Resolución sobre becas/Informe.pdf",
+      "20261118 80 AGO/02. Documentación/1. ¿Aprobación de las…/1. Resolución sobre becas/Informe (2).pdf",
+    ]);
+    for (const entry of plan.entries) {
+      for (const part of entry.path.split("/")) {
+        expect(part).not.toMatch(/[<>:"\\|?*]|[. ]$/);
+        expect(part.length).toBeLessThanOrEqual(115);
+      }
+    }
   });
 
   it("keeps every other piece's key when one amendment changes", () => {
@@ -371,9 +551,48 @@ describe("planPackage", () => {
     const folders = plan.entries
       .filter((entry) => entry.piece.kind === "amendment")
       .map((entry) => entry.path.split("/").slice(-2, -1)[0]);
+    // «Enmiendas 80AGO_RES_4_Resolución_sobre_becas» in Drive, cut for
+    // Windows.
     expect(folders).toEqual([
-      "Enmiendas RES 4 Resolución sobre becas",
-      "Enmiendas RES 5 Resolución sobre vivienda",
+      "Enmiendas 80AGO_RES_4…",
+      "Enmiendas 80AGO_RES_5…",
+    ]);
+  });
+
+  it("files formal and transactional amendments apart, as Drive does", () => {
+    const plan = planPackage(
+      source({
+        documents: [
+          document({
+            amendments: [
+              amendment(),
+              amendment({
+                id: "am2",
+                number: 2,
+                code: "UGR2",
+                kind: "formal",
+              }),
+              amendment({
+                id: "am3",
+                number: 3,
+                code: "T1",
+                kind: "transactional",
+              }),
+            ],
+          }),
+        ],
+      }),
+      { locale: "es", editable: false, justified: true },
+      t,
+    );
+    expect(
+      plan.entries
+        .filter((entry) => entry.piece.kind === "amendment")
+        .map((entry) => entry.path.split("/").slice(-3).join("/")),
+    ).toEqual([
+      "1. Resolución sobre becas/Enmiendas/1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+      "Enmiendas/Forma/2. 80AGO_Enmienda_RES_4_UGR_2.pdf",
+      "Enmiendas/Transaccionales/3. 80AGO_Enmienda_RES_4_T_1.pdf",
     ]);
   });
 
@@ -396,8 +615,50 @@ describe("planPackage", () => {
     expect(
       new Set([es.fingerprint, en.fingerprint, editable.fingerprint]).size,
     ).toBe(3);
-    // The ordinal follows the package's language; the acronym stays.
-    expect(en.root).toBe("80th AGO documents");
+    // The root is the assembly's folder in the shared drive, in any language.
+    expect(en.root).toBe("20261118 80 AGO");
+  });
+
+  it("names the root after the host university, as the folder in Drive, only when it has one", () => {
+    const options = { locale: "es", editable: false, justified: true } as const;
+    const hosted = (hostAcronym: string | null) =>
+      planPackage(
+        source({ assembly: { ...source().assembly, hostAcronym } }),
+        options,
+        t,
+      );
+    const withHost = hosted("ULE");
+    expect(withHost.root).toBe("20261118 80 AGO ULE");
+    expect(
+      withHost.entries.every((entry) =>
+        entry.path.startsWith("20261118 80 AGO ULE/"),
+      ),
+    ).toBe(true);
+    // Another name is another ZIP.
+    expect(withHost.fingerprint).not.toBe(hosted(null).fingerprint);
+    // Without a host (none named, an AGET online), no acronym.
+    expect(hosted(null).root).toBe("20261118 80 AGO");
+    expect(
+      planPackage(
+        source({
+          assembly: { ...source().assembly, type: "AGET", hostAcronym: null },
+        }),
+        options,
+        t,
+      ).root,
+    ).toBe("20261118 80 AGET");
+    // A slash as the drive writes it, and what Windows refuses cleaned.
+    expect(hosted("UPV/EHU").root).toBe("20261118 80 AGO UPV_EHU");
+    expect(hosted("UA:B?").root).toBe("20261118 80 AGO UA B");
+    // The download is named after it too.
+    expect(
+      packageDownloadName(
+        withHost.root,
+        source(),
+        { ...FULL_PACKAGE_FILTER, amendments: { mode: "none" } },
+        t,
+      ),
+    ).toBe("20261118 80 AGO ULE - Sin enmiendas");
   });
 
   it("keys a piece by the assembly name it prints, not the stored label", () => {
@@ -546,24 +807,24 @@ describe("filterPackagePlan", () => {
         { ...FULL_PACKAGE_FILTER, ...filter },
         t,
       );
-    expect(name({})).toBe("Documentación 80.ª AGO");
+    expect(name({})).toBe("20261118 80 AGO");
     expect(name({ documentIds: ["doc1"] })).toBe(
-      "Documentación 80.ª AGO - Resolución sobre becas",
+      "20261118 80 AGO - Resolución sobre becas",
     );
     expect(name({ documentIds: ["doc1", "doc2"] })).toBe(
-      "Documentación 80.ª AGO - Punto 1",
+      "20261118 80 AGO - Punto 1",
     );
     expect(
       name({
         texts: false,
         amendments: { mode: "authors", memberIds: ["m-ugr", GENERIC] },
       }),
-    ).toBe("Documentación 80.ª AGO - Enmiendas de CEA, UGR");
+    ).toBe("20261118 80 AGO - Enmiendas de CEA, UGR");
     expect(
       name({ amendments: { mode: "selected", amendmentIds: ["am1"] } }),
-    ).toBe("Documentación 80.ª AGO - Selección");
+    ).toBe("20261118 80 AGO - Selección");
     expect(name({ amendments: { mode: "none" } })).toBe(
-      "Documentación 80.ª AGO - Sin enmiendas",
+      "20261118 80 AGO - Sin enmiendas",
     );
   });
 });
@@ -607,6 +868,22 @@ describe("packageStillPublic", () => {
         ...plan([document()]),
         convocationFileUrl: "/api/uploads/convocations/new.pdf",
       }),
+    ).toBe(false);
+  });
+
+  it("never hands out a ZIP named another way, as an earlier release's", () => {
+    expect(
+      olderPackageServable(
+        { layout: PACKAGE_LAYOUT_VERSION, includes: shown },
+        shown,
+      ),
+    ).toBe(true);
+    expect(olderPackageServable({ includes: shown }, shown)).toBe(false);
+    expect(
+      olderPackageServable(
+        { layout: PACKAGE_LAYOUT_VERSION - 1, includes: shown },
+        shown,
+      ),
     ).toBe(false);
   });
 });

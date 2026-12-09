@@ -69,7 +69,7 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
         : Promise.resolve(null),
     { server: false, watch: [() => toValue(options.enabled)] },
   );
-  const { data, failed } = keepLastGoodData(speakersFetch, {
+  const { data, stale, failed } = keepLastGoodData(speakersFetch, {
     resetOn: () => toValue(options.key),
   });
 
@@ -414,6 +414,7 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
     view,
     loading,
     unavailable,
+    stale,
     failed,
     /** The read's status, for useRetryFailed. */
     status: speakersFetch.status,

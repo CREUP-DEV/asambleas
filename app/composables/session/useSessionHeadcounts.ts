@@ -47,7 +47,7 @@ export function useHeadcounts(options: HeadcountsOptions) {
         : Promise.resolve(null),
     { server: false, watch: [() => toValue(options.enabled)] },
   );
-  const { data, failed } = keepLastGoodData(fetch, {
+  const { data, stale, failed } = keepLastGoodData(fetch, {
     resetOn: () => toValue(options.key),
   });
 
@@ -131,6 +131,7 @@ export function useHeadcounts(options: HeadcountsOptions) {
     latest,
     loading,
     unavailable,
+    stale,
     failed,
     /** The read's status, for useRetryFailed. */
     status: fetch.status,

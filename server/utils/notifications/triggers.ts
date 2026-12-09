@@ -1,3 +1,5 @@
+import { FINAL_VOTE_LAPSE_REASON } from "~~/shared/utils/finalVoteGate";
+
 /**
  * The events that may send an email (NOTIFYING_EVENT_TYPES): recordEvent
  * queues them in notification_outbox, in the transaction of the change.
@@ -52,6 +54,12 @@ export function eventMayNotify(
   }
   if (type === "acceptance_recorded") {
     return payload?.decision === "accepted";
+  }
+  // What a final vote lapsed for want of validation is news in the
+  // platform only (user's decision of 2026-12-09): an annulment may bring
+  // it back, and an email cannot be taken back.
+  if (type === "amendment_lapsed") {
+    return payload?.reason !== FINAL_VOTE_LAPSE_REASON;
   }
   return true;
 }

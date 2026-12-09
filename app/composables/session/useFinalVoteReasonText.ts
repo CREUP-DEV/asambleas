@@ -19,7 +19,7 @@ export function useFinalVoteReasonText() {
       case "superseded":
       case "late":
       case "awaitingAuthors":
-      case "awaitingValidation":
+      case "unpublished":
       case "pendingWordings":
         return t(
           `session.preview.${reason.key}`,

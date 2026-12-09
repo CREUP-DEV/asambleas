@@ -51,6 +51,8 @@ import {
   sessionValidationIds,
   sessionValidationBreakdown,
   sessionFinalVoteBlockers,
+  sessionFinalVoteBlocking,
+  sessionFinalVoteBlockingIds,
   isSessionAwaitingAuthors,
   isSessionIncorporated,
   isSessionReopenable,
@@ -70,6 +72,8 @@ import {
   affectsSessionProgress,
   sessionLiveMoved,
   sessionAmendmentStage,
+  consoleConnectionState,
+  isConsoleStale,
   sessionConnectionState,
   sessionElapsedSeconds,
   sessionFinalVoteReasons,
@@ -99,6 +103,7 @@ import {
   sessionSettleConfirm,
   sessionTransactionalWaitsFor,
   sessionElectionCandidates,
+  sessionElectionOfVenues,
   sessionItemVotePlan,
   sessionItemVotes,
   sortSessionAmendments,
@@ -465,30 +470,65 @@ describe("session model", () => {
     });
 
     it("splits what blocks the final vote by who has to act", () => {
-      // v3 is a draft again (sent back): it no longer blocks the vote.
+      // v3 is a draft again (sent back): it no longer blocks the vote. v1
+      // and v2 were never validated: they lapse with the vote instead of
+      // blocking it (user's decision of 2026-12-09).
       const decided = { ...a2, status: "approved" as const };
       expect(
         sessionFinalVoteBlockers([a1, decided, a4, a5, v1, v2, v3, hidden]),
       ).toEqual({
-        undecided: ["a1", "h1"],
+        undecided: ["a1"],
         superseded: [],
         // Late: the assembly has not decided to treat it yet.
         late: ["a4"],
         awaitingAuthors: [],
-        awaitingValidation: ["v2", "v1"],
+        // Validated, not published: the Secretaría publishes it first.
+        unpublished: ["h1"],
+        lapsing: ["v2", "v1"],
       });
       expect(sessionFinalVoteBlockers([decided, a5])).toEqual({
         undecided: [],
         superseded: [],
         late: [],
         awaitingAuthors: [],
-        awaitingValidation: [],
+        unpublished: [],
+        lapsing: [],
       });
+    });
+
+    it("blocks one approved before anyone else could read it", () => {
+      // Accepted by an office of the CEA under «incorporar las aceptadas»
+      // as soon as it was validated, before its publication.
+      const accepted = {
+        ...hidden,
+        status: "approved" as const,
+        approvalMethod: "proponent" as const,
+      };
+      const blockers = sessionFinalVoteBlockers([accepted]);
+      expect(blockers.unpublished).toEqual(["h1"]);
+      expect(
+        sessionFinalVoteReasons({
+          document: { voted: true, status: "published" },
+          amendmentsLoaded: true,
+          blockers,
+        }),
+      ).toEqual([{ key: "unpublished", count: 1 }]);
+      // Published: in the text for everyone, nothing to wait for.
+      expect(
+        sessionFinalVoteBlockers([
+          {
+            ...accepted,
+            publishedAt: a1.publishedAt,
+            reviewState: "published",
+          },
+        ]).unpublished,
+      ).toEqual([]);
     });
 
     it("adds the ids a refused final vote reported", () => {
       const decided = { ...a2, status: "approved" as const };
-      // "x9" is not loaded yet; a2 was decided since the server answered.
+      // "x9" is not loaded yet; a2 was decided since the server answered,
+      // and v1 lapses rather than blocks.
       expect(
         sessionFinalVoteBlockers([a1, decided, v1], ["v1", "a2", "x9", "a1"]),
       ).toEqual({
@@ -496,7 +536,8 @@ describe("session model", () => {
         superseded: [],
         late: [],
         awaitingAuthors: [],
-        awaitingValidation: ["v1"],
+        unpublished: [],
+        lapsing: ["v1"],
       });
     });
 
@@ -839,6 +880,38 @@ describe("session model", () => {
     expect(isVoteTie(new Error("x"))).toBe(false);
   });
 
+  it("reads what holds a refused final vote back, and why", () => {
+    const refusal = (data: Record<string, unknown>) => ({
+      statusCode: 409,
+      data: { statusCode: 409, data },
+    });
+    expect(
+      sessionFinalVoteBlocking(
+        refusal({
+          reason: "final_vote_amendments_open",
+          blocking: [
+            { id: "a1", cause: "undecided" },
+            { id: "h1", cause: "unpublished" },
+            { cause: "unpublished" },
+          ],
+          undecided: ["a1", "h1"],
+        }),
+      ),
+    ).toEqual([
+      { id: "a1", cause: "undecided" },
+      { id: "h1", cause: "unpublished" },
+    ]);
+    // A server of the release before: the ids alone, read as undecided.
+    const legacy = refusal({ undecided: ["a1"] });
+    expect(sessionFinalVoteBlockingIds(legacy)).toEqual(["a1"]);
+    expect(sessionFinalVoteBlocking(legacy)).toEqual([
+      { id: "a1", cause: "undecided" },
+    ]);
+    const tie = refusal({ reason: "vote_tie" });
+    expect(sessionFinalVoteBlocking(tie)).toEqual([]);
+    expect(sessionFinalVoteBlocking(new Error("x"))).toEqual([]);
+  });
+
   it("drops the roll call's ballots of delegations no longer voting", () => {
     const ballots = [
       { memberId: "m1", choice: "in_favor" as const },
@@ -1075,12 +1148,15 @@ describe("session model", () => {
         inCorrection: 0,
         awaitingAuthors: 2,
       });
+      // Neither was validated: both lapse with the final vote, a member's
+      // transactional still waiting for its main authors too.
       expect(sessionFinalVoteBlockers([a1, tp, v1])).toEqual({
         undecided: ["a1"],
         superseded: [],
         late: [],
-        awaitingAuthors: ["tp"],
-        awaitingValidation: ["v1"],
+        awaitingAuthors: [],
+        unpublished: [],
+        lapsing: ["v1", "tp"],
       });
     });
 
@@ -1139,14 +1215,35 @@ describe("session model", () => {
           acceptances: [party("upv", "rejected")],
         }),
       ).toEqual([]);
-      // Still presented: it blocks the final vote, but waits for neither
-      // the main authors nor the Secretaría: the Mesa settles it.
+      // Still presented and never validated: it lapses with the final vote.
       expect(sessionFinalVoteBlockers([rejected])).toEqual({
+        undecided: [],
+        superseded: [],
+        late: [],
+        awaitingAuthors: [],
+        unpublished: [],
+        lapsing: ["tr"],
+      });
+      // Validated and published, still presented: it blocks the final vote,
+      // but waits for neither the main authors nor the Secretaría: the Mesa
+      // settles it.
+      expect(
+        sessionFinalVoteBlockers([
+          {
+            ...rejected,
+            admission: "admitted",
+            validatedAt: a1.validatedAt,
+            publishedAt: a1.publishedAt,
+            reviewState: "published",
+          },
+        ]),
+      ).toEqual({
         undecided: ["tr"],
         superseded: [],
         late: [],
         awaitingAuthors: [],
-        awaitingValidation: [],
+        unpublished: [],
+        lapsing: [],
       });
       // Closed: nothing waits for it any more.
       expect(
@@ -1375,7 +1472,8 @@ describe("session model", () => {
         superseded: ["t1"],
         late: [],
         awaitingAuthors: [],
-        awaitingValidation: [],
+        unpublished: [],
+        lapsing: [],
       });
       expect(
         sessionFinalVoteReasons({
@@ -2067,6 +2165,21 @@ describe("session model", () => {
     expect(sessionConnectionState(false, true, false)).toBe("polling");
     expect(sessionConnectionState(false, false, true)).toBe("offline");
     expect(sessionConnectionState(true, true, true)).toBe("live");
+  });
+
+  it("turns the console's badge amber while a read has not recovered", () => {
+    expect(consoleConnectionState("live", false)).toBe("live");
+    expect(consoleConnectionState("live", true)).toBe("stale");
+    // Polling with a read that failed: the polls fail too, so it is not
+    // «Se actualiza cada pocos segundos» but «Sin conexión · …».
+    expect(consoleConnectionState("polling", false)).toBe("polling");
+    expect(consoleConnectionState("polling", true)).toBe("staleOffline");
+    expect(isConsoleStale("staleOffline")).toBe(true);
+    expect(isConsoleStale("stale")).toBe(true);
+    expect(isConsoleStale("polling")).toBe(false);
+    // Offline and connecting say more than a failed read.
+    expect(consoleConnectionState("offline", true)).toBe("offline");
+    expect(consoleConnectionState("connecting", true)).toBe("connecting");
   });
 
   describe("speaking turns", () => {
@@ -2895,6 +3008,74 @@ describe("sessionElectionCandidates (an election point among its candidacies)", 
         { item: item("p", "Ratificación"), documents: [convocation] },
       ]),
     ).toEqual([]);
+  });
+
+  // User's decision of 2026-12-09: a single venue opens by assent.
+  describe("sessionElectionOfVenues", () => {
+    it("knows a point among venues, in sub-items or held by itself", () => {
+      expect(
+        sessionElectionOfVenues("p", [
+          { item: item("p", "Elección de la sede"), documents: [] },
+          {
+            item: item("a", "Sede: Universidad de León", { parentId: "p" }),
+            documents: [venue("Dossier de León")],
+          },
+        ]),
+      ).toBe(true);
+      expect(
+        sessionElectionOfVenues("p", [
+          {
+            item: item("p", "Sede de la 82.ª AGO"),
+            documents: [convocation, venue("Universidad de León")],
+          },
+        ]),
+      ).toBe(true);
+    });
+
+    it("never reads a point among candidacies, or a mixed one, as venues", () => {
+      expect(
+        sessionElectionOfVenues("p", [
+          {
+            item: item("p", "Elección del Comité"),
+            documents: [candidacy("Ana Pérez")],
+          },
+        ]),
+      ).toBe(false);
+      expect(
+        sessionElectionOfVenues("p", [
+          { item: item("p", "Elección"), documents: [] },
+          {
+            item: item("a", "Candidatura: Ana Pérez", { parentId: "p" }),
+            documents: [candidacy("CV")],
+          },
+          {
+            item: item("b", "Sede: Universidad de León", { parentId: "p" }),
+            documents: [venue("Dossier")],
+          },
+        ]),
+      ).toBe(false);
+    });
+
+    it("leaves out a withdrawn venue or one voted by itself", () => {
+      expect(
+        sessionElectionOfVenues("p", [
+          { item: item("p", "Elección de la sede"), documents: [] },
+          {
+            item: item("a", "Sede: Universidad de León", { parentId: "p" }),
+            documents: [{ ...venue("Dossier de León"), voted: true }],
+          },
+          {
+            item: item("b", "Sede: Universidad de Cádiz", { parentId: "p" }),
+            documents: [venue("Dossier de Cádiz", "withdrawn")],
+          },
+        ]),
+      ).toBe(false);
+      expect(
+        sessionElectionOfVenues("p", [
+          { item: item("p", "Ratificación"), documents: [convocation] },
+        ]),
+      ).toBe(false);
+    });
   });
 });
 

@@ -42,7 +42,12 @@ import { cleanDocumentDefinition, cleanDocumentMeta } from "./documentPdf";
 import { withBlockNotes } from "../../../../shared/utils/content/pendingPassages";
 import { renderPdfBatch } from "../pdfRender";
 import type { PackageJobData } from "../queue";
-import type { PackageDocument, PackageEntry, PackageSource } from "./plan";
+import {
+  PACKAGE_LAYOUT_VERSION,
+  type PackageDocument,
+  type PackageEntry,
+  type PackageSource,
+} from "./plan";
 import { planCurrentPackage, sourcePath } from "./sources";
 import { packageZipStream } from "./zip";
 import {
@@ -144,6 +149,7 @@ export async function buildPackage(
     fingerprint: plan.fingerprint,
     zipFile: zipName,
     root: plan.root,
+    layout: PACKAGE_LAYOUT_VERSION,
     builtAt: new Date().toISOString(),
     bytes,
     includes: plan.includes,

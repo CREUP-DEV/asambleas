@@ -18,6 +18,7 @@ import {
   hubScrollTarget,
   rememberOffset,
 } from "~/composables/assembly/-hubScroll";
+import { useStaleDataInPage } from "~/composables/fetch/lastGoodData";
 
 /**
  * Assembly hub: loads the assembly by slug (or id), shares it with the
@@ -43,16 +44,17 @@ const toast = useToast();
 
 const routeParam = () => String(route.params.assembly ?? "");
 
-const { data, error, status, pending, refresh } = await useFetch<AssemblyDto>(
-  () => `/api/assemblies/${encodeURIComponent(routeParam())}`,
-  {
-    key: computed(() => `assembly-${routeParam()}`),
-    // Every read asks the server: the first load, and refreshes (live
-    // events, retry, conflicts) also while the app still hydrates, when
-    // Nuxt's default would answer with the copy already loaded.
-    getCachedData: () => undefined,
-  },
-);
+const { data, error, status, pending, refresh } =
+  await useReadFetch<AssemblyDto>(
+    () => `/api/assemblies/${encodeURIComponent(routeParam())}`,
+    {
+      key: computed(() => `assembly-${routeParam()}`),
+      // Every read asks the server: the first load, and refreshes (live
+      // events, retry, conflicts) also while the app still hydrates, when
+      // Nuxt's default would answer with the copy already loaded.
+      getCachedData: () => undefined,
+    },
+  );
 
 function notFound() {
   return createError({
@@ -93,6 +95,8 @@ const current = provideCurrentAssembly({
   },
 });
 const { assembly, live, stale } = current;
+/** The Mesa's console says a failed read on its own badge (SES-10). */
+const staleInPage = useStaleDataInPage();
 /**
  * Where to sign in again once the session is gone (live.expired), back to
  * this page afterwards. A full load: the page's data was read as nobody.
@@ -135,7 +139,7 @@ const canValidateDocuments = computed(() => validatesDocuments(can));
 const canReviewAmendments = computed(() => reviewsAmendments(can));
 const canReview = computed(() => usesReviewQueue(can));
 
-const reviewFetch = useFetch<ReviewQueueDto>(
+const reviewFetch = useReadFetch<ReviewQueueDto>(
   () => `${current.apiBase.value}/review`,
   {
     key: computed(() => reviewQueueKey(assembly.value?.id ?? "none")),
@@ -417,7 +421,7 @@ if (import.meta.client) {
               }}</span>
             </UButton>
             <UTooltip
-              v-else-if="stale"
+              v-else-if="stale && !staleInPage"
               :text="t('assembly.hub.staleDescription')"
             >
               <UButton

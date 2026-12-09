@@ -15,6 +15,10 @@ import type {
   MemberRef,
 } from "~~/shared/types/api";
 import { authorsChangeSide } from "~~/shared/utils/amendmentAuthors";
+import {
+  FINAL_VOTE_ANNULLED_REASON,
+  FINAL_VOTE_LAPSE_REASON,
+} from "~~/shared/utils/finalVoteGate";
 
 /**
  * Immutable history of one amendment (GET .../amendments/{id}/history) as a
@@ -500,6 +504,11 @@ function detailOf(event: EventDto): string | null {
       );
     }
     case "amendment_reopened": {
+      // Lapsed by the document's final vote, which was annulled (user's
+      // decision of 2026-12-09): presented again, pending validation.
+      if (payload.reason === FINAL_VOTE_ANNULLED_REASON) {
+        return t("amendment.history.restoredByFinalVoteAnnulment");
+      }
       if (!restoredBySources(event)) return null;
       const source = amendmentName(
         text(payload.sourceId),
@@ -510,6 +519,11 @@ function detailOf(event: EventDto): string | null {
         : null;
     }
     case "amendment_lapsed": {
+      // Never validated when the document's final vote was recorded (user's
+      // decision of 2026-12-09).
+      if (payload.reason === FINAL_VOTE_LAPSE_REASON) {
+        return t("amendment.history.lapsedByFinalVote");
+      }
       if (payload.reason === "sources_inadmissible") {
         const codes = Array.isArray(payload.sourceCodes)
           ? payload.sourceCodes.filter(

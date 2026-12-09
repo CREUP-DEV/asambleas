@@ -194,6 +194,42 @@ describe("item vote body", () => {
       }).success,
     ).toBe(false);
   });
+
+  // User's decision of 2026-12-09: a single venue is chosen by assent; the
+  // server checks that the item is a venue point.
+  const election = (candidates: string[]) => ({
+    candidates,
+    posts: 1,
+    maxChoices: 1,
+    rule: "absolute_runoff",
+    counts: candidates.map(() => 0),
+    ballots: 0,
+  });
+
+  it("takes an election by assent only with a single candidate", () => {
+    expect(
+      itemVoteBodySchema.safeParse({
+        ...recorded,
+        election: election(["Universidad de León"]),
+      }).success,
+    ).toBe(true);
+    expect(
+      itemVoteBodySchema.safeParse({
+        ...recorded,
+        election: election(["Universidad de León", "Universidad de Cádiz"]),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("never takes a registered election", () => {
+    expect(
+      itemVoteBodySchema.safeParse({
+        question: "Elección de la sede",
+        vote: { method: "roll_call", inFavor: 0, against: 0, abstentions: 0 },
+        election: election(["Universidad de León"]),
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("removing a signed PDF", () => {

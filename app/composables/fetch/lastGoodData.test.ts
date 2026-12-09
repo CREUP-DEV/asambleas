@@ -508,4 +508,37 @@ describe("useRetryFailed", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(live.refresh).not.toHaveBeenCalled();
   });
+
+  it("retries at once on demand and starts the backoff over", async () => {
+    const live = retryableFake([502, 502, "ok"]);
+    const agenda = retryableFake([]);
+    const scope = effectScope();
+    const retrier = scope.run(() =>
+      useRetryFailed([live.source, agenda.source], { baseDelay: 1_000 }),
+    )!;
+
+    live.fake.start();
+    live.fake.fail(502);
+    // The first attempt fails too: the next one waits 2 s.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(live.refresh).toHaveBeenCalledTimes(1);
+
+    // «Reintentar» does not wait for it, and leaves the sound source alone.
+    await retrier.retryNow();
+    expect(live.refresh).toHaveBeenCalledTimes(2);
+    expect(agenda.refresh).not.toHaveBeenCalled();
+    expect(live.failed.value).toBe(true);
+
+    // Still failing: the next attempt waits the base delay again.
+    await vi.advanceTimersByTimeAsync(999);
+    expect(live.refresh).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(live.refresh).toHaveBeenCalledTimes(3);
+    expect(live.failed.value).toBe(false);
+
+    // Nothing failed: nothing to retry.
+    await retrier.retryNow();
+    expect(live.refresh).toHaveBeenCalledTimes(3);
+    scope.stop();
+  });
 });

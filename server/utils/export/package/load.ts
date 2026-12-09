@@ -1,7 +1,16 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "../../../db";
-import { amendments, assemblies, assemblyMilestones } from "../../../db/schema";
+import {
+  amendments,
+  assemblies,
+  assemblyMilestones,
+  members,
+} from "../../../db/schema";
 import { agendaFinalSince } from "../../../../shared/utils/calendar";
+import {
+  driveHostAcronym,
+  driveHostOptions,
+} from "../../../../shared/utils/driveFolderName";
 import { formatAssemblyLabel } from "../../../../shared/utils/slug";
 import { agendaChildGroups } from "../../../../shared/utils/agendaNumbering";
 import {
@@ -57,7 +66,7 @@ export async function loadPackageSource(
   });
   if (!assembly || !canSeeAssembly(reader, assembly)) return null;
 
-  const [milestones, published] = await Promise.all([
+  const [milestones, published, hostAcronym] = await Promise.all([
     db
       .select({
         key: assemblyMilestones.key,
@@ -67,6 +76,7 @@ export async function loadPackageSource(
       .from(assemblyMilestones)
       .where(eq(assemblyMilestones.assemblyId, assembly.id)),
     loadPublishedAgenda(assembly.id),
+    loadHostAcronym(assembly),
   ]);
   const { agendaRows, documentRows, postponed, agenda } = published;
 
@@ -144,6 +154,7 @@ export async function loadPackageSource(
       reference: document.reference,
       kind: document.kind,
       format: document.format,
+      amendable: document.amendable,
       proponent: meta.proponent,
       finalVote: meta.finalVote,
       pendingConciliation: document.consolidatedVersionId
@@ -177,6 +188,7 @@ export async function loadPackageSource(
       startDate: assembly.startDate,
       endDate: assembly.endDate,
       location: assembly.location,
+      hostAcronym,
       agendaFinal: agendaFinalSince(milestones, now) !== null,
       convocationIntro: assembly.convocationIntro,
       convocationFileUrl: convocationStoredFile
@@ -192,6 +204,45 @@ export async function loadPackageSource(
     documents,
     authors,
   };
+}
+
+/**
+ * The host university's acronym the package's root carries («20261119 80
+ * AGO ULE»), found as the assembly's folder in Drive is first named
+ * (driveHostAcronym): the university of a council the location names; none
+ * for an AGET, which meets online, without asking the roster. A council
+ * that has left since still names its university, so the root of an
+ * assembly already held does not change when its host leaves; where two
+ * councils share the university, the active one gives the acronym.
+ */
+async function loadHostAcronym(assembly: {
+  type: string;
+  location: string;
+}): Promise<string | null> {
+  if (assembly.type === "AGET") return null;
+  const councils = await db
+    .select({
+      id: members.id,
+      kind: members.kind,
+      active: members.active,
+      university: members.university,
+      universityAcronym: members.universityAcronym,
+    })
+    .from(members)
+    .where(eq(members.kind, "asociado"));
+  const byUniversity = new Map<string, (typeof councils)[number]>();
+  for (const council of [...councils].sort(
+    (a, b) => Number(b.active) - Number(a.active),
+  )) {
+    const key = council.university?.trim().toLocaleLowerCase("es") ?? "";
+    if (key !== "" && !byUniversity.has(key)) {
+      byUniversity.set(key, { ...council, active: true });
+    }
+  }
+  return driveHostAcronym(
+    driveHostOptions([...byUniversity.values()]),
+    assembly,
+  );
 }
 
 /** The published amendments by document, by number, as the public names them. */

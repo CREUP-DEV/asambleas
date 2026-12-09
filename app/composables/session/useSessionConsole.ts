@@ -78,8 +78,9 @@ import { cancelStaleRead } from "../fetch/cancelStaleRead";
 import {
   keepLastGoodData,
   onlyForKey,
+  showStaleDataInPage,
   useRetryFailed,
-  useStaleDataNotice,
+  type RetryableSource,
 } from "../fetch/lastGoodData";
 import { followLiveState } from "../live/-liveState";
 import {
@@ -109,13 +110,14 @@ import {
   sessionAssentPlan,
   sessionBlocToggle,
   sessionCleanVote,
+  consoleConnectionState,
   sessionConnectionState,
   sessionApprovalImpact,
   sessionConsolidatedPreview,
   sessionErrorData,
-  sessionErrorIds,
   isVoteTie,
   sessionFinalVoteBlockers,
+  sessionFinalVoteBlockingIds,
   sessionFinalVoteReasons,
   sessionLapseOffer,
   sessionInadmissionLapseOffer,
@@ -372,7 +374,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     data: liveState,
     stale: liveStale,
     failed: liveFailed,
-  } = keepLastGoodData(liveFetch, { resetOn: param });
+  } = keepLastGoodData(liveFetch, {
+    resetOn: param,
+  });
   liveFollower.fetched(liveState.value ?? null);
 
   // Control of the projection (user's decision of 2026-11-19) -------------------
@@ -556,12 +560,10 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     (fetched) => fetched.documentId,
   );
 
-  // One shared "showing the last data received" toast (same id as the hub).
-  useStaleDataNotice(
-    computed(
-      () => liveStale.value || documentStale.value || amendmentsStale.value,
-    ),
-  );
+  // The connection badge says that a read failed, in place of the shared
+  // toast, the hub's assembly and agenda included (SES-10, user's decision
+  // of 2026-12-09).
+  showStaleDataInPage();
 
   const amendments = computed(() => amendmentsDto.value?.amendments ?? []);
   const relations = computed(() => amendmentsDto.value?.relations ?? []);
@@ -616,13 +618,10 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     !hideDecided.value || amendment.status === "submitted";
   const queueOrder = computed(() => sessionQueueOrder(queue.value, isVisible));
   const queueCounts = computed(() => sessionQueueCounts(amendments.value));
-  // Every submitted amendment, validated or not: it mirrors what the final
-  // vote still waits for.
-  const undecided = computed(() =>
-    amendments.value.filter((amendment) => amendment.status === "submitted"),
-  );
-  // The same, split by who has to act: the Mesa, the assembly (late ones),
-  // the main authors of what a transactional replaces, or the Secretaría.
+  // What the final vote still waits for, split by who has to act: the Mesa,
+  // the assembly (late ones), the main authors of a transactional drafted
+  // in the room, or the Secretaría (validated, not published); and what it
+  // lapses (never validated; user's decision of 2026-12-09).
   const finalVoteBlockers = computed(() =>
     sessionFinalVoteBlockers(amendments.value),
   );
@@ -1043,10 +1042,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         : Promise.resolve(null),
     { server: false, watch: [canModerate] },
   );
-  const { data: itemVotesDto, failed: itemVotesFailed } = keepLastGoodData(
-    itemVotesFetch,
-    { resetOn: param },
-  );
+  const {
+    data: itemVotesDto,
+    stale: itemVotesStale,
+    failed: itemVotesFailed,
+  } = keepLastGoodData(itemVotesFetch, { resetOn: param });
   const itemVotes = computed<VoteDto[]>(() => itemVotesDto.value?.votes ?? []);
   /**
    * The list has come at least once: only then does a vote dialog know
@@ -1071,10 +1071,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         : Promise.resolve(null),
     { server: false, watch: [canModerate] },
   );
-  const { data: progressDto, failed: progressFailed } = keepLastGoodData(
-    progressFetch,
-    { resetOn: param },
-  );
+  const {
+    data: progressDto,
+    stale: progressStale,
+    failed: progressFailed,
+  } = keepLastGoodData(progressFetch, { resetOn: param });
   const projectedDocumentIds = computed(
     () => new Set(progressDto.value?.projectedDocumentIds ?? []),
   );
@@ -1312,50 +1313,86 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   // under the refetch herd of a vote) is retried here with backoff until it
   // succeeds, as on Directo and the projection (SES-10). Paused once the
   // session is gone: every retry would only get a 401.
-  useRetryFailed(
-    [
-      { failed: liveFailed, status: liveStatus, refresh: refreshLive },
-      {
-        failed: sharedAgenda.failed,
-        status: agendaStatus,
-        refresh: refreshAgenda,
-      },
-      {
-        failed: documentFailed,
-        status: documentStatus,
-        refresh: refreshDocument,
-      },
-      {
-        failed: amendmentsFailed,
-        status: amendmentsStatus,
-        refresh: refreshAmendments,
-      },
-      {
-        failed: itemVotesFailed,
-        status: itemVotesFetch.status,
-        refresh: refreshItemVotes,
-      },
-      {
-        failed: progressFailed,
-        status: progressFetch.status,
-        refresh: refreshProgress,
-      },
-      {
-        failed: speakers.failed,
-        status: speakers.status,
-        refresh: speakers.refresh,
-      },
-      {
-        failed: headcounts.failed,
-        status: headcounts.status,
-        refresh: headcounts.refresh,
-      },
-    ],
-    { paused: () => expired.value },
+  const reads: RetryableSource[] = [
+    { failed: liveFailed, status: liveStatus, refresh: refreshLive },
+    { failed: hub.failed, status: hub.status, refresh: hub.refresh },
+    {
+      failed: sharedAgenda.failed,
+      status: agendaStatus,
+      refresh: refreshAgenda,
+    },
+    {
+      failed: documentFailed,
+      status: documentStatus,
+      refresh: refreshDocument,
+    },
+    {
+      failed: amendmentsFailed,
+      status: amendmentsStatus,
+      refresh: refreshAmendments,
+    },
+    {
+      failed: itemVotesFailed,
+      status: itemVotesFetch.status,
+      refresh: refreshItemVotes,
+    },
+    {
+      failed: progressFailed,
+      status: progressFetch.status,
+      refresh: refreshProgress,
+    },
+    {
+      failed: speakers.failed,
+      status: speakers.status,
+      refresh: speakers.refresh,
+    },
+    {
+      failed: headcounts.failed,
+      status: headcounts.status,
+      refresh: headcounts.refresh,
+    },
+  ];
+  const { retryNow } = useRetryFailed(reads, {
+    paused: () => expired.value,
+  });
+  /** Some read failed and has not recovered yet (the badge's amber). */
+  const readsFailed = computed(() =>
+    reads.some((source) => source.failed.value),
   );
+  /**
+   * Some failed read keeps data received earlier on screen, as Directo
+   * reads it: the badge then says «Mostrando los últimos datos recibidos»;
+   * when what failed never arrived, «No se han podido cargar los datos».
+   */
+  const readsStale = computed(() =>
+    [
+      liveStale,
+      hub.stale,
+      sharedAgenda.stale,
+      documentStale,
+      amendmentsStale,
+      itemVotesStale,
+      progressStale,
+      speakers.stale,
+      headcounts.stale,
+    ].some((stale) => stale.value),
+  );
+  const retryingReads = ref(false);
+  /** «Reintentar» on the badge: reads again at once what failed. */
+  async function retryReads(): Promise<void> {
+    if (retryingReads.value) return;
+    retryingReads.value = true;
+    try {
+      await retryNow();
+    } finally {
+      retryingReads.value = false;
+    }
+  }
 
   // Until the first connection is ready the console is connecting, not
-  // offline: the badge must not alarm the Mesa while the page opens.
+  // offline: the badge must not alarm the Mesa while the page opens. While
+  // the stream is up but a read has not recovered, it says that what it
+  // shows may be behind (SES-10, user's decision of 2026-12-09).
   const everConnected = ref(false);
   watch(
     connected,
@@ -1365,7 +1402,14 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     { immediate: true },
   );
   const connection = computed(() =>
-    sessionConnectionState(connected.value, polling.value, everConnected.value),
+    consoleConnectionState(
+      sessionConnectionState(
+        connected.value,
+        polling.value,
+        everConnected.value,
+      ),
+      readsFailed.value,
+    ),
   );
 
   /**
@@ -3261,7 +3305,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       const conflicts = Array.isArray(data?.conflicts)
         ? (data.conflicts as ConsolidationConflict[])
         : [];
-      const undecidedIds = sessionErrorIds(error, "undecided");
+      const undecidedIds = sessionFinalVoteBlockingIds(error);
       const tie = isVoteTie(error);
       const pending = Array.isArray(data?.pendingPassages)
         ? (data.pendingPassages as Passage[])
@@ -3275,7 +3319,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         refreshOnRollCallMismatch(error);
         api.notifyError(error, "session.errors.finalVote");
       }
-      if (pending.length > 0) void refreshAmendments();
+      // The amendments changed since the console read them (one validated,
+      // or published, meanwhile): it reads them again to name each.
+      if (pending.length > 0 || undecidedIds.length > 0) {
+        void refreshAmendments();
+      }
       onConflict(error);
       return {
         ok: false,
@@ -3578,7 +3626,6 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     queueOrder,
     queueCounts,
     isVisible,
-    undecided,
     finalVoteBlockers,
     preview,
     assentPlan,
@@ -3609,6 +3656,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     connected,
     polling,
     connection,
+    readsStale,
+    retryReads,
+    retryingReads,
     refreshAll,
     refreshAmendments,
     refreshDocument,

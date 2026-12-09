@@ -24,7 +24,9 @@ import { usePendingConciliation } from "~/composables/document/pendingConciliati
  *
  * `editing` lets the page hide the text while the editor shows it; the
  * page opens the editor (`start`) from the button next to the text's
- * heading, or on arriving with `?corregir` (the document's «Más» menu).
+ * heading, or on arriving with `?corregir` (the document's «Más» menu),
+ * and from «Incorporarlas al texto» with «Esta corrección incorpora …»
+ * checked (user's decision of 2026-12-09).
  */
 const props = defineProps<{
   document: DocumentDto;
@@ -85,6 +87,8 @@ const pending = computed(() =>
 // Editing -------------------------------------------------------------------
 
 const draft = ref<Block[]>([]);
+/** «Esta corrección incorpora …», while the text has unapplied amendments. */
+const marked = ref(false);
 const reason = ref("");
 const reasonTouched = ref(false);
 const editorKey = ref(0);
@@ -126,13 +130,17 @@ watch(
 /**
  * Opens the editor over the text in force, with the cursor on `blockId`
  * (the block being read when the button was pressed) or at its start.
+ * `incorporates`: «Esta corrección incorpora …» comes checked, as from
+ * «Incorporarlas al texto» (user's decision of 2026-12-09); unchecked from
+ * «Corregir la forma».
  */
-function start(blockId?: string | null): void {
+function start(blockId?: string | null, incorporates = false): void {
   if (!current.value) return;
   draft.value = structuredClone(toRaw(current.value.blocks));
   fromVersionId.value = current.value.id;
   reason.value = "";
   reasonTouched.value = false;
+  marked.value = incorporates;
   openAt = blockId ?? null;
   editorKey.value += 1;
   editing.value = true;
@@ -172,19 +180,23 @@ const changedText = computed(
     current.value !== null &&
     JSON.stringify(draft.value) !== JSON.stringify(current.value?.blocks),
 );
+/** «E3 y E5»: the amendments of a list of ids, as the reader reads them. */
+function codesOf(ids: string[]): string {
+  return joinedCodes(ids, props.labelOf ?? (() => "?"));
+}
 /**
  * Approved amendments the text in force could not apply (user's decision
- * of 2026-12-09): any correction applied clears them, so one may be saved
- * without changing the text when the corrector finds nothing to change.
+ * of 2026-12-09): only a correction marked «Esta corrección incorpora …»
+ * clears them once applied, and only marked may one be saved without
+ * changing the text (the corrector finds nothing to change); unmarked,
+ * the text stays pending them.
  */
 const unapplied = computed(() => current.value?.unappliedAmendments ?? []);
 const unappliedCodes = computed(() =>
-  joinedCodes(
-    unapplied.value.map((conflict) => conflict.amendmentId),
-    props.labelOf ?? (() => "?"),
-  ),
+  codesOf(unapplied.value.map((conflict) => conflict.amendmentId)),
 );
-const savable = computed(() => changedText.value || unapplied.value.length > 0);
+const incorporates = computed(() => marked.value && unapplied.value.length > 0);
+const savable = computed(() => changedText.value || incorporates.value);
 const reasonMissing = computed(() => reason.value.trim().length === 0);
 
 async function submit(): Promise<void> {
@@ -199,6 +211,7 @@ async function submit(): Promise<void> {
         fromVersionId: fromVersionId.value,
         blocks: draft.value,
         reason: reason.value.trim(),
+        incorporatesUnapplied: incorporates.value,
       },
     });
     close();
@@ -228,6 +241,34 @@ const rejecting = ref<string | null>(null);
 const rejectNote = ref("");
 /** The proposal whose «Aplicar» waits for its confirmation, in its row. */
 const applying = ref<string | null>(null);
+/**
+ * The mark the proposal is applied with: its own, which the Secretaría may
+ * change when it may correct the text itself (user's decision of
+ * 2026-12-09).
+ */
+const applyMarked = ref(false);
+
+/**
+ * A proposal made on a text with approved amendments it could not apply:
+ * applying it says what becomes of them. Never a conciliation, which
+ * recomputes them.
+ */
+function asksIncorporation(correction: FormCorrectionDto): boolean {
+  return !correction.passage && correction.unappliedAmendmentIds.length > 0;
+}
+/** Its text differs from the one it was made on. */
+function changesText(correction: FormCorrectionDto): boolean {
+  return (
+    JSON.stringify(correction.before) !== JSON.stringify(correction.blocks)
+  );
+}
+/**
+ * The Secretaría may change the mark: it corrects the text itself, and the
+ * proposal changes the text (one that changes nothing stays marked).
+ */
+function markEditable(correction: FormCorrectionDto): boolean {
+  return mode.value === "direct" && changesText(correction);
+}
 
 /** Focus on an element of a row, once it is drawn. */
 function focusSoon(id: string): void {
@@ -236,6 +277,7 @@ function focusSoon(id: string): void {
 function askApply(correction: FormCorrectionDto): void {
   rejecting.value = null;
   applying.value = correction.id;
+  applyMarked.value = correction.incorporatesUnapplied;
   focusSoon(`form-correction-apply-confirm-${correction.id}`);
 }
 function askReject(correction: FormCorrectionDto): void {
@@ -267,6 +309,12 @@ async function decide(
           decision,
           note: decision === "reject" ? rejectNote.value.trim() || null : null,
           updatedAt: correction.updatedAt,
+          // Sent only when it may differ from the proposal's own.
+          ...(decision === "apply" &&
+          asksIncorporation(correction) &&
+          markEditable(correction)
+            ? { incorporatesUnapplied: applyMarked.value }
+            : {}),
         },
       },
     );
@@ -373,11 +421,16 @@ function when(value: string | null): string {
                 : t("workspace.formCorrections.description")
           }}
         </p>
-        <!-- Approved amendments still to incorporate: the correction saved
-             leaves the text final, so it says so before saving. -->
+        <!-- Approved amendments still to incorporate: only a correction
+             marked as incorporating them (beside the reason) leaves the
+             text final, so it says so before editing. -->
         <p v-if="editing && unapplied.length > 0" class="text-warning text-sm">
           {{
-            t("workspace.formCorrections.unapplied", { codes: unappliedCodes })
+            t(
+              "workspace.formCorrections.unapplied",
+              { codes: unappliedCodes },
+              unapplied.length,
+            )
           }}
         </p>
         <!-- A signed acta loses its signature with the correction: said
@@ -442,7 +495,7 @@ function when(value: string | null): string {
                     ? t('workspace.formCorrections.applyShort')
                     : t('workspace.formCorrections.sendShort')
                 "
-                :disabled="!savable"
+                :disabled="!savable && unapplied.length === 0"
                 @click="toReason"
               />
             </UTooltip>
@@ -472,8 +525,32 @@ function when(value: string | null): string {
           @blur="reasonTouched = true"
         />
       </UFormField>
+      <!-- «Esta corrección incorpora …» (user's decision of 2026-12-09):
+           what saving does to them, said under it. -->
+      <UCheckbox
+        v-if="unapplied.length > 0"
+        v-model="marked"
+        :label="
+          t('workspace.formCorrections.incorporates', { codes: unappliedCodes })
+        "
+        :description="
+          marked
+            ? t('workspace.formCorrections.incorporatesFinal', {
+                codes: unappliedCodes,
+              })
+            : t('workspace.formCorrections.incorporatesPending', {
+                codes: unappliedCodes,
+              })
+        "
+      />
       <p v-if="!savable" class="text-muted text-sm">
-        {{ t("workspace.formCorrections.noChange") }}
+        {{
+          unapplied.length > 0
+            ? t("workspace.formCorrections.noChangeUnapplied", {
+                codes: unappliedCodes,
+              })
+            : t("workspace.formCorrections.noChange")
+        }}
       </p>
       <div class="flex flex-wrap justify-end gap-2">
         <UButton
@@ -529,6 +606,39 @@ function when(value: string | null): string {
             t("document.pendingConciliation.entry", {
               codes: passageCodes(correction),
             })
+          }}
+        </p>
+        <!-- Its mark (user's decision of 2026-12-09): one that incorporates
+             the unapplied amendments says so; a proposal waiting that does
+             not, too, so the Secretaría reads it before applying it. -->
+        <p
+          v-if="
+            asksIncorporation(correction) &&
+            (correction.incorporatesUnapplied ||
+              correction.status === 'pending')
+          "
+          :class="[
+            'flex items-center gap-1.5 text-sm',
+            correction.incorporatesUnapplied
+              ? 'text-highlighted font-medium'
+              : 'text-muted',
+          ]"
+        >
+          <UIcon
+            :name="
+              correction.incorporatesUnapplied
+                ? 'i-lucide-list-checks'
+                : 'i-lucide-list-x'
+            "
+            class="size-4 shrink-0"
+          />
+          {{
+            t(
+              correction.incorporatesUnapplied
+                ? "workspace.formCorrections.incorporatesEntry"
+                : "workspace.formCorrections.notIncorporatesEntry",
+              { codes: codesOf(correction.unappliedAmendmentIds) },
+            )
           }}
         </p>
         <p
@@ -648,7 +758,40 @@ function when(value: string | null): string {
                 )
               }}
             </template>
+            <!-- What becomes of the unapplied amendments (user's decision
+                 of 2026-12-09), when the mark cannot be changed here. -->
+            <template
+              v-if="asksIncorporation(correction) && !markEditable(correction)"
+            >
+              {{
+                t(
+                  correction.incorporatesUnapplied
+                    ? "workspace.formCorrections.incorporatesFinal"
+                    : "workspace.formCorrections.incorporatesPending",
+                  { codes: codesOf(correction.unappliedAmendmentIds) },
+                )
+              }}
+            </template>
           </p>
+          <!-- The Secretaría that corrects the text itself may change the
+               proposal's mark as it applies it. -->
+          <UCheckbox
+            v-if="asksIncorporation(correction) && markEditable(correction)"
+            v-model="applyMarked"
+            :label="
+              t('workspace.formCorrections.incorporates', {
+                codes: codesOf(correction.unappliedAmendmentIds),
+              })
+            "
+            :description="
+              t(
+                applyMarked
+                  ? 'workspace.formCorrections.incorporatesFinal'
+                  : 'workspace.formCorrections.incorporatesPending',
+                { codes: codesOf(correction.unappliedAmendmentIds) },
+              )
+            "
+          />
           <div class="flex flex-wrap justify-end gap-2">
             <UButton
               size="sm"

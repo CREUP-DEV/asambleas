@@ -478,6 +478,38 @@ describe("agreementsRecord on candidacies and venues (ENM-7)", () => {
       "1. Se elige como Presidencia a la candidatura «Ana Pérez».",
     ]);
   });
+
+  // User's decision of 2026-12-09: a single venue is chosen by assent.
+  const singleVenue = (vote: SheetVote) =>
+    base({
+      items: [
+        item("sede", "Elección de la sede de la 81.ª AGO"),
+        item("leon", "Sede: Universidad de León", "sede"),
+      ],
+      documents: [
+        doc("dleon", "leon", "venue", "Candidatura de León", null, {
+          voted: false,
+        }),
+      ],
+      itemVotes: [
+        itemVote("sede", vote, {
+          candidates: ["Universidad de León"],
+          elected: [0],
+        }),
+      ],
+    });
+
+  it("words a single venue chosen by assent", () => {
+    expect(printed(singleVenue(assent))).toEqual([
+      "1. Se elige como sede de la 81.ª AGO a la Universidad de León, por asentimiento.",
+    ]);
+  });
+
+  it("words a single venue chosen unanimously", () => {
+    expect(printed(singleVenue(unanimousAssent))).toEqual([
+      "1. Se elige como sede de la 81.ª AGO a la Universidad de León, por unanimidad.",
+    ]);
+  });
 });
 
 describe("agreementsRecord on the 79.ª AGO's shape", () => {

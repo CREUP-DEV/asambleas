@@ -26,7 +26,7 @@ import {
 import { loadPackageSource } from "./load";
 import { PREBUILD_DELAY_MS, prebuildsIn } from "./prebuild";
 import {
-  packageStillPublic,
+  olderPackageServable,
   planPackage,
   type PackageEntry,
   type PackagePlan,
@@ -293,8 +293,9 @@ export function packageBuildEnded(
 
 /**
  * The ZIP that may be handed out now: the last one built if it is the
- * current state's, or an older one whose content is all still public as it
- * was (packageStillPublic). Never a ZIP showing something since withdrawn.
+ * current state's, or an older one named as the current ones are and whose
+ * content is all still public as it was (olderPackageServable). Never a ZIP
+ * showing something since withdrawn.
  */
 async function servableState(
   assemblyId: string,
@@ -314,7 +315,7 @@ async function servableState(
     return null;
   }
   if (state.fingerprint === plan.fingerprint) return { state, current: true };
-  return packageStillPublic(state.includes, plan.includes)
+  return olderPackageServable(state, plan.includes)
     ? { state, current: false }
     : null;
 }
@@ -545,12 +546,14 @@ export async function packagePartDownload(
     part.plan.entries,
   );
   if (!available) return null;
-  await loadExportLabels(locale);
+  // Named in Spanish whatever the language, as the files inside it (user's
+  // decision of 2026-12-09).
+  await loadExportLabels("es");
   const name = packageDownloadName(
     part.plan.root,
     part.source,
     filter,
-    createTranslator(locale),
+    createTranslator("es"),
   );
   return { entries: available.entries, filename: `${name}.zip` };
 }

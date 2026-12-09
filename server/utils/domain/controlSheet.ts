@@ -33,6 +33,7 @@ import {
   amendmentAutoTreated,
   isSettledManualResult,
 } from "~~/shared/utils/controlSheet";
+import { finalVoteAction } from "~~/shared/utils/finalVoteGate";
 import {
   appendObservations,
   type controlSheetAmendmentBodySchema,
@@ -426,7 +427,15 @@ export async function loadControlSheet(
 
   const itemsById = readerItems.items;
   const documentById = new Map(visibleDocuments.map((row) => [row.id, row]));
-  const counts = new Map<string, { amendments: number; undecided: number }>();
+  const counts = new Map<
+    string,
+    {
+      amendments: number;
+      undecided: number;
+      blocking: NonNullable<ControlSheetDocumentDto["finalVoteBlocking"]>;
+      lapsing: NonNullable<ControlSheetDocumentDto["finalVoteLapsing"]>;
+    }
+  >();
   const visibleAmendments = new Map<string, string>();
   const visibleRows = visibleSheetAmendments(
     actor,
@@ -435,9 +444,31 @@ export async function loadControlSheet(
   );
   for (const row of visibleRows) {
     visibleAmendments.set(row.id, row.documentId);
-    const count = counts.get(row.documentId) ?? { amendments: 0, undecided: 0 };
+    const count = counts.get(row.documentId) ?? {
+      amendments: 0,
+      undecided: 0,
+      blocking: [],
+      lapsing: [],
+    };
     count.amendments += 1;
     if (row.status === "submitted") count.undecided += 1;
+    // What the final vote does with it (user's decision of 2026-12-09),
+    // as recordFinalVote decides it.
+    const action = finalVoteAction({
+      status: row.status,
+      validated: row.validatedAt !== null,
+      published: row.publishedAt !== null,
+    });
+    if (action?.kind === "block") {
+      count.blocking.push({
+        id: row.id,
+        code: row.code,
+        number: row.number,
+        cause: action.cause,
+      });
+    } else if (action?.kind === "lapse") {
+      count.lapsing.push({ id: row.id, code: row.code, number: row.number });
+    }
     counts.set(row.documentId, count);
   }
   const voteById = new Map(finalVoteRows.map((row) => [row.id, row]));
@@ -455,6 +486,9 @@ export async function loadControlSheet(
         finalVote: vote ? toVoteDto(vote) : null,
         amendments: count?.amendments ?? 0,
         undecided: count?.undecided ?? 0,
+        // Only while the final vote is still to be taken.
+        finalVoteBlocking: vote ? [] : (count?.blocking ?? []),
+        finalVoteLapsing: vote ? [] : (count?.lapsing ?? []),
         presenting: presented.has(row.id),
         awaitingAnswer: awaiting.get(row.id) ?? 0,
       };

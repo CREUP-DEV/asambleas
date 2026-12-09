@@ -79,7 +79,7 @@ export function useDocument(
       options.seed.slug === documentParam.value)
       ? options.seed
       : null;
-  const asyncData = useFetch<DocumentDto>(
+  const asyncData = useReadFetch<DocumentDto>(
     () =>
       `/api/assemblies/${encodeURIComponent(assemblyParam.value)}/documents/${encodeURIComponent(documentParam.value)}`,
     {

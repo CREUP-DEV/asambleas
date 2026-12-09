@@ -117,15 +117,13 @@ export function useAssemblyDrive() {
   const manages = computed(() => assembly.value?.can.manage === true);
   const url = computed(() => `${apiBase.value}/drive`);
 
-  const { data, pending, error, refresh, execute } = useFetch<AssemblyDriveDto>(
-    url,
-    {
+  const { data, pending, error, refresh, execute } =
+    useReadFetch<AssemblyDriveDto>(url, {
       key: computed(() => `assembly-drive-${apiBase.value}`),
       dedupe: "defer",
       immediate: false,
       watch: false,
-    },
-  );
+    });
 
   // Each page that shows it reads it anew: the copy runs on its own, so
   // what another page read (the cache under the same key) may be old.

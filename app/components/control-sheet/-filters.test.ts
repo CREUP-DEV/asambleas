@@ -116,6 +116,8 @@ const rows: GeneralSheetRow[] = [
         finalVote: vote({ result: "rejected" }),
         majority: "simple",
         undecided: 0,
+        finalVoteBlocking: [],
+        finalVoteLapsing: [],
         presenting: false,
         awaitingAnswer: 0,
         updatedAt: "2026-11-19T10:00:00.000Z",

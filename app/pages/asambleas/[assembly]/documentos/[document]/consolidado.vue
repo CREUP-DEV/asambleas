@@ -75,16 +75,21 @@ const documentApi = computed(() =>
 /** The editor of a correction of form is open (it shows the text itself). */
 const correcting = ref(false);
 const formCorrections = useTemplateRef<{
-  start: (blockId?: string | null) => void;
+  start: (blockId?: string | null, incorporates?: boolean) => void;
   load: () => Promise<void>;
 }>("formCorrections");
 /**
  * Opens the correction editor at `blockId` (where the reader was), or at
  * its start: then the view goes to the corrections' heading, since nothing
- * else brings the editor into view.
+ * else brings the editor into view. `incorporates`: from «Incorporarlas al
+ * texto», «Esta corrección incorpora …» comes checked (user's decision of
+ * 2026-12-09).
  */
-function startCorrection(blockId: string | null = null): void {
-  formCorrections.value?.start(blockId);
+function startCorrection(
+  blockId: string | null = null,
+  incorporates = false,
+): void {
+  formCorrections.value?.start(blockId, incorporates);
   if (blockId) return;
   void nextTick(() =>
     globalThis.document
@@ -716,7 +721,7 @@ watch(popoverOpen, (open) => {
                     ? t('document.unapplied.correct')
                     : t('document.unapplied.propose')
                 "
-                @click="startCorrection()"
+                @click="startCorrection(null, true)"
               />
             </template>
           </template>

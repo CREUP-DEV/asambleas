@@ -21,6 +21,7 @@ import { isEntityId } from "../../../shared/utils/schemas/primitives";
 import {
   consolidateApproved,
   passageKey,
+  wordingTrialRefusal,
   type ApprovedConsolidation,
   type PassageWordingInput,
 } from "../../../shared/utils/content/passages";
@@ -174,12 +175,6 @@ export async function setPassageWording(
     if (!base) fail(409, "El documento no tiene texto base");
     const blocks = base.blocks as Block[];
     const approved = await approvedRows(tx, document.id);
-    const now = consolidateApproved(blocks, approved);
-    if (!now.passages.some((passage) => passage.key === key)) {
-      fail(409, "Ese pasaje ha cambiado. Recarga la página", {
-        reason: PASSAGE_CHANGED_REASON,
-      });
-    }
     const trial = consolidateApproved(blocks, approved, {
       wordings: [
         {
@@ -190,11 +185,15 @@ export async function setPassageWording(
         },
       ],
     });
-    if (
-      !trial.passages.some(
-        (passage) => passage.key === key && passage.wordingId === "trial",
-      )
-    ) {
+    // First whether the approved amendments still form the passage, then
+    // whether the wording stays inside it (user's decision of 2026-12-09).
+    const refusal = wordingTrialRefusal(trial.passages, key, "trial");
+    if (refusal === "changed") {
+      fail(409, "Ese pasaje ha cambiado. Recarga la página", {
+        reason: PASSAGE_CHANGED_REASON,
+      });
+    }
+    if (refusal === "outside") {
       fail(
         422,
         "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página",

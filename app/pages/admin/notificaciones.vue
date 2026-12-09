@@ -40,11 +40,11 @@ const {
   status,
   error: loadError,
   refresh,
-} = await useFetch<NotificationSettingsDto>("/api/admin/notifications", {
+} = await useReadFetch<NotificationSettingsDto>("/api/admin/notifications", {
   key: "admin-notifications",
 });
 
-const { data: deliveries, refresh: refreshDeliveries } = await useFetch<
+const { data: deliveries, refresh: refreshDeliveries } = await useReadFetch<
   EmailDeliveryDto[]
 >("/api/admin/notifications/deliveries", {
   key: "admin-notification-deliveries",

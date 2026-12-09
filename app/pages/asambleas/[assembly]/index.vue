@@ -66,7 +66,7 @@ useHead({
 // Shared with the home page; asked before the agenda so both leave
 // together, and never awaited, so the overview never waits for it; a
 // failure only leaves these summaries out.
-const { data: work, refresh: refreshWork } = useFetch<MeWorkDto>(
+const { data: work, refresh: refreshWork } = useReadFetch<MeWorkDto>(
   "/api/me/work",
   { key: "me-work", lazy: true },
 );

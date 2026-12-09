@@ -6486,7 +6486,7 @@ async function recordAmendmentOutcome(
     // withdraw their own amendment through POST .../withdraw.
     if (amendment.admission !== "admitted") {
       if (amendment.validatedAt === null) {
-        fail(409, "Secretaría aún no ha validado esta enmienda", {
+        fail(409, "La Secretaría aún no ha validado esta enmienda", {
           reason: AMENDMENT_NOT_VALIDATED_REASON,
         });
       }

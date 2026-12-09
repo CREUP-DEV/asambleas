@@ -36,7 +36,7 @@ useHead({ title: () => t("admin.stats.title") });
 
 // Assembly ---------------------------------------------------------------
 
-const { data: assemblyList } = await useFetch<AssemblyListDto>(
+const { data: assemblyList } = await useReadFetch<AssemblyListDto>(
   "/api/assemblies",
   { key: "admin-stats-assemblies" },
 );
@@ -60,7 +60,7 @@ const {
   status,
   error: loadError,
   refresh,
-} = await useFetch<StatsDto>("/api/admin/stats", {
+} = await useReadFetch<StatsDto>("/api/admin/stats", {
   key: "admin-stats",
   query: computed(() => ({ assembly: selectedAssembly.value })),
   immediate: Boolean(selectedAssembly.value),
@@ -451,7 +451,7 @@ async function openDetail(account: StatsAccountDto) {
   detailError.value = false;
   detail.value = null;
   try {
-    detail.value = await $fetch<StatsAccountDetailDto>(
+    detail.value = await readFetch<StatsAccountDetailDto>(
       `/api/admin/stats/users/${encodeURIComponent(account.id)}`,
       { query: { assembly: selectedAssembly.value } },
     );

@@ -38,11 +38,14 @@ export function useSeatingPlan(options: {
   const nuxtApp = useNuxtApp();
 
   const planKey = computed(() => `seating-${assembly.value?.id ?? "none"}`);
-  const planFetch = useFetch<SeatingPlanDto>(() => `${apiBase.value}/seating`, {
-    key: planKey,
-    immediate: options.allowed.value,
-    dedupe: "defer",
-  });
+  const planFetch = useReadFetch<SeatingPlanDto>(
+    () => `${apiBase.value}/seating`,
+    {
+      key: planKey,
+      immediate: options.allowed.value,
+      dedupe: "defer",
+    },
+  );
   const { data: kept, stale } = keepLastGoodData(planFetch, {
     resetOn: () => assembly.value?.id,
   });

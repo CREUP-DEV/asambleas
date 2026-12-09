@@ -1,4 +1,8 @@
-import type { AssemblySettings, DocumentKind } from "../constants/domain";
+import type {
+  AssemblySettings,
+  DocumentKind,
+  VoteMethod,
+} from "../constants/domain";
 import { majorityThreshold } from "./votes";
 
 /**
@@ -45,6 +49,95 @@ export const ELECTION_DOCUMENT_KINDS = [
 
 export function isElectionDocumentKind(kind: string): boolean {
   return (ELECTION_DOCUMENT_KINDS as readonly string[]).includes(kind);
+}
+
+/**
+ * A document an election point chooses among: a published candidacy or
+ * venue, never one voted by itself (`voted`, stored before ENM-7), which
+ * keeps its own final vote.
+ */
+export function isElectionEntry(document: {
+  kind: string;
+  status: string;
+  voted?: boolean;
+}): boolean {
+  return (
+    isElectionDocumentKind(document.kind) &&
+    document.status === "published" &&
+    !document.voted
+  );
+}
+
+/**
+ * Whether an election point chooses among venues only: its sub-items
+ * holding an entry (isElectionEntry), else its own entries, are venues and
+ * none a candidacy. A mixed point reads as one among candidacies.
+ */
+export function isVenueElectionPoint<
+  D extends { kind: string; status: string; voted?: boolean },
+>(
+  itemId: string,
+  items: readonly { id: string; parentId: string | null }[],
+  documentsOf: (itemId: string) => readonly D[],
+): boolean {
+  const kinds = new Set<string>();
+  for (const child of items) {
+    if (child.parentId !== itemId) continue;
+    for (const document of documentsOf(child.id)) {
+      if (isElectionEntry(document)) kinds.add(document.kind);
+    }
+  }
+  if (kinds.size === 0) {
+    for (const document of documentsOf(itemId)) {
+      if (isElectionEntry(document)) kinds.add(document.kind);
+    }
+  }
+  return kinds.has("venue") && !kinds.has("candidacy");
+}
+
+/**
+ * The methods an election takes (user's decisions of 2026-11-21 and
+ * 2026-12-09): never registered; by assent only among the venues of a
+ * venue point when a single one is left to choose (`candidates`, as the
+ * Mesa records it), never among candidacies nor among several venues.
+ */
+export function electionMethodAllowed(
+  method: VoteMethod,
+  election: { venue: boolean; candidates: number },
+): boolean {
+  if (method === "roll_call") return false;
+  if (method === "assent") return election.venue && election.candidates === 1;
+  return true;
+}
+
+/**
+ * The method an election starts on (user's decision of 2026-12-09): by
+ * assent when a venue point has a single venue, as venues are normally
+ * chosen; otherwise a secret ballot, which several venues and every
+ * election among candidacies take. The Mesa may change it.
+ */
+export function defaultElectionMethod(election: {
+  venue: boolean;
+  candidates: number;
+}): "assent" | "secret" {
+  return electionMethodAllowed("assent", election) ? "assent" : "secret";
+}
+
+/**
+ * An election by assent as recorded: its one candidate elected, no count,
+ * no second round nor tie, one post and one mark per ballot.
+ */
+export function assentElectionRecord(input: ElectionInput): ElectionRecord {
+  return {
+    ...input,
+    posts: 1,
+    maxChoices: 1,
+    counts: input.candidates.map(() => 0),
+    ballots: 0,
+    elected: input.candidates.length > 0 ? [0] : [],
+    runoff: null,
+    tie: false,
+  };
 }
 
 /**

@@ -74,7 +74,7 @@ export function useNotices() {
 
   async function read(): Promise<void> {
     try {
-      const fresh = await $fetch<MeNoticesDto>("/api/me/notices");
+      const fresh = await readFetch<MeNoticesDto>("/api/me/notices");
       data.value = withNoticeMark(
         fresh,
         laterNoticeMark(markWritten.value, markWriting.value),

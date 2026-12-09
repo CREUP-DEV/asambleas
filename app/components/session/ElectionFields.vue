@@ -23,7 +23,8 @@ import {
  * a simple majority), each candidate's votes and the ballots that marked
  * someone (worked out with one post), then blank and invalid ballots in a
  * secret vote or abstentions by show of hands. The preview says who is
- * elected, or who goes to a second round.
+ * elected, or who goes to a second round. By assent (`assent`, a single
+ * venue; user's decision of 2026-12-09) only the names remain.
  *
  * In the console of an open session, «Mostrar el recuento en la
  * proyección» (`projected`, the dialog's switch beside «Es una elección»;
@@ -45,6 +46,11 @@ const props = defineProps<{
   secret: boolean;
   /** How it is voted, for the projection. */
   method: VoteMethod;
+  /**
+   * By assent (a single venue, user's decision of 2026-12-09): only the
+   * name; nothing is counted, decided by a rule nor put on screen.
+   */
+  assent?: boolean;
   /** What is voted, for the projection's announcement of the count. */
   announce?: LiveTallyAnnounce | null;
 }>();
@@ -146,12 +152,17 @@ const preview = computed(() => {
 // The count on screen ----------------------------------------------------------
 
 const session = useOptionalSessionConsole();
-/** The form belongs to the console of an open session: it can project. */
-const projectionOffered = computed(() => Boolean(session?.inSession.value));
+/**
+ * The form belongs to the console of an open session: it can project. Never
+ * by assent, which counts nothing.
+ */
+const projectionOffered = computed(
+  () => Boolean(session?.inSession.value) && !props.assent,
+);
 /** Counted tile by tile, which the projection follows. */
 const liveCount = computed(() => projectionOffered.value && projected.value);
-/** The votes are typed in. */
-const typedCounts = computed(() => !liveCount.value);
+/** The votes are typed in (none by assent). */
+const typedCounts = computed(() => !liveCount.value && !props.assent);
 /** A tile of the live count: a candidate, the ballots, blank or invalid. */
 type TileKey = number | "ballots" | "blank" | "invalid";
 const tiles = computed(() => [
@@ -425,8 +436,9 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- The rest of the count: blank and invalid ballots, or abstentions,
-         the ballots that marked someone and the members present. -->
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+         the ballots that marked someone and the members present. None of
+         it, nor the rule, by assent. -->
+    <div v-if="!assent" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <template v-if="secret && typedCounts">
         <UFormField :label="t('amendment.vote.blank')">
           <UInputNumber v-model="blank" :min="0" :max="100000" class="w-full" />
@@ -470,7 +482,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- How it is decided, below the count (user's decision of 2026-11-21). -->
-    <div class="grid gap-3 sm:grid-cols-2">
+    <div v-if="!assent" class="grid gap-3 sm:grid-cols-2">
       <UFormField
         :label="t('session.election.posts')"
         :help="t('session.election.postsHelp')"
@@ -502,6 +514,7 @@ onBeforeUnmount(() => {
     </div>
 
     <URadioGroup
+      v-if="!assent"
       :model-value="election.rule"
       :legend="t('session.election.rule')"
       :items="
@@ -519,7 +532,7 @@ onBeforeUnmount(() => {
     />
 
     <p
-      v-if="preview"
+      v-if="preview && !assent"
       class="text-sm font-medium"
       :class="
         outcome.inconsistent ||

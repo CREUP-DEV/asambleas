@@ -32,8 +32,11 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * text without them, pending a correction of form that incorporates them.
  * Amendments still open block the vote, listed by
  * who has to act: the Mesa (undecided), the assembly (late ones
- * it has not agreed to treat), the main authors (transactionals they have
- * not accepted) and the Secretaría (not validated yet). Passages where
+ * it has not agreed to treat), the main authors (transactionals drafted in
+ * the room they have not accepted) and the Secretaría (validated and not
+ * published, undecided or approved; user's decision of 2026-12-09). Those
+ * never validated do not block: they lapse when the vote is recorded, and
+ * the dialog says so before, in the form and in the check. Passages where
  * approved amendments collide are worded first, or left pending
  * conciliation by an explicit choice (user's decisions of 2026-11-21,
  * `allowPendingPassages`): the text is then approved pending conciliation.
@@ -105,16 +108,26 @@ watch(
   { deep: true },
 );
 
-const undecided = computed(() => session.undecided.value);
 /** Every amendment still open, split by who has to act (server ids too). */
 const blockers = computed(() =>
   sessionFinalVoteBlockers(session.amendments.value, serverUndecided.value),
 );
+/** Anything at all holds the vote back. */
+const anyBlocker = computed(
+  () =>
+    blockers.value.undecided.length > 0 ||
+    blockers.value.superseded.length > 0 ||
+    blockers.value.late.length > 0 ||
+    blockers.value.awaitingAuthors.length > 0 ||
+    blockers.value.unpublished.length > 0,
+);
+/** Never validated: they lapse when the vote is recorded. */
+const lapsing = computed(() => blockers.value.lapsing);
 /**
  * What the Mesa cannot settle by deciding: transactionals that can no
  * longer go ahead (to withdraw), late amendments the assembly has not
- * agreed to treat, transactionals the main authors have not accepted and
- * amendments the Secretaría has not validated.
+ * agreed to treat, transactionals drafted in the room the main authors have
+ * not accepted and amendments the Secretaría has not published.
  */
 const otherBlockers = computed(() =>
   [
@@ -134,9 +147,9 @@ const otherBlockers = computed(() =>
       ids: blockers.value.awaitingAuthors,
     },
     {
-      key: "session.preview.awaitingValidation",
-      icon: "i-lucide-hourglass",
-      ids: blockers.value.awaitingValidation,
+      key: "session.finalVote.unpublished",
+      icon: "i-lucide-eye-off",
+      ids: blockers.value.unpublished,
     },
   ].filter((group) => group.ids.length > 0),
 );
@@ -181,7 +194,7 @@ const blocked = computed(
     // The amendments of this document have not loaded: an empty list would
     // hide undecided amendments.
     !session.amendmentsDto.value ||
-    undecided.value.length > 0 ||
+    anyBlocker.value ||
     // Where approved amendments collide, the Mesa words the passage first,
     // or chooses to leave it pending conciliation.
     (pendingCount.value > 0 &&
@@ -291,6 +304,20 @@ async function record(): Promise<void> {
           :icon="group.icon"
           :title="t(group.key, { count: group.ids.length }, group.ids.length)"
           :description="group.ids.map(session.label).join(', ')"
+        />
+        <UAlert
+          v-if="lapsing.length > 0"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-hourglass"
+          :title="
+            t(
+              'session.finalVote.lapsing',
+              { count: lapsing.length },
+              lapsing.length,
+            )
+          "
+          :description="lapsing.map(session.label).join(', ')"
         />
         <UAlert
           v-if="session.pendingPassages.value.length > 0"
@@ -436,6 +463,18 @@ async function record(): Promise<void> {
                 "session.finalVote.unappliedNote",
                 { count: conflicts.length },
                 conflicts.length,
+              )
+            }}
+          </p>
+          <p v-if="lapsing.length > 0" class="text-muted mt-1 text-xs">
+            {{
+              t(
+                "session.finalVote.lapsingNote",
+                {
+                  count: lapsing.length,
+                  codes: lapsing.map(session.label).join(", "),
+                },
+                lapsing.length,
               )
             }}
           </p>

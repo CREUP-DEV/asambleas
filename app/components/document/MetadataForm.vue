@@ -628,7 +628,7 @@ const {
   data: members,
   status: membersStatus,
   execute: fetchMembers,
-} = useFetch<MemberDto[]>("/api/members", {
+} = useReadFetch<MemberDto[]>("/api/members", {
   key: "members:active",
   lazy: true,
   default: () => [],

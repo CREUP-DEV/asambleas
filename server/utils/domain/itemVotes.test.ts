@@ -181,7 +181,7 @@ const item = {
  */
 function recording(
   status: string,
-  itemDocuments: { voted: boolean; status: string }[] = [],
+  itemDocuments: { voted: boolean; status: string; kind?: string }[] = [],
   current: Record<string, unknown> = item as never,
   itemVotes?: { id: string; recordedAt: Date }[],
 ) {
@@ -526,6 +526,76 @@ describe("recordItemVote", () => {
       ).rejects.toMatchObject({
         statusCode: 422,
         data: { reason: "item_has_voted_documents" },
+      });
+      expect(state.inserted).toEqual([]);
+    });
+  });
+
+  // User's decision of 2026-12-09: a single venue is chosen by assent.
+  describe("an election by assent", () => {
+    const venue = (vote: ItemVoteBody["vote"]): ItemVoteBody => ({
+      question: "Elección de la sede de la 81.ª AGO",
+      vote,
+      election: {
+        candidates: ["Universidad de León"],
+        posts: 1,
+        maxChoices: 1,
+        rule: "absolute_runoff",
+        counts: [4],
+        ballots: 4,
+      },
+    });
+
+    it("chooses the single venue of a venue point, with no count", async () => {
+      // The item's documents, then its sub-items and theirs.
+      recording("in_session", []);
+      state.selects.push(
+        [{ id: "leon", parentId: "item" }],
+        [
+          {
+            agendaItemId: "leon",
+            kind: "venue",
+            status: "published",
+            voted: false,
+          },
+        ],
+      );
+      const result = await recordItemVote(
+        mesa,
+        assembly,
+        item,
+        venue({ method: "assent", unanimous: true }),
+      );
+      expect(state.inserted).toEqual([
+        expect.objectContaining({
+          method: "assent",
+          result: "approved",
+          unanimous: true,
+          inFavor: 0,
+          against: 0,
+          election: expect.objectContaining({
+            candidates: ["Universidad de León"],
+            counts: [0],
+            ballots: 0,
+            elected: [0],
+            runoff: null,
+            tie: false,
+          }),
+        }),
+      ]);
+      expect(result.vote.result).toBe("approved");
+    });
+
+    it("refuses it on a point among candidacies", async () => {
+      recording("in_session", [
+        { voted: false, status: "published", kind: "candidacy" },
+      ]);
+      state.selects.push([]);
+      await expect(
+        recordItemVote(mesa, assembly, item, venue({ method: "assent" })),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        data: { reason: "election_assent_refused" },
       });
       expect(state.inserted).toEqual([]);
     });

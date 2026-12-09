@@ -105,6 +105,12 @@ const stateSchema = z.object({
   zipFile: z.string().regex(PACKAGE_ZIP_PATTERN),
   /** The root folder, which names the download. */
   root: z.string().min(1).max(200),
+  /**
+   * How its paths are named (PACKAGE_LAYOUT_VERSION); absent in a state an
+   * earlier release wrote. Optional so such a state still parses and the
+   * sweep keeps its pieces, but its ZIP is never handed out (servableState).
+   */
+  layout: z.number().int().optional(),
   builtAt: z.string(),
   bytes: z.number().int().min(0),
   includes: z.object({

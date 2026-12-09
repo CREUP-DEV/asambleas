@@ -355,7 +355,7 @@ handler that does not), Admin holding every key:
   else); it holds every permission anyway, so even an Admin gets 400;
 - only an Admin changes the access of the association's Secretaría and
   Presidencia (403 for anyone else, "Solo un Admin puede cambiar el rol o
-  los permisos de Secretaría y Presidencia"): giving or taking either role
+  los permisos de la Secretaría y la Presidencia"): giving or taking either role
   (`PUT .../users/[id]/role` when the new role or the user's current one is
   one of them; saving the role the user already has is fine), what either
   role grants (`PUT .../roles/[id]/permissions`), and the grants of an
@@ -446,20 +446,48 @@ gets 403 with the next step: ask the Secretaría to link it.
 
 ## Assemblies and calendar
 
-| Method | Path                                          | Who                | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------ | --------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/assemblies`                             | any                | `AssemblyListDto`. Drafts are listed only for managers. Takes `?status=&type=&page=`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| POST   | `/api/assemblies`                             | `assembly:create`  | `AssemblyCreateBody`. Seeds the milestones from `defaultMilestones` with the calendar rules of the type, unless told not to. 409 `assembly_number_taken` when another assembly has that type and number.                                                                                                                                                                                                                                                                                                                                                                  |
-| GET    | `/api/assemblies/[assembly]`                  | visible            | `AssemblyDto`, including the milestones, the type's `calendarRules` and the warnings from `checkCalendar`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| PUT    | `/api/assemblies/[assembly]`                  | `assembly:manage`  | `AssemblyUpdateBody`. Settings are merged (see below). 409 `assembly_number_taken` when another assembly has that type and number.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| DELETE | `/api/assemblies/[assembly]`                  | `assembly:manage`  | Only in `draft`. 409 `drive_copy_pending` while the copy in Drive of a bound draft has not retired its documents since it went back to draft (also when its folder was bound again after «Dejar de copiar», or its first sync is still uploading), read in the deletion's transaction with the assembly locked: a sync is asked for once it rolled back (503 when none could be queued); it goes ahead once that ran, or once the copy is stopped. Once deleted, its convocatoria, room images, packages and its documents' PDFs, images and signing PDFs leave the disk. |
-| PUT    | `/api/assemblies/[assembly]/status`           | `assembly:manage`  | Follows `ASSEMBLY_STATUS_TRANSITIONS`. Entering `in_session` creates the `live_state` row. Closing ends the speaking turns (see speaking turns).                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| PUT    | `/api/assemblies/[assembly]/calendar`         | `assembly:manage`  | `CalendarBody`. Upserts or deletes the milestones. Returns `AssemblyDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| POST   | `/api/assemblies/[assembly]/convocation`      | `assembly:manage`  | The signed convocatoria: multipart `file` (PDF up to 20 MB, type and signature checked) and `updatedAt`. Replaces the one before. Records `convocation_uploaded`. Returns `AssemblyDto`.                                                                                                                                                                                                                                                                                                                                                                                  |
-| DELETE | `/api/assemblies/[assembly]/convocation`      | `assembly:manage`  | `?updatedAt=`. Removes the signed convocatoria and its file. Records `convocation_removed`. Returns `AssemblyDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| GET    | `/api/uploads/convocations/[filename]`        | visible            | The signed convocatoria (`AssemblyDto.convocationFile.url`) to whoever sees the assembly. Drawn in the page by pdf.js, never framed. Revalidated by ETag (304), and a single `Range` answers 206 (416 past the end; `If-Range` must name the current ETag), in a rate limiter bucket of its own, as the documents' PDFs (`GET /api/uploads/documents/[filename]`) do.                                                                                                                                                                                                     |
-| GET    | `/api/assemblies/[assembly]/review`           | see notes          | `ReviewQueueDto`, the Secretaría's validation inbox. `document:manage` or `amendment:review`, otherwise 403. See "Review and work" below.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| GET    | `/api/assemblies/[assembly]/review/validated` | `amendment:review` | `ReviewValidatedDto`: validated and published amendments still undecided whose validation can be taken back. See "Review and work" below.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Method | Path                                          | Who                | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------ | --------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/assemblies`                             | any                | `AssemblyListDto`. Drafts are listed only for managers. Takes `?status=&type=&page=`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| POST   | `/api/assemblies`                             | `assembly:create`  | `AssemblyCreateBody`. Seeds the milestones from `defaultMilestones` with the calendar rules of the type, unless told not to. 409 `assembly_number_taken` when another assembly has that type and number.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| GET    | `/api/assemblies/[assembly]`                  | visible            | `AssemblyDto`, including the milestones, the type's `calendarRules` and the warnings from `checkCalendar`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| PUT    | `/api/assemblies/[assembly]`                  | `assembly:manage`  | `AssemblyUpdateBody`. Settings are merged (see below). 409 `assembly_number_taken` when another assembly has that type and number.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| DELETE | `/api/assemblies/[assembly]`                  | `assembly:manage`  | Only in `draft`. 409 `drive_copy_pending` while the copy in Drive of a bound draft has not retired its documents since it went back to draft (also when its folder was bound again after «Dejar de copiar», or its first sync is still uploading), read in the deletion's transaction with the assembly locked: a sync is asked for once it rolled back (503 when none could be queued); it goes ahead once that ran, or once the copy is stopped. Once deleted, its convocatoria, room images, packages and its documents' PDFs, images and signing PDFs leave the disk.                                  |
+| PUT    | `/api/assemblies/[assembly]/status`           | `assembly:manage`  | Follows `ASSEMBLY_STATUS_TRANSITIONS`. Entering `in_session` creates the `live_state` row. Closing ends the speaking turns (see speaking turns). Finishing an in-person assembly (`in_session` to `closed`, every type but the AGET) answers 409 `assembly_close_agreements_unvoted` while its acta de acuerdos does not exist (`data.state` `missing`) or has no final vote of any result (`unvoted`): RFAG art. 29.2, user's decision of 2026-12-09; checked in the transaction after the status write, for admins too (no override). Going back to `convened` never asks. See "Finishing the assembly". |
+| PUT    | `/api/assemblies/[assembly]/calendar`         | `assembly:manage`  | `CalendarBody`. Upserts or deletes the milestones. Returns `AssemblyDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| POST   | `/api/assemblies/[assembly]/convocation`      | `assembly:manage`  | The signed convocatoria: multipart `file` (PDF up to 20 MB, type and signature checked) and `updatedAt`. Replaces the one before. Records `convocation_uploaded`. Returns `AssemblyDto`.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| DELETE | `/api/assemblies/[assembly]/convocation`      | `assembly:manage`  | `?updatedAt=`. Removes the signed convocatoria and its file. Records `convocation_removed`. Returns `AssemblyDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| GET    | `/api/uploads/convocations/[filename]`        | visible            | The signed convocatoria (`AssemblyDto.convocationFile.url`) to whoever sees the assembly. Drawn in the page by pdf.js, never framed. Revalidated by ETag (304), and a single `Range` answers 206 (416 past the end; `If-Range` must name the current ETag), in a rate limiter bucket of its own, as the documents' PDFs (`GET /api/uploads/documents/[filename]`) do.                                                                                                                                                                                                                                      |
+| GET    | `/api/assemblies/[assembly]/review`           | see notes          | `ReviewQueueDto`, the Secretaría's validation inbox. `document:manage` or `amendment:review`, otherwise 403. See "Review and work" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| GET    | `/api/assemblies/[assembly]/review/validated` | `amendment:review` | `ReviewValidatedDto`: validated and published amendments still undecided whose validation can be taken back. See "Review and work" below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+**Finishing the assembly.** An in-person assembly finishes only with its
+acta de acuerdos voted (RFAG 2025 art. 29.2: the General Assembly ratifies
+it before an in-person session closes; user's decision of 2026-12-09, «que
+no se cierre la sesión sin el acta votada»). `agreementsRecordCloseBlock`
+(`shared/utils/sessionGate.ts`) gives the state: `missing` while the
+`agreements_record` document does not exist, `unvoted` while its
+`finalVoteId` is null, nothing once a final vote of any result is recorded
+or for an AGET, held online (the type is the only modality the platform
+knows). `PUT .../status` refuses the close with 409
+`assembly_close_agreements_unvoted` and `data.state`
+(`AssemblyCloseRefusedData`, `assertAgreementsRecordVoted`), read after the
+status write that locks the assembly's row, so a final vote or its
+annulment (which take the share lock first) cannot slip in between; there is
+no admin override. `AssemblyDto.closeBlock` carries the same state, with the
+acta's `documentSlug`, to managers while the assembly is in session (null
+otherwise, `loadCloseBlock`): the dialog of «Levantar la sesión» starts on
+resuming, leaves «Se finaliza la asamblea» disabled and says what is missing
+in one line with a link to the acta (its section «Acta de acuerdos» while it
+does not exist). The room refetches the AssemblyDto on `document_published`,
+`document_voted` and `final_vote_annulled`, so the line follows the vote.
+Once the assembly is closed, the acta keeps its final vote: an annulment
+refuses on the status it reads under the assembly's share lock, and
+deleting the agenda item that holds the voted acta answers 409
+`agenda_item_agreements`. The type, which decides whether the close asks, is
+frozen from the session on: `PUT /api/assemblies/[assembly]` answers 409
+`assembly_type_locked` to a change of `type` while `in_session` or `closed`
+(the settings page disables the field and says so).
 
 **Calendar warnings.** `calendarWarnings` comes from `checkCalendar` with the
 calendar rules of the assembly's type. For managers, `calendarDocuments` lists
@@ -643,7 +671,10 @@ items or documents or one of the items has a speaking turn waiting or in
 progress. It is refused too, 409 with `data.reason` `agenda_item_sheet`,
 while the control sheet noted something about one of the items (a result by
 hand, a treated mark or observations; an old listing mark no longer counts) or one of the items has a
-vote of its own, voided ones too (a vote stays in the minutes). Each document goes as in DELETE `documents/[document]`
+vote of its own, voided ones too (a vote stays in the minutes), and, 409
+`agenda_item_agreements`, while it holds the acta de acuerdos with its final
+vote (the ratified acta never goes with the agenda; user's decision of
+2026-12-09). Each document goes as in DELETE `documents/[document]`
 (`removeDocument`: its `document_deleted` event, the votes of its final vote,
 the projection, and its PDF and images once the delete commits), without
 `deleteBlocker` (a final vote does not keep it). Each item records its own
@@ -695,10 +726,10 @@ each sub-item `agenda_item_created`.
 | GET    | `/api/assemblies/[assembly]/documents/[document]/pages`                                  | visible                                                           | `DocumentPagesDto`: where each printed page of the text's clean Spanish PDF starts (user's decisions of 2026-11-21), for the readers' «pág. N». `base` is the text as presented, `consolidated` the consolidated text once voted (corrected and conciliated versions included), each `PageMapDto` `{ versionId, total, starts: PageMapStart[] }` with one start per printed page that holds a block (`{ blockId, page, inside }`, `inside` when the page breaks inside that block; the cover of a positioning is not counted), and `annexesUnmapped: true` when the map stops before the text's annexes (a signed PDF with its signing's closing stands for that text, and the closing may move them a page on): past the first annex the reader shows no page. Only a published `structured` document has them (otherwise both null). A map is returned only while its stored key matches the text as its PDF would come out now (`pageLayoutKey`); a missing or stale one is queued (`document-pages`) and the answer says `pending: true` with `retryAfter`, the seconds until the soonest of its jobs may run (its `startAfter`, past the prebuild in a convened assembly; `pagesRetryAfter`), never under 5; the reader waits at least that long, never less than its own 20/40/60 s schedule. Takes `?view=room` like the document's GET.                                                                                                                                                                                                                                                                                                                                                                                           |
 | POST   | `/api/assemblies/[assembly]/documents/[document]/final-vote`                             | `session:moderate` or `assembly:vote_result`                      | `FinalVoteBody`. See final vote rules below; `project: false` (the control sheet) leaves the projection where it is. Returns `DocumentDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | GET    | `/api/assemblies/[assembly]/documents/[document]/form-corrections`                       | document readers                                                  | `FormCorrectionsDto`: the corrections of form to the approved text, oldest first; the ones not applied only for the Secretaría, the Mesa and the presenters.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| POST   | `/api/assemblies/[assembly]/documents/[document]/form-corrections`                       | `document:correct_form` (applied at once); a presenter (proposed) | `FormCorrectionBody`. 409 `stale_write` when `fromVersionId` is not the consolidated version in force, 422 `form_correction_no_change`. 409 `form_correction_pending_conciliation` while a passage of the approved text is pending conciliation. An applied one clears the version's `unappliedAmendments`, and while that list has entries a correction with no change is accepted (its reason still required). Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| POST   | `/api/assemblies/[assembly]/documents/[document]/form-corrections/[correction]/decision` | `document:manage`                                                 | `FormCorrectionDecisionBody`. Applies (409 `form_correction_stale` when another correction overtook it) or rejects a pending one. Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| POST   | `/api/assemblies/[assembly]/documents/[document]/form-corrections`                       | `document:correct_form` (applied at once); a presenter (proposed) | `FormCorrectionBody`. 409 `stale_write` when `fromVersionId` is not the consolidated version in force, 422 `form_correction_no_change`. 409 `form_correction_pending_conciliation` while a passage of the approved text is pending conciliation. While the version has `unappliedAmendments`, only one marked `incorporatesUnapplied` clears them once applied and only a marked one may change nothing (its reason still required); unmarked, the list carries over, and with no list the mark is ignored (user's decision of 2026-12-09). Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| POST   | `/api/assemblies/[assembly]/documents/[document]/form-corrections/[correction]/decision` | `document:manage`                                                 | `FormCorrectionDecisionBody`. Applies (409 `form_correction_stale` when another correction overtook it) or rejects a pending one. On applying, `incorporatesUnapplied` sets the mark it is applied with (absent: the proposal's), only with `document:correct_form` (403 otherwise); 422 `form_correction_no_change` unmarking one that changes nothing (user's decision of 2026-12-09). Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | DELETE | `/api/assemblies/[assembly]/documents/[document]/form-corrections/[correction]`          | its author                                                        | `FormCorrectionWithdrawBody`. Withdraws a pending one. Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| POST   | `/api/assemblies/[assembly]/documents/[document]/conciliations`                          | `document:correct_form` (applied at once); a presenter (proposed) | `ConciliationBody`: the wording of a passage the final vote left pending conciliation, over the base. 409 `stale_write` when `fromVersionId` is not the consolidated version in force, 409 `passage_changed` when the passage is not pending in it, 422 `wording_outside`. A proposal is decided or withdrawn through `form-corrections/[correction]`. Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| POST   | `/api/assemblies/[assembly]/documents/[document]/conciliations`                          | `document:correct_form` (applied at once); a presenter (proposed) | `ConciliationBody`: the wording of a passage the final vote left pending conciliation, over the base. 409 `stale_write` when `fromVersionId` is not the consolidated version in force, 409 `passage_changed` when the passage is not pending in it or the approved amendments no longer form it, checked first (user's decision of 2026-12-09), 422 `wording_outside`. A proposal is decided or withdrawn through `form-corrections/[correction]`. Returns `FormCorrectionsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | DELETE | `/api/assemblies/[assembly]/documents/[document]/final-vote`                             | `session:moderate` or `assembly:vote_result`                      | `FinalVoteAnnulBody`. Annuls the final vote, see below. Returns `DocumentDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | POST   | `/api/assemblies/[assembly]/documents/[document]/export`                                 | visible                                                           | Body `{ variant: "clean" \| "annotated", locale, justified }`. Enqueues a PDF export and returns `{ jobId }`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
@@ -916,10 +947,25 @@ removes them all.
 
 - Needs a published document with `voted`, in an assembly that is neither
   `draft` nor `closed`, and no final vote yet.
-- Every amendment must be decided first: otherwise 409 with
-  `{ undecided: ids }`.
+- Whatever its result, no amendment that matters for the text may be
+  unpublished (validated, undecided or approved, e.g. accepted by an office
+  of the CEA under `incorporate`) nor published and undecided (late ones
+  awaiting admission included) (user's decision of 2026-12-09;
+  `finalVoteGate` in shared/utils/finalVoteGate.ts): otherwise 409
+  `final_vote_amendments_open` with `{ blocking: [{ id, cause }] }` (`cause`
+  `unpublished` or `undecided`) and the same ids in `undecided`, kept one
+  release for the pages before. Drafts and what never reaches the text
+  (rejected, withdrawn, inadmissible, lapsed, transacted) never block.
 - Records the vote on the whole text, whatever its result, as `finalVoteId`.
-  That closes every amendment action on the document.
+  That closes every amendment action on the document. In the same
+  transaction every amendment presented and never validated (late or not, a
+  member's transactional still waiting for its main authors included)
+  lapses: `amendment_lapsed` with `{ reason: "final_vote", voteId }`, news
+  for its authors in the platform, never an email (user's decision of
+  2026-12-09). Annulling the vote (`DELETE .../final-vote`) brings those
+  still lapsed back to presented and pending validation, with
+  `amendment_reopened` `{ previousStatus: "lapsed", reason:
+  "final_vote_annulled", voteId }`.
 - When it is approved, consolidates the base with the approved amendments, in
   approval order (`inApprovalOrder`) or in `order`, and the Mesa's wordings,
   using `consolidateApproved` (shared/utils/content/passages.ts), and stores
@@ -949,7 +995,9 @@ removes them all.
 `PassageWordingBody` `{ amendmentIds, blockIds, ops, note? }`: the approved
 amendments and base blocks of a passage as `consolidateApproved` reports it
 (409 `passage_changed` otherwise) and `ops` against the base that change only
-those blocks (422 `wording_outside` otherwise). Setting it again for the same
+those blocks (422 `wording_outside` otherwise, checked only once the passage is
+still formed: user's decision of 2026-12-09, `wordingTrialRefusal`, so each
+reason means one fact; the same for a conciliation). Setting it again for the same
 passage replaces it. It applies while those amendments and blocks are still
 the passage; if one of them is reopened or another approved amendment touches
 those blocks, it waits, kept. `DELETE .../wordings/[wording]` removes it (the
@@ -972,12 +1020,20 @@ the Secretaría as a correction of form (`document_form_corrections.passage`,
 `FormCorrectionDto.passage`; `passage_conciliation_proposed`, payload `codes`,
 `reason`), who applies it through `.../form-corrections/[correction]/decision`
 (while its passage is still pending, whatever other passages were conciliated
-since; 409 `passage_changed` otherwise) or rejects it. Annulling the final
+since; 409 `passage_changed` otherwise, and also when the approved amendments
+no longer form that passage, never 422 `wording_outside`: user's decision of
+2026-12-09) or rejects it. Annulling the final
 vote voids the pending ones. While any passage is pending, corrections of form
-answer 409 `form_correction_pending_conciliation`. Once none is, any applied
-correction of form clears `unappliedAmendments`, and while that list has
-entries one with no change is accepted. `DocumentCapabilities.conciliate` says
-whether the reader conciliates (`direct`), proposes (`propose`) or neither.
+answer 409 `form_correction_pending_conciliation`. Once none is, only an
+applied correction of form marked `incorporatesUnapplied` («Esta corrección
+incorpora E7», `document_form_corrections.incorporates_unapplied`; user's
+decision of 2026-12-09) clears `unappliedAmendments`, and only marked is one
+with no change accepted; an unmarked one carries the list over unchanged.
+`FormCorrectionDto` gives the mark and the `unappliedAmendmentIds` of the text
+it was made on; `document_form_corrected` and
+`document_form_correction_proposed` carry `incorporates` when that text had
+some. `DocumentCapabilities.conciliate` says whether the reader conciliates
+(`direct`), proposes (`propose`) or neither.
 
 **Passages that merge on their own** (user's decision of 2026-11-20).
 `consolidateApproved` first tries to merge the changes of a paragraph word by
@@ -1005,6 +1061,9 @@ optional `note`) corrects a wrongly recorded final vote.
 - The vote row and the consolidated version stay for the record. The document
   loses `finalVoteId` and `consolidatedVersionId`, so its amendments can be
   decided or reopened again and the final vote taken again.
+- The amendments the vote lapsed for want of validation that are still
+  lapsed are presented again, pending validation (`amendment_reopened`
+  with `reason: "final_vote_annulled"`; user's decision of 2026-12-09).
 - Records `final_vote_annulled` (payload `voteId`, `result`,
   `consolidatedVersionId` and `note`) and stops projecting the vote.
 - Voids the corrections of form still pending; a new final vote rebuilds
@@ -1713,8 +1772,12 @@ propose one over published amendments, before or during the session
   `NO KEY UPDATE`, so no new one appears in between.
 - Submitting a draft transactional later follows the same rule, by who
   submits it.
-- While it is submitted, the final vote on the document waits for it, like
-  any undecided amendment.
+- While it is submitted, the final vote treats it like any other amendment
+  (`finalVoteGate`): once validated it holds the vote back, as unpublished
+  or undecided; one never validated (a member's transactional still waiting
+  for its main authors) lapses with the vote, and annulling the vote brings
+  it back. In practice its open parents already hold the vote back, and
+  settling them closes it.
 
 **After the final vote.** Every amendment change (drafts, submission,
 validation, correction, withdrawal, admission, position, outcome, acceptance,
@@ -2503,6 +2566,12 @@ each of its amendments the reader sees, only rows with something written,
 the amendments in their order with their code, each with who wrote last
 and when. Never with `?view=room`.
 
+`ControlSheetDto.documents[].finalVoteBlocking` and `finalVoteLapsing`
+(user's decision of 2026-12-09) say, of the amendments the reader sees and
+until the final vote, which hold it back (`{ id, code, number, cause }`, as
+the final vote's 409) and which lapse when it is recorded
+(`{ id, code, number }`; `number` names one with no code yet).
+
 `ControlSheetDto.positions` gives every sheet reader the main presenter's
 answer (`PositionDto`) to each amendment it sees that has one, as soon as it
 is given, public or not yet. Only the sheet does:
@@ -2562,12 +2631,17 @@ characters, public with the vote: the live state carries it).
   recording and never refuses it. Left out, nothing is checked. Counts are
   never compared: two equal votes may be legitimate.
 - **Election.** `ItemVoteBody.election` (`ElectionInput`) records candidates
-  and their votes instead of in favour and against (never by assent nor
-  registered; 422 when the counts exceed the ballots or the members
-  present). The server works out who is elected or goes to a second round
+  and their votes instead of in favour and against (never registered; 422
+  when the counts exceed the ballots or the members present). The server
+  works out who is elected or goes to a second round
   (`computeElectionOutcome`) and returns it in `VoteDto.election`; the vote
   is approved when every post is filled. A second round is a new vote on
-  the item.
+  the item. By assent only a single venue (user's decision of 2026-12-09):
+  the body must carry one candidate (400 «Datos no válidos» otherwise, from
+  the body schema) and the item must be an election point among venues
+  alone (`isVenueElectionPoint`, 422 `election_assent_refused` otherwise); it is stored chosen with no count
+  (`assentElectionRecord`: `elected: [0]`, counts and ballots 0, one post)
+  and may be marked unanimous like any assent.
 - **Voiding.** `DELETE .../votes/[vote]` sets `voidedAt` on an item vote
   (409 for any other vote, which goes through reopening or annulling what it
   decided, and for one already voided); it stays for the record. A stale
@@ -2935,18 +3009,38 @@ instead, see "Parts" below; the GETs then name it by `filter`.
 what is public (`publicExportActor`, `server/utils/export/package/load.ts`):
 the executive offices read as "CEA", and nothing unpublished goes in.
 
-- `00 Convocatoria.pdf`: the signed convocatoria as uploaded, otherwise the
-  one generated from the assembly (`buildConvocationPdf`, the wording of
-  `ConvocationSheet`).
-- `00 Orden del día.pdf`: the numbered items (`buildAgendaPdf`).
-- A folder per numbered item that holds something, nested as the agenda and
-  named by its number (`03.10 …`, so it sorts) and title. Inside, each
-  published document: an uploaded PDF as it is; a text as presented (no
-  approval line) and, once voted, its consolidated text with the approval
-  line (`(texto consolidado)`), as PDF and, with `editable`, as Word
-  (`buildDocumentDocx`); and its published amendments, one PDF each on
-  CREUP's amendment template (`buildAmendmentPdf`) in `Enmiendas/`.
-  Postponed documents are listed in the convocatoria, not included.
+Folders and files are named as the copy in Google Drive names them, in
+Spanish whatever the language (user's decisions of 2026-12-09; the shared
+`layoutDocumentation`, `server/utils/export/package/layout.ts`), then made
+fit for Windows: no character it refuses, no trailing dot (`3. Título.` is
+`3. Título`), folders cut at 32 characters and files at 110. Everything sits
+in `20261119 80 AGO ULE/` (the first day, the number, the type and the host
+university's acronym, as the assembly's folder in the drive is first named:
+`driveAssemblyFolderName` with `driveHostAcronym`, the university of a
+council the location names, also one that has left since, so the root of an
+assembly already held stays; without an acronym when it names none
+and for an AGET, `20261014 33 AGET/`; user's decision of 2026-12-09), which
+also names the download.
+
+- `01. Convocatorias/` (`01. Convocatoria/` for an AGE or AGET): the signed
+  convocatoria as uploaded, under its own name, otherwise the one generated
+  from the assembly (`buildConvocationPdf`, the wording of
+  `ConvocationSheet`), `80AGO_Convocatoria_202611.pdf`; and the numbered
+  items (`buildAgendaPdf`), `80AGO_ODD_202611.pdf`.
+- `02. Documentación/`: a folder per numbered item that holds something,
+  nested as the agenda and named by its own number and title (`3. Título`).
+  Inside, each published document: an uploaded PDF as it is, under its own
+  name; a text as presented (no approval line, `80AGO_RES_12_Título`) and,
+  once voted, its consolidated text with the approval line
+  (`[CONSOLIDADO] 80AGO_RES_12_Título`), as PDF and, with `editable`, as Word
+  (`buildDocumentDocx`). A text that admits no amendments (`amendable`
+  false, and the acta de acuerdos) goes only as its text in force under the
+  plain name: as presented, then as approved, then signed. Then its
+  published amendments, one PDF each on CREUP's amendment template
+  (`buildAmendmentPdf`) in `Enmiendas/`, formal ones in `Enmiendas/Forma/`
+  and transactional ones in `Enmiendas/Transaccionales/`
+  (`7. 80AGO_Enmienda_RES_12_UGR_1.pdf`). Postponed documents are listed in
+  the convocatoria, not included.
 
 The amendment template lists the document, where it changes ("título,
 sección o líneas": the headings above each change, `amendmentLocations`),
@@ -2974,8 +3068,9 @@ session, when the package is built as it is asked for.
 **Older packages.** While the current package builds, `file` may be the
 last one built, only if everything in it is still public as it was: the same
 documents with the same texts and PDFs, the same amendments, the same
-signed convocatoria (`packageStillPublic`). Otherwise nothing is offered
-until the build ends.
+signed convocatoria (`packageStillPublic`), and named as the current one
+would be (`olderPackageServable`, `PACKAGE_LAYOUT_VERSION`). Otherwise
+nothing is offered until the build ends.
 
 **Parts** (user's decision of 2026-11-20). The dialog's filters take a part
 of the package: some documents (`documentIds`, all of them when null),
@@ -2990,7 +3085,7 @@ renders nothing of its own and unzips into the whole package's folders. It
 holds no convocatoria nor agenda. It is not kept either: the download zips
 its pieces as it streams (`packageZipStream`, no `Content-Length`), named
 after what it takes (`packageDownloadName`: "… - Punto 4", "… - Enmiendas
-de UGR, UCO", plain hyphens). Its status is `ready` once every rendered
+de UGR, UCO", plain hyphens, in Spanish in any language). Its status is `ready` once every rendered
 piece is on disk (`file.bytes` is then about its size), `empty` when it
 takes nothing, and otherwise follows the whole package's build, which the
 POST queues. The POST keeps the normalised filter in memory for 12 hours

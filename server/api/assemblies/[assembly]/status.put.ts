@@ -9,6 +9,7 @@ import { db } from "../../../db";
 import { assemblies } from "../../../db/schema";
 import { requireCan } from "../../../utils/domain/actor";
 import {
+  assertAgreementsRecordVoted,
   endRecess,
   ensureLiveState,
   loadAssemblyDto,
@@ -53,6 +54,16 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
         throw staleWriteError(
           "La asamblea ha cambiado mientras la editabas. Recarga e inténtalo de nuevo",
         );
+      }
+
+      // An in-person assembly finishes only with its acta de acuerdos voted
+      // (RFAG art. 29.2, user's decision of 2026-12-09); suspending it
+      // (back to convened) never asks. Read after the UPDATE, which holds
+      // the assembly's row: a final vote and its annulment take its share
+      // lock first, so neither lands between this check and the commit.
+      // No override, for admins either.
+      if (assembly.status === "in_session" && body.status === "closed") {
+        await assertAgreementsRecordVoted(tx, assembly);
       }
 
       if (body.status === "in_session") {

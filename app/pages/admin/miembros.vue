@@ -55,7 +55,7 @@ const {
   status,
   error: loadError,
   refresh,
-} = await useFetch<MemberRow[]>("/api/members", {
+} = await useReadFetch<MemberRow[]>("/api/members", {
   key: "admin-members",
   query: { all: 1, guests: 1 },
 });

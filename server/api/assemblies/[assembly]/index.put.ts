@@ -1,4 +1,5 @@
-import { readBodyWith } from "../../../utils/core/http";
+import { fail, readBodyWith } from "../../../utils/core/http";
+import { ASSEMBLY_TYPE_LOCKED_REASON } from "~~/shared/constants/errorReasons";
 import { defineEventHandler } from "h3";
 import { and, eq, sql } from "drizzle-orm";
 import type { AssemblyDto } from "~~/shared/types/api";
@@ -29,6 +30,23 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
   requireCan(actor, PERMISSION_KEYS.ASSEMBLY_MANAGE);
   const { updatedAt, settings, startDate, endDate, ...fields } =
     await readBodyWith(event, assemblyUpdateBodySchema);
+
+  // Whether closing needs the acta de acuerdos voted depends on the type
+  // (art. 29.2 RFAG): it is frozen from the session on, so it cannot be
+  // switched to close without it and back (user's decision of 2026-12-09).
+  // A status change bumps updatedAt, so the optimistic lock below refuses
+  // an edit read before the session started.
+  if (
+    fields.type !== undefined &&
+    fields.type !== assembly.type &&
+    (assembly.status === "in_session" || assembly.status === "closed")
+  ) {
+    fail(
+      409,
+      "El tipo de la asamblea no se cambia en sesión ni una vez terminada",
+      { reason: ASSEMBLY_TYPE_LOCKED_REASON },
+    );
+  }
 
   const nextStart = startDate ? new Date(startDate) : assembly.startDate;
   const nextEnd = endDate ? new Date(endDate) : assembly.endDate;

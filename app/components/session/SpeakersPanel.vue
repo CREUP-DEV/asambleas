@@ -139,7 +139,7 @@ const limitText = (seconds: number) => sessionFormatDuration(seconds);
 /** Nothing is written down or given before the session opens. */
 const closed = computed(() => !session.inSession.value);
 
-const { data: members, status: membersStatus } = useLazyFetch<MemberDto[]>(
+const { data: members, status: membersStatus } = useLazyReadFetch<MemberDto[]>(
   "/api/members",
   {
     key: "session-speaker-members",
@@ -484,10 +484,11 @@ function duration(turn: SpeakingTurnDto): string | null {
     </div>
 
     <template v-else>
+      <!-- Which part is behind, where the floor is given. Not a live
+           region: the toolbar's connection badge already says it (SES-10). -->
       <p
         v-if="speakers.failed.value"
         class="text-muted flex items-center gap-1.5 text-xs"
-        role="status"
       >
         <UIcon
           name="i-lucide-cloud-off"

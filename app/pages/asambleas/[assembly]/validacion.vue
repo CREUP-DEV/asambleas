@@ -78,7 +78,7 @@ const canDocuments = computed(() => validatesDocuments(can));
 const canAmendments = computed(() => reviewsAmendments(can));
 const allowed = computed(() => usesReviewQueue(can));
 
-const result = useFetch<ReviewQueueDto>(() => `${apiBase.value}/review`, {
+const result = useReadFetch<ReviewQueueDto>(() => `${apiBase.value}/review`, {
   key: computed(() => reviewQueueKey(assembly.value?.id ?? "none")),
   immediate: allowed.value,
   dedupe: "defer",

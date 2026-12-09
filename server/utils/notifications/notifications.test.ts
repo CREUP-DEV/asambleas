@@ -112,6 +112,19 @@ describe("eventMayNotify", () => {
       eventMayNotify("acceptance_recorded", { decision: "rejected" }),
     ).toBe(false);
   });
+
+  it("never queues the lapse a final vote records, only the Mesa's", () => {
+    expect(
+      eventMayNotify("amendment_lapsed", {
+        reason: "final_vote",
+        voteId: "v1",
+      }),
+    ).toBe(false);
+    expect(eventMayNotify("amendment_lapsed", { by: "moderator" })).toBe(true);
+    expect(
+      eventMayNotify("amendment_lapsed", { reason: "sources_transacted" }),
+    ).toBe(true);
+  });
 });
 
 describe("noticesForEvent", () => {

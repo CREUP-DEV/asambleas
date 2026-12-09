@@ -166,6 +166,7 @@ export const formCorrectionSchema = z.object({
   fromVersionId: z.string().min(1).max(64),
   blocks: blocksSchema,
   reason: z.string().trim().min(1).max(FORM_CORRECTION_REASON_MAX_LENGTH),
+  incorporatesUnapplied: z.boolean().optional(),
 });
 
 /**
@@ -196,6 +197,8 @@ export const formCorrectionDecisionSchema = z.object({
     .nullable()
     .optional(),
   updatedAt: updatedAtSchema,
+  // Absent: the proposal's own mark.
+  incorporatesUnapplied: z.boolean().optional(),
 });
 
 /** Body of DELETE .../form-corrections/[correction]. */

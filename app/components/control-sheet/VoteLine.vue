@@ -95,8 +95,12 @@ const unanimous = computed(() => isUnanimousVote(props.vote));
         "
         :class="voided ? 'line-through' : ''"
       />
+      <!-- An election carries no result badge: a venue chosen by assent
+           nobody objected to says «Por unanimidad» here. -->
       <span :class="['text-muted', voided ? 'line-through' : '']">{{
-        t(`amendment.vote.methods.${vote.method}`)
+        vote.election && unanimous
+          ? t("projection.vote.unanimous")
+          : t(`amendment.vote.methods.${vote.method}`)
       }}</span>
     </div>
     <p

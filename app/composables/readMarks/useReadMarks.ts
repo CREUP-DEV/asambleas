@@ -65,7 +65,7 @@ export function provideReadMarks(
 
   const url = computed(() => `${apiBase.value}/read-marks`);
   const key = computed(() => `read-marks-${assembly.value?.id ?? "none"}`);
-  const result = useFetch<ReadMarksDto>(url, {
+  const result = useReadFetch<ReadMarksDto>(url, {
     key,
     server: false,
     lazy: true,

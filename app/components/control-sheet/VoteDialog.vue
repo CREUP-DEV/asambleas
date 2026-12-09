@@ -104,7 +104,8 @@ const ready = computed(() =>
           :unanimity="withAssent"
         />
         <!-- What the caller adds to the form (the final vote's choice to
-             leave passages pending conciliation). -->
+             leave passages pending conciliation, and the amendments it
+             lapses). -->
         <slot />
         <p class="text-muted text-xs">
           {{ t("controlSheet.results.notProjected") }}

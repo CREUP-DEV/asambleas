@@ -608,6 +608,13 @@ replace or remove the PDF, from its "Más" menu.
 ## Assemblies and session
 
 - Assembly `status`: `draft`, `convened`, `in_session`, `closed`.
+  An in-person assembly (every type but the AGET) finishes only once its
+  acta de acuerdos has a final vote (RFAG art. 29.2, user's decision of
+  2026-12-09): until then «Levantar la sesión» offers only resuming later,
+  with one quiet line that says the acta is missing or unvoted and links to
+  it, and the server refuses the close (409
+  `assembly_close_agreements_unvoted`, docs/api.md "Finishing the
+  assembly"). Suspending the session never asks.
   The agenda turns final (ODD definitivo, `agendaFinalizedAt`) on its own when
   the calendar's `agenda_final` date comes (`agendaFinalSince`); nobody marks
   it by hand, and moving that date moves it. Only a provisional agenda shows
@@ -926,6 +933,18 @@ itself or the Secretaría changes who the main presenter is.
    "incorporate" (user's decision of 2026-11-20): published when validated,
    accepted by themselves and so in the text at once; the presenter may
    reject one, which rejects it, and the Mesa may reopen it to debate it.
+6. The final vote of the document waits for every amendment that matters
+   for the text to be public and decided (user's decision of 2026-12-09):
+   one validated and still unpublished, undecided or approved (an
+   acceptance under "incorporate" by an office of the CEA needs no
+   publication), waits for the Secretaría to publish it, and one published
+   and undecided for the Mesa (or the assembly) to settle it; the console's
+   and the control sheet's final vote dialogs name them before the vote is
+   opened. One never validated does not wait: it lapses («Decaída») when the
+   final vote is recorded, which the dialogs say beforehand, and comes back
+   if that vote is annulled. A lapse is something the Mesa records, unlike
+   declaring an amendment inadmissible, which is the Secretaría's: an
+   amendment nobody validated loses its object once the text is voted.
 
 **Proponent review.** The main presenter goes through the amendments it has
 to answer one by one in a review mode: the change in large type, its
@@ -966,7 +985,22 @@ reopened) and no main author rejected it.
 **Session console.** Several people use it at once (Presidencia moderates,
 Secretaría records results), all live. It leads with what is being debated
 now, in large type, with the actions that fit it; the queue, the agenda and
-the consolidated text are secondary and foldable.
+the consolidated text are secondary and foldable. Its connection badge says
+the live stream's state («Conectado», «Se actualiza cada pocos segundos»,
+«Sin conexión», «Conectando…»); while the stream is up but a read of the
+console failed (the state, the assembly, the agenda, the document, its
+amendments, the turns, the headcounts, the item votes, the progress), it
+turns amber, «Conectado · Mostrando los últimos datos recibidos» (or
+«Conectado · No se han podido cargar los datos» when what failed never
+arrived, as Directo says it), with «Reintentar» beside it; while the stream
+is down and the console polls, a read that failed means the polls fail too,
+so it reads «Sin conexión · Mostrando los últimos datos recibidos» (or «Sin
+conexión · No se han podido cargar los datos» when what failed never
+arrived; red, with «Reintentar») rather than «Se actualiza cada pocos segundos». It goes back by
+itself once every read recovered (they are retried with backoff from 3 to 30 s). That is the
+console's only notice of it: the floating «No se han podido actualizar los
+datos» of the other pages stays away from it, and screen readers hear the
+change once, not each retry (SES-10, user's decision of 2026-12-09).
 
 **Speaking turns.** The Mesa writes down who asks to speak (a member and,
 optionally, the person's name), gives and ends the floor, and reorders the
@@ -1540,11 +1574,11 @@ publishing amendments needs `amendment:review` (both held by the Secretaría).
 The people using the platform are not technical. Every screen follows these
 rules:
 
-- plain language, no internal terms (say "Enviar a Secretaría", not
+- plain language, no internal terms (say "Enviar a la Secretaría", not
   "Presentar (submitted)"; "Quién lo presenta", not "Proponente");
 - one primary action per screen, secondary actions in a "Más" menu, advanced
   options folded away;
-- every status is a sentence that says what happens next ("Secretaría lo está
+- every status is a sentence that says what happens next ("La Secretaría lo está
   revisando", "Tienes que corregirlo: …");
 - lists stay clean: editing controls appear in an explicit edit mode, not on
   every row;

@@ -21,7 +21,9 @@ import { passageFragment, type ApprovedConsolidation } from "./passages";
  * an approval stores the text without it and lists it in
  * `document_versions.unapplied_amendments`. The text is not final while that
  * list has entries: a conciliation carries it forward, recomputed from its
- * rebuild, and any applied correction of form clears it.
+ * rebuild, and a correction of form clears it only when it is marked as
+ * incorporating them; an unmarked one carries it over unchanged
+ * (correctionUnapplied; user's decision of 2026-12-09).
  */
 
 /** A passage the final vote left to conciliate, as the version stores it. */
@@ -86,6 +88,32 @@ export function storedUnappliedAmendments(
   value: readonly ConsolidationConflict[] | null | undefined,
 ): ConsolidationConflict[] {
   return Array.isArray(value) ? [...value] : [];
+}
+
+/**
+ * What a correction of form does to the unapplied amendments of the version
+ * it was made on (user's decision of 2026-12-09): marked «Esta corrección
+ * incorpora …», it empties the list and the text becomes final; unmarked,
+ * the new version keeps the list. The mark only counts while the list has
+ * entries (`incorporates` false otherwise). A correction that changes
+ * nothing is only accepted marked (`refused` "no_change"): it means the
+ * text needs no change to incorporate them.
+ */
+export function correctionUnapplied(
+  unapplied: readonly ConsolidationConflict[] | null | undefined,
+  input: { marked: boolean; changed: boolean },
+):
+  | { refused: "no_change" }
+  | {
+      refused: null;
+      incorporates: boolean;
+      /** The list the new version stores: empty once incorporated. */
+      after: ConsolidationConflict[];
+    } {
+  const list = storedUnappliedAmendments(unapplied);
+  const incorporates = input.marked && list.length > 0;
+  if (!input.changed && !incorporates) return { refused: "no_change" };
+  return { refused: null, incorporates, after: incorporates ? [] : list };
 }
 
 /**

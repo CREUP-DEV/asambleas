@@ -54,13 +54,13 @@ useHead({ title: () => t("home.title") });
 // page, comes, so the page never waits for it; it leaves before the
 // assemblies' request. Each request fails on its own: a missing work list
 // never hides the assemblies, or the reverse.
-const workFetch = useFetch<MeWorkDto>("/api/me/work", {
+const workFetch = useReadFetch<MeWorkDto>("/api/me/work", {
   key: "me-work",
   lazy: true,
 });
 // The list is sorted by start date, newest first, so every assembly still
 // to come (and any in session) is on the first page.
-const assembliesFetch = await useFetch<AssemblyListDto>("/api/assemblies", {
+const assembliesFetch = await useReadFetch<AssemblyListDto>("/api/assemblies", {
   key: "home-assemblies",
   query: { page: 1 },
 });

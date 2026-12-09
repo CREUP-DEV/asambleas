@@ -56,7 +56,7 @@ const {
   status: rolesStatus,
   error: rolesError,
   refresh: refreshRoles,
-} = await useFetch<{ data: RoleRow[] }>("/api/admin/roles", {
+} = await useReadFetch<{ data: RoleRow[] }>("/api/admin/roles", {
   key: "admin-roles",
 });
 

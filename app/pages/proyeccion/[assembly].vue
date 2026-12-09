@@ -174,7 +174,7 @@ function nullIfGone(error: unknown): null {
 }
 
 // Its own key: the hub's copy of the assembly is the account's, not the room's.
-const assemblyFetch = await useFetch<AssemblyDto>(() => assemblyUrl.value, {
+const assemblyFetch = await useReadFetch<AssemblyDto>(() => assemblyUrl.value, {
   key: computed(() => `projection-assembly-${param.value}`),
   query: viewQuery,
 });
@@ -1697,9 +1697,11 @@ useHead(() => ({
             </span>
           </li>
         </ul>
-        <!-- An election: each candidate's votes, then blank and invalid. -->
+        <!-- An election: each candidate's votes, then blank and invalid; by
+             assent (a single venue) its assent line below instead (user's
+             decision of 2026-12-09). -->
         <div
-          v-if="vote.election"
+          v-if="vote.election && !voteAssentKey"
           class="mt-[clamp(0.5rem,1vw,1rem)] space-y-[clamp(0.5rem,1vw,1rem)]"
         >
           <VoteElection :election="vote.election" size="lg" />

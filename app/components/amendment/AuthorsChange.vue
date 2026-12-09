@@ -50,7 +50,7 @@ const {
   data: members,
   status: membersStatus,
   execute: loadMembers,
-} = useLazyFetch<MemberDto[]>("/api/members", {
+} = useLazyReadFetch<MemberDto[]>("/api/members", {
   key: "amendment-authors-change-members",
   server: false,
   immediate: false,

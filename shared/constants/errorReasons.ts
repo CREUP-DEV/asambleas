@@ -101,6 +101,13 @@ export const ITEM_IS_CONTAINER_REASON = "item_is_container";
  */
 export const ITEM_VOTE_CHANGED_REASON = "item_vote_changed";
 
+/**
+ * The 422 for an election by assent on an item that is not a venue point
+ * (electionMethodAllowed; user's decision of 2026-12-09): only a single
+ * venue is chosen so.
+ */
+export const ELECTION_ASSENT_REFUSED_REASON = "election_assent_refused";
+
 // Seating (server/utils/domain/seating.ts) -------------------------------------
 
 /** The room changed under a write; `data` carries the room as it is now. */
@@ -141,6 +148,23 @@ export const AGENDA_DELETE_LIVE_REASON = "agenda_item_live";
  * with the agenda.
  */
 export const AGENDA_DELETE_SHEET_REASON = "agenda_item_sheet";
+
+/**
+ * The 409 a delete of an agenda item gets while it holds the acta de
+ * acuerdos with its final vote: the ratified acta never goes with the
+ * agenda, as a single document with a final vote is never deleted either,
+ * so a closed assembly always keeps it (art. 29.2 RFAG, user's decision of
+ * 2026-12-09).
+ */
+export const AGENDA_DELETE_AGREEMENTS_REASON = "agenda_item_agreements";
+
+/**
+ * The 409 a change of the assembly's type gets in session or once it is
+ * closed: whether closing needs the acta de acuerdos voted depends on the
+ * type (art. 29.2 RFAG), so it is frozen from the session on (user's
+ * decision of 2026-12-09).
+ */
+export const ASSEMBLY_TYPE_LOCKED_REASON = "assembly_type_locked";
 
 /**
  * The 409 a change to the root items gets once the agenda is final and the
@@ -225,6 +249,18 @@ export const AMENDMENT_ADMISSION_PENDING_REASON = "amendment_admission_pending";
  */
 export const DOCUMENT_VOTED_REASON = "document_voted";
 
+/**
+ * The 409 of a document's final vote, whatever its result, while some of
+ * its amendments still matter for the text and are unpublished (validated,
+ * undecided or approved) or published and undecided (user's decision of
+ * 2026-12-09; finalVoteGate in `shared/utils/finalVoteGate.ts`): the
+ * Secretaría publishes them, or the Mesa settles them, first. `data.blocking`
+ * lists each `{ id, cause }` (FinalVoteBlockCause, no code: the page names
+ * the ones it can read); `data.undecided` repeats the ids one release for
+ * the pages of the previous release.
+ */
+export const FINAL_VOTE_AMENDMENTS_OPEN_REASON = "final_vote_amendments_open";
+
 // Members, the session -----------------------------------------------------------
 
 /**
@@ -280,6 +316,17 @@ export const VOTE_TIE_REASON = "vote_tie";
  * another assembly has (`assemblies_type_number_unique`).
  */
 export const ASSEMBLY_NUMBER_TAKEN_REASON = "assembly_number_taken";
+
+/**
+ * The 409 of finishing an in-person assembly (`PUT .../status` to `closed`
+ * from `in_session`) while its acta de acuerdos does not exist or has no
+ * final vote (RFAG art. 29.2, user's decision of 2026-12-09;
+ * `agreementsRecordCloseBlock` in `shared/utils/sessionGate.ts`).
+ * `data.state` says which: `missing` or `unvoted`
+ * (AssemblyCloseRefusedData). Admins too: there is no override.
+ */
+export const ASSEMBLY_CLOSE_AGREEMENTS_UNVOTED_REASON =
+  "assembly_close_agreements_unvoted";
 
 /** The 409 of a member created or renamed to another's acronym. */
 export const MEMBER_ACRONYM_TAKEN_REASON = "member_acronym_taken";
@@ -369,6 +416,7 @@ export const ERROR_REASONS = {
   [ITEM_TAKES_NO_VOTE_REASON]: "common.errors.itemTakesNoVote",
   [ITEM_IS_CONTAINER_REASON]: "common.errors.itemIsContainer",
   [ITEM_VOTE_CHANGED_REASON]: "common.errors.itemVoteChanged",
+  [ELECTION_ASSENT_REFUSED_REASON]: "common.errors.electionAssentRefused",
   [SEATING_STALE_REASON]: "common.errors.seatingStale",
   [SEATING_SEATS_OCCUPIED_REASON]: "common.errors.seatingSeatsOccupied",
   [SEATING_NOT_FOUND_REASON]: "common.errors.seatingNotFound",
@@ -377,6 +425,8 @@ export const ERROR_REASONS = {
   [AGENDA_DELETE_AMENDMENTS_REASON]: null,
   [AGENDA_DELETE_LIVE_REASON]: null,
   [AGENDA_DELETE_SHEET_REASON]: null,
+  [AGENDA_DELETE_AGREEMENTS_REASON]: "common.errors.agendaDeleteAgreements",
+  [ASSEMBLY_TYPE_LOCKED_REASON]: "common.errors.assemblyTypeLocked",
   [AGENDA_FINAL_CONFLICT_REASON]: null,
   [FILE_FORMAT_REFUSED_REASON]: "common.errors.fileKind",
   [DOCX_EMPTY_REASON]: null,
@@ -395,6 +445,7 @@ export const ERROR_REASONS = {
   [AMENDMENT_ADMISSION_PENDING_REASON]:
     "common.errors.amendmentAdmissionPending",
   [DOCUMENT_VOTED_REASON]: "common.errors.documentVoted",
+  [FINAL_VOTE_AMENDMENTS_OPEN_REASON]: "common.errors.finalVoteAmendmentsOpen",
   [LARGE_DEACTIVATION_REASON]: null,
   [PROJECTION_CONTROL_REASON]: null,
   [DOCUMENT_NOT_PUBLISHED_REASON]: "common.errors.documentNotPublished",
@@ -404,6 +455,8 @@ export const ERROR_REASONS = {
     "session.rollCall.errors.headcountChanged",
   [VOTE_TIE_REASON]: "common.errors.voteTie",
   [ASSEMBLY_NUMBER_TAKEN_REASON]: "common.errors.assemblyNumberTaken",
+  [ASSEMBLY_CLOSE_AGREEMENTS_UNVOTED_REASON]:
+    "common.errors.assemblyCloseAgreementsUnvoted",
   [MEMBER_ACRONYM_TAKEN_REASON]: "common.errors.memberAcronymTaken",
   // Worded by the Drive panel of the assembly's settings.
   [DRIVE_UNCONFIGURED_REASON]: null,

@@ -49,6 +49,10 @@ import {
 } from "~~/shared/utils/agendaNumbering";
 import { inApprovalOrder } from "~~/shared/utils/approvalOrder";
 import {
+  finalVoteAction,
+  type FinalVoteBlockCause,
+} from "~~/shared/utils/finalVoteGate";
+import {
   amendmentsMeet,
   approvalImpact,
   consolidateApproved,
@@ -63,7 +67,8 @@ import {
   ELECTION_CANDIDATE_MAX_LENGTH,
   ELECTION_ENTRY_TITLE_PREFIX,
   ELECTION_MAX_CANDIDATES,
-  isElectionDocumentKind,
+  isElectionEntry,
+  isVenueElectionPoint,
 } from "~~/shared/utils/election";
 import {
   sameBlockContent,
@@ -79,7 +84,10 @@ import {
   type VoteOutcome,
 } from "~~/shared/utils/votes";
 import { errorPayload } from "../api/useApi";
-import { VOTE_TIE_REASON } from "~~/shared/constants/errorReasons";
+import {
+  FINAL_VOTE_AMENDMENTS_OPEN_REASON,
+  VOTE_TIE_REASON,
+} from "~~/shared/constants/errorReasons";
 
 // Errors ---------------------------------------------------------------------
 
@@ -109,6 +117,43 @@ export function sessionErrorIds(error: unknown, key: string): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
     : [];
+}
+
+/**
+ * The amendments a refused final vote named as holding it back (409
+ * FINAL_VOTE_AMENDMENTS_OPEN_REASON, `blocking`), with why; empty for any
+ * other answer. A server of the release before sent the ids alone, under
+ * `undecided`: they read as undecided.
+ */
+export function sessionFinalVoteBlocking(
+  error: unknown,
+): { id: string; cause: FinalVoteBlockCause }[] {
+  const payload = errorPayload(error);
+  if (payload.reason === FINAL_VOTE_AMENDMENTS_OPEN_REASON) {
+    const blocking = payload.data.blocking;
+    if (Array.isArray(blocking)) {
+      return blocking.flatMap((entry: unknown) => {
+        if (!entry || typeof entry !== "object") return [];
+        const { id, cause } = entry as Record<string, unknown>;
+        if (typeof id !== "string") return [];
+        return [
+          {
+            id,
+            cause: cause === "unpublished" ? "unpublished" : "undecided",
+          },
+        ];
+      });
+    }
+  }
+  return sessionErrorIds(error, "undecided").map((id) => ({
+    id,
+    cause: "undecided",
+  }));
+}
+
+/** The ids of sessionFinalVoteBlocking, in its order. */
+export function sessionFinalVoteBlockingIds(error: unknown): string[] {
+  return sessionFinalVoteBlocking(error).map((entry) => entry.id);
 }
 
 // Amendment state ------------------------------------------------------------
@@ -1008,23 +1053,39 @@ function waitsForAuthors(amendment: AmendmentDto): boolean {
   );
 }
 
+/** What the final vote does with an amendment as the console reads it. */
+function sessionFinalVoteAction(amendment: AmendmentDto) {
+  return finalVoteAction({
+    status: amendment.status,
+    validated: amendment.validatedAt !== null,
+    published: amendment.publishedAt !== null,
+  });
+}
+
 /**
- * What still stops the final vote, split by who has to act, in text order.
- * The server blocks it while any amendment is submitted, validated or not:
- * - `undecided`: the Mesa decides them (or the main presenter's answer
- *   incorporates them);
+ * What still stops the final vote, split by who has to act, in text order,
+ * as the server's gate decides it (finalVoteGate, user's decision of
+ * 2026-12-09; it holds whatever the result):
+ * - `undecided`: published and undecided: the Mesa decides them (or the
+ *   main presenter's answer incorporates them);
  * - `superseded`: transactionals that can never go ahead because another
  *   one replaced, or a decision settled, an amendment they would replace
  *   (isSessionSuperseded): the Mesa or whoever proposed them withdraws them;
  * - `late`: presented after the deadline, the assembly has not decided
  *   whether to treat them;
- * - `awaitingAuthors`: transactionals the main authors of what they replace
- *   have not accepted yet, before the Secretaría or in the room;
- * - `awaitingValidation`: the Secretaría has to validate them or send them
- *   back to their authors.
+ * - `awaitingAuthors`: transactionals drafted in the room whose main authors
+ *   have not all accepted them yet;
+ * - `unpublished`: validated and not published, undecided or approved (an
+ *   acceptance of the main presenter needs no publication when an office of
+ *   the CEA presents the document): the Secretaría publishes them, or the
+ *   Mesa decides the undecided ones.
+ * `lapsing` stops nothing: presented and never validated (late or not, a
+ * member's transactional still waiting for its main authors included), they
+ * lapse when the final vote is recorded, which says so beforehand.
  * `serverIds` are the ids a refused final vote reported (409
- * `{ undecided }`): they count too, unless the console already knows they
- * are decided. Ids the console has not loaded count as undecided.
+ * FINAL_VOTE_AMENDMENTS_OPEN_REASON): they count too, unless the console
+ * already knows they hold nothing back. Ids the console has not loaded
+ * count as undecided.
  */
 export function sessionFinalVoteBlockers(
   list: AmendmentDto[],
@@ -1034,17 +1095,24 @@ export function sessionFinalVoteBlockers(
   superseded: string[];
   late: string[];
   awaitingAuthors: string[];
-  awaitingValidation: string[];
+  unpublished: string[];
+  lapsing: string[];
 } {
   const byId = new Map(list.map((amendment) => [amendment.id, amendment]));
-  const ids = sortSessionAmendments(
-    list.filter((amendment) => amendment.status === "submitted"),
-  ).map((amendment) => amendment.id);
+  const ordered = sortSessionAmendments(list);
+  const ids = ordered
+    .filter((amendment) => sessionFinalVoteAction(amendment)?.kind === "block")
+    .map((amendment) => amendment.id);
+  const lapsing = ordered
+    .filter((amendment) => sessionFinalVoteAction(amendment)?.kind === "lapse")
+    .map((amendment) => amendment.id);
   const known = new Set(ids);
   for (const id of serverIds) {
     if (known.has(id)) continue;
     const amendment = byId.get(id);
-    if (amendment && amendment.status !== "submitted") continue;
+    if (amendment && sessionFinalVoteAction(amendment)?.kind !== "block") {
+      continue;
+    }
     known.add(id);
     ids.push(id);
   }
@@ -1052,21 +1120,29 @@ export function sessionFinalVoteBlockers(
   const superseded: string[] = [];
   const late: string[] = [];
   const awaitingAuthors: string[] = [];
-  const awaitingValidation: string[] = [];
+  const unpublished: string[] = [];
   for (const id of ids) {
     const amendment = byId.get(id);
+    const action = amendment ? sessionFinalVoteAction(amendment) : null;
     // Unknown, or turned down by a main author yet still presented (the
     // server normally closes it): nobody but the Mesa can settle it.
     if (!amendment || sessionTransactionalRejectors(amendment).length > 0) {
       undecided.push(id);
+    } else if (action?.kind === "block" && action.cause === "unpublished") {
+      unpublished.push(id);
     } else if (isSessionSuperseded(amendment, byId)) superseded.push(id);
     else if (waitsForAuthors(amendment)) awaitingAuthors.push(id);
-    else if (isSessionAwaitingValidation(amendment)) {
-      awaitingValidation.push(id);
-    } else if (isSessionPendingAdmission(amendment)) late.push(id);
+    else if (isSessionPendingAdmission(amendment)) late.push(id);
     else undecided.push(id);
   }
-  return { undecided, superseded, late, awaitingAuthors, awaitingValidation };
+  return {
+    undecided,
+    superseded,
+    late,
+    awaitingAuthors,
+    unpublished,
+    lapsing,
+  };
 }
 
 export type SessionFinalVoteReason =
@@ -1077,7 +1153,7 @@ export type SessionFinalVoteReason =
   | { key: "superseded"; count: number }
   | { key: "late"; count: number }
   | { key: "awaitingAuthors"; count: number }
-  | { key: "awaitingValidation"; count: number }
+  | { key: "unpublished"; count: number }
   | { key: "pendingWordings"; count: number };
 
 /**
@@ -1104,7 +1180,7 @@ export function sessionFinalVoteReasons(input: {
     "superseded",
     "late",
     "awaitingAuthors",
-    "awaitingValidation",
+    "unpublished",
   ] as const) {
     const count = blockers[key].length;
     if (count > 0) reasons.push({ key, count });
@@ -1399,6 +1475,36 @@ export function sessionConnectionState(
   if (connected) return "live";
   if (polling) return "polling";
   return everConnected ? "offline" : "connecting";
+}
+
+/**
+ * The console's badge (SES-10, user's decision of 2026-12-09): the live
+ * stream's state, and `stale` while the stream is up but one of the
+ * console's reads failed and has not recovered yet, so what it shows may be
+ * behind («Conectado · Mostrando los últimos datos recibidos», or «Conectado
+ * · No se han podido cargar los datos» when nothing of what failed ever
+ * arrived, as Directo says it; the toolbar picks the words). While the
+ * stream is down and the console polls, a read that failed means the polls
+ * fail too, so «Se actualiza cada pocos segundos» would be false: it reads
+ * `staleOffline` («Sin conexión · Mostrando los últimos datos recibidos», or
+ * «… · No se han podido cargar los datos» when it never arrived,
+ * user's decision of 2026-12-09). Offline and connecting win.
+ */
+export type ConsoleConnection = SessionConnection | "stale" | "staleOffline";
+
+export function consoleConnectionState(
+  connection: SessionConnection,
+  readsFailed: boolean,
+): ConsoleConnection {
+  if (!readsFailed) return connection;
+  if (connection === "live") return "stale";
+  if (connection === "polling") return "staleOffline";
+  return connection;
+}
+
+/** Whether the console's badge says what it shows may be behind. */
+export function isConsoleStale(state: ConsoleConnection): boolean {
+  return state === "stale" || state === "staleOffline";
 }
 
 // Speaking turns -------------------------------------------------------------
@@ -2528,20 +2634,13 @@ export function sessionElectionCandidates(
   }[],
 ): string[] {
   // Never one voted by itself (stored before candidacies and venues stopped
-  // being voted one by one): it keeps its own final vote.
-  const isEntry = (document: {
-    kind: string;
-    status: string;
-    voted?: boolean;
-  }) =>
-    isElectionDocumentKind(document.kind) &&
-    document.status === "published" &&
-    !document.voted;
+  // being voted one by one): it keeps its own final vote (isElectionEntry).
   const fit = (name: string) =>
     name.trim().slice(0, ELECTION_CANDIDATE_MAX_LENGTH);
   const fromItems = rows
     .filter(
-      (row) => row.item.parentId === itemId && row.documents.some(isEntry),
+      (row) =>
+        row.item.parentId === itemId && row.documents.some(isElectionEntry),
     )
     .map((row) =>
       row.item.unlisted ||
@@ -2554,11 +2653,35 @@ export function sessionElectionCandidates(
     fromItems.length > 0
       ? fromItems
       : (rows.find((row) => row.item.id === itemId)?.documents ?? [])
-          .filter(isEntry)
+          .filter(isElectionEntry)
           .map((document) =>
             fit(document.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "")),
           );
   return names.slice(0, ELECTION_MAX_CANDIDATES);
+}
+
+/**
+ * Whether an item's election chooses among venues only (user's decision of
+ * 2026-12-09, isVenueElectionPoint, the rule the server and the agreements
+ * record read): then a single venue opens by assent and may be chosen so
+ * (defaultElectionMethod, electionMethodAllowed), while several open as a
+ * secret ballot. A point among candidacies, or a mixed one, is not.
+ */
+export function sessionElectionOfVenues(
+  itemId: string,
+  rows: readonly {
+    item: Pick<AgendaItemDto, "id" | "parentId">;
+    documents: readonly (Pick<DocumentSummaryDto, "kind" | "status"> & {
+      voted?: boolean;
+    })[];
+  }[],
+): boolean {
+  const byItem = new Map(rows.map((row) => [row.item.id, row.documents]));
+  return isVenueElectionPoint(
+    itemId,
+    rows.map((row) => row.item),
+    (id) => byItem.get(id) ?? [],
+  );
 }
 
 // Agenda ---------------------------------------------------------------------

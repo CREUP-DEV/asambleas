@@ -61,7 +61,7 @@ const insideLive = computed(() => {
   );
 });
 
-const { data, refresh } = useFetch<AssemblyListDto>("/api/assemblies", {
+const { data, refresh } = useReadFetch<AssemblyListDto>("/api/assemblies", {
   key: "shell-in-session",
   query: { status: "in_session" },
   dedupe: "defer",

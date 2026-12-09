@@ -105,12 +105,23 @@ describe.skipIf(!enabled)(
           at === index ? { ...block, text: `${block.text}${mark}` } : block,
         );
       };
+      /** Lists approved amendments the version in force could not apply. */
+      const markUnapplied = async (
+        versionId: string,
+        list: { amendmentId: string; conflictsWith: string[] }[],
+      ) => {
+        await db
+          .update(schema.documentVersions)
+          .set({ unappliedAmendments: list })
+          .where(eq(schema.documentVersions.id, versionId));
+      };
       return {
         admin,
         presenter,
         ctxOf,
         currentVersion,
         touched,
+        markUnapplied,
         domain: await import("./formCorrections"),
         documents: await import("./documents"),
       };
@@ -255,11 +266,90 @@ describe.skipIf(!enabled)(
           withdrawn.corrections.find((c) => c.id === third.id)?.status,
         ).toBe("withdrawn");
 
+        // Approved amendments the text could not apply (user's decision of
+        // 2026-12-09), listed by hand on the text in force.
+        const list = [{ amendmentId: "unapplied-test", conflictsWith: [] }];
+        await s.markUnapplied(current.id, list);
+        // Unmarked, a correction with no change is refused, and one that
+        // changes the text keeps the list.
+        expect(
+          await rejected(
+            s.domain.createFormCorrection(await s.ctxOf(s.admin), {
+              fromVersionId: current.id,
+              blocks: current.blocks,
+              reason: "Nada",
+            }),
+          ),
+        ).toBe(422);
+        const unmarked = (
+          await s.domain.createFormCorrection(await s.ctxOf(s.admin), {
+            fromVersionId: current.id,
+            blocks: s.touched(current.blocks, " [h]"),
+            reason: "Sin incorporar",
+          })
+        ).corrections.at(-1)!;
+        expect(unmarked).toMatchObject({
+          status: "applied",
+          incorporatesUnapplied: false,
+          unappliedAmendmentIds: ["unapplied-test"],
+        });
+        const carried = await s.currentVersion();
+        expect(carried.unappliedAmendments).toEqual(list);
+
+        // A presenter's marked proposal that changes nothing: the
+        // Secretaría cannot apply it unmarked, and applied marked it
+        // empties the list.
+        const marked = (
+          await s.domain.createFormCorrection(await s.ctxOf(s.presenter), {
+            fromVersionId: carried.id,
+            blocks: carried.blocks,
+            reason: "Ya incorporada",
+            incorporatesUnapplied: true,
+          })
+        ).corrections.at(-1)!;
+        expect(marked).toMatchObject({
+          status: "pending",
+          incorporatesUnapplied: true,
+          unappliedAmendmentIds: ["unapplied-test"],
+        });
+        expect(
+          await rejected(
+            s.domain.decideFormCorrection(await s.ctxOf(s.admin), marked.id, {
+              decision: "apply",
+              updatedAt: marked.updatedAt,
+              incorporatesUnapplied: false,
+            }),
+          ),
+        ).toBe(422);
+        const incorporated = await s.domain.decideFormCorrection(
+          await s.ctxOf(s.admin),
+          marked.id,
+          { decision: "apply", updatedAt: marked.updatedAt },
+        );
+        expect(
+          incorporated.corrections.find((c) => c.id === marked.id),
+        ).toMatchObject({ status: "applied", incorporatesUnapplied: true });
+        const final = await s.currentVersion();
+        expect(final.replacesVersionId).toBe(carried.id);
+        expect(final.unappliedAmendments).toBeNull();
+
+        // With nothing unapplied the mark counts for nothing.
+        const ignored = (
+          await s.domain.createFormCorrection(await s.ctxOf(s.admin), {
+            fromVersionId: final.id,
+            blocks: s.touched(final.blocks, " [i]"),
+            reason: "Sin lista",
+            incorporatesUnapplied: true,
+          })
+        ).corrections.at(-1)!;
+        expect(ignored.incorporatesUnapplied).toBe(false);
+
         // Annulling the final vote voids the ones still waiting.
+        const latest = await s.currentVersion();
         const fourth = (
           await s.domain.createFormCorrection(await s.ctxOf(s.presenter), {
-            fromVersionId: current.id,
-            blocks: s.touched(current.blocks, " [g]"),
+            fromVersionId: latest.id,
+            blocks: s.touched(latest.blocks, " [g]"),
             reason: "Pendiente",
           })
         ).corrections.at(-1)!;

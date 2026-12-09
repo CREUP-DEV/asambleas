@@ -396,6 +396,16 @@ export const documentFormCorrections = pgTable(
      * the whole text rebuilt with it. Null for a correction of form.
      */
     passage: jsonb("passage").$type<ConciliationPassage>(),
+    /**
+     * «Esta corrección incorpora …» (user's decision of 2026-12-09): made
+     * on a version with approved amendments it could not apply
+     * (`unappliedAmendments`), applied it leaves the text final; unmarked,
+     * the new version keeps that list. False when the version had none,
+     * and for a conciliation, which recomputes the list.
+     */
+    incorporatesUnapplied: boolean("incorporates_unapplied")
+      .notNull()
+      .default(false),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

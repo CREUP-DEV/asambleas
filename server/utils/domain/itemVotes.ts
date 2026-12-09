@@ -1,9 +1,12 @@
 import { fail } from "../core/http";
 import {
+  assentElectionRecord,
   computeElectionOutcome,
+  electionMethodAllowed,
+  isVenueElectionPoint,
   type ElectionInput,
 } from "~~/shared/utils/election";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import { agendaItems, documents, votes } from "../../db/schema";
 import { assertOptimisticLock } from "../optimisticLock";
@@ -56,6 +59,7 @@ import {
   itemVoteSeenHolds,
 } from "~~/shared/utils/controlSheet";
 import {
+  ELECTION_ASSENT_REFUSED_REASON,
   ITEM_HAS_VOTED_DOCUMENTS_REASON,
   ITEM_IS_CONTAINER_REASON,
   ITEM_TAKES_NO_VOTE_REASON,
@@ -184,6 +188,55 @@ async function lockItemVotes(tx: Executor, itemId: string): Promise<void> {
   );
 }
 
+type EntryDocument = { kind: string; status: string; voted: boolean };
+
+/**
+ * Whether the item is an election point among venues only
+ * (isVenueElectionPoint, as the console and the agreements record read
+ * it): its direct sub-items' documents, else its own (`held`, already
+ * read under the lock).
+ */
+async function isVenuePoint(
+  tx: Executor,
+  assemblyId: string,
+  itemId: string,
+  held: readonly EntryDocument[],
+): Promise<boolean> {
+  const children = await tx
+    .select({ id: agendaItems.id, parentId: agendaItems.parentId })
+    .from(agendaItems)
+    .where(
+      and(
+        eq(agendaItems.assemblyId, assemblyId),
+        eq(agendaItems.parentId, itemId),
+      ),
+    );
+  const byItem = new Map<string, EntryDocument[]>([[itemId, [...held]]]);
+  if (children.length > 0) {
+    const rows = await tx
+      .select({
+        agendaItemId: documents.agendaItemId,
+        kind: documents.kind,
+        status: documents.status,
+        voted: documents.voted,
+      })
+      .from(documents)
+      .where(
+        inArray(
+          documents.agendaItemId,
+          children.map((child) => child.id),
+        ),
+      );
+    for (const row of rows) {
+      if (!row.agendaItemId) continue;
+      const list = byItem.get(row.agendaItemId) ?? [];
+      list.push(row);
+      byItem.set(row.agendaItemId, list);
+    }
+  }
+  return isVenueElectionPoint(itemId, children, (id) => byItem.get(id) ?? []);
+}
+
 /**
  * Records a vote on the agenda item (POST .../agenda/[item]/votes). Refused
  * on a draft or closed assembly (409), and while a document of the item is
@@ -197,7 +250,10 @@ async function lockItemVotes(tx: Executor, itemId: string): Promise<void> {
  * state never both store. It needs no «Se vota el punto». Counted
  * votes take the latest headcount as any vote (fillPresent) and a simple
  * majority unless the body names one; a tie under tieRule "repeat" answers
- * 409 `vote_tie` and stores nothing. Only an assent may be unanimous. With
+ * 409 `vote_tie` and stores nothing. Only an assent may be unanimous. An
+ * election by assent is taken only on a point among venues with a single
+ * one (422 `election_assent_refused` otherwise; user's decision of
+ * 2026-12-09), and records it chosen with no count. With
  * `project` (the Mesa only, from the console that controls the projection)
  * it goes on screen while the projection is still on the item; `projected`
  * says whether it did, and it is stored either way.
@@ -249,7 +305,11 @@ export async function recordItemVote(
     // documents becomes voted or changes status until this commits, and a
     // document moving in waits on the assembly lock.
     const held = await tx
-      .select({ voted: documents.voted, status: documents.status })
+      .select({
+        voted: documents.voted,
+        status: documents.status,
+        kind: documents.kind,
+      })
       .from(documents)
       .where(eq(documents.agendaItemId, current.id))
       .orderBy(asc(documents.id))
@@ -303,6 +363,22 @@ export async function recordItemVote(
       }
     }
 
+    // An election by assent: only a venue point's, with a single venue
+    // (user's decision of 2026-12-09; the body already has one candidate).
+    if (body.election && body.vote.method === "assent") {
+      const venue = await isVenuePoint(tx, assembly.id, current.id, held);
+      if (
+        !electionMethodAllowed("assent", {
+          venue,
+          candidates: body.election.candidates.length,
+        })
+      ) {
+        fail(422, "Solo se elige por asentimiento una sede única", {
+          reason: ELECTION_ASSENT_REFUSED_REASON,
+        });
+      }
+    }
+
     const settings = assemblySettings(locked);
     // A registered vote takes its counts from each delegation's ballot
     // (resolveRollCallBallots, user's decision of 2026-11-21).
@@ -330,9 +406,13 @@ export async function recordItemVote(
         );
     const vote = based.vote;
     // An election: its own rule, set by the Mesa (computeElectionOutcome);
-    // carried when every post was filled.
+    // carried when every post was filled. By assent its one venue is
+    // chosen, with no count (assentElectionRecord).
     const election = body.election ? electionResult(body.election) : null;
     function electionResult(input: ElectionInput) {
+      if (vote.method === "assent") {
+        return { record: assentElectionRecord(input), filled: true };
+      }
       const result = computeElectionOutcome(
         input,
         {

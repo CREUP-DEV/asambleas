@@ -48,7 +48,7 @@ const {
   pending,
   error,
   refresh,
-} = await useFetch<AgreementsRecordDto>(
+} = await useReadFetch<AgreementsRecordDto>(
   () => `${apiBase.value}/agreements-record`,
   {
     key: computed(() => `agreements-record-${assembly.value?.id ?? "none"}`),

@@ -8,6 +8,7 @@ import {
   consolidateApproved,
   passageFragment,
   rangesTouch,
+  wordingTrialRefusal,
 } from "./passages";
 
 const p = (id: string, text: string): Block => ({
@@ -320,6 +321,45 @@ describe("consolidateApproved", () => {
       wordings: [wording],
     });
     expect(result.passages[0]!.status).toBe("pending");
+  });
+
+  // The Mesa's wording before the vote and a conciliation after it read
+  // their trial the same way (user's decision of 2026-12-09): a passage the
+  // approved amendments no longer form is `changed`, never `outside`.
+  it("tells a changed passage from a wording outside it", () => {
+    const key = "UEX6,UM2|b1";
+    const worded = [
+      p(
+        "b1",
+        "La infrafinanciación de las universidades públicas y la falta de PDI obliga a repartir más estudiantes.",
+      ),
+    ];
+    const fits = {
+      id: "trial",
+      amendmentIds: ["UM2", "UEX6"],
+      blockIds: ["b1"],
+      ops: diffPassage([base[0]!], worded, null, () => "x"),
+    };
+    const outside = { ...fits, ops: [replace("b3", "modelo", "enfoque")] };
+    const trial = (
+      amendments: { id: string; ops: AmendmentOp[] }[],
+      wording: typeof fits,
+    ) =>
+      wordingTrialRefusal(
+        consolidateApproved(base, amendments, { wordings: [wording] }).passages,
+        key,
+        "trial",
+      );
+
+    expect(trial([um2, uex6], fits)).toBeNull();
+    expect(trial([um2, uex6], outside)).toBe("outside");
+    // Another approved amendment joins the passage: it is no longer the one
+    // the wording was written for, whatever the wording says.
+    const joins = { id: "C", ops: [replace("b1", "estudiantes", "alumnado")] };
+    expect(trial([um2, uex6, joins], fits)).toBe("changed");
+    expect(trial([um2, uex6, joins], outside)).toBe("changed");
+    // One of them reopened: no passage at all.
+    expect(trial([um2], fits)).toBe("changed");
   });
 
   it("reports what no longer fits the base, as consolidate does", () => {

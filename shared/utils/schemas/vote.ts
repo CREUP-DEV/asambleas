@@ -240,13 +240,19 @@ export const itemVoteBodySchema = z
     election: electionSchema.optional(),
     project: z.boolean().optional(),
   })
+  // Never registered, and by assent only with a single candidate: the
+  // server checks that it is a venue point's (electionMethodAllowed; user's
+  // decision of 2026-12-09).
   .refine(
     (body) =>
       !body.election ||
-      (body.vote.method !== "assent" && body.vote.method !== "roll_call"),
+      (body.vote.method !== "roll_call" &&
+        (body.vote.method !== "assent" ||
+          body.election.candidates.length === 1)),
     {
       path: ["vote", "method"],
-      message: "An election is never by assent nor registered",
+      message:
+        "An election is never registered, nor by assent with more than one candidate",
     },
   );
 

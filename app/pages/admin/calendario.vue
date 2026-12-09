@@ -69,7 +69,7 @@ const {
   status,
   error: loadError,
   refresh,
-} = await useFetch<CalendarRulesDto[]>("/api/calendar-rules", {
+} = await useReadFetch<CalendarRulesDto[]>("/api/calendar-rules", {
   key: "admin-calendar-rules",
 });
 

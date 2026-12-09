@@ -1,11 +1,95 @@
 import { describe, expect, it } from "vitest";
 import {
+  assentElectionRecord,
   computeElectionOutcome,
+  defaultElectionMethod,
   electionLeftToMesa,
+  electionMethodAllowed,
   electionRunoffRule,
   electionWithPosts,
+  isElectionEntry,
+  isVenueElectionPoint,
   twoFifthsThreshold,
 } from "./election";
+
+describe("a venue point's method (user's decision of 2026-12-09)", () => {
+  const venue = { kind: "venue", status: "published", voted: false };
+  const candidacy = { kind: "candidacy", status: "published", voted: false };
+  const pointOf = (
+    own: (typeof venue)[],
+    children: Record<string, (typeof venue)[]> = {},
+  ) => {
+    const items = [
+      { id: "p", parentId: null },
+      ...Object.keys(children).map((id) => ({ id, parentId: "p" })),
+    ];
+    const documents: Record<string, (typeof venue)[]> = { p: own, ...children };
+    return isVenueElectionPoint("p", items, (id) => documents[id] ?? []);
+  };
+
+  it("reads a published entry not voted by itself", () => {
+    expect(isElectionEntry(venue)).toBe(true);
+    expect(isElectionEntry(candidacy)).toBe(true);
+    expect(isElectionEntry({ ...venue, voted: true })).toBe(false);
+    expect(isElectionEntry({ ...venue, status: "withdrawn" })).toBe(false);
+    expect(isElectionEntry({ ...venue, kind: "report" })).toBe(false);
+  });
+
+  it("knows a point among venues, held by sub-items or by itself", () => {
+    expect(pointOf([], { a: [venue], b: [venue] })).toBe(true);
+    expect(pointOf([venue])).toBe(true);
+    expect(pointOf([], { a: [venue], b: [candidacy] })).toBe(false);
+    expect(pointOf([candidacy])).toBe(false);
+    expect(pointOf([])).toBe(false);
+    // Sub-items holding entries win over the item's own documents.
+    expect(pointOf([candidacy], { a: [venue] })).toBe(true);
+    // A venue voted by itself (stored before) is no entry.
+    expect(pointOf([], { a: [{ ...venue, voted: true }] })).toBe(false);
+  });
+
+  const one = { venue: true, candidates: 1 };
+  const two = { venue: true, candidates: 2 };
+  const person = { venue: false, candidates: 1 };
+
+  it("takes assent only for a single venue, and never a roll call", () => {
+    expect(electionMethodAllowed("assent", one)).toBe(true);
+    expect(electionMethodAllowed("assent", two)).toBe(false);
+    expect(electionMethodAllowed("assent", person)).toBe(false);
+    expect(electionMethodAllowed("roll_call", one)).toBe(false);
+    expect(electionMethodAllowed("secret", one)).toBe(true);
+    expect(electionMethodAllowed("show_of_hands", one)).toBe(true);
+    expect(electionMethodAllowed("portal", one)).toBe(true);
+  });
+
+  it("starts a single venue by assent, anything else by secret ballot", () => {
+    expect(defaultElectionMethod(one)).toBe("assent");
+    expect(defaultElectionMethod(two)).toBe("secret");
+    expect(defaultElectionMethod(person)).toBe("secret");
+  });
+
+  it("records an election by assent with its venue chosen and no count", () => {
+    expect(
+      assentElectionRecord({
+        candidates: ["Universidad de León"],
+        posts: 1,
+        maxChoices: 1,
+        rule: "absolute_runoff",
+        counts: [7],
+        ballots: 7,
+      }),
+    ).toEqual({
+      candidates: ["Universidad de León"],
+      posts: 1,
+      maxChoices: 1,
+      rule: "absolute_runoff",
+      counts: [0],
+      ballots: 0,
+      elected: [0],
+      runoff: null,
+      tie: false,
+    });
+  });
+});
 
 const valid = { denominator: "valid_votes" } as const;
 const none = { blank: 0, invalid: 0, present: null };

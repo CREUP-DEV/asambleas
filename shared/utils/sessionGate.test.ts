@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  agreementsRecordCloseBlock,
+  closeNeedsVotedAgreementsRecord,
   isSessionInProgress,
   liveStateClearsOnly,
   liveStateMovesScreen,
@@ -14,6 +16,28 @@ describe("session gate", () => {
     for (const status of ["draft", "convened", "closed", null, undefined]) {
       expect(isSessionInProgress(status as never)).toBe(false);
     }
+  });
+
+  it("finishes an in-person assembly only with its acta voted (RFAG 29.2)", () => {
+    for (const type of ["AGO", "AGE"] as const) {
+      expect(closeNeedsVotedAgreementsRecord(type)).toBe(true);
+      expect(agreementsRecordCloseBlock(type, null)).toBe("missing");
+      expect(agreementsRecordCloseBlock(type, { finalVoteId: null })).toBe(
+        "unvoted",
+      );
+      // Any result: a rejected acta was still put to the vote.
+      expect(agreementsRecordCloseBlock(type, { finalVoteId: "v1" })).toBe(
+        null,
+      );
+    }
+  });
+
+  it("never holds an AGET, held online, for its acta", () => {
+    expect(closeNeedsVotedAgreementsRecord("AGET")).toBe(false);
+    expect(agreementsRecordCloseBlock("AGET", null)).toBe(null);
+    expect(agreementsRecordCloseBlock("AGET", { finalVoteId: null })).toBe(
+      null,
+    );
   });
 
   it("lets the live state be cleared, never pointed at something", () => {

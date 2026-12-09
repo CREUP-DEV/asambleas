@@ -70,7 +70,7 @@ const ME_LOADED_KEY = "me-loaded";
  */
 export function useMe() {
   const nuxtApp = useNuxtApp();
-  const requestFetch = $fetch;
+  const requestFetch = readFetch;
   const me = useState<MeDto | null>(ME_STATE_KEY, () => null);
   const loaded = useState<boolean>(ME_LOADED_KEY, () => false);
 

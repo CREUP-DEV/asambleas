@@ -322,7 +322,7 @@ export const ADMIN_GRANT_MESSAGES = {
     "No puedes quitar a tu propio rol los permisos de gestionar usuarios y roles: perderías el acceso a esta sección",
   not_held: "Solo puedes dar o quitar permisos que tú también tienes",
   leadership:
-    "Solo un Admin puede cambiar el rol o los permisos de Secretaría y Presidencia",
+    "Solo un Admin puede cambiar el rol o los permisos de la Secretaría y la Presidencia",
 } as const;
 
 /**

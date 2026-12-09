@@ -43,7 +43,7 @@ export function useActivityAssemblies() {
  */
 export function useActivityMembers() {
   const { t } = useI18n();
-  const { data, status } = useLazyFetch<MemberDto[]>("/api/members", {
+  const { data, status } = useLazyReadFetch<MemberDto[]>("/api/members", {
     key: "activity-filter-members",
     query: { all: 1 },
     server: false,

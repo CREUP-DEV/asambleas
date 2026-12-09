@@ -1,9 +1,9 @@
 /**
- * Names of the folders and files inside the documentation package. They are
- * titles written by people, so they are cleaned for every system the ZIP
- * may be opened on: no character Windows refuses, no trailing dot or space,
- * no reserved device name, and short enough that a deep path stays under
- * Windows' 260 characters.
+ * Names of the folders and files inside the documentation package, as the
+ * copy in Drive names them (layout.ts). They are titles written by people,
+ * so the ZIP cleans them for every system it may be opened on: no character
+ * Windows refuses, no trailing dot or space, no reserved device name, and
+ * short enough that a deep path stays under Windows' 260 characters.
  */
 
 /** Characters Windows refuses in a name, and control characters. */
@@ -23,25 +23,15 @@ export function safeName(text: string, max = NAME_MAX): string {
     .replace(/\s+/g, " ")
     .trim();
   if (name.length > max) {
-    // Cut at a word, when one ends close enough, and say it was cut.
+    // Cut at a word (words of the drive's names are joined by «_»), when
+    // one ends close enough, and say it was cut.
     const cut = name.slice(0, max - 1);
-    const space = cut.lastIndexOf(" ");
-    name = `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, "")}…`;
+    const space = Math.max(cut.lastIndexOf(" "), cut.lastIndexOf("_"));
+    name = `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:_]+$/, "")}…`;
   }
   name = name.replace(/[. ]+$/, "").trim();
   if (!name) return "_";
   return RESERVED.test(name) ? `_${name}` : name;
-}
-
-/**
- * An agenda number whose parts sort as numbers do in a file browser that
- * sorts names as text: "3.10" comes after "3.9" as "03.10" after "03.09".
- */
-export function sortableNumbering(numbering: string): string {
-  return numbering
-    .split(".")
-    .map((part) => (/^\d$/.test(part) ? `0${part}` : part))
-    .join(".");
 }
 
 /**

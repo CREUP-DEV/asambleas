@@ -6,6 +6,7 @@ import type { DriveFailureCode } from "../constants/drive";
 import type { AssemblyType } from "../constants/assemblyTypes";
 import type { AttendanceMark, QuorumThreshold } from "../utils/headcount";
 import type { AgreementsRecord } from "../utils/agreementsRecord";
+import type { FinalVoteBlockCause } from "../utils/finalVoteGate";
 import type {
   AcceptanceDecision,
   AcceptanceRole,
@@ -663,8 +664,35 @@ export interface AssemblyDto extends AssemblySummaryDto {
    * needs, so the calendar editor can repeat it while dates change.
    */
   calendarDocuments: CalendarDocumentDto[];
+  /**
+   * Managers only, and only in session (null otherwise): why the assembly
+   * may not finish yet (`agreementsRecordCloseBlock`), so the dialog that
+   * closes it says so before anyone confirms; null when it may.
+   */
+  closeBlock: AssemblyCloseBlockDto | null;
   can: AssemblyCapabilities;
 }
+
+/**
+ * Why an in-person assembly may not finish (RFAG art. 29.2, user's decision
+ * of 2026-12-09): its acta de acuerdos is `missing` or `unvoted`.
+ */
+export type AssemblyCloseBlockState = "missing" | "unvoted";
+
+export interface AssemblyCloseBlockDto {
+  state: AssemblyCloseBlockState;
+  /** The acta's slug, for the link to its page; null while `missing`. */
+  documentSlug: string | null;
+}
+
+/**
+ * `data` of the 409 `assembly_close_agreements_unvoted`: the same state
+ * `AssemblyDto.closeBlock` carries.
+ */
+export type AssemblyCloseRefusedData = {
+  reason: "assembly_close_agreements_unvoted";
+  state: AssemblyCloseBlockState;
+};
 
 export interface AssemblyListDto {
   items: AssemblySummaryDto[];
@@ -1183,6 +1211,19 @@ export interface FormCorrectionDto {
    * blocks. Null for a correction of form.
    */
   passage: { key: string; amendmentIds: string[]; blockIds: string[] } | null;
+  /**
+   * «Esta corrección incorpora …» (user's decision of 2026-12-09): applied,
+   * it empties the list of approved amendments the text could not apply and
+   * leaves the text final; unmarked, the list carries over. Always false
+   * for a conciliation.
+   */
+  incorporatesUnapplied: boolean;
+  /**
+   * The approved amendments the text it was made on could not apply (its
+   * version's `unappliedAmendments`): what the mark incorporates. Empty
+   * when there were none.
+   */
+  unappliedAmendmentIds: string[];
   createdAt: IsoDate;
   decidedAt: IsoDate | null;
   updatedAt: IsoDate;
@@ -1198,12 +1239,17 @@ export interface FormCorrectionsDto {
 /**
  * Body of POST .../form-corrections: the whole corrected text over the
  * consolidated version the editor opened (`fromVersionId`, 409 `stale`
- * when it is no longer the one in force) and why.
+ * when it is no longer the one in force) and why. `incorporatesUnapplied`
+ * marks it as incorporating the approved amendments that version could
+ * not apply (user's decision of 2026-12-09): only then does applying it
+ * empty that list, and only then is a correction with no change accepted.
+ * Ignored when the version has none.
  */
 export interface FormCorrectionBody {
   fromVersionId: string;
   blocks: Block[];
   reason: string;
+  incorporatesUnapplied?: boolean;
 }
 
 /**
@@ -1222,11 +1268,17 @@ export interface ConciliationBody {
   reason?: string | null;
 }
 
-/** Body of POST .../form-corrections/[correction]/decision. */
+/**
+ * Body of POST .../form-corrections/[correction]/decision.
+ * `incorporatesUnapplied`, on applying a correction of form: the mark the
+ * Secretaría applies it with, when it may correct the text itself
+ * (document:correct_form); absent, the proposal's own mark.
+ */
 export interface FormCorrectionDecisionBody {
   decision: "apply" | "reject";
   note?: string | null;
   updatedAt: IsoDate;
+  incorporatesUnapplied?: boolean;
 }
 
 /** Body of DELETE .../form-corrections/[correction] (its author withdraws it). */
@@ -2226,7 +2278,9 @@ export interface ItemVoteBody {
    * An election instead of a vote in favour or against (user's decision of
    * 2026-11-21): the candidates and each one's votes; the vote keeps the
    * method, blank and invalid ballots (abstentions by show of hands),
-   * present and note. Never by assent nor registered.
+   * present and note. Never registered; by assent only a single venue of
+   * a point among venues (user's decision of 2026-12-09,
+   * electionMethodAllowed), recorded chosen with no count.
    */
   election?: ElectionInput;
   project?: boolean;
@@ -2968,6 +3022,28 @@ export interface ControlSheetDocumentDto {
   amendments: number;
   /** Of those, the ones still presented and undecided. */
   undecided: number;
+  /**
+   * Of those, what holds the final vote back, and why (finalVoteGate,
+   * user's decision of 2026-12-09): unpublished (the Secretaría publishes
+   * it; nobody decides an unpublished one) or undecided (published: the
+   * Mesa settles it). Absent reads as none. `number` names one with no
+   * code yet («#4»), as the console does.
+   */
+  finalVoteBlocking?: {
+    id: string;
+    code: string | null;
+    number: number | null;
+    cause: FinalVoteBlockCause;
+  }[];
+  /**
+   * Of those, the ones never validated, which lapse when the final vote is
+   * recorded. Absent reads as none.
+   */
+  finalVoteLapsing?: {
+    id: string;
+    code: string | null;
+    number: number | null;
+  }[];
   /**
    * The reader acts for one of its presenters, main or co-presenter
    * (isDocumentPresenter): «Mis documentos» (user's decision of

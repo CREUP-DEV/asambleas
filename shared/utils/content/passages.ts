@@ -796,3 +796,25 @@ export function approvalImpact(
     after: passageFragment(next.annotated, passage.blockIds),
   };
 }
+
+/**
+ * Why a wording tried for the passage `key` (its id `wordingId` among the
+ * wordings of a consolidateApproved) was not taken, or null when it was
+ * (user's decision of 2026-12-09: each message means one fact).
+ *
+ * - `changed`: the approved amendments no longer form that passage (one
+ *   that touches it was approved or reopened). Passages form from the base
+ *   and the approved amendments alone, never from wordings, so the trial's
+ *   own outcome says it.
+ * - `outside`: the passage is still there, but the wording changes text
+ *   outside it, so consolidateApproved left it out.
+ */
+export function wordingTrialRefusal(
+  passages: readonly Passage[],
+  key: string,
+  wordingId: string,
+): "changed" | "outside" | null {
+  const passage = passages.find((item) => item.key === key);
+  if (!passage) return "changed";
+  return passage.wordingId === wordingId ? null : "outside";
+}

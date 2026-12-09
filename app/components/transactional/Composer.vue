@@ -520,7 +520,7 @@ function onAuthorsChange(value: unknown): void {
  * generic "CEA" like everywhere else. One sent back for correction is
  * edited in the amendment composer, which shows its real authors again.
  */
-const { data: authorMembers } = useLazyFetch<MemberDto[]>("/api/members", {
+const { data: authorMembers } = useLazyReadFetch<MemberDto[]>("/api/members", {
   key: "amendment-composer-members",
   query: AMENDMENT_AUTHORS_QUERY,
   server: false,

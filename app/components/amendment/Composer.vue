@@ -496,7 +496,7 @@ const mainAuthorBox = useTemplateRef<HTMLElement>("mainAuthorBox");
 // The composer's own list: with the draft's real authors (`draftAuthors`),
 // the one place where an account that does not see the executive offices
 // reads them, to name them as authors.
-const { data: members, status: membersStatus } = useLazyFetch<MemberDto[]>(
+const { data: members, status: membersStatus } = useLazyReadFetch<MemberDto[]>(
   "/api/members",
   {
     key: "amendment-composer-members",
