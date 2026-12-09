@@ -46,7 +46,7 @@ export interface Actor {
   /**
    * The impersonation the request runs under; null when nobody is
    * impersonating, and for actors built outside a request (the export
-   * worker's, the backfills', the public reader).
+   * worker's, the public reader).
    */
   impersonation: ImpersonationContext | null;
 }
@@ -128,11 +128,10 @@ export async function requireActor(event: H3Event): Promise<Actor> {
 /**
  * Rebuilds an account as an Actor outside a request, with its current
  * role, grants and member, and no impersonation: the export worker (the
- * requester, when the PDF is generated), the notification sender and the
- * boot backfills (formalBackfill, proposedBackfill), which call the domain
- * as the user who acted. Null when the account no longer exists. `image`
- * stays null (never users.image): nothing built from this actor draws a
- * photo.
+ * requester, when the PDF is generated) and the notification sender, which
+ * call the domain as the user who acted. Null when the account no longer
+ * exists. `image` stays null (never users.image): nothing built from this
+ * actor draws a photo.
  */
 export async function loadActorForUser(userId: string): Promise<Actor | null> {
   const user = await db.query.users.findFirst({

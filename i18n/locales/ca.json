@@ -112,12 +112,12 @@
       "driveCopyPending": "La còpia a Drive encara ha de retirar els documents d'aquesta assemblea, i ja se li ha demanat. Torna-ho a provar d'aquí a uns minuts o tria «Deixa de copiar» a «Còpia a Drive».",
       "controlSheetObservationsTooLong": "Les observacions del full ja són massa llargues per afegir-hi aquest text. Escurça'l o resumeix abans les observacions.",
       "autoItem": "Aquest subpunt pertany a un altre document. Tria'n un altre.",
-      "fileKind": "Aquest tipus de document admet esmenes i es presenta com a text a la plataforma. Només la Secretaria pot pujar-lo en PDF.",
+      "fileKind": "Aquest tipus de document admet esmenes, així que es presenta com a text a la plataforma. Només la Secretaria pot pujar-lo en PDF.",
       "formCorrectionStale": "Una altra correcció ha canviat el text des d'aquesta proposta. Aplica el canvi a mà sobre el text actual.",
       "formCorrectionPendingConciliation": "Primer cal conciliar les esmenes pendents del text aprovat.",
       "formCorrectionNoChange": "No has canviat res del text.",
       "passageChanged": "Aquest passatge ha canviat o ja no està pendent de conciliar. Es carregarà la versió actual.",
-      "wordingOutside": "La redacció només pot canviar el text d'aquest passatge.",
+      "wordingOutside": "La redacció canvia text fora del passatge i no s'ha desat. Canvia només el text del passatge; si continua fallant, torna a carregar la pàgina.",
       "presenterKind": "Una sectorial no pot presentar una moció interna: treu-la de qui la presenta.",
       "presentersMainOnly": "Només el proponent principal o la Secretaria poden canviar qui és el proponent principal.",
       "rollCallMismatch": "Algun vot nominal no coincideix amb l'últim recompte de presents o amb aquesta votació: una delegació que ja no hi és, que vota dues vegades o una opció que no existeix. Revisa els vots i torna-la a registrar.",
@@ -1505,6 +1505,16 @@
       "errors": {
         "save": "No s'ha pogut conciliar el passatge"
       }
+    },
+    "unapplied": {
+      "title": "Falta incorporar al text 1 esmena aprovada | Falta incorporar al text {count} esmenes aprovades",
+      "description": "El text es va aprovar sense poder aplicar-les tal com es van presentar. S'incorporen amb una correcció de forma; fins aleshores el text no és definitiu.",
+      "correct": "Incorpora-les al text",
+      "propose": "Proposa com incorporar-les"
+    },
+    "finalVoteBadge": {
+      "approved": "Aprovat",
+      "rejected": "Rebutjat"
     }
   },
   "amendment": {
@@ -1731,6 +1741,7 @@
       "back": "Torna a la llista",
       "navLabel": "Passa a una altra esmena",
       "position": "{n} de {total}",
+      "stepAnnouncement": "{label}, {n} de {total}",
       "whatChanges": "Què canvia",
       "why": "Per què",
       "showInText": "Veure al document",
@@ -2782,6 +2793,10 @@
         "presenter_changed": {
           "title": "Canvi substancial",
           "description": "Quan una altra persona reclassifica la seva esmena, corregeix qui la presenta o canvia el termini intern del seu document."
+        },
+        "presenter_deadline_reminder": {
+          "title": "Recordatori de termini",
+          "description": "Si el seu document encarregat encara no s'ha enviat a la Secretaria: dos dies abans del seu termini intern i el mateix dia, amb l'enviament de les 08:00. Un cop per termini."
         }
       },
       "audience": {
@@ -2791,7 +2806,8 @@
         "presenter_validated": "Qui el presenta",
         "presenter_transactional": "Qui presenta el document",
         "presenter_decided": "Qui el presenta",
-        "presenter_changed": "Qui el presenta"
+        "presenter_changed": "Qui el presenta",
+        "presenter_deadline_reminder": "Qui presenta el document"
       },
       "frequencies": {
         "immediate": "Al moment",
@@ -2863,15 +2879,19 @@
       "voteCounts": "vots a favor: {inFavor}, en contra: {against}, abstencions: {abstentions}",
       "alternativeOption": "Opció {option}: {count}",
       "voteCountsSecret": "vots a favor: {inFavor}, en contra: {against}, en blanc: {blank}",
+      "voteCountsSecretInvalid": "vots a favor: {inFavor}, en contra: {against}, en blanc: {blank}, nuls: {invalid}",
       "finalVote": {
         "approved": "Aprovat a la {assembly} el {date} per {majority} ({counts}).",
         "rejected": "Rebutjat a la {assembly} el {date} ({counts}); requeria {majority}.",
+        "rejectedOfPresent": "Rebutjat a la {assembly} el {date} ({counts}); requeria {majority}: {threshold} vots a favor sobre {denominator} membres presents.",
+        "rejectedOfValid": "Rebutjat a la {assembly} el {date} ({counts}); requeria {majority}: {threshold} vots a favor sobre {denominator} vots vàlids.",
         "assent": "Aprovat a la {assembly} el {date} per assentiment.",
         "unanimous": "Aprovat a la {assembly} el {date} per unanimitat."
       },
       "pendingConciliation": {
         "heading": "Aprovat pendent de conciliar les esmenes {passages}.",
-        "passage": "Pendent de conciliar {codes}"
+        "passage": "Pendent de conciliar {codes}",
+        "unapplied": "Aprovat pendent d'incorporar al text {codes}."
       },
       "majorities": {
         "simple": "majoria simple",
@@ -3694,7 +3714,6 @@
     "document": {
       "windowCloses": "Esmenes: es tanquen",
       "windowOpens": "Esmenes: s'obren",
-      "consolidated": "Text final",
       "amendments": "Sense esmenes | {count} esmena | {count} esmenes"
     },
     "documentKinds": {
@@ -4124,6 +4143,7 @@
       "reasonHelp": "Què es corregeix i per què. Ho veu tothom al costat de la correcció.",
       "reasonRequired": "Escriu el motiu de la correcció.",
       "noChange": "Encara no has canviat res del text.",
+      "unapplied": "Incorpora també {codes}, aprovades sense poder aplicar-se: la correcció que s'apliqui deixa el text definitiu.",
       "apply": "Desa la correcció",
       "send": "Envia a la Secretaria",
       "applyShort": "Desa…",
@@ -4324,13 +4344,14 @@
       "title": "Ordre del dia",
       "empty": "L'ordre del dia és buit",
       "error": "No s'ha pogut carregar l'ordre del dia",
-      "progress": "{done} de {total} documents amb text final",
+      "progress": "{done} de {total} documents votats",
       "progressLabel": "Progrés de l'ordre del dia",
       "debateItem": "Posa a debat el punt {title}",
       "debateDocument": "Posa a debat",
       "debateDocumentNamed": "Posa a debat {title}",
       "amendments": "Sense esmenes | 1 esmena | {count} esmenes",
-      "final": "Text final aprovat",
+      "final": "Aprovat",
+      "rejected": "Rebutjat",
       "inDebate": "En debat",
       "debateItemShort": "Posa a debat el punt"
     },
@@ -4777,13 +4798,14 @@
       "open": "Votació final del text",
       "undecided": "Queda 1 esmena per decidir | Queden {count} esmenes per decidir",
       "conflictsTitle": "Les esmenes aprovades no es poden aplicar juntes",
-      "conflictsHint": "Reobre o torna a decidir alguna d'elles abans de la votació final.",
+      "conflictsHint": "Es pot votar igualment: si s'aprova, el text queda pendent de conciliar sense elles, i la Mesa o la Secretaria les incorporen després amb una correcció de forma.",
       "leavePending": "Vota deixant el passatge pendent de conciliar | Vota deixant els {count} passatges pendents de conciliar",
       "leavePendingHint": "Si s'aprova, el text porta la proposta automàtica i queda «Aprovat · pendent de conciliar» fins que la Mesa o la Secretaria fixin la redacció.",
       "submit": "Registra la votació final",
       "confirmTitle": "Comprova el resultat abans de registrar-lo",
       "confirmDescription": "La votació final tanca les esmenes del document. Si hi ha un error, la Mesa l'haurà d'anul·lar.",
       "pendingNote": "Queda 1 passatge pendent de conciliar. | Queden {count} passatges pendents de conciliar.",
+      "unappliedNote": "1 esmena aprovada queda pendent d'incorporar al text. | {count} esmenes aprovades queden pendents d'incorporar al text.",
       "confirm": "Confirma i registra",
       "annul": "Anul·la la votació final",
       "annulTitle": "Anul·la la votació final",
@@ -5224,6 +5246,8 @@
       "nameVotedBy": "{code} (vota {by})",
       "unmarked": "No n'hi ha cap sense marcar | Sense marcar: 1 (no vota) | Sense marcar: {count} (no voten)",
       "show": "Veure el sentit del vot",
+      "newHeadcount": "El recompte de presents ha canviat durant la llista.",
+      "recall": "Passa llista amb el nou",
       "errors": {
         "headcountChanged": "El recompte de presents ha canviat: torna a passar llista amb el nou"
       }
@@ -7956,6 +7980,14 @@
         "reclassifiedLeadFromTo": "La Secretaria ha canviat el tipus de la teva esmena {code} al document «{title}»: de «{from}» a «{to}».",
         "authorsHeading": "Ha canviat qui presenta la teva esmena",
         "authorsLead": "La Secretaria ha corregit qui presenta l'esmena {code} al document «{title}»."
+      },
+      "presenterDeadlineReminder": {
+        "soonHeading": "S'acosta el termini del teu document",
+        "soonLead": "El termini intern del teu document «{title}» acaba el {date} i encara no s'ha enviat a la Secretaria.",
+        "dueHeading": "Avui acaba el termini del teu document",
+        "dueLead": "El termini intern del teu document «{title}» acaba avui, {date}, i encara no s'ha enviat a la Secretaria.",
+        "passedHeading": "Ha acabat el termini del teu document",
+        "passedLead": "El termini intern del teu document «{title}» va acabar el {date} i encara no s'ha enviat a la Secretaria."
       }
     },
     "reasons": {

@@ -11,6 +11,7 @@ import {
   computeVoteOutcome,
   defaultVoteMethod,
   foreignBallotKeys,
+  rejectionBase,
   shownVoteCounts,
   thirdCount,
   voteMethodsFor,
@@ -368,5 +369,89 @@ describe("defaultVoteMethod (ENM-12)", () => {
     ).toBe("show_of_hands");
     // Neither: the first method offered.
     expect(defaultVoteMethod("AGO", ["secret", "roll_call"])).toBe("secret");
+  });
+});
+
+describe("rejectionBase (ENM-6)", () => {
+  const rejected = (
+    over: Partial<Parameters<typeof rejectionBase>[0]> = {},
+  ): Parameters<typeof rejectionBase>[0] => ({
+    inFavor: 19,
+    against: 3,
+    abstentions: 5,
+    blank: 0,
+    invalid: 0,
+    present: 30,
+    method: "show_of_hands",
+    majority: "two_thirds",
+    result: "rejected",
+    ...over,
+  });
+  const present = { denominator: "present" } as const;
+  const valid = { denominator: "valid_votes" } as const;
+
+  it("names the members present the vote stores", () => {
+    expect(rejectionBase(rejected(), present)).toEqual({
+      threshold: 20,
+      denominator: 30,
+      of: "present",
+    });
+  });
+
+  it("names the valid votes", () => {
+    expect(rejectionBase(rejected({ inFavor: 17, against: 5 }), valid)).toEqual(
+      { threshold: 18, denominator: 27, of: "valid_votes" },
+    );
+  });
+
+  it("falls back to the valid votes when the vote stores no members present", () => {
+    expect(
+      rejectionBase(
+        rejected({ inFavor: 17, against: 5, present: null }),
+        present,
+      ),
+    ).toEqual({ threshold: 18, denominator: 27, of: "valid_votes" });
+  });
+
+  it("reads a secret vote's ballots", () => {
+    expect(
+      rejectionBase(
+        rejected({
+          method: "secret",
+          majority: "absolute",
+          inFavor: 15,
+          against: 10,
+          abstentions: 0,
+          blank: 2,
+          invalid: 1,
+        }),
+        present,
+      ),
+    ).toEqual({ threshold: 16, denominator: 30, of: "present" });
+  });
+
+  it("names nothing for a simple majority, an approval or an assent", () => {
+    expect(rejectionBase(rejected({ majority: "simple" }), present)).toBeNull();
+    expect(rejectionBase(rejected({ result: "approved" }), present)).toBeNull();
+    expect(
+      rejectionBase(
+        rejected({ method: "assent", inFavor: 0, against: 0, abstentions: 0 }),
+        present,
+      ),
+    ).toBeNull();
+  });
+
+  it("names nothing when the current setting would not reject the counts", () => {
+    // 19 of 27 valid votes reach two thirds (18).
+    expect(rejectionBase(rejected(), valid)).toBeNull();
+  });
+
+  it("names nothing over a base under 2", () => {
+    expect(
+      rejectionBase(
+        rejected({ inFavor: 0, against: 1, abstentions: 0, present: 1 }),
+        present,
+      ),
+    ).toBeNull();
   });
 });

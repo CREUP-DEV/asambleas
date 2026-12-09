@@ -59,6 +59,12 @@ export type LocaleCode = (typeof LOCALE_DEFINITIONS)[number]["code"];
 
 export const DEFAULT_LOCALE: LocaleCode = "es";
 
+/**
+ * The cookie @nuxtjs/i18n keeps the browser's language in (nuxt.config's
+ * detectBrowserLanguage).
+ */
+export const LOCALE_COOKIE_KEY = "user-locale";
+
 export const LOCALE_CODES = LOCALE_DEFINITIONS.map(
   (entry) => entry.code,
 ) as unknown as readonly [LocaleCode, ...LocaleCode[]];

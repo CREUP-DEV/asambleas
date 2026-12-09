@@ -20,7 +20,8 @@
  *   one agreement, «Se aprueban las siguientes resoluciones:» and a), b)…;
  *   the previous minutes, in one sentence; every other document, one each.
  * - A rejection reads «No se aprueba(n) …» in its place.
- * - An election names only the candidacy elected.
+ * - An election names only the candidacy elected; a venue's, the venue
+ *   («Se elige como sede de … a …»).
  * - The last agreement approves the record itself, once its own final vote
  *   does.
  *
@@ -37,6 +38,10 @@ import type { Block, Mark } from "../types/content";
 import { ASSEMBLY_NAMES } from "./content/approvalLine";
 import { formatLongDate } from "./dates";
 import { ENTITY_ID_SOURCE } from "../constants/ids";
+import {
+  ELECTION_ENTRY_TITLE_PREFIX,
+  isElectionDocumentKind,
+} from "./election";
 import {
   isItemVotedDocument,
   isUnanimousVote,
@@ -342,12 +347,37 @@ function candidacies(names: readonly string[]): string {
     : `las candidaturas ${joinWithAnd(quoted)}`;
 }
 
+/** «la Universidad de León», «la Universidad de León y «Consejo X»». */
+function venues(names: readonly string[]): string {
+  return joinWithAnd(
+    names.map((name) => {
+      const trimmed = name.trim();
+      return /^universidad\b/i.test(trimmed) ? `la ${trimmed}` : `«${trimmed}»`;
+    }),
+  );
+}
+
 /** «Elección de la Comisión Ejecutiva» → «Comisión Ejecutiva». */
 function electedAs(title: string): string | null {
   const match = title
     .trim()
     .match(/^elecci[oó]n\s+(?:(?:de\s+(?:la|el|los|las)|del|de)\s+)?(.+)$/i);
   return match?.[1]?.trim() || null;
+}
+
+/**
+ * What a venue is elected as: «sede de la 82.ª AGO», from «Elección de la
+ * sede de la 82.ª AGO» or «Sede de la 82.ª AGO»; plain «sede» otherwise.
+ */
+function venueAs(title: string): string {
+  const elected = electedAs(title);
+  if (elected !== null) return elected;
+  const trimmed = title.trim();
+  if (!/^sedes?\b/i.test(trimmed)) return "sede";
+  return `${trimmed.charAt(0).toLowerCase()}${trimmed.slice(1)}`.replace(
+    /[.\s]+$/,
+    "",
+  );
 }
 
 function sentence(negative: boolean, verb: string, object: string): string {
@@ -468,38 +498,59 @@ function minutesAgreement(
   });
 }
 
-/** The agreement of a vote on an item itself, or null while it gives none. */
 /** A candidate that is the answer of a yes-or-no vote, not a name. */
 const YES_NO_CANDIDATE = /^(?:s[ií]|no|a\s+favor|en\s+contra)$/i;
 
-/** «Candidatura: X» as the candidacy's name, X. */
-const CANDIDACY_TITLE_PREFIX = /^\s*candidaturas?\s*[:.\-–—]\s*/i;
-
 /**
- * The candidacies of an election item: its sub-items holding a candidacy,
- * by their titles without «Candidatura:», as the Mesa's console names them.
+ * The entries of an election item: its sub-items holding a candidacy or a
+ * venue, by their titles without «Candidatura:» or «Sede:», as the Mesa's
+ * console names them (sessionElectionCandidates), else its own; `venue`
+ * when they are venues.
  */
-function itemCandidacies(
+function itemElectionEntries(
   item: RecordItem,
   subtree: readonly RecordItem[],
   documentsByItem: ReadonlyMap<string, RecordDocument[]>,
-): string[] {
-  return subtree
-    .filter(
-      (child) =>
-        child.parentId === item.id &&
-        (documentsByItem.get(child.id) ?? []).some(
-          (document) => document.kind === "candidacy",
-        ),
-    )
-    .map((child) => child.title.replace(CANDIDACY_TITLE_PREFIX, "").trim())
-    .filter(Boolean);
+): { names: string[]; venue: boolean } {
+  // Published, and never one voted by itself (stored before), which keeps
+  // its own agreement, as sessionElectionCandidates leaves it out.
+  const isEntry = (document: RecordDocument) =>
+    isElectionDocumentKind(document.kind) &&
+    document.status === "published" &&
+    !document.voted;
+  const kinds = new Set<DocumentKind>();
+  const children = subtree.filter((child) => {
+    if (child.parentId !== item.id) return false;
+    const entries = (documentsByItem.get(child.id) ?? []).filter(isEntry);
+    for (const document of entries) kinds.add(document.kind);
+    return entries.length > 0;
+  });
+  let names: string[];
+  if (children.length > 0) {
+    names = children.map((child) =>
+      child.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "").trim(),
+    );
+  } else {
+    const own = (documentsByItem.get(item.id) ?? []).filter(isEntry);
+    for (const document of own) kinds.add(document.kind);
+    names = own.map((document) =>
+      document.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "").trim(),
+    );
+  }
+  return {
+    names: names.filter(Boolean),
+    venue: kinds.has("venue") && !kinds.has("candidacy"),
+  };
 }
 
+/** The agreement of a vote on an item itself, or null while it gives none. */
 function itemVoteAgreement(
   item: RecordItem,
   vote: RecordItemVote,
-  candidacyNames: readonly string[] = [],
+  entries: { names: readonly string[]; venue: boolean } = {
+    names: [],
+    venue: false,
+  },
 ): DraftAgreement | null {
   if (vote.election) {
     let names = vote.election.elected
@@ -508,14 +559,16 @@ function itemVoteAgreement(
     // A single candidacy voted «Sí» or «No»: «Sí» elects that candidacy.
     if (names.some((name) => YES_NO_CANDIDATE.test(name.trim()))) {
       const yes = names.length === 1 && /^s[ií]$/i.test(names[0]!.trim());
-      names = yes && candidacyNames.length === 1 ? [candidacyNames[0]!] : [];
+      names = yes && entries.names.length === 1 ? [entries.names[0]!] : [];
     }
     if (names.length === 0) return null;
-    const as = electedAs(item.title);
+    const as = entries.venue ? venueAs(item.title) : electedAs(item.title);
     return {
       key: `item:${item.id}`,
       itemId: item.id,
-      proposed: `Se elige${as ? ` como ${as}` : ""} a ${candidacies(names)}`,
+      proposed: entries.venue
+        ? `Se elige como ${as} a ${venues(names)}`
+        : `Se elige${as ? ` como ${as}` : ""} a ${candidacies(names)}`,
       suffix: vote.method === "assent" ? voteSuffix(vote) : "",
       end: ".",
       lines: [],
@@ -557,7 +610,7 @@ function rootAgreements(
         ? itemVoteAgreement(
             item,
             vote,
-            itemCandidacies(item, subtree, documentsByItem),
+            itemElectionEntries(item, subtree, documentsByItem),
           )
         : null;
       if (agreement) out.push(agreement);

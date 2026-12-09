@@ -30,12 +30,11 @@ export const agreementRecordTextBodySchema = z.strictObject({
 
 /**
  * DELETE .../signing/signed, of the acta de acuerdos and of any signed
- * document: `updatedAt` of the signing the page read, for the lock. Left
- * out by a page of the previous release, which sent none: for one release
- * that removes unchecked, as it did; required in the release after.
+ * document: `updatedAt` of the signing the page read, for the lock (FIR-4);
+ * required.
  */
 export const signedRemoveQuerySchema = z.object({
-  updatedAt: updatedAtSchema.optional(),
+  updatedAt: updatedAtSchema,
 });
 
 type Assignable<T, U extends T> = U;

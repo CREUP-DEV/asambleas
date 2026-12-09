@@ -836,7 +836,5 @@ export async function loadMeWork(actor: Actor): Promise<MeWorkDto> {
     proponent,
     acceptances,
     signing,
-    // Pages of the previous release still read it (MeWorkDto.news).
-    news: [],
   };
 }

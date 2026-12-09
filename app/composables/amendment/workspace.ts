@@ -57,7 +57,10 @@ type AmendmentLike = Pick<
   "id" | "kind" | "status" | "ops" | "positionKey" | "number" | "code"
 > &
   Partial<
-    Pick<AmendmentDto, "submittedAt" | "decidedAt" | "position" | "acceptances">
+    Pick<
+      AmendmentDto,
+      "submittedAt" | "decidedAt" | "position" | "acceptances" | "globalReplace"
+    >
   >;
 
 // Status and labels ------------------------------------------------------------
@@ -866,15 +869,21 @@ export interface AmendmentGroup<T extends AmendmentLike = AmendmentDto> {
  * Groups amendments by overlap cluster, in the list's order (sortAmendments:
  * text order, grouped by the main presenter's answer once the answers are
  * public). Groups follow the position of their first member, even when the
- * members' answers differ; members keep that order.
+ * members' answers differ; members keep that order. A global replacement is
+ * never grouped.
  */
 export function groupAmendmentsByOverlap<T extends AmendmentLike>(
   list: T[],
   options: AmendmentOrderOptions = {},
 ): AmendmentGroup<T>[] {
   const sorted = sortAmendments(list, options);
+  // A global replacement meets amendments all over the text: it would
+  // chain them into one group (MOT-5). It keeps its own place; its overlaps
+  // still show pair by pair (amendmentOverlapIndex).
   const { clusters } = findOverlaps(
-    passageAmendments(sorted).map(({ id, ops }) => ({ id, ops })),
+    passageAmendments(sorted)
+      .filter((amendment) => !amendment.globalReplace)
+      .map(({ id, ops }) => ({ id, ops })),
   );
   const clusterOf = new Map<string, number>();
   clusters.forEach((cluster, i) =>

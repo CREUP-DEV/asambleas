@@ -9,8 +9,7 @@ import { throwMutationError } from "../../../../../../utils/errors";
 /**
  * Takes a document's signed PDF away: the generated one stands again.
  * `?updatedAt=` is the signing the page read: 409 `stale_write` when it
- * was signed or prepared since. A page of the previous release sends none,
- * and for one release still removes unchecked.
+ * was signed or prepared since. Required: 400 without it.
  */
 export default defineEventHandler(async (event): Promise<DocumentDto> => {
   const ctx = await resolveDocumentRoute(event);

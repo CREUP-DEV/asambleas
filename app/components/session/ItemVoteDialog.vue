@@ -53,8 +53,9 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * (the most that may be elected), the most each ballot may mark and the
  * rule (the absolute majority with a second round, or a simple majority),
  * by secret ballot to start with; «Mostrar el recuento en la proyección»
- * beside «Es una elección» puts its count on screen as it is entered. An item whose sub-items are candidacies
- * (or that holds them itself) opens as an election among them
+ * beside «Es una elección» puts its count on screen as it is entered. An
+ * item whose sub-items are candidacies or venues (or that holds them
+ * itself) opens as an election among them
  * (sessionElectionCandidates). When a second round is due, once the first
  * is recorded the dialog stays open with it prepared: the candidates who
  * go, the posts left and a simple majority.
@@ -361,7 +362,7 @@ watch(open, (isOpen) => {
   isElection.value = false;
   election.value = emptyElection();
   electionProjected.value = false;
-  // An election point opens as an election among its candidacies
+  // An election point opens as an election among its candidacies or venues
   // (sessionElectionCandidates), which the Mesa can still edit.
   const candidates = itemId.value
     ? sessionElectionCandidates(itemId.value, session.agendaRows.value)

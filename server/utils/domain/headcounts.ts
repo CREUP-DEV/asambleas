@@ -37,7 +37,10 @@ import type {
 import type { AssemblySettings } from "~~/shared/constants/domain";
 import { quorumRulesOf } from "~~/shared/constants/calendarRules";
 import { HEADCOUNT_GUEST_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
-import { ROLL_CALL_MISMATCH_REASON } from "~~/shared/constants/errorReasons";
+import {
+  ROLL_CALL_HEADCOUNT_CHANGED_REASON,
+  ROLL_CALL_MISMATCH_REASON,
+} from "~~/shared/constants/errorReasons";
 import {
   ROLL_CALL_KINDS,
   compareGuests,
@@ -749,13 +752,12 @@ const userName = sql<string>`coalesce(${users.externalName}, ${users.name})`;
  * taken: before migration 0069 (`corrected_untracked`), or by the previous
  * release while a deploy applies it or after a rollback, which records its
  * `headcount_corrected` event without the `revisionId` key
- * (correctionWithoutVersions), before the count's first kept version. A
- * count with no kept version gets `corrected_untracked` (and its
- * `corrected_at`, which the panel's «Ver cambios» needs) at the next boot
- * (backfillUntrackedCorrections); the event covers it until then and, for
- * a count with kept versions, for good. One such correction after a kept
- * version still reads as part of the next kept one (an open gap: rare, and
- * no screen says so yet).
+ * (correctionWithoutVersions), before the count's first kept version. The
+ * boots of the releases up to 8a95a53 gave such a count without kept
+ * versions `corrected_untracked` and its `corrected_at`; for a count with
+ * kept versions the event covers it for good. One such correction after a
+ * kept version still reads as part of the next kept one (an open gap: rare,
+ * and no screen says so yet).
  */
 export async function loadHeadcountHistory(
   actor: Actor,
@@ -1118,12 +1120,17 @@ export async function resolveRollCallBallots(
     );
   }
   // A headcount taken while the roll was called changes who votes: the
-  // Mesa calls the new one (the form keeps the rows it marked).
+  // Mesa calls the new one: the form keeps its rows and offers «Pasar lista
+  // con el nuevo».
   if (calledFrom && calledFrom !== latest.id) {
     fail(
       409,
       "El recuento de presentes ha cambiado: vuelve a pasar lista con el nuevo",
-      { messageKey: "session.rollCall.errors.headcountChanged" },
+      {
+        reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON,
+        // For the previous release's pages, one release only.
+        messageKey: "session.rollCall.errors.headcountChanged",
+      },
     );
   }
   const entries = await executor

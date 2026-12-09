@@ -218,7 +218,7 @@ const debateItem = computed<DropdownMenuItem>(() => ({
 const withdrawSubmissionItem = computed<DropdownMenuItem>(() => ({
   label: t("session.actions.withdrawProposal"),
   icon: "i-lucide-undo-2",
-  onSelect: () => void session.withdrawSubmission(props.amendment),
+  onSelect: () => void session.withdrawSubmission(props.amendment, "queue"),
 }));
 const relateItem = computed<DropdownMenuItem>(() => ({
   label: t("session.actions.relate"),
@@ -289,7 +289,8 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         {
           label: t("session.actions.withdraw"),
           icon: "i-lucide-undo-2",
-          onSelect: () => void session.withdraw(props.amendment),
+          onSelect: () =>
+            void session.withdraw(props.amendment, { place: "queue" }),
         },
         relateItem.value,
       ],
@@ -302,7 +303,10 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           label: t("session.actions.formal"),
           icon: "i-lucide-spell-check",
           disabled: unpublished.value,
-          onSelect: () => void session.approve(props.amendment, "formal"),
+          onSelect: () =>
+            void session.approve(props.amendment, "formal", {
+              place: "queue",
+            }),
         },
         ...position,
       ],
@@ -310,13 +314,15 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         {
           label: t("session.actions.withdraw"),
           icon: "i-lucide-undo-2",
-          onSelect: () => void session.withdraw(props.amendment),
+          onSelect: () =>
+            void session.withdraw(props.amendment, { place: "queue" }),
         },
         {
           label: t("session.actions.lapse"),
           icon: "i-lucide-circle-slash",
           kbds: kbdsOf("l"),
-          onSelect: () => void session.lapse(props.amendment),
+          onSelect: () =>
+            void session.lapse(props.amendment, { place: "queue" }),
         },
         {
           label: t("session.actions.inadmit"),
@@ -350,7 +356,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
                 label: t("session.actions.withdraw"),
                 icon: "i-lucide-undo-2",
                 onSelect: () =>
-                  void session.withdrawSubmission(props.amendment),
+                  void session.withdrawSubmission(props.amendment, "queue"),
               },
             ]
           : []),
@@ -670,7 +676,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           icon="i-lucide-undo-2"
           :label="t('session.actions.withdraw')"
           :loading="busy"
-          @click="session.withdrawSubmission(amendment)"
+          @click="session.withdrawSubmission(amendment, 'queue')"
         />
       </template>
       <template v-else-if="awaiting">
@@ -737,7 +743,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
               :label="t('session.actions.assent')"
               :loading="busy"
               :disabled="busy || !session.inSession.value"
-              @click="session.approve(amendment, 'assent')"
+              @click="session.approve(amendment, 'assent', { place: 'queue' })"
             />
           </UTooltip>
           <UTooltip :text="t('session.actions.voteHint')" :kbds="kbdsOf('v')">
@@ -748,7 +754,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
               icon="i-lucide-gavel"
               :label="t('session.actions.vote')"
               :disabled="busy || !session.inSession.value"
-              @click="session.openVote(amendment)"
+              @click="session.openVote(amendment, 'queue')"
             />
           </UTooltip>
         </template>
@@ -781,7 +787,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
         icon="i-lucide-rotate-ccw"
         :label="t('session.actions.reopen')"
         :loading="busy"
-        @click="session.reopen(amendment)"
+        @click="session.reopen(amendment, 'queue')"
       />
 
       <UDropdownMenu

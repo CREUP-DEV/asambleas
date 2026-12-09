@@ -537,7 +537,9 @@ Pure, unit-tested functions shared by server and client:
 - `findOverlaps(amendments)`: clusters amendments whose operations intersect
   in the base: intersecting ranges in a block, a deletion of a block another
   edits, or insertions at the same anchor. Clusters drive the "same passage"
-  grouping in every view.
+  grouping in every view; a global replacement is left out of it (it would
+  chain amendments far apart in the text) and only its pairwise overlaps
+  show.
 - `consolidate(base, approved)`: applies the approved operations to the base.
   It returns the consolidated blocks, a **provenance map** (each text segment
   tagged `base` or with its amendment id) and the **conflicts** that prevent
@@ -1252,7 +1254,7 @@ the notes stay in the panel.
 
 The platform tells people by email what concerns them, as configured at
 `/admin/notificaciones` (`notification:manage`; the Secretaría and the
-Presidencia by default). Eleven notices (`NOTIFICATION_KINDS`), in two
+Presidencia by default). Twelve notices (`NOTIFICATION_KINDS`), in two
 audiences:
 
 | Notice                               | Event                                                                                                   | To (default)                                               |
@@ -1268,14 +1270,16 @@ audiences:
 | `presenter_transactional`            | `amendment_validated` of a member's transactional, so they answer it                                    | the document's presenters, unless one of them presented it |
 | `presenter_decided`                  | `document_voted`, approved, rejected, inadmissible, lapsed, transacted, withdrawn                       | presenters or authors                                      |
 | `presenter_changed`                  | `amendment_reclassified`, `amendment_authors_changed`, a new internal deadline (`dueAt`)                | presenters or authors                                      |
+| `presenter_deadline_reminder`        | none: the daily job, 2 days before a draft's internal deadline (`dueAt`) and on its day                 | presenters                                                 |
 
 The roles of the first four are settings; the others go to the accounts
 linked to the members concerned. Each notice can be turned off, and goes
 at once (one email each) or in a daily summary at 08:00. All go at once by
-default except `amendment_submitted`, which goes in the daily summary:
-amendments come in bursts before the deadline. A
-general switch stops everything. The Mesa's own transactionals, admitted
-as it presents them, never notify. Nobody is told about their own act: not
+default except `amendment_submitted` and `presenter_deadline_reminder`,
+which go in the daily summary: amendments come in bursts before the
+deadline, and several due documents make one email. A general switch
+stops everything. The Mesa's own transactionals, admitted as it presents
+them, never notify. Nobody is told about their own act: not
 the account that did it, and for the members' notices no account of the
 member that did it.
 
@@ -1294,6 +1298,15 @@ How it works:
    it may no longer see, or something gone is skipped with its reason; so
    is everything while no SMTP server is configured, rather than kept to
    go out later.
+
+The deadline reminders have no event. The 08:00 job queues them before
+the summaries (`queueDueReminders`), once per account, phase and deadline:
+two Madrid days before and on the deadline's day (worded as passed if it
+fell before the email goes), never for one whose day is past. A reminder
+for two days before that is still waiting on the deadline's day is
+dropped, since that day's own reminder says it. A document sent, deleted or with another deadline by the time it
+goes is skipped as gone; a moved deadline gets its own reminders, and
+`presenter_changed` already tells the change.
 
 Emails are in the language of the account they go to (`users.locale`, the
 language it uses the platform in: stored on each switch of language and,
@@ -1669,12 +1682,19 @@ themselves stay per browser (the locale cookie, the colour mode and
     editor.
   - The amendment list is ordered by position, filterable, and grouped by
     overlap cluster.
+  - On a phone an amendment's detail opens in a side panel that is one step
+    of the browser's history: Back closes it and leaves the list where it
+    was; moving to the previous or next amendment stays in that step; a
+    detail opened from a shared link closes without leaving the page.
 - **Session console** (Mesa): agenda progress, the current document's
   amendments in text order and grouped by overlap, one-click outcomes, vote
   entry with the computed result, the transactional composer, late admissions,
   relations, and the live consolidated preview with conflicts.
 - **Projection**: chrome-free large text showing the passage under debate and
-  its diff, then the vote result. It updates live.
+  its diff, then the vote result. It updates live. It keeps the screen on
+  while visible (screen wake lock where the browser has one). Always in
+  Spanish, at `/proyeccion/<slug>` with no language prefix, whatever the
+  language of whoever opens it.
 - **Consolidated view and exports**: clean and annotated PDF, plus an annex of
   every amendment and its outcome. Exports use CREUP's document template:
   CREUP and ESU logos, a band down the left edge naming the kind of document

@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   index,
   pgEnum,
@@ -26,17 +25,22 @@ const at = (name: string) =>
   timestamp(name, { withTimezone: true, mode: "date" });
 
 /**
- * What the control sheet (hoja de control) notes about an agenda item:
- * whether an item without documents is listed, a result by hand, the Mesa's
- * treated mark and the shared observations. A row exists once someone
- * writes something; no row reads as nothing written.
+ * What the control sheet (hoja de control) notes about an agenda item: a
+ * result by hand, the Mesa's treated mark and the shared observations. A row
+ * exists once someone writes something; no row reads as nothing written.
  *
  * Each field edited on its own carries its own lock token, set only by its
- * own writes (`listedUpdatedAt`, `resultUpdatedAt`, `progressUpdatedAt`,
+ * own writes (`resultUpdatedAt`, `progressUpdatedAt`,
  * `observationsUpdatedAt`), so an observation saved while the Mesa marks the
  * item never makes the other side stale. `updatedAt` is bookkeeping and is
  * never compared. The row's own id names it in the history and the live
  * stream, which never tells which item someone was writing about.
+ *
+ * The table still holds the old «Añadir punto» mark (`listed`, NOT NULL
+ * default false, and `listed_updated_at`), no longer read since c1eed25. It
+ * is out of this schema so that no select, insert nor returning() names it.
+ * The release before still selects and inserts it, so the next release drops
+ * it with a hand-written migration (AGENTS.md, «Database And Migrations»).
  */
 export const controlSheetItems = pgTable(
   "control_sheet_items",
@@ -48,9 +52,6 @@ export const controlSheetItems = pgTable(
     agendaItemId: text("agenda_item_id")
       .notNull()
       .references(() => agendaItems.id, { onDelete: "cascade" }),
-    /** An item without documents shown on the sheet (one that is voted). */
-    listed: boolean("listed").notNull().default(false),
-    listedUpdatedAt: at("listed_updated_at"),
     manualResult: controlSheetResultEnum("manual_result"),
     resultUpdatedAt: at("result_updated_at"),
     /** The Mesa marked it treated by hand. */
@@ -81,14 +82,8 @@ export const controlSheetItems = pgTable(
  * and the shared observations, each with its own lock token, like
  * control_sheet_items. Never on a draft.
  *
- * The table still holds the old «Posición CEA» (`cea_position`,
- * `cea_position_updated_at`, `cea_position_updated_by_user_id`, all
- * nullable, and the enum type `cea_position`), out of this schema so that
- * no select nor returning() names them: the release before this one still
- * reads them, so they are dropped one release later, never with this one
- * (AGENTS.md, «Database And Migrations»). The next `pnpm db:generate`
- * will emit that drop: it must not ship in the release that took them out
- * (AGENTS.md, «Control sheet»).
+ * The old «Posición CEA» (`cea_position`, its two companions and the enum
+ * `cea_position`) was dropped by migration 0072.
  */
 export const controlSheetAmendments = pgTable(
   "control_sheet_amendments",

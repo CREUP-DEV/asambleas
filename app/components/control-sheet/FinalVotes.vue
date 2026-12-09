@@ -11,6 +11,7 @@ import {
   sessionErrorData,
   sessionErrorIds,
 } from "~/composables/session/sessionModel";
+import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
 import type { ItemVoteContext, SheetRowDocument } from "./-model";
 
 /**
@@ -23,11 +24,12 @@ import type { ItemVoteContext, SheetRowDocument } from "./-model";
  * assembly closes). For the Mesa and whoever holds assembly:vote_result.
  *
  * The sheet knows only the undecided amendments; the console knows the
- * rest of what holds a final vote back (approved amendments that collide,
- * passages the Mesa still has to word). The server refuses those with 409
- * and what is missing (`undecided`, `conflicts`, `pendingPassages`), and
- * the sheet says which, never the generic "someone changed this" of a
- * stale write, which only reloading would seem to fix.
+ * rest of what holds a final vote back (passages the Mesa still has to
+ * word). The server refuses those with 409 and what is missing
+ * (`undecided`, `pendingPassages`), and the sheet says which, never the
+ * generic "someone changed this" of a stale write, which only reloading
+ * would seem to fix. Approved amendments that cannot be applied never hold
+ * it back (user's decision of 2026-12-09).
  */
 const props = defineProps<{
   documents: readonly SheetRowDocument[];
@@ -65,14 +67,6 @@ function finalVoteBlocker(error: unknown): string | null {
       { count: passages.length },
       passages.length,
     )} ${t("controlSheet.results.finalFromConsole")}`;
-  }
-  const conflicts = sessionErrorData(error)?.conflicts;
-  if (Array.isArray(conflicts) && conflicts.length > 0) {
-    return `${t(
-      "session.preview.conflictsTitle",
-      { count: conflicts.length },
-      conflicts.length,
-    )}. ${t("controlSheet.results.finalFromConsole")}`;
   }
   const undecided = sessionErrorIds(error, "undecided");
   if (undecided.length > 0) {
@@ -132,10 +126,7 @@ function focusAfterRecord(): HTMLElement | null {
 }
 const annulContent = {
   onCloseAutoFocus: (event: Event) => {
-    const target = focusAfterRecord();
-    if (!target?.isConnected) return;
-    event.preventDefault();
-    target.focus();
+    focusOnClose(event, focusAfterRecord());
   },
 };
 

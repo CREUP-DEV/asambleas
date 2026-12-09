@@ -252,9 +252,6 @@ describe("the Mesa's treated mark by hand", () => {
         observations: { value: "x", ...token },
       }),
     ).toBe(false);
-    expect(
-      sheetItemBodyOnlyTreated({ listed: { value: true, ...token } }),
-    ).toBe(false);
   });
 
   it("tells a body that would treat the item by hand", () => {
@@ -336,8 +333,6 @@ describe("redactItemRowDto", () => {
       redactItemRowDto({
         id: "r1",
         agendaItemId: "i1",
-        listed: true,
-        listedUpdatedAt: at,
         manualResult: "lapsed",
         resultUpdatedAt: at,
         treated: { by: "Someone", at: "2026-05-01T09:00:00.000Z" },
@@ -349,8 +344,6 @@ describe("redactItemRowDto", () => {
     ).toEqual({
       id: "r1",
       agendaItemId: "i1",
-      listed: false,
-      listedUpdatedAt: at,
       manualResult: null,
       resultUpdatedAt: at,
       treated: { by: null, at },

@@ -168,6 +168,19 @@ describe("newsValue", () => {
         pendingPassageKeys: [],
       }),
     ).toBe("approved");
+    // Approved with amendments it could not apply (2026-12-09).
+    expect(
+      newsValue("document_voted", {
+        result: "approved",
+        unappliedAmendmentIds: ["X"],
+      }),
+    ).toBe("approved_pending");
+    expect(
+      newsValue("document_voted", {
+        result: "approved",
+        unappliedAmendmentIds: [],
+      }),
+    ).toBe("approved");
     expect(
       newsValue("document_status_changed", {
         from: "published",

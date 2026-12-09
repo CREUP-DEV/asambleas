@@ -10,8 +10,7 @@ import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute"
 /**
  * Withdraws the signed acta de acuerdos: the generated PDF stands again.
  * `?updatedAt=` is the signing the page read: 409 `stale_write` when it
- * was signed or prepared since. A page of the previous release sends none,
- * and for one release still removes unchecked.
+ * was signed or prepared since. Required: 400 without it.
  */
 export default defineEventHandler(
   async (event): Promise<AgreementsRecordDto> => {

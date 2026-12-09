@@ -271,8 +271,10 @@ export const DOCUMENT_KIND_DEFAULTS: Record<
     acceptedAmendments: "vote",
     majority: "simple",
   },
-  // Not voted by itself: the candidacies are elected in the vote of their
-  // agenda item, an election among them (user's decision of 2026-11-21).
+  // Not voted by themselves: candidacies and venues are elected in the vote
+  // of their agenda item, an election among them (user's decisions of
+  // 2026-11-21 and 2026-12-09, ENM-7). A document stored before keeps its
+  // own «Se vota».
   candidacy: {
     amendable: false,
     voted: false,
@@ -282,7 +284,7 @@ export const DOCUMENT_KIND_DEFAULTS: Record<
   },
   venue: {
     amendable: false,
-    voted: true,
+    voted: false,
     signed: false,
     acceptedAmendments: "vote",
     majority: "simple",

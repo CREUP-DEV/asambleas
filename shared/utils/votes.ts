@@ -256,3 +256,53 @@ export function computeVoteOutcome(
     inconsistent,
   };
 }
+
+/** What a rejected vote fell short of (rejectionBase). */
+export interface RejectionBase {
+  /** Votes in favour its majority needed. */
+  threshold: number;
+  /** What they are counted over. */
+  denominator: number;
+  /** The members present the vote stores, or the valid votes. */
+  of: "present" | "valid_votes";
+}
+
+/**
+ * What a rejected vote fell short of (ENM-6, user's decision of
+ * 2026-12-08), for the line a document's PDF prints under its title: the
+ * votes in favour its majority needed and the base, as computeVoteOutcome
+ * reads the assembly's denominator (the members present the vote stores,
+ * else the valid votes). Null for a simple majority, which has no fixed
+ * figure, for a base under 2, and when the counts would not reject under
+ * the current setting (it changed after the vote): the line then names only
+ * the majority.
+ */
+export function rejectionBase(
+  vote: VoteCounts & {
+    method: VoteMethod;
+    majority: Majority;
+    result: VoteResult;
+  },
+  settings: Pick<AssemblySettings, "denominator">,
+): RejectionBase | null {
+  if (
+    vote.result !== "rejected" ||
+    vote.method === "assent" ||
+    vote.majority === "simple"
+  ) {
+    return null;
+  }
+  const outcome = computeVoteOutcome(vote, vote.majority, {
+    denominator: settings.denominator,
+    tieRule: "rejected",
+  });
+  if (outcome.result !== "rejected" || outcome.denominator < 2) return null;
+  return {
+    threshold: outcome.threshold,
+    denominator: outcome.denominator,
+    of:
+      settings.denominator === "present" && vote.present != null
+        ? "present"
+        : "valid_votes",
+  };
+}

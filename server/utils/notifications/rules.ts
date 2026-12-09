@@ -1,7 +1,9 @@
 import {
+  DEADLINE_REMINDER_DAYS_BEFORE,
   NOTIFICATION_AUDIENCE,
   type NotificationKind,
 } from "~~/shared/constants/notifications";
+import { assemblyDayOffset } from "~~/shared/utils/calendar";
 
 /**
  * Which notices one committed event gives rise to (docs/design.md, "Email
@@ -208,4 +210,95 @@ export function noticesForEvent(
       break;
   }
   return notices;
+}
+
+// Deadline reminders (no event: queueDueReminders in ./sender.ts queues them)
+
+export type DeadlineReminderPhase = "soon" | "due";
+
+const DEADLINE_REMINDER_KIND: NotificationKind = "presenter_deadline_reminder";
+
+/**
+ * The type of the event deadlineReminderEvent builds for the composer:
+ * never stored, never in NOTIFYING_EVENT_TYPES.
+ */
+export const DEADLINE_REMINDER_EVENT_TYPE = "document_deadline_reminder";
+
+/**
+ * Which reminder a deadline gets on `now`'s day, by calendar days in
+ * Europe/Madrid: `soon` exactly DEADLINE_REMINDER_DAYS_BEFORE days before,
+ * `due` on its day, none otherwise (never for a day already past).
+ */
+export function deadlineReminderPhase(
+  dueAt: Date,
+  now: Date,
+): DeadlineReminderPhase | null {
+  const days = assemblyDayOffset(dueAt, now);
+  if (days === 0) return "due";
+  if (days === DEADLINE_REMINDER_DAYS_BEFORE) return "soon";
+  return null;
+}
+
+/**
+ * The dedupe key of a reminder: one per account, document, phase and
+ * deadline, so a moved deadline gets its own. Ids hold no colon.
+ */
+export function deadlineReminderKey(
+  documentId: string,
+  phase: DeadlineReminderPhase,
+  dueAt: Date,
+): string {
+  return `${DEADLINE_REMINDER_KIND}:${documentId}:${phase}:${dueAt.getTime()}`;
+}
+
+/** What a reminder's dedupe key names. */
+export interface DeadlineReminderKey {
+  documentId: string;
+  phase: DeadlineReminderPhase;
+  /** The deadline it was queued for, in epoch milliseconds. */
+  dueAt: number;
+}
+
+/** The parts of a reminder's dedupe key, null when it is not one. */
+export function parseDeadlineReminderKey(
+  key: string,
+): DeadlineReminderKey | null {
+  const parts = key.split(":");
+  if (parts.length !== 4) return null;
+  const [kind, documentId, phase, time] = parts as [
+    string,
+    string,
+    string,
+    string,
+  ];
+  if (kind !== DEADLINE_REMINDER_KIND || !documentId) return null;
+  if (phase !== "soon" && phase !== "due") return null;
+  if (!/^[0-9]+$/.test(time)) return null;
+  return { documentId, phase, dueAt: Number(time) };
+}
+
+/**
+ * The event a reminder row stands for: it has none, and its key names the
+ * document. Null for any other row.
+ */
+export function deadlineReminderEvent(row: {
+  id: string;
+  kind: string;
+  dedupeKey: string;
+  assemblyId: string | null;
+}): NotifyingEvent | null {
+  if (row.kind !== DEADLINE_REMINDER_KIND || !row.assemblyId) return null;
+  const key = parseDeadlineReminderKey(row.dedupeKey);
+  if (!key) return null;
+  return {
+    id: row.id,
+    assemblyId: row.assemblyId,
+    entityType: "document",
+    entityId: key.documentId,
+    type: DEADLINE_REMINDER_EVENT_TYPE,
+    payload: { phase: key.phase, dueAt: key.dueAt },
+    actorUserId: null,
+    actorMemberId: null,
+    impersonationId: null,
+  };
 }

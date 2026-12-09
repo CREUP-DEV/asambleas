@@ -177,9 +177,7 @@ export async function setPassageWording(
     const now = consolidateApproved(blocks, approved);
     if (!now.passages.some((passage) => passage.key === key)) {
       fail(409, "Ese pasaje ha cambiado. Recarga la página", {
-        // `code` is the shape before ARQ-1: drop it in the release after.
         reason: PASSAGE_CHANGED_REASON,
-        code: PASSAGE_CHANGED_REASON,
       });
     }
     const trial = consolidateApproved(blocks, approved, {
@@ -197,10 +195,13 @@ export async function setPassageWording(
         (passage) => passage.key === key && passage.wordingId === "trial",
       )
     ) {
-      fail(422, "La redacción solo puede cambiar el texto de ese pasaje", {
-        reason: WORDING_OUTSIDE_REASON,
-        code: WORDING_OUTSIDE_REASON,
-      });
+      fail(
+        422,
+        "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página",
+        {
+          reason: WORDING_OUTSIDE_REASON,
+        },
+      );
     }
 
     const amendmentIds = approved

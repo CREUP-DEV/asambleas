@@ -11,8 +11,10 @@ import { isPendingProgress } from "~/composables/document/documentProgress";
  *
  * Once published its status badge is only for its presenters
  * (useDocumentStatusShown); everyone gets whether the account
- * has read it (ReadMark) and how many of its amendments are left to read,
- * which opens the document with only those listed.
+ * has read it (ReadMark), how many of its amendments are left to read,
+ * which opens the document with only those listed, and the result of its
+ * final vote (DocumentFinalVoteBadge: «Aprobado», «Rechazado» or «Aprobado ·
+ * pendiente de conciliar», DOC-4).
  *
  * Before publication it also says, in a sentence, where the document stands
  * and what comes next (useDocumentProgress). With `editTo` (the presenter's
@@ -178,24 +180,7 @@ const SENTENCE_COLORS: Record<string, string> = {
         :state="mark?.state"
         :own="mark?.own"
       />
-      <!-- Approved pending conciliation is never read as the final text
-           (user's decisions of 2026-11-21). -->
-      <UBadge
-        v-if="document.consolidated && document.pendingConciliation > 0"
-        color="warning"
-        variant="outline"
-        size="md"
-        icon="i-lucide-git-merge"
-        :label="t('document.pendingConciliation.status')"
-      />
-      <UBadge
-        v-else-if="document.consolidated"
-        color="success"
-        variant="outline"
-        size="md"
-        icon="i-lucide-badge-check"
-        :label="t('agenda.document.consolidated')"
-      />
+      <DocumentFinalVoteBadge :document="document" />
       <UBadge
         v-if="!pending && (document.amendable || document.amendmentCount > 0)"
         color="neutral"

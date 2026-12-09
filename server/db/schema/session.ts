@@ -107,9 +107,9 @@ export const headcounts = pgTable(
     /**
      * Corrected before the platform kept the versions a correction replaces:
      * what it was before those corrections cannot be read. Set by migration
-     * 0069 and, at each boot, for a count with no kept version that the
-     * previous release corrected during a deploy or after a rollback
-     * (backfillUntrackedCorrections); never by a correction, never cleared.
+     * 0069, and by the boots of the releases up to 8a95a53 for a count the
+     * release before 0069 corrected after it; never by a correction, never
+     * cleared.
      * Such a correction after a kept version leaves it false and still reads
      * as part of the next kept one (loadHeadcountHistory).
      */

@@ -112,12 +112,12 @@
       "driveCopyPending": "The copy in Drive still has to retire this assembly's documents, and it has been asked to. Try again in a few minutes or choose “Stop copying” under “Copy in Drive”.",
       "controlSheetObservationsTooLong": "The sheet's observations are already too long to add this text. Shorten it or trim the observations first.",
       "autoItem": "That sub-item belongs to another document. Choose another one.",
-      "fileKind": "This kind of document takes amendments and is presented as text on the platform. Only the Secretariat can upload it as a PDF.",
+      "fileKind": "This kind of document takes amendments, so it is presented as text on the platform. Only the Secretariat can upload it as a PDF.",
       "formCorrectionStale": "Another correction has changed the text since this one was proposed. Make the change by hand on the current text.",
       "formCorrectionPendingConciliation": "The pending amendments of the approved text must be reconciled first.",
       "formCorrectionNoChange": "You haven't changed anything in the text.",
       "passageChanged": "That passage has changed or is no longer pending reconciliation. The current version will load.",
-      "wordingOutside": "The wording can only change the text of that passage.",
+      "wordingOutside": "The wording changes text outside the passage and was not saved. Change only the text of the passage; if it still fails, reload the page.",
       "presenterKind": "Sectorial associations cannot present internal motions: remove them from the presenters.",
       "presentersMainOnly": "Only the main presenter or the Secretariat can change who the main presenter is.",
       "rollCallMismatch": "A roll-call vote does not match the latest headcount or this vote: a delegation no longer present, one voting twice, or an option that does not exist. Check the votes and record it again.",
@@ -1505,6 +1505,16 @@
       "errors": {
         "save": "The passage could not be reconciled"
       }
+    },
+    "unapplied": {
+      "title": "1 approved amendment still has to be added to the text | {count} approved amendments still have to be added to the text",
+      "description": "The text was approved without being able to apply them as they were submitted. They are added with a formal correction; until then the text is not final.",
+      "correct": "Add them to the text",
+      "propose": "Propose how to add them"
+    },
+    "finalVoteBadge": {
+      "approved": "Approved",
+      "rejected": "Rejected"
     }
   },
   "amendment": {
@@ -1731,6 +1741,7 @@
       "back": "Back to the list",
       "navLabel": "Go to another amendment",
       "position": "{n} of {total}",
+      "stepAnnouncement": "{label}, {n} of {total}",
       "whatChanges": "What changes",
       "why": "Why",
       "showInText": "See it in the document",
@@ -2782,6 +2793,10 @@
         "presenter_changed": {
           "title": "Substantial change",
           "description": "When someone else reclassifies their amendment, corrects who presents it or changes their document's internal deadline."
+        },
+        "presenter_deadline_reminder": {
+          "title": "Deadline reminder",
+          "description": "If their commissioned document has still not been sent to the Secretariat: two days before its internal deadline and on the day itself, with the 08:00 mailing. Once per deadline."
         }
       },
       "audience": {
@@ -2791,7 +2806,8 @@
         "presenter_validated": "The presenter",
         "presenter_transactional": "The document's presenter",
         "presenter_decided": "The presenter",
-        "presenter_changed": "The presenter"
+        "presenter_changed": "The presenter",
+        "presenter_deadline_reminder": "The document's presenter"
       },
       "frequencies": {
         "immediate": "Immediately",
@@ -2863,15 +2879,19 @@
       "voteCounts": "votes in favour: {inFavor}, against: {against}, abstentions: {abstentions}",
       "alternativeOption": "Option {option}: {count}",
       "voteCountsSecret": "votes in favour: {inFavor}, against: {against}, blank: {blank}",
+      "voteCountsSecretInvalid": "votes in favour: {inFavor}, against: {against}, blank: {blank}, invalid: {invalid}",
       "finalVote": {
         "approved": "Approved at the {assembly} on {date} by {majority} ({counts}).",
         "rejected": "Rejected at the {assembly} on {date} ({counts}); it did not reach the required {majority}.",
+        "rejectedOfPresent": "Rejected at the {assembly} on {date} ({counts}); it did not reach the required {majority}: {threshold} votes in favour out of {denominator} members present.",
+        "rejectedOfValid": "Rejected at the {assembly} on {date} ({counts}); it did not reach the required {majority}: {threshold} votes in favour out of {denominator} valid votes.",
         "assent": "Approved by assent at the {assembly} on {date}.",
         "unanimous": "Approved unanimously at the {assembly} on {date}."
       },
       "pendingConciliation": {
         "heading": "Approved, pending reconciliation of amendments {passages}.",
-        "passage": "Pending reconciliation of {codes}"
+        "passage": "Pending reconciliation of {codes}",
+        "unapplied": "Approved, pending incorporation into the text of {codes}."
       },
       "majorities": {
         "simple": "simple majority",
@@ -3694,7 +3714,6 @@
     "document": {
       "windowCloses": "Amendment period closes",
       "windowOpens": "Amendment period opens",
-      "consolidated": "Final text",
       "amendments": "No amendments | {count} amendment | {count} amendments"
     },
     "documentKinds": {
@@ -4124,6 +4143,7 @@
       "reasonHelp": "What is corrected and why. Everyone sees it next to the correction.",
       "reasonRequired": "Write the reason for the correction.",
       "noChange": "You have not changed anything in the text yet.",
+      "unapplied": "Also add {codes}, approved without being applied: the correction applied makes the text final.",
       "apply": "Save the correction",
       "send": "Send to the Secretariat",
       "applyShort": "Save…",
@@ -4324,13 +4344,14 @@
       "title": "Agenda",
       "empty": "The agenda is empty",
       "error": "The agenda could not be loaded",
-      "progress": "{done} of {total} documents with a final text",
+      "progress": "{done} of {total} documents voted",
       "progressLabel": "Agenda progress",
       "debateItem": "Put item {title} under debate",
       "debateDocument": "Put under debate",
       "debateDocumentNamed": "Put {title} under debate",
       "amendments": "No amendments | 1 amendment | {count} amendments",
-      "final": "Final text approved",
+      "final": "Approved",
+      "rejected": "Rejected",
       "inDebate": "Under debate",
       "debateItemShort": "Put the item under debate"
     },
@@ -4777,13 +4798,14 @@
       "open": "Final vote on the text",
       "undecided": "1 amendment is still undecided | {count} amendments are still undecided",
       "conflictsTitle": "The approved amendments cannot be applied together",
-      "conflictsHint": "Reopen or decide one of them again before the final vote.",
+      "conflictsHint": "You can still vote: if it is approved, the text stays pending reconciliation without them, and the Mesa or the Secretariat add them afterwards with a formal correction.",
       "leavePending": "Vote leaving the passage pending reconciliation | Vote leaving the {count} passages pending reconciliation",
       "leavePendingHint": "If approved, the text carries the automatic proposal and reads “Approved · pending reconciliation” until the Mesa or the Secretariat sets the wording.",
       "submit": "Record final vote",
       "confirmTitle": "Check the result before recording it",
       "confirmDescription": "The final vote closes the document's amendments. If there is a mistake, the Mesa will have to annul it.",
       "pendingNote": "1 passage stays pending reconciliation. | {count} passages stay pending reconciliation.",
+      "unappliedNote": "1 approved amendment stays pending incorporation into the text. | {count} approved amendments stay pending incorporation into the text.",
       "confirm": "Confirm and record",
       "annul": "Annul final vote",
       "annulTitle": "Annul the final vote",
@@ -5224,6 +5246,8 @@
       "nameVotedBy": "{code} (voted by {by})",
       "unmarked": "None unmarked | Unmarked: 1 (does not vote) | Unmarked: {count} (do not vote)",
       "show": "See how each delegation voted",
+      "newHeadcount": "The headcount changed while the roll was being called.",
+      "recall": "Call the roll with the new one",
       "errors": {
         "headcountChanged": "The headcount has changed: call the roll again with the new one"
       }
@@ -7956,6 +7980,14 @@
         "reclassifiedLeadFromTo": "The Secretariat has changed the type of your amendment {code} to the document “{title}” from “{from}” to “{to}”.",
         "authorsHeading": "The authors of your amendment have changed",
         "authorsLead": "The Secretariat has corrected the authors of amendment {code} to the document “{title}”."
+      },
+      "presenterDeadlineReminder": {
+        "soonHeading": "Your document’s deadline is approaching",
+        "soonLead": "The internal deadline for your document “{title}” is {date}, and it has not been sent to the Secretariat yet.",
+        "dueHeading": "Your document’s deadline ends today",
+        "dueLead": "The internal deadline for your document “{title}” ends today, {date}, and it has not been sent to the Secretariat yet.",
+        "passedHeading": "Your document’s deadline has passed",
+        "passedLead": "The internal deadline for your document “{title}” was {date}, and it has not been sent to the Secretariat yet."
       }
     },
     "reasons": {

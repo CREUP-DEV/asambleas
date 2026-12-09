@@ -584,10 +584,12 @@ function pick(slug: unknown): void {
 
           <div
             v-else-if="blocks.length > 0"
-            class="mx-auto max-w-[52rem]"
+            class="reading-measure mx-auto max-w-[52rem]"
             data-testid="item-reader-text"
           >
-            <!-- The text keeps the editor's measure, centred -->
+            <!-- A box of 52rem, centred; the text in it keeps the editor's
+                 measure from its start (`reading-measure`, main.css), and a
+                 table of six columns or more the whole box. -->
             <!-- For whoever may amend, a right click on the text offers
                  "Hacer enmienda aquí", which opens the document's editor. -->
             <!-- The PDF page being read, kept in view as it scrolls. -->

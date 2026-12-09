@@ -114,9 +114,19 @@ import { loadFormulaEngine } from "~~/shared/utils/content/formula";
  * wipes the screen: every source keeps its last good data (and the footer
  * says it is not up to date) and is retried on its own until it loads
  * again, and the live stream stays keyed on the assembly id, reconnecting
- * and polling until the server is back.
+ * and polling until the server is back. It keeps the screen on while it
+ * is visible (a screen wake lock where the browser offers one).
+ *
+ * It is always in Spanish, the room's language, whoever opens it (ACC-7).
  */
-definePageMeta({ layout: false });
+// Spanish only, the room's and the official language (ACC-7): no
+// /en/proyeccion route exists, so whoever opens it, in whatever language,
+// reads it in Spanish (texts, dates, `<html lang>`). A literal: page meta is
+// read when building; -projectionLocale.test.ts keeps it equal to
+// DEFAULT_LOCALE. Old prefixed links redirect (nuxt.config routeRules), and
+// opening it leaves the browser's language cookie as it was
+// (plugins/projection-locale.client.ts).
+definePageMeta({ layout: false, i18n: { locales: ["es"] } });
 
 const route = useRoute();
 const { t, locale } = useI18n();
@@ -1308,7 +1318,7 @@ onBeforeUnmount(() => {
   if (tallyFrame) cancelAnimationFrame(tallyFrame);
 });
 
-// Clock and fullscreen -----------------------------------------------------------
+// Clock, fullscreen and screen on ---------------------------------------------
 
 const clock = computed(() => formatTime(now.value, { locale: locale.value }));
 
@@ -1353,6 +1363,21 @@ function onFullscreenClick(event: MouseEvent): void {
   void toggleFullscreen();
   (event.currentTarget as HTMLElement | null)?.blur();
 }
+
+/**
+ * SES-12: nobody touches the projector's computer during a long debate,
+ * and the system would turn the screen off after a few minutes. While the
+ * page is open and visible it holds a screen wake lock. The browser drops
+ * it whenever the tab is hidden and VueUse asks again once it is visible;
+ * leaving the page releases it. Where the browser has no Wake Lock API, or
+ * refuses (battery saver, a permissions policy), nothing happens and
+ * nothing is shown.
+ */
+const wakeLock = useWakeLock();
+onMounted(() => {
+  if (wakeLock.isSupported.value)
+    void wakeLock.request("screen").catch(() => {});
+});
 
 useHead(() => ({
   title: t("projection.pageTitle", { label: assemblyLabel(assembly.value) }),

@@ -15,12 +15,9 @@ import {
  */
 export function assertControlsProjection(controls: boolean): void {
   if (controls) return;
-  // The messageKey words it (a global barrier); `code` is the shape before
-  // ARQ-1, for an open tab of the previous client: drop it in the release
-  // after.
+  // The messageKey words it (a global barrier).
   fail(409, "Otra consola controla la proyección", {
     reason: PROJECTION_CONTROL_REASON,
-    code: PROJECTION_CONTROL_REASON,
     messageKey: PROJECTION_CONTROL_MESSAGE_KEY,
   });
 }

@@ -503,13 +503,19 @@ export function useSharedAgendaFetch(options: { immediate?: boolean } = {}) {
  *
  * `data` keeps the last good agenda when a refresh fails (`stale` is then
  * true), so the tree and any dialog open on it stay. It stays writable for
- * optimistic updates and their rollbacks.
+ * optimistic updates and their rollbacks. `failed` is true while the last
+ * read failed, whether or not an agenda was kept: the console retries it
+ * (useRetryFailed).
  */
 export function useAssemblyAgenda() {
   const { assembly, onLive, liveRefresh } = useCurrentAssembly();
   const { t } = useI18n();
   const result = useAgendaFetch(true);
-  const { data: fetched, stale } = keepLastGoodData(result, {
+  const {
+    data: fetched,
+    stale,
+    failed,
+  } = keepLastGoodData(result, {
     resetOn: () => assembly.value?.id,
   });
   if (import.meta.client) {
@@ -555,6 +561,7 @@ export function useAssemblyAgenda() {
   const agenda = {
     data,
     stale,
+    failed,
     pending: result.pending,
     status: result.status,
     error: result.error,

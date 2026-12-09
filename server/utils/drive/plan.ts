@@ -19,10 +19,13 @@ import type {
  *   «01. Convocatoria(s)»   the convocatoria and the agenda
  *   «02. Documentación»     one folder per agenda item («3. Título.»), empty
  *                           ones too, nested as the agenda
- *     <item>/               the item's documents: «80AGO_RES_012_Título»
+ *     <item>/               the item's documents: «80AGO_RES_12_Título»
  *                           (.pdf and .docx), «[CONSOLIDADO] …» once
- *                           approved, uploaded PDFs under their own name
- *       Enmiendas/          «12. 80AGO_Enmienda_RES_012_UGR_1.pdf»; the
+ *                           approved (never for the acta de acuerdos: one
+ *                           file per format, whose text in force replaces
+ *                           the base one as a new revision), uploaded PDFs
+ *                           under their own name
+ *       Enmiendas/          «12. 80AGO_Enmienda_RES_12_UGR_1.pdf»; the
  *         Forma/            formal ones and
  *         Transaccionales/  the transactional ones apart
  *
@@ -53,7 +56,11 @@ export interface DriveFolderSpec {
 }
 
 export interface DriveFileSpec {
-  /** The package entry's slot (PackageEntry.slot). */
+  /**
+   * The package entry's slot (PackageEntry.slot); the acta de acuerdos' text
+   * in force keeps its base text's slot (planDrive), so its approval and its
+   * signed PDF are new revisions of one file.
+   */
   slot: string;
   folder: string;
   name: string;
@@ -115,11 +122,17 @@ export function fileWords(value: string, max = 80): string {
   return out || words.join("_").slice(0, max);
 }
 
-/** «RES 012/2026» → «RES_012»: the reference without its year. */
+/**
+ * «RES 012/2026» → «RES_12»: the reference without its year and without the
+ * zeros in front of its number (only the file name: the reference the app
+ * and the official texts show keeps them).
+ */
 export function referenceCode(reference: string | null): string | null {
   if (!reference) return null;
   const match = reference.trim().match(/^([A-Za-zÀ-ÿ]+)\s*(\d+)/);
-  return match ? `${match[1]}_${match[2]}` : fileWords(reference, 20) || null;
+  return match
+    ? `${match[1]}_${match[2]!.replace(/^0+(?=\d)/, "")}`
+    : fileWords(reference, 20) || null;
 }
 
 /** «UGR1» → «UGR_1», «T3» → «T_3»; joint codes keep their parts. */
@@ -154,7 +167,7 @@ export function itemFolderName(
   return number ? `${number}. ${closed}` : closed;
 }
 
-/** A document's name without extension: «80AGO_RES_012_Título». */
+/** A document's name without extension: «80AGO_RES_12_Título». */
 export function documentStem(
   code: string,
   document: Pick<PackageDocument, "title" | "reference" | "generated">,
@@ -291,11 +304,17 @@ export function planDrive(
     return sub;
   };
 
+  const plannedSlots = new Set(plan.entries.map((entry) => entry.slot));
   for (const entry of plan.entries) {
     const piece = entry.piece;
-    const add = (folder: string, name: string, mimeType: string) =>
+    const add = (
+      folder: string,
+      name: string,
+      mimeType: string,
+      slot = entry.slot,
+    ) =>
       files.push({
-        slot: entry.slot,
+        slot,
         folder,
         name: names.claim(folder, name),
         key: entry.key,
@@ -346,10 +365,31 @@ export function planDrive(
     if (!match) continue;
     const [, version, format] = match;
     const stem = stems.get(document.id)!;
+    const mimeType = format === "docx" ? DOCX_MIME : PDF_MIME;
+    // The acta de acuerdos is never amended: one file per format holding its
+    // text in force (the base text, then the version its approval writes,
+    // then the signed PDF), each a new revision of the same file under the
+    // base text's slot, never a «[CONSOLIDADO]» beside it (user's decision
+    // of 2026-12-09).
+    if (document.generated === "agreements_record") {
+      if (
+        version === "base" &&
+        plannedSlots.has(`document:${document.id}:consolidated:${format}`)
+      ) {
+        continue;
+      }
+      add(
+        itemFolder,
+        `${stem}.${format}`,
+        mimeType,
+        `document:${document.id}:base:${format}`,
+      );
+      continue;
+    }
     add(
       itemFolder,
       `${version === "consolidated" ? "[CONSOLIDADO] " : ""}${stem}.${format}`,
-      format === "docx" ? DOCX_MIME : PDF_MIME,
+      mimeType,
     );
   }
 

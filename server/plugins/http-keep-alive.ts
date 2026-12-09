@@ -2,8 +2,9 @@ import { Server } from "node:http";
 
 /**
  * Idle time a kept-alive connection from nginx survives in Node: above the
- * 60 s `keepalive_timeout` an nginx upstream with `keepalive` would use, so
- * nginx always closes an idle connection first. With Node's default (5 s),
+ * 60 s `keepalive_timeout` of the vhost's upstream
+ * (deploy/nginx/asambleas.creup.es.conf), so nginx always closes an idle
+ * connection first. With Node's default (5 s),
  * nginx could send a request on a socket Node has just closed and answer 502,
  * which the vhost turns into the maintenance page.
  */
@@ -33,8 +34,8 @@ export function raiseKeepAliveTimeouts(server: unknown): boolean {
  * Nitro's node-server entry creates the HTTP server after the plugins run and
  * hands it to none of them, so this reaches it through the first request's
  * socket (Node sets `socket.server` on every connection it accepts) and then
- * unhooks. It only matters when nginx keeps connections to the app open,
- * which the tracked vhost does not do (its `proxy_pass` uses a variable).
+ * unhooks. It matters because nginx keeps connections to the app open (the
+ * vhost's upstream, `keepalive`).
  */
 export default defineNitroPlugin((nitroApp) => {
   const unhook = nitroApp.hooks.hook("request", (event) => {

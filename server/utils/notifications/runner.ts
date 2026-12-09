@@ -5,6 +5,7 @@ import { closeMailer, readSmtpConfig } from "./mailer";
 import { NOTIFYING_EVENT_TYPES } from "./triggers";
 import {
   processOutbox,
+  queueDueReminders,
   releaseStaleClaims,
   sendDigests,
   sendImmediate,
@@ -19,7 +20,8 @@ import { ASSEMBLY_TIME_ZONE } from "~~/shared/utils/calendar";
  *   retries and for events another process committed while this one was
  *   reconnecting;
  * - the daily summaries, a pg-boss schedule at NOTIFICATION_DIGEST_CRON
- *   (Europe/Madrid), on the app's one instance (startDigestSchedule).
+ *   (Europe/Madrid), on the app's one instance (startDigestSchedule). The
+ *   same daily job first queues the deadline reminders (queueDueReminders).
  */
 
 const SWEEP_MS = 30_000;
@@ -87,8 +89,15 @@ export async function startDigestSchedule(instance: PgBoss): Promise<void> {
       NOTIFICATION_DIGEST_QUEUE,
       { batchSize: 1, pollingIntervalSeconds: 60 },
       async () => {
+        // The reminders first, so a daily one goes in this same summary; a
+        // failure there never holds the summaries back.
+        const reminders = await queueDueReminders().catch((error) => {
+          logError("email.reminders", error);
+          return { queued: 0, immediate: false };
+        });
         const sent = await sendDigests();
-        logInfo("email.digest", { sent });
+        if (reminders.immediate) kickNotifications();
+        logInfo("email.digest", { sent, reminders: reminders.queued });
       },
     );
     boss = instance;

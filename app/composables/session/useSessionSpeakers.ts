@@ -415,6 +415,8 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
     loading,
     unavailable,
     failed,
+    /** The read's status, for useRetryFailed. */
+    status: speakersFetch.status,
     refresh,
     add,
     giveFloor,

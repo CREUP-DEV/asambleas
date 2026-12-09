@@ -27,8 +27,10 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * texts nobody opposes (minutes, for instance) can be approved by assent,
  * without counts. Recording takes two steps: the Mesa checks the result
  * before confirming it. When approved, the server consolidates the approved
- * amendments; if they cannot be applied together it answers 409 and the
- * conflicts are listed. Amendments still open block the vote, listed by
+ * amendments. Those it cannot apply are listed as a warning and never
+ * refuse the vote (user's decision of 2026-12-09): an approval stores the
+ * text without them, pending a correction of form that incorporates them.
+ * Amendments still open block the vote, listed by
  * who has to act: the Mesa (undecided), the assembly (late ones
  * it has not agreed to treat), the main authors (transactionals they have
  * not accepted) and the Secretaría (not validated yet). Passages where
@@ -339,7 +341,7 @@ async function record(): Promise<void> {
         </UAlert>
         <UAlert
           v-if="conflicts.length > 0"
-          color="error"
+          color="warning"
           variant="subtle"
           icon="i-lucide-git-compare"
           :title="t('session.finalVote.conflictsTitle')"
@@ -422,6 +424,18 @@ async function record(): Promise<void> {
                 "session.finalVote.pendingNote",
                 { count: pendingCount },
                 pendingCount,
+              )
+            }}
+          </p>
+          <p
+            v-if="expected === 'approved' && conflicts.length > 0"
+            class="text-warning mt-1 text-xs"
+          >
+            {{
+              t(
+                "session.finalVote.unappliedNote",
+                { count: conflicts.length },
+                conflicts.length,
               )
             }}
           </p>

@@ -132,6 +132,8 @@ export function useHeadcounts(options: HeadcountsOptions) {
     loading,
     unavailable,
     failed,
+    /** The read's status, for useRetryFailed. */
+    status: fetch.status,
     refresh,
     add,
     correct,

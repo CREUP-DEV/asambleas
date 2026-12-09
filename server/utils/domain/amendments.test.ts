@@ -882,8 +882,11 @@ describe("evaluateVoteInput", () => {
     }
     expect(error).toMatchObject({
       statusCode: 409,
-      data: { reason: "vote_tie", tie: true },
+      data: { reason: "vote_tie" },
     });
+    expect(
+      (error as { data: Record<string, unknown> }).data,
+    ).not.toHaveProperty("tie");
   });
 
   it("refuses more votes than members present", () => {

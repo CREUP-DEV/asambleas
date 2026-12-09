@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Block, ReplaceOp } from "../../types/content";
 import { consolidateApproved } from "./passages";
 import {
+  awaitsFinalText,
   pendingPassagesOf,
   pendingPassageStarts,
   storedPendingPassages,
+  storedUnappliedAmendments,
   withBlockNotes,
 } from "./pendingPassages";
 
@@ -134,6 +136,53 @@ describe("storedPendingPassages", () => {
     expect(storedPendingPassages(null)).toEqual([]);
     expect(storedPendingPassages(undefined)).toEqual([]);
     expect(storedPendingPassages([])).toEqual([]);
+  });
+});
+
+describe("storedUnappliedAmendments", () => {
+  it("reads nothing stored as no unapplied amendment", () => {
+    expect(storedUnappliedAmendments(null)).toEqual([]);
+    expect(storedUnappliedAmendments(undefined)).toEqual([]);
+  });
+
+  it("returns a copy of the stored list", () => {
+    const stored = [{ amendmentId: "X", conflictsWith: ["Y"] }];
+    const read = storedUnappliedAmendments(stored);
+    expect(read).toEqual(stored);
+    expect(read).not.toBe(stored);
+  });
+});
+
+describe("awaitsFinalText", () => {
+  const passage = {
+    key: "k1",
+    amendmentIds: ["A", "B"],
+    blockIds: ["b2"],
+    textBlockIds: ["b2"],
+  };
+
+  it("is false without a version or with both lists empty", () => {
+    expect(awaitsFinalText(null)).toBe(false);
+    expect(awaitsFinalText(undefined)).toBe(false);
+    expect(awaitsFinalText({})).toBe(false);
+    expect(
+      awaitsFinalText({ pendingPassages: null, unappliedAmendments: null }),
+    ).toBe(false);
+    expect(
+      awaitsFinalText({ pendingPassages: [], unappliedAmendments: [] }),
+    ).toBe(false);
+  });
+
+  it("is true with either list non-empty", () => {
+    expect(
+      awaitsFinalText({ pendingPassages: [passage], unappliedAmendments: [] }),
+    ).toBe(true);
+    expect(
+      awaitsFinalText({
+        pendingPassages: null,
+        unappliedAmendments: [{ amendmentId: "X", conflictsWith: [] }],
+      }),
+    ).toBe(true);
   });
 });
 

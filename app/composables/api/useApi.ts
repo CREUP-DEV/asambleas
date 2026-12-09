@@ -102,11 +102,12 @@ export interface ErrorPayload {
 }
 
 /**
- * The shape before ARQ-1, read during one release so that a page and a
- * server of different releases understand each other: a code in
- * `data.code`, the flags `stale` and `pendingConciliation`, and the two
- * codes renamed. Remove it, and the server's `code` and flags, in the
- * release after.
+ * The shape before ARQ-1, which the server stopped sending after 8a95a53
+ * (`data.code`, the flags `stale` and `pendingConciliation`, and the codes
+ * `empty` and `no_change`). Still read for one release, so a page of this
+ * release understands a server of the previous one during a deploy or after
+ * a rollback; remove it, and its paragraph in AGENTS.md, in the release
+ * after.
  */
 const LEGACY_REASONS: Record<string, ErrorReason> = {
   empty: "docx_empty",
@@ -251,12 +252,30 @@ function readCsrfToken(fallback: string | null | undefined): string | null {
   return fallback ?? null;
 }
 
+/** The least wait before a failed GET's one retry. */
+export const GET_RETRY_DELAY_MS = 300;
+/** The random spread above GET_RETRY_DELAY_MS. */
+export const GET_RETRY_SPREAD_MS = 500;
+
+/**
+ * How long a failed GET of `get` waits before its one retry (ofetch retries
+ * a GET on a network failure, 408, 409, 425, 429 and 5xx): 300 to 800 ms at
+ * random, so a Wi-Fi blip in the room mends without every device asking
+ * again at the same instant, and a restart's 503 is not asked twice back to
+ * back. The stale toast's «Reintentar» and the next live event cover what
+ * the retry does not; writes never retry.
+ */
+export function getRetryDelay(random: () => number = Math.random): number {
+  return GET_RETRY_DELAY_MS + Math.floor(random() * GET_RETRY_SPREAD_MS);
+}
+
 /**
  * API client for the Vue side. `get` reads with the browser's session
  * cookie; `send` adds the CSRF header required by the protected API sections, and
  * `x-acting-user` with the account the page acts as (GET /api/me). When an
  * impersonation started, stopped or ran out meanwhile, the server answers
- * 409 `auth.identityChanged`: `send` says so and reloads the page.
+ * 409 `auth.identityChanged`: `send` says so and reloads the page. `get`
+ * retries a failed read once, after getRetryDelay.
  *
  * Call it from setup (or a plugin/middleware); the returned functions can then
  * be used anywhere, including event handlers.
@@ -269,7 +288,11 @@ export function useApi() {
   const { me, ensure: ensureMe } = useMe();
 
   function get<T>(url: string, query?: Record<string, QueryValue>): Promise<T> {
-    return requestFetch<T>(url, { query }) as Promise<T>;
+    return requestFetch<T>(url, {
+      query,
+      retry: 1,
+      retryDelay: () => getRetryDelay(),
+    }) as Promise<T>;
   }
 
   /** Says the account changed under the page, then reloads it (once). */

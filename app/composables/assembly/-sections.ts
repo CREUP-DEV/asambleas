@@ -165,12 +165,15 @@ export function assemblyPath(
   return segment ? `${base}/${segment}` : base;
 }
 
-/** Unlocalized path of the chrome-free projection view. */
+/**
+ * Path of the chrome-free projection view, linked as is and never through
+ * localePath: the projection exists only in Spanish (ACC-7).
+ */
 export function projectionPath(slug: string): string {
   return `/proyeccion/${encodeURIComponent(slug)}`;
 }
 
-/** Unlocalized path of any menu entry, the projection included. */
+/** Unlocalized path of any menu entry; the projection's is final as it is. */
 export function assemblySectionPath(
   slug: string,
   key: AssemblySectionKey,

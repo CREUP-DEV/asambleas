@@ -790,12 +790,7 @@ export function finalRootChange(
     fail(
       409,
       "El orden del día ya es definitivo: confirma el cambio de puntos principales",
-      // `code` is the shape before ARQ-1, for an open tab of the previous
-      // client: drop it in the release after.
-      {
-        reason: AGENDA_FINAL_CONFLICT_REASON,
-        code: AGENDA_FINAL_CONFLICT_REASON,
-      },
+      { reason: AGENDA_FINAL_CONFLICT_REASON },
     );
   }
   return true;

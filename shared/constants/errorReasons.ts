@@ -1,9 +1,8 @@
 /**
  * The catalog of refusals (ARQ-1): every code the server sends in
- * `data.reason` of an error (but `empty`, see DOCX_EMPTY_REASON), and every
- * code of the `reasons[]` list of a 422 (validateOps, and
- * `inconsistent_counts`). The client branches only on these:
- * `errorPayload` in `app/composables/api/useApi.ts` reads them and
+ * `data.reason` of an error, and every code of the `reasons[]` list of a
+ * 422 (validateOps, and `inconsistent_counts`). The client branches only
+ * on these: `errorPayload` in `app/composables/api/useApi.ts` reads them and
  * `notifyError` words them. A refusal's `message` is a diagnostic for
  * whoever reads the logs, never shown; `data.messageKey` stays for error
  * pages and the global barriers (`auth.identityChanged`,
@@ -158,10 +157,9 @@ export const FILE_FORMAT_REFUSED_REASON = "file_kind";
 /**
  * A DOCX with no text the import reads (blank, or text only in images,
  * headers or shapes). It shares its 422 with «too extensive», so the client
- * tells the member that splitting the file cannot help. Until the release
- * after ARQ-1 the server sends it as `empty`, its code before
- * (`emptyDocumentError` in `server/utils/content/docx.ts`), which
- * `errorPayload` reads as this one.
+ * tells the member that splitting the file cannot help. The server sent it
+ * as `empty` until 8a95a53; `errorPayload` still reads that one release
+ * more.
  */
 export const DOCX_EMPTY_REASON = "docx_empty";
 
@@ -261,10 +259,18 @@ export const DOCUMENT_WITHDRAWN_REASON = "document_withdrawn";
 export const ROLL_CALL_MISMATCH_REASON = "roll_call_mismatch";
 
 /**
+ * The 409 of a roll call called from another headcount than the latest
+ * (`rollCallHeadcountId`): a count was taken while the roll was called. The
+ * console reloads the headcounts and the form offers to call the new one
+ * («Pasar lista con el nuevo»). `data.messageKey` carries the same key for
+ * the pages of the previous release: drop it in the release after.
+ */
+export const ROLL_CALL_HEADCOUNT_CHANGED_REASON = "roll_call_headcount_changed";
+
+/**
  * The 409 of a vote that ends in a tie the request did not say how to
  * settle (the tie rule «repeat», or alternatives with no winner): nothing
- * is stored. `data.tie` is the flag before ERR-4, sent with it for one
- * release; `data.undecided` says "tie" or "short" for alternatives. The
+ * is stored. `data.undecided` says "tie" or "short" for alternatives. The
  * vote dialogs word it (`isVoteTie`), the key covers a dialog that does not.
  */
 export const VOTE_TIE_REASON = "vote_tie";
@@ -394,6 +400,8 @@ export const ERROR_REASONS = {
   [DOCUMENT_NOT_PUBLISHED_REASON]: "common.errors.documentNotPublished",
   [DOCUMENT_WITHDRAWN_REASON]: "common.errors.documentWithdrawn",
   [ROLL_CALL_MISMATCH_REASON]: "common.errors.rollCallMismatch",
+  [ROLL_CALL_HEADCOUNT_CHANGED_REASON]:
+    "session.rollCall.errors.headcountChanged",
   [VOTE_TIE_REASON]: "common.errors.voteTie",
   [ASSEMBLY_NUMBER_TAKEN_REASON]: "common.errors.assemblyNumberTaken",
   [MEMBER_ACRONYM_TAKEN_REASON]: "common.errors.memberAcronymTaken",

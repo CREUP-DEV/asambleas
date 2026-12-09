@@ -620,7 +620,7 @@ const treated = computed<boolean>({
   },
 });
 // A change to the row, whoever made it (the mark, the observations, the
-// result, `listed`): the open history shows it.
+// result): the open history shows it.
 watch(
   () => {
     const row = sheetRow.value;
@@ -630,7 +630,6 @@ watch(
       treatedControl.value?.token,
       row.observationsUpdatedAt,
       item?.resultUpdatedAt,
-      item?.listedUpdatedAt,
     ].join("|");
   },
   (key, previous) => {

@@ -161,8 +161,6 @@ function toItemRowDto(
   return {
     id: row.id,
     agendaItemId: row.agendaItemId,
-    listed: row.listed,
-    listedUpdatedAt: iso(row.listedUpdatedAt),
     manualResult: row.manualResult,
     resultUpdatedAt: iso(row.resultUpdatedAt),
     treated: editOf(row.treatedAt, row.treatedByUserId, names),
@@ -750,7 +748,6 @@ export function sheetItemBodyOnlyTreated(body: ItemBody): boolean {
   return (
     body.treated !== undefined &&
     body.observations === undefined &&
-    body.listed === undefined &&
     body.result === undefined
   );
 }
@@ -758,8 +755,8 @@ export function sheetItemBodyOnlyTreated(body: ItemBody): boolean {
 /**
  * An item's sheet row as the Mesa without a sheet key may read it, after
  * setting or undoing the mark from the session console: only its tokens and
- * whether it is marked, never the observations, a result by hand, `listed`,
- * nor who marked it or wrote them and when.
+ * whether it is marked, never the observations, a result by hand, nor who
+ * marked it or wrote them and when.
  */
 export function redactItemRowDto(
   row: ControlSheetItemRowDto,
@@ -767,8 +764,6 @@ export function redactItemRowDto(
   return {
     id: row.id,
     agendaItemId: row.agendaItemId,
-    listed: false,
-    listedUpdatedAt: row.listedUpdatedAt,
     manualResult: null,
     resultUpdatedAt: row.resultUpdatedAt,
     treated:
@@ -798,9 +793,7 @@ export function sheetItemBodyTreats(body: ItemBody): boolean {
  * «Retirado» or «Decaído» counts as treated. A «Retirado» by hand is only
  * for an item without documents: a document is withdrawn for real. Every
  * field changed records its own event (entity `control_sheet`, the row's
- * id), never the observations' text. `listed` is accepted and ignored
- * (controlSheetItemBodySchema): it still asks for the editors' key, as it
- * always did, and changes nothing.
+ * id), never the observations' text.
  */
 export async function updateSheetItem(
   actor: Actor,
@@ -808,7 +801,7 @@ export async function updateSheetItem(
   item: AgendaItemRow,
   body: ItemBody,
 ): Promise<ControlSheetItemRowDto> {
-  if (body.observations || body.listed) requireEdit(actor);
+  if (body.observations) requireEdit(actor);
   if (body.result || body.treated) requireModerate(actor);
   // The Mesa without a sheet key (the session console's mark) reads back
   // no more of the row than its tokens.

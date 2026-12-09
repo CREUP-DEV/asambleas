@@ -33,6 +33,9 @@ vi.mock("../domain/agreementsSignedFile", () => ({
     document.signed === true,
   loadSignedRecordFile: async () => (state.signed ? { fileUrl: "x" } : null),
 }));
+vi.mock("../domain/documents", () => ({
+  assemblySettings: () => ({ denominator: "valid_votes" }),
+}));
 vi.mock("./buildData", () => ({
   toExportAssembly: (row: { number: number; type: string }) => ({
     label: `${row.number}.ª ${row.type}`,

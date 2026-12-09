@@ -25,9 +25,13 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
 import { sessionTallyRepeatDue } from "~/composables/session/liveTally";
 import {
   sessionAlternativesBase,
+  sessionAlternativesDecided,
+  sessionRollCallHeadcount,
   sessionRollCallKept,
   sessionRollCallPresent,
+  sessionRollCallStale,
 } from "~/composables/session/sessionModel";
+import { statusLabelKey } from "~/utils/statusColors";
 import { sessionAlternativesCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import { liveBallotStep, type LiveBallotAction } from "./-voteControls";
@@ -78,6 +82,8 @@ const winnerOutcome = ref<AlternativesWinnerOutcome>("approve");
 /** The server found no winner (the members present may differ). */
 const serverUndecided = ref<"tie" | "short" | null>(null);
 const busy = ref(false);
+/** This dialog is recording the vote: the amendments it decides are its own. */
+const recording = ref(false);
 
 /** Each amendment's option in `options`, or null without them. */
 function seedChoice(
@@ -94,6 +100,7 @@ function seedChoice(
 
 watch(open, (value) => {
   if (!value) return;
+  recording.value = false;
   choice.value = seedChoice(
     session.alternativesDialog.ids,
     session.alternativesDialog.options,
@@ -140,28 +147,46 @@ watch(
   },
 );
 
-// A registered vote: each delegation of the latest headcount chooses an
-// option, abstains or does not vote (user's decision of 2026-11-21); the
-// counts follow, as the server takes them.
+// A registered vote: each delegation of the headcount the roll is called
+// from chooses an option, abstains or does not vote (user's decision of
+// 2026-11-21); the counts follow, as the server takes them.
 const ballots = ref<VoteBallotInput[]>([]);
 /**
- * The headcount the roll was called from: the latest one when the Mesa last
- * marked a ballot, as in VoteFields. A new count after that is refused by
- * the server (headcountChanged), so the Mesa calls the roll again; only a
- * correction of the same count keeps the ballots called.
+ * The headcount the roll was called from: the latest one when the Mesa
+ * marked the first ballot, kept after it (owner's decision of 2026-12-08),
+ * so a count taken mid-list never changes the rows. The form then offers
+ * «Pasar lista con el nuevo»; the server refuses a roll from an older count
+ * (roll_call_headcount_changed). A correction of the same count keeps the
+ * ballots of the delegations still voting.
  */
 const calledFrom = ref<string | null>(null);
-/** The rows' ballots; marking one takes the latest headcount as the roll's. */
+/**
+ * The rows' ballots; marking the first one pins the latest headcount as the
+ * roll's.
+ */
 const markedBallots = computed<VoteBallotInput[]>({
   get: () => ballots.value,
   set: (list) => {
+    if (ballots.value.length === 0 || calledFrom.value === null) {
+      calledFrom.value = session.voteHeadcount.value?.id ?? null;
+    }
     ballots.value = list;
-    calledFrom.value = session.voteHeadcount.value?.id ?? null;
   },
 });
+/**
+ * The headcount the roll is called from (sessionRollCallHeadcount): the
+ * console is the Mesa's, which gets every count whole, so no copy is kept.
+ */
+const rollCallHeadcount = computed(() =>
+  sessionRollCallHeadcount({
+    calledFrom: ballots.value.length > 0 ? calledFrom.value : null,
+    latest: session.voteHeadcount.value,
+    headcounts: session.headcounts.data.value?.headcounts ?? null,
+  }),
+);
 const rollCallList = computed(() =>
-  method.value === "roll_call" && session.voteHeadcount.value
-    ? rollCallVoters(session.voteHeadcount.value.entries)
+  method.value === "roll_call" && rollCallHeadcount.value
+    ? rollCallVoters(rollCallHeadcount.value.entries)
     : [],
 );
 const rollCall = computed(() => rollCallList.value.length > 0);
@@ -195,16 +220,39 @@ watch(
   },
   { deep: true },
 );
-// A headcount corrected under the roll call (same id, ERR-1's reload after
-// roll_call_mismatch) drops the ballots of delegations that no longer vote:
-// no row shows them and the server would refuse them on every retry. The
-// headcount the roll was called from stays (calledFrom), so a new count
-// still asks the Mesa to call it again.
+// A correction of the pinned headcount (same id: ERR-1's reload after
+// roll_call_mismatch, or another Mesa device) drops the ballots of
+// delegations that no longer vote: no row shows them and the server would
+// refuse them on every retry. A newer count leaves the rows alone (they come
+// from the pinned one) and the form offers to call it (rollCallStale).
 watch(rollCallList, (voters) => {
   if (voters.length === 0) return;
   const kept = sessionRollCallKept(ballots.value, voters);
   if (kept !== ballots.value) ballots.value = kept;
 });
+const rollCallStale = computed(
+  () =>
+    rollCall.value &&
+    ballots.value.length > 0 &&
+    sessionRollCallStale(calledFrom.value, session.voteHeadcount.value),
+);
+/**
+ * «Pasar lista con el nuevo»: the latest count becomes the roll's; marks of
+ * delegations still voting stay, new ones start unmarked (the counts follow
+ * the ballots' watch).
+ */
+function recallRoll(): void {
+  const latest = session.voteHeadcount.value;
+  if (!latest) return;
+  calledFrom.value = latest.id;
+  // A refusal worked out on the old count no longer holds: its base changed
+  // even when no mark is dropped (and the ballots' watch does not run).
+  serverUndecided.value = null;
+  ballots.value = sessionRollCallKept(
+    ballots.value,
+    rollCallVoters(latest.entries),
+  );
+}
 watch(method, (value) => {
   if (value !== "roll_call") {
     ballots.value = [];
@@ -311,10 +359,14 @@ function addBallot(index: TileKey, step: 1 | -1): void {
 /**
  * What the projection shows while the secret vote is counted: each
  * option's amendments by id, which the projection names in its own
- * language (it may run in another one than this console).
+ * language (it may run in another one than this console). Once one of its
+ * amendments is decided elsewhere it announces nothing, so the watch below
+ * sends null once and the 15 s repeat stops (CON-12).
  */
 const announcement = computed<LiveTally | null>(() => {
-  if (!open.value || !revealOffered.value || !reveal.value) return null;
+  if (!open.value || !revealOffered.value || !reveal.value || decided.value) {
+    return null;
+  }
   return {
     subject: { type: "decision", id: null },
     question: null,
@@ -378,6 +430,26 @@ function resetCounts(): void {
 }
 
 const ids = computed(() => session.alternativesDialog.ids);
+/**
+ * Its amendments decided meanwhile from elsewhere (another console, the
+ * control sheet): the form goes, which ends its count on the projection,
+ * and only the amendments' statuses are left, as in SessionVoteDialog
+ * (CON-12). None while this dialog records the vote: those are its own.
+ */
+const decidedIds = computed<string[]>(() =>
+  recording.value
+    ? []
+    : sessionAlternativesDecided(ids.value, session.byId.value),
+);
+const decided = computed(() => decidedIds.value.length > 0);
+/** One decided amendment's code and status, as the queue names them. */
+function decidedEntry(id: string): string {
+  const status = session.byId.value.get(id)!.status;
+  return `${session.label(id)} · ${t(statusLabelKey("amendment", status))}`;
+}
+const decidedLine = computed(() =>
+  decidedIds.value.map(decidedEntry).join(", "),
+);
 const options = computed(() =>
   Array.from({ length: ALTERNATIVES_OPTION_COUNT }, (_, index) =>
     ids.value.filter((id) => choice.value[id] === index),
@@ -432,12 +504,13 @@ const majority = computed(() =>
 );
 /**
  * The members present, never typed, as in every vote form (M-118, user's
- * decision of 2026-11-18): a roll call's voters, else the latest count's
- * figure; the preview counts on what the server will store
- * (sessionAlternativesBase), and the form sends none.
+ * decision of 2026-11-18): a roll call's voters (those of the headcount it
+ * is called from), else the latest count's figure; the preview counts on
+ * what the server will store (sessionAlternativesBase), and the form sends
+ * none.
  */
 const rollCallPresent = computed(() =>
-  sessionRollCallPresent(method.value, session.voteHeadcount.value),
+  sessionRollCallPresent(method.value, rollCallHeadcount.value),
 );
 const base = computed(() =>
   sessionAlternativesBase({
@@ -539,8 +612,10 @@ async function project(): Promise<void> {
 }
 
 async function record(tieResolution?: AlternativesTieResolution) {
-  if (!ready.value || busy.value) return;
+  if (!ready.value || busy.value || decided.value) return;
   busy.value = true;
+  recording.value = true;
+  let recorded = false;
   try {
     const result = await session.voteAlternatives({
       method: method.value,
@@ -559,6 +634,7 @@ async function record(tieResolution?: AlternativesTieResolution) {
         ? (calledFrom.value ?? session.voteHeadcount.value?.id)
         : undefined,
     });
+    recorded = result.ok;
     if (result.ok) {
       open.value = false;
     } else if (result.undecided) {
@@ -566,14 +642,19 @@ async function record(tieResolution?: AlternativesTieResolution) {
     }
   } finally {
     busy.value = false;
+    // Refused or failed: a decision made elsewhere shows its line again.
+    if (!recorded) recording.value = false;
   }
 }
 
 // Counted votes, ballots or a roll call under way are not lost by a stray
-// Escape or click outside; the X and «Cancelar» ask first (E-127).
+// Escape or click outside; the X and «Cancelar» ask first (E-127). Once
+// decided from elsewhere the count has already gone, so the dialog closes
+// without asking, as SessionVoteDialog does.
 const { onDismiss, onOpenUpdate } = useDirtyDialog({
   open,
   dirty: () =>
+    !decided.value &&
     sessionAlternativesCounted({
       counts: counts.value,
       abstentions: abstentions.value,
@@ -620,7 +701,15 @@ function amendmentLine(id: string): string {
     @close:prevent="onDismiss"
   >
     <template #body>
-      <div class="space-y-5">
+      <UAlert
+        v-if="decided"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-gavel"
+        role="status"
+        :title="decidedLine"
+      />
+      <div v-else class="space-y-5">
         <!-- 1. The options -->
         <section class="space-y-2">
           <h3 class="text-highlighted text-sm font-medium">
@@ -789,11 +878,14 @@ function amendmentLine(id: string): string {
             @undo="undoLiveBallot"
           />
           <template v-else-if="rollCall">
-            <!-- A registered vote: each delegation of the latest headcount. -->
+            <!-- A registered vote: each delegation of the headcount the roll
+                 is called from. -->
             <SessionRollCallBallots
               v-model="markedBallots"
               :voters="rollCallList"
               :choices="rollCallChoices"
+              :stale="rollCallStale"
+              @recall="recallRoll"
             />
           </template>
           <div
@@ -925,7 +1017,7 @@ function amendmentLine(id: string): string {
           :label="t('common.cancel')"
           @click="close"
         />
-        <template v-if="undecided">
+        <template v-if="undecided && !decided">
           <UButton
             color="neutral"
             variant="outline"
@@ -957,7 +1049,7 @@ function amendmentLine(id: string): string {
           icon="i-lucide-check"
           :label="t('session.alternatives.record')"
           :loading="busy"
-          :disabled="!ready || !counted || outcome.inconsistent"
+          :disabled="decided || !ready || !counted || outcome.inconsistent"
           @click="record()"
         />
       </div>

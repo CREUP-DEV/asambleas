@@ -49,6 +49,7 @@ import {
 import {
   buildAssemblyPdf,
   buildDocumentPdf,
+  finalVoteText,
   type AssemblyExportData,
   type DocumentExportData,
   type ExportAssembly,
@@ -326,10 +327,12 @@ const meta: ExportDocumentMeta = {
     against: 2,
     abstentions: 1,
     blank: 0,
+    invalid: 0,
     majority: "two_thirds",
     result: "approved",
     method: "show_of_hands",
     unanimous: false,
+    rejectionBase: null,
     recordedAt: new Date("2026-11-22T12:00:00Z"),
   },
 };
@@ -1226,6 +1229,99 @@ describe("pdf rendering", () => {
     expect(flatFor({ ...meta.finalVote!, unanimous: true })).toContain(
       "por mayoría de dos tercios (votos a favor: 40, en contra: 2, abstenciones: 1).",
     );
+  });
+
+  it("words a rejected final vote with the figure and base it fell short of (ENM-6)", () => {
+    const vote = meta.finalVote!;
+    const lineFor = (finalVote: Partial<NonNullable<typeof vote>>) =>
+      finalVoteText(
+        { ...meta, finalVote: { ...vote, ...finalVote } },
+        assembly,
+      );
+    const rejected = { result: "rejected" as const };
+
+    expect(
+      lineFor({
+        ...rejected,
+        inFavor: 19,
+        against: 3,
+        abstentions: 5,
+        rejectionBase: { threshold: 20, denominator: 30, of: "present" },
+      }),
+    ).toBe(
+      "Rechazado en la 80.ª AGO el 22 de noviembre de 2026 (votos a favor: 19, en contra: 3, abstenciones: 5); requería mayoría de dos tercios: 20 votos a favor sobre 30 miembros presentes.",
+    );
+    expect(
+      lineFor({
+        ...rejected,
+        inFavor: 17,
+        against: 5,
+        abstentions: 5,
+        rejectionBase: { threshold: 18, denominator: 27, of: "valid_votes" },
+      }),
+    ).toBe(
+      "Rechazado en la 80.ª AGO el 22 de noviembre de 2026 (votos a favor: 17, en contra: 5, abstenciones: 5); requería mayoría de dos tercios: 18 votos a favor sobre 27 votos válidos.",
+    );
+    // A secret vote adds its null ballots.
+    const secret = {
+      ...rejected,
+      method: "secret" as const,
+      majority: "absolute" as const,
+      inFavor: 15,
+      against: 10,
+      abstentions: 0,
+      blank: 2,
+      invalid: 1,
+      rejectionBase: { threshold: 16, denominator: 30, of: "present" as const },
+    };
+    expect(lineFor(secret)).toBe(
+      "Rechazado en la 80.ª AGO el 22 de noviembre de 2026 (votos a favor: 15, en contra: 10, en blanco: 2, nulos: 1); requería mayoría absoluta: 16 votos a favor sobre 30 miembros presentes.",
+    );
+    // A simple majority has no fixed figure: only the majority.
+    expect(
+      lineFor({
+        ...rejected,
+        majority: "simple",
+        inFavor: 10,
+        against: 12,
+        abstentions: 3,
+      }),
+    ).toBe(
+      "Rechazado en la 80.ª AGO el 22 de noviembre de 2026 (votos a favor: 10, en contra: 12, abstenciones: 3); requería mayoría simple.",
+    );
+    // The approval line names no null ballots.
+    expect(
+      lineFor({
+        method: "secret",
+        inFavor: 20,
+        against: 5,
+        abstentions: 0,
+        blank: 0,
+        invalid: 3,
+      }),
+    ).toBe(
+      "Aprobado en la 80.ª AGO el 22 de noviembre de 2026 por mayoría de dos tercios (votos a favor: 20, en contra: 5, en blanco: 0).",
+    );
+    // Official text: in Spanish in a PDF of any language.
+    const english = JSON.stringify(
+      buildDocumentPdf(
+        {
+          assembly,
+          document: { ...meta, finalVote: { ...vote, ...secret } },
+          body: {
+            variant: "clean",
+            source: "consolidated",
+            blocks: [p("body", "Texto de la resolución.")],
+          },
+          generatedAt: new Date(),
+        },
+        "en",
+      ).content as Content,
+    );
+    expect(english).toContain(
+      "requería mayoría absoluta: 16 votos a favor sobre 30 miembros presentes.",
+    );
+    expect(english).toContain("nulos: 1");
   });
 });
 

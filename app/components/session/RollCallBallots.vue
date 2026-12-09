@@ -7,12 +7,16 @@ import type {
 
 /**
  * A registered vote called delegation by delegation (user's decision of
- * 2026-11-21): one row per voter at the latest headcount, in its order (a
- * delegated one says who votes for it), with what it votes. The counts
- * come from these rows. `choices` are what a delegation may vote: in
- * favour, against, abstention and «No vota», or, in a vote between
- * alternatives, each option, abstention and «No vota». A row left unmarked
- * does not vote. «Todas: …» marks every row at once, to correct after.
+ * 2026-11-21): one row per voter at the headcount the roll is called from
+ * (the latest one until the first mark pins it), in its order (a delegated
+ * one says who votes for it), with what it votes. The counts come from
+ * these rows. `choices` are what a delegation may vote: in favour, against,
+ * abstention and «No vota», or, in a vote between alternatives, each
+ * option, abstention and «No vota». A row left unmarked does not vote.
+ * «Todas: …» marks every row at once, to correct after. When a newer count
+ * is taken after the first mark (`stale`), one line says so and offers
+ * «Pasar lista con el nuevo» (`recall`): the rows stay those of the pinned
+ * count until the Mesa takes it.
  *
  * Fifty delegations are called in a hurry (M-119, E-129): each row is a
  * radio group named by its acronym (SessionChoiceRadios: buttons apart, 36
@@ -22,7 +26,13 @@ import type {
 const props = defineProps<{
   voters: RollCallVoter[];
   choices: { choice: RollCallChoice; option?: number; label: string }[];
+  /**
+   * A newer headcount was taken after the first mark: one line says so and
+   * offers to call it.
+   */
+  stale?: boolean;
 }>();
+const emit = defineEmits<{ recall: [] }>();
 
 const ballots = defineModel<VoteBallotInput[]>({ required: true });
 
@@ -100,6 +110,27 @@ const unmarked = computed(
 
 <template>
   <div class="space-y-2">
+    <p
+      v-if="stale"
+      class="text-default flex flex-wrap items-center gap-1.5 text-sm"
+      role="status"
+    >
+      <UIcon
+        name="i-lucide-users-round"
+        class="text-warning size-4 shrink-0"
+        aria-hidden="true"
+      />
+      <span>{{ t("session.rollCall.newHeadcount") }}</span>
+      <UButton
+        size="sm"
+        color="neutral"
+        variant="outline"
+        class="max-sm:min-h-9"
+        icon="i-lucide-refresh-ccw"
+        :label="t('session.rollCall.recall')"
+        @click="emit('recall')"
+      />
+    </p>
     <div
       role="group"
       :aria-labelledby="allId"

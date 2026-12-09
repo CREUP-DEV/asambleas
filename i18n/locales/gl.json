@@ -112,12 +112,12 @@
       "driveCopyPending": "A copia en Drive aínda ten que retirar os documentos desta asemblea, e xa se lle pediu. Téntao de novo nuns minutos ou escolle «Deixar de copiar» en «Copia en Drive».",
       "controlSheetObservationsTooLong": "As observacións da folla xa son demasiado longas para engadir este texto. Acúrtao ou resume antes as observacións.",
       "autoItem": "Ese subpunto pertence a outro documento. Escolle outro.",
-      "fileKind": "Este tipo de documento admite emendas e preséntase como texto na plataforma. Só a Secretaría pode subilo en PDF.",
+      "fileKind": "Este tipo de documento admite emendas, así que se presenta como texto na plataforma. Só a Secretaría pode subilo en PDF.",
       "formCorrectionStale": "Outra corrección cambiou o texto desde esta proposta. Aplica o cambio a man sobre o texto actual.",
       "formCorrectionPendingConciliation": "Primeiro hai que conciliar as emendas pendentes do texto aprobado.",
       "formCorrectionNoChange": "Non cambiaches nada no texto.",
       "passageChanged": "Esa pasaxe cambiou ou xa non está pendente de conciliar. Cargarase a versión actual.",
-      "wordingOutside": "A redacción só pode cambiar o texto desa pasaxe.",
+      "wordingOutside": "A redacción cambia texto fóra da pasaxe e non se gardou. Cambia só o texto da pasaxe; se segue fallando, recarga a páxina.",
       "presenterKind": "Unha sectorial non pode presentar unha moción interna: quítaa de quen a presenta.",
       "presentersMainOnly": "Só o proponente principal ou a Secretaría poden cambiar quen é o proponente principal.",
       "rollCallMismatch": "Algún voto nominal non coincide co último reconto de presentes ou con esta votación: unha delegación que xa non está, que vota dúas veces ou unha opción que non existe. Revisa os votos e volve rexistrala.",
@@ -1505,6 +1505,16 @@
       "errors": {
         "save": "Non se puido conciliar a pasaxe"
       }
+    },
+    "unapplied": {
+      "title": "Falta incorporar ao texto 1 emenda aprobada | Falta incorporar ao texto {count} emendas aprobadas",
+      "description": "O texto aprobouse sen poder aplicalas tal como se presentaron. Incorpóranse cunha corrección de forma; ata entón o texto non é definitivo.",
+      "correct": "Incorporalas ao texto",
+      "propose": "Propoñer como incorporalas"
+    },
+    "finalVoteBadge": {
+      "approved": "Aprobado",
+      "rejected": "Rexeitado"
     }
   },
   "amendment": {
@@ -1731,6 +1741,7 @@
       "back": "Volver á lista",
       "navLabel": "Pasar a outra emenda",
       "position": "{n} de {total}",
+      "stepAnnouncement": "{label}, {n} de {total}",
       "whatChanges": "Que cambia",
       "why": "Por que",
       "showInText": "Ver no documento",
@@ -2782,6 +2793,10 @@
         "presenter_changed": {
           "title": "Cambio substancial",
           "description": "Cando outra persoa reclasifica a súa emenda, corrixe quen a presenta ou cambia o prazo interno do seu documento."
+        },
+        "presenter_deadline_reminder": {
+          "title": "Recordatorio de prazo",
+          "description": "Se o seu documento encargado segue sen enviarse á Secretaría: dous días antes do seu prazo interno e o mesmo día, co envío das 08:00. Unha vez por prazo."
         }
       },
       "audience": {
@@ -2791,7 +2806,8 @@
         "presenter_validated": "Quen o presenta",
         "presenter_transactional": "Quen presenta o documento",
         "presenter_decided": "Quen o presenta",
-        "presenter_changed": "Quen o presenta"
+        "presenter_changed": "Quen o presenta",
+        "presenter_deadline_reminder": "Quen presenta o documento"
       },
       "frequencies": {
         "immediate": "Ao momento",
@@ -2863,15 +2879,19 @@
       "voteCounts": "votos a favor: {inFavor}, en contra: {against}, abstencións: {abstentions}",
       "alternativeOption": "Opción {option}: {count}",
       "voteCountsSecret": "votos a favor: {inFavor}, en contra: {against}, en branco: {blank}",
+      "voteCountsSecretInvalid": "votos a favor: {inFavor}, en contra: {against}, en branco: {blank}, nulos: {invalid}",
       "finalVote": {
         "approved": "Aprobado na {assembly} o {date} por {majority} ({counts}).",
         "rejected": "Rexeitado na {assembly} o {date} ({counts}); requiría {majority}.",
+        "rejectedOfPresent": "Rexeitado na {assembly} o {date} ({counts}); requiría {majority}: {threshold} votos a favor sobre {denominator} membros presentes.",
+        "rejectedOfValid": "Rexeitado na {assembly} o {date} ({counts}); requiría {majority}: {threshold} votos a favor sobre {denominator} votos válidos.",
         "assent": "Aprobado na {assembly} o {date} por asentimento.",
         "unanimous": "Aprobado na {assembly} o {date} por unanimidade."
       },
       "pendingConciliation": {
         "heading": "Aprobado pendente de conciliar as emendas {passages}.",
-        "passage": "Pendente de conciliar {codes}"
+        "passage": "Pendente de conciliar {codes}",
+        "unapplied": "Aprobado pendente de incorporar ao texto {codes}."
       },
       "majorities": {
         "simple": "maioría simple",
@@ -3694,7 +3714,6 @@
     "document": {
       "windowCloses": "Emendas: pechan",
       "windowOpens": "Emendas: abren",
-      "consolidated": "Texto final",
       "amendments": "Sen emendas | {count} emenda | {count} emendas"
     },
     "documentKinds": {
@@ -4124,6 +4143,7 @@
       "reasonHelp": "Que se corrixe e por que. Veo todo o mundo xunto á corrección.",
       "reasonRequired": "Escribe o motivo da corrección.",
       "noChange": "Aínda non cambiaches nada do texto.",
+      "unapplied": "Incorpora tamén {codes}, aprobadas sen poder aplicarse: a corrección que se aplique deixa o texto definitivo.",
       "apply": "Gardar a corrección",
       "send": "Enviar á Secretaría",
       "applyShort": "Gardar…",
@@ -4324,13 +4344,14 @@
       "title": "Orde do día",
       "empty": "A orde do día está baleira",
       "error": "Non se puido cargar a orde do día",
-      "progress": "{done} de {total} documentos con texto final",
+      "progress": "{done} de {total} documentos votados",
       "progressLabel": "Progreso da orde do día",
       "debateItem": "Poñer en debate o punto {title}",
       "debateDocument": "Poñer en debate",
       "debateDocumentNamed": "Poñer en debate {title}",
       "amendments": "Sen emendas | 1 emenda | {count} emendas",
-      "final": "Texto final aprobado",
+      "final": "Aprobado",
+      "rejected": "Rexeitado",
       "inDebate": "En debate",
       "debateItemShort": "Poñer en debate o punto"
     },
@@ -4777,13 +4798,14 @@
       "open": "Votación final do texto",
       "undecided": "Queda 1 emenda por decidir | Quedan {count} emendas por decidir",
       "conflictsTitle": "As emendas aprobadas non se poden aplicar xuntas",
-      "conflictsHint": "Reabre ou volve decidir algunha delas antes da votación final.",
+      "conflictsHint": "Pódese votar igualmente: se se aproba, o texto queda pendente de conciliar sen elas, e a Mesa ou a Secretaría incorpóranas despois cunha corrección de forma.",
       "leavePending": "Votar deixando a pasaxe pendente de conciliar | Votar deixando as {count} pasaxes pendentes de conciliar",
       "leavePendingHint": "Se se aproba, o texto leva a proposta automática e queda «Aprobado · pendente de conciliar» ata que a Mesa ou a Secretaría fixen a redacción.",
       "submit": "Rexistrar votación final",
       "confirmTitle": "Comproba o resultado antes de rexistralo",
       "confirmDescription": "A votación final pecha as emendas do documento. Se hai un erro, a Mesa terá que anulala.",
       "pendingNote": "Queda 1 pasaxe pendente de conciliar. | Quedan {count} pasaxes pendentes de conciliar.",
+      "unappliedNote": "1 emenda aprobada queda pendente de incorporar ao texto. | {count} emendas aprobadas quedan pendentes de incorporar ao texto.",
       "confirm": "Confirmar e rexistrar",
       "annul": "Anular votación final",
       "annulTitle": "Anular a votación final",
@@ -5224,6 +5246,8 @@
       "nameVotedBy": "{code} (vota {by})",
       "unmarked": "Sen marcar ningunha | Sen marcar: 1 (non vota) | Sen marcar: {count} (non votan)",
       "show": "Ver o sentido do voto",
+      "newHeadcount": "O reconto de presentes cambiou durante a lista.",
+      "recall": "Pasar lista co novo",
       "errors": {
         "headcountChanged": "O reconto de presentes cambiou: volve pasar lista co novo"
       }
@@ -7956,6 +7980,14 @@
         "reclassifiedLeadFromTo": "A Secretaría cambiou o tipo da túa emenda {code} ao documento «{title}»: de «{from}» a «{to}».",
         "authorsHeading": "Cambiou quen presenta a túa emenda",
         "authorsLead": "A Secretaría corrixiu quen presenta a emenda {code} ao documento «{title}»."
+      },
+      "presenterDeadlineReminder": {
+        "soonHeading": "Achégase o prazo do teu documento",
+        "soonLead": "O prazo interno do teu documento «{title}» remata o {date} e aínda non se enviou á Secretaría.",
+        "dueHeading": "Hoxe remata o prazo do teu documento",
+        "dueLead": "O prazo interno do teu documento «{title}» remata hoxe, {date}, e aínda non se enviou á Secretaría.",
+        "passedHeading": "Rematou o prazo do teu documento",
+        "passedLead": "O prazo interno do teu documento «{title}» rematou o {date} e aínda non se enviou á Secretaría."
       }
     },
     "reasons": {

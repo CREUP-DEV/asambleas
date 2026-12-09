@@ -38,6 +38,8 @@ import {
  * (Otro, Invitado) with nothing to
  * do reads one sentence saying the account can only read, with the account
  * in use and «Cambiar de cuenta», instead of an empty "Tareas pendientes".
+ * The work list never holds the page: it loads after the page shows, with a
+ * skeleton in its place.
  */
 
 const { t, locale } = useI18n();
@@ -47,16 +49,21 @@ const { me, member, impersonation } = useMe();
 
 useHead({ title: () => t("home.title") });
 
+// The work list is not awaited (lazy): «Tareas pendientes» shows its
+// skeleton (workLoading) while GET /api/me/work, the heaviest read of the
+// page, comes, so the page never waits for it; it leaves before the
+// assemblies' request. Each request fails on its own: a missing work list
+// never hides the assemblies, or the reverse.
+const workFetch = useFetch<MeWorkDto>("/api/me/work", {
+  key: "me-work",
+  lazy: true,
+});
 // The list is sorted by start date, newest first, so every assembly still
-// to come (and any in session) is on the first page. Each request fails on
-// its own: a missing work list never hides the assemblies, or the reverse.
-const [assembliesFetch, workFetch] = await Promise.all([
-  useFetch<AssemblyListDto>("/api/assemblies", {
-    key: "home-assemblies",
-    query: { page: 1 },
-  }),
-  useFetch<MeWorkDto>("/api/me/work", { key: "me-work" }),
-]);
+// to come (and any in session) is on the first page.
+const assembliesFetch = await useFetch<AssemblyListDto>("/api/assemblies", {
+  key: "home-assemblies",
+  query: { page: 1 },
+});
 const { data, status, error, refresh } = assembliesFetch;
 const {
   data: work,
@@ -264,7 +271,7 @@ const today = computed(() => formatDate(now.value, { locale: locale.value }));
                 {{ t("home.live.follow") }}
               </UButton>
               <UButton
-                :to="localePath(projectionPath(assembly.slug))"
+                :to="projectionPath(assembly.slug)"
                 target="_blank"
                 icon="i-lucide-presentation"
                 color="neutral"

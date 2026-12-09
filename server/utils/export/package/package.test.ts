@@ -286,10 +286,12 @@ describe("planPackage", () => {
       against: 2,
       abstentions: 1,
       blank: 0,
+      invalid: 0,
       majority: "simple" as const,
       result: "approved" as const,
       method: "show_of_hands" as const,
       unanimous: false,
+      rejectionBase: null,
       recordedAt: new Date("2026-11-21T12:00:00Z"),
     };
     const voted = source({

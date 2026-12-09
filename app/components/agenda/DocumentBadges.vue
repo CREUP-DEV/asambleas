@@ -6,7 +6,8 @@ import { unreadAmendmentsPath } from "~/composables/document/documentLinks";
 /**
  * What the agenda says of a document at a glance: its status (once published,
  * only to its presenters: useDocumentStatusShown), whether
- * the account has read it (ReadMark), how many amendments it has, in words
+ * the account has read it (ReadMark), the result of its final vote
+ * (DocumentFinalVoteBadge, DOC-4), how many amendments it has, in words
  * ("4 enmiendas"), how many of them are left to read (a link to the
  * document's page with only those listed, given `to`), and, for the
  * presenter's own draft (`editTo`), the next step as a button. Used by the compact document
@@ -68,6 +69,7 @@ const showAmendments = computed(
       :state="mark?.state"
       :own="mark?.own"
     />
+    <DocumentFinalVoteBadge :document="document" />
     <UBadge
       v-if="showAmendments"
       color="neutral"

@@ -178,6 +178,8 @@ vi.mock("../domain/documents", async () => {
   >("../domain/visibility");
   // The same rule as documents.ts, over the rows above.
   return {
+    // The base a rejected final vote names (toExportVote).
+    assemblySettings: () => ({ denominator: "valid_votes" }),
     loadAmendmentVisibility: async (actor: Actor) => {
       seen.push(actor);
       const visible = new Set(

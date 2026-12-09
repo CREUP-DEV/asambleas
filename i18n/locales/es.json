@@ -112,12 +112,12 @@
       "driveCopyPending": "La copia en Drive aún tiene que retirar los documentos de esta asamblea, y ya se le ha pedido. Inténtalo de nuevo en unos minutos o elige «Dejar de copiar» en «Copia en Drive».",
       "controlSheetObservationsTooLong": "Las observaciones de la hoja ya son demasiado largas para añadir este texto. Acórtalo o resume antes las observaciones.",
       "autoItem": "Ese subpunto pertenece a otro documento. Elige otro.",
-      "fileKind": "Este tipo de documento admite enmiendas y se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.",
+      "fileKind": "Este tipo de documento admite enmiendas, así que se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.",
       "formCorrectionStale": "Otra corrección ha cambiado el texto desde esta propuesta. Aplica el cambio a mano sobre el texto actual.",
       "formCorrectionPendingConciliation": "Primero hay que conciliar las enmiendas pendientes del texto aprobado.",
       "formCorrectionNoChange": "No has cambiado nada en el texto.",
       "passageChanged": "Ese pasaje ha cambiado o ya no está pendiente de conciliar. Se cargará la versión actual.",
-      "wordingOutside": "La redacción solo puede cambiar el texto de ese pasaje.",
+      "wordingOutside": "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página.",
       "presenterKind": "Una sectorial no puede presentar una moción interna: quítala de quienes la presentan.",
       "presentersMainOnly": "Solo el proponente principal o Secretaría pueden cambiar quién es el proponente principal.",
       "rollCallMismatch": "Algún voto nominal no coincide con el último recuento de presentes o con esta votación: una delegación que ya no está, que vota dos veces o una opción que no existe. Revisa los votos y vuelve a registrarla.",
@@ -1505,6 +1505,16 @@
       "errors": {
         "save": "No se pudo conciliar el pasaje"
       }
+    },
+    "unapplied": {
+      "title": "Falta incorporar al texto 1 enmienda aprobada | Falta incorporar al texto {count} enmiendas aprobadas",
+      "description": "Se aprobó el texto sin poder aplicarlas tal como se presentaron. Se incorporan con una corrección de forma; hasta entonces el texto no es definitivo.",
+      "correct": "Incorporarlas al texto",
+      "propose": "Proponer cómo incorporarlas"
+    },
+    "finalVoteBadge": {
+      "approved": "Aprobado",
+      "rejected": "Rechazado"
     }
   },
   "amendment": {
@@ -1731,6 +1741,7 @@
       "back": "Volver a la lista",
       "navLabel": "Pasar a otra enmienda",
       "position": "{n} de {total}",
+      "stepAnnouncement": "{label}, {n} de {total}",
       "whatChanges": "Qué cambia",
       "why": "Por qué",
       "showInText": "Ver en el documento",
@@ -2782,6 +2793,10 @@
         "presenter_changed": {
           "title": "Cambio sustancial",
           "description": "Cuando otra persona reclasifica su enmienda, corrige quién la presenta o cambia el plazo interno de su documento."
+        },
+        "presenter_deadline_reminder": {
+          "title": "Recordatorio de plazo",
+          "description": "Si su documento encargado sigue sin enviarse a la Secretaría: dos días antes de su plazo interno y el mismo día, con el envío de las 08:00. Una vez por plazo."
         }
       },
       "audience": {
@@ -2791,7 +2806,8 @@
         "presenter_validated": "Quien lo presenta",
         "presenter_transactional": "Quien presenta el documento",
         "presenter_decided": "Quien lo presenta",
-        "presenter_changed": "Quien lo presenta"
+        "presenter_changed": "Quien lo presenta",
+        "presenter_deadline_reminder": "Quien presenta el documento"
       },
       "frequencies": {
         "immediate": "Al momento",
@@ -2863,15 +2879,19 @@
       "voteCounts": "votos a favor: {inFavor}, en contra: {against}, abstenciones: {abstentions}",
       "alternativeOption": "Opción {option}: {count}",
       "voteCountsSecret": "votos a favor: {inFavor}, en contra: {against}, en blanco: {blank}",
+      "voteCountsSecretInvalid": "votos a favor: {inFavor}, en contra: {against}, en blanco: {blank}, nulos: {invalid}",
       "finalVote": {
         "approved": "Aprobado en la {assembly} el {date} por {majority} ({counts}).",
         "rejected": "Rechazado en la {assembly} el {date} ({counts}); requería {majority}.",
+        "rejectedOfPresent": "Rechazado en la {assembly} el {date} ({counts}); requería {majority}: {threshold} votos a favor sobre {denominator} miembros presentes.",
+        "rejectedOfValid": "Rechazado en la {assembly} el {date} ({counts}); requería {majority}: {threshold} votos a favor sobre {denominator} votos válidos.",
         "assent": "Aprobado en la {assembly} el {date} por asentimiento.",
         "unanimous": "Aprobado en la {assembly} el {date} por unanimidad."
       },
       "pendingConciliation": {
         "heading": "Aprobado pendiente de conciliar las enmiendas {passages}.",
-        "passage": "Pendiente de conciliar {codes}"
+        "passage": "Pendiente de conciliar {codes}",
+        "unapplied": "Aprobado pendiente de incorporar al texto {codes}."
       },
       "majorities": {
         "simple": "mayoría simple",
@@ -3694,7 +3714,6 @@
     "document": {
       "windowCloses": "Enmiendas: cierran",
       "windowOpens": "Enmiendas: abren",
-      "consolidated": "Texto final",
       "amendments": "Sin enmiendas | {count} enmienda | {count} enmiendas"
     },
     "documentKinds": {
@@ -4124,6 +4143,7 @@
       "reasonHelp": "Qué se corrige y por qué. Lo ve todo el mundo junto a la corrección.",
       "reasonRequired": "Escribe el motivo de la corrección.",
       "noChange": "Todavía no has cambiado nada del texto.",
+      "unapplied": "Incorpora también {codes}, aprobadas sin poder aplicarse: la corrección que se aplique deja el texto definitivo.",
       "apply": "Guardar la corrección",
       "send": "Enviar a la Secretaría",
       "applyShort": "Guardar…",
@@ -4324,13 +4344,14 @@
       "title": "Orden del día",
       "empty": "El orden del día está vacío",
       "error": "No se ha podido cargar el orden del día",
-      "progress": "{done} de {total} documentos con texto final",
+      "progress": "{done} de {total} documentos votados",
       "progressLabel": "Progreso del orden del día",
       "debateItem": "Poner en debate el punto {title}",
       "debateDocument": "Poner en debate",
       "debateDocumentNamed": "Poner en debate {title}",
       "amendments": "Sin enmiendas | 1 enmienda | {count} enmiendas",
-      "final": "Texto final aprobado",
+      "final": "Aprobado",
+      "rejected": "Rechazado",
       "inDebate": "En debate",
       "debateItemShort": "Poner en debate el punto"
     },
@@ -4777,13 +4798,14 @@
       "open": "Votación final del texto",
       "undecided": "Queda 1 enmienda por decidir | Quedan {count} enmiendas por decidir",
       "conflictsTitle": "Las enmiendas aprobadas no se pueden aplicar juntas",
-      "conflictsHint": "Reabre o vuelve a decidir alguna de ellas antes de la votación final.",
+      "conflictsHint": "Se puede votar igualmente: si se aprueba, el texto queda pendiente de conciliar sin ellas, y la Mesa o la Secretaría las incorporan después con una corrección de forma.",
       "leavePending": "Votar dejando el pasaje pendiente de conciliar | Votar dejando los {count} pasajes pendientes de conciliar",
       "leavePendingHint": "Si se aprueba, el texto lleva la propuesta automática y queda «Aprobado · pendiente de conciliar» hasta que la Mesa o la Secretaría fijen la redacción.",
       "submit": "Registrar votación final",
       "confirmTitle": "Comprueba el resultado antes de registrarlo",
       "confirmDescription": "La votación final cierra las enmiendas del documento. Si hay un error, la Mesa tendrá que anularla.",
       "pendingNote": "Queda 1 pasaje pendiente de conciliar. | Quedan {count} pasajes pendientes de conciliar.",
+      "unappliedNote": "1 enmienda aprobada queda pendiente de incorporar al texto. | {count} enmiendas aprobadas quedan pendientes de incorporar al texto.",
       "confirm": "Confirmar y registrar",
       "annul": "Anular votación final",
       "annulTitle": "Anular la votación final",
@@ -5224,6 +5246,8 @@
       "nameVotedBy": "{code} (vota {by})",
       "unmarked": "Sin marcar ninguna | Sin marcar: 1 (no vota) | Sin marcar: {count} (no votan)",
       "show": "Ver el sentido del voto",
+      "newHeadcount": "El recuento de presentes ha cambiado durante la lista.",
+      "recall": "Pasar lista con el nuevo",
       "errors": {
         "headcountChanged": "El recuento de presentes ha cambiado: vuelve a pasar lista con el nuevo"
       }
@@ -7956,6 +7980,14 @@
         "reclassifiedLeadFromTo": "La Secretaría ha cambiado el tipo de tu enmienda {code} al documento «{title}»: de «{from}» a «{to}».",
         "authorsHeading": "Ha cambiado quién presenta tu enmienda",
         "authorsLead": "La Secretaría ha corregido quién presenta la enmienda {code} al documento «{title}»."
+      },
+      "presenterDeadlineReminder": {
+        "soonHeading": "Se acerca el plazo de tu documento",
+        "soonLead": "El plazo interno de tu documento «{title}» acaba el {date} y todavía no se ha enviado a la Secretaría.",
+        "dueHeading": "Hoy acaba el plazo de tu documento",
+        "dueLead": "El plazo interno de tu documento «{title}» acaba hoy, {date}, y todavía no se ha enviado a la Secretaría.",
+        "passedHeading": "Ha acabado el plazo de tu documento",
+        "passedLead": "El plazo interno de tu documento «{title}» acabó el {date} y todavía no se ha enviado a la Secretaría."
       }
     },
     "reasons": {

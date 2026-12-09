@@ -10,6 +10,7 @@ import {
   isSignedDocument,
   loadSignedRecordFile,
 } from "../domain/agreementsSignedFile";
+import { assemblySettings } from "../domain/documents";
 import {
   loadPendingConciliation,
   loadVotes,
@@ -159,7 +160,7 @@ export async function pageSource(
       kind: document.kind,
       format: document.format,
       proponent: null,
-      finalVote: vote ? toExportVote(vote) : null,
+      finalVote: vote ? toExportVote(vote, assemblySettings(assembly)) : null,
       pendingConciliation: document.consolidatedVersionId
         ? (pending.get(document.consolidatedVersionId) ?? [])
         : [],

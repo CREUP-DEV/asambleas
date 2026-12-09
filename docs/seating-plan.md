@@ -33,7 +33,6 @@ they win.
 - **Facts that are now out of date.**
   - SVG drawing does exist in `app/` now: the seating plan itself.
   - The control sheet is deployed.
-  - `sortablejs` is still a dependency.
 - **Known limits.** Limits 1, 2, 3 and 5 still hold.
 
 ## Original plan (2026-11-14)
@@ -121,7 +120,7 @@ Answers to the first questions (2026-11-14):
 - **This platform** has no person, attendee, seat or Intranet event concept;
   members carry no image; the CSP `img-src` is `'self'`, `data:`, `blob:`
   and Google. `@vueuse/core` 14.4 is installed; no drag, zoom or canvas
-  library is; `sortablejs` is unused and slated for removal. No SVG drawing exists in `app/`.
+  library is; `sortablejs` was removed (unused). No SVG drawing exists in `app/`.
 - **The control sheet** (committed in `f8abfc4`, not deployed yet) takes
   migration 0033 and touches `-sections.ts`, `permissions.ts`, `actor.ts` and
   `visibility.ts`. It is deployed before this view (user, 2026-11-15); this

@@ -61,7 +61,9 @@ import {
 import { itemTakesOwnVote, latestItemVote } from "~~/shared/utils/controlSheet";
 import {
   ELECTION_CANDIDATE_MAX_LENGTH,
+  ELECTION_ENTRY_TITLE_PREFIX,
   ELECTION_MAX_CANDIDATES,
+  isElectionDocumentKind,
 } from "~~/shared/utils/election";
 import {
   sameBlockContent,
@@ -95,12 +97,10 @@ export function sessionErrorData(
 /**
  * Whether a vote was refused because it ended in a tie the request did not
  * settle (409 VOTE_TIE_REASON, nothing stored): every vote form reads it
- * here, never the flag by hand (ERR-4). `tie: true` is how the previous
- * release says it: drop it in the release after.
+ * here, never the flag by hand (ERR-4).
  */
 export function isVoteTie(error: unknown): boolean {
-  const { reason, data } = errorPayload(error);
-  return reason === VOTE_TIE_REASON || data.tie === true;
+  return errorPayload(error).reason === VOTE_TIE_REASON;
 }
 
 /** String ids found under `key` of an error's data, e.g. `undecided`. */
@@ -809,7 +809,17 @@ export function sortSessionAmendments(
 // Queue ----------------------------------------------------------------------
 
 export type SessionQueueEntry =
-  | { type: "amendment"; amendment: AmendmentDto }
+  | {
+      type: "amendment";
+      amendment: AmendmentDto;
+      /**
+       * A global replacement that shares a passage with another amendment
+       * of the queue, or an amendment that shares one with a global
+       * replacement: not grouped together (MOT-5), and never ticked for a
+       * bloc, as a group's rows are not (a bloc vote checks no collision).
+       */
+      sharesPassage?: true;
+    }
   | {
       type: "cluster";
       id: string;
@@ -854,7 +864,7 @@ function clusterable(amendment: AmendmentDto): boolean {
  * text's, grouped by the main presenter's answer once the answers are
  * public), and amendments that act on the same passage (findOverlaps) are
  * grouped where the first of them appears, even when their answers differ:
- * they are debated together.
+ * they are debated together. A global replacement is never grouped (MOT-5).
  */
 export function buildSessionQueue(
   list: AmendmentDto[],
@@ -876,11 +886,33 @@ export function buildSessionQueue(
     (amendment) => !isSessionPendingAdmission(amendment),
   );
 
+  const overlapping = rest.filter(clusterable);
+  const input = (amendment: AmendmentDto) => ({
+    id: amendment.id,
+    ops: amendment.ops,
+  });
+  // A global replacement meets amendments all over the text: grouped, it
+  // would chain them into one group and send the debate back and forth
+  // across the document (MOT-5). It keeps its own row.
   const report = findOverlaps(
-    rest
-      .filter(clusterable)
-      .map((amendment) => ({ id: amendment.id, ops: amendment.ops })),
+    overlapping.filter((amendment) => !amendment.globalReplace).map(input),
   );
+  const globalIds = new Set(
+    overlapping
+      .filter((amendment) => amendment.globalReplace)
+      .map((amendment) => amendment.id),
+  );
+  const sharing = new Set<string>();
+  if (globalIds.size > 0) {
+    for (const pair of findOverlaps(overlapping.map(input)).pairs) {
+      // Both sides: the partner of a global replacement would otherwise
+      // be offered for a bloc vote, which never checks collisions.
+      if (globalIds.has(pair.a) || globalIds.has(pair.b)) {
+        sharing.add(pair.a);
+        sharing.add(pair.b);
+      }
+    }
+  }
   const clusterOf = new Map<string, number>();
   report.clusters.forEach((cluster, index) => {
     cluster.forEach((id) => clusterOf.set(id, index));
@@ -891,7 +923,11 @@ export function buildSessionQueue(
   for (const amendment of rest) {
     const index = clusterOf.get(amendment.id);
     if (index === undefined) {
-      entries.push({ type: "amendment", amendment });
+      entries.push(
+        sharing.has(amendment.id)
+          ? { type: "amendment", amendment, sharesPassage: true }
+          : { type: "amendment", amendment },
+      );
       continue;
     }
     if (emitted.has(index)) continue;
@@ -1563,6 +1599,22 @@ export function sessionQueueOrder(
   return ids;
 }
 
+/**
+ * The queue row the focus goes to after a decision taken there (ACC-4): the
+ * amendment's own, or the next one still shown when «Ocultar decididas» hid
+ * it; null when none follows.
+ */
+export function sessionRowAfterDecision(
+  order: readonly string[],
+  shown: readonly string[],
+  id: string,
+): string | null {
+  if (shown.includes(id)) return id;
+  const at = order.indexOf(id);
+  if (at === -1) return null;
+  return order.slice(at + 1).find((other) => shown.includes(other)) ?? null;
+}
+
 // Lapse suggestions ----------------------------------------------------------
 
 export interface SessionLapseOffer {
@@ -2173,6 +2225,61 @@ export function sessionRollCallKept<T extends { memberId: string }>(
 }
 
 /**
+ * The headcount a roll call is called from (owner's decision of
+ * 2026-12-08): it is pinned at the first mark, so a newer count never
+ * changes the rows mid-list. The latest when nothing is pinned or the pin
+ * is the latest (a correction keeps the id, and for everyone but the Mesa
+ * only `latest` carries entries); otherwise the listed count (the Mesa gets
+ * every one whole), then the copy the form kept; the latest as a last
+ * resort.
+ */
+export function sessionRollCallHeadcount<
+  T extends { id: string; entries: readonly unknown[] },
+>(input: {
+  calledFrom: string | null | undefined;
+  latest: T | null | undefined;
+  headcounts?: readonly T[] | null;
+  kept?: T | null;
+}): T | null | undefined {
+  const { calledFrom, latest } = input;
+  if (!calledFrom || latest?.id === calledFrom) return latest;
+  const listed = input.headcounts?.find(
+    (count) => count.id === calledFrom && count.entries.length > 0,
+  );
+  if (listed) return listed;
+  if (input.kept?.id === calledFrom) return input.kept;
+  return latest;
+}
+
+/**
+ * A newer headcount was taken after the roll was pinned: the form offers
+ * to call it, and the server refuses the old one
+ * (roll_call_headcount_changed).
+ */
+export function sessionRollCallStale(
+  calledFrom: string | null | undefined,
+  latest: { id: string } | null | undefined,
+): boolean {
+  return Boolean(calledFrom && latest && latest.id !== calledFrom);
+}
+
+/**
+ * The amendments of a vote between alternatives decided meanwhile from
+ * elsewhere (another console, the control sheet): those still known and no
+ * longer `submitted`, in the dialog's order. One missing from the list is
+ * left out, as SessionVoteDialog leaves out a missing amendment (CON-12).
+ */
+export function sessionAlternativesDecided(
+  ids: readonly string[],
+  byId: ReadonlyMap<string, { status: string }>,
+): string[] {
+  return ids.filter((id) => {
+    const amendment = byId.get(id);
+    return amendment !== undefined && amendment.status !== "submitted";
+  });
+}
+
+/**
  * The members present of a vote between alternatives (M-118), never typed,
  * as in every vote form (user's decision of 2026-11-18): to change them the
  * Mesa corrects the headcount. `shown` is the figure on screen: a roll
@@ -2387,18 +2494,18 @@ export function sessionItemVotePlan(
   };
 }
 
-/** «Candidatura: X» as the Mesa titles a candidacy's sub-item: X. */
-const CANDIDACY_TITLE_PREFIX = /^\s*candidaturas?\s*[:.\-–—]\s*/i;
-
 /**
  * The candidates an item's election proposes (user's decision of
  * 2026-11-21): an election point is voted as a whole, among its
- * candidacies, never one sub-item at a time. Each sub-item holding a
- * published candidacy is one, named by its title without «Candidatura:»;
- * one the room does not read by its title (`unlisted`, `titleHidden`,
- * `publicTitleHidden`) comes empty, for the Mesa to name, since the names
- * go to the projection. With no such sub-item, the item's own published
- * candidacies, by their titles. The Mesa edits them all before recording.
+ * candidacies or venues (ENM-7), never one sub-item at a time. Each
+ * sub-item holding a published candidacy or venue is one, named by its
+ * title without «Candidatura:», «Candidatura a sede:» or «Sede:»
+ * (ELECTION_ENTRY_TITLE_PREFIX); one the room does not read by its title
+ * (`unlisted`, `titleHidden`, `publicTitleHidden`) comes empty, for the
+ * Mesa to name, since the names go to the projection. With no such
+ * sub-item, the item's own published candidacies or venues, by their
+ * titles. One voted by itself (`voted`, stored before) is never a
+ * candidate. The Mesa edits them all before recording.
  */
 export function sessionElectionCandidates(
   itemId: string,
@@ -2412,30 +2519,45 @@ export function sessionElectionCandidates(
       | "titleHidden"
       | "publicTitleHidden"
     >;
-    documents: readonly Pick<DocumentSummaryDto, "kind" | "status" | "title">[];
+    documents: readonly (Pick<
+      DocumentSummaryDto,
+      "kind" | "status" | "title"
+    > & {
+      voted?: boolean;
+    })[];
   }[],
 ): string[] {
-  const isCandidacy = (document: { kind: string; status: string }) =>
-    document.kind === "candidacy" && document.status === "published";
+  // Never one voted by itself (stored before candidacies and venues stopped
+  // being voted one by one): it keeps its own final vote.
+  const isEntry = (document: {
+    kind: string;
+    status: string;
+    voted?: boolean;
+  }) =>
+    isElectionDocumentKind(document.kind) &&
+    document.status === "published" &&
+    !document.voted;
   const fit = (name: string) =>
     name.trim().slice(0, ELECTION_CANDIDATE_MAX_LENGTH);
   const fromItems = rows
     .filter(
-      (row) => row.item.parentId === itemId && row.documents.some(isCandidacy),
+      (row) => row.item.parentId === itemId && row.documents.some(isEntry),
     )
     .map((row) =>
       row.item.unlisted ||
       row.item.titleHidden ||
       row.item.publicTitleHidden !== false
         ? ""
-        : fit(row.item.title.replace(CANDIDACY_TITLE_PREFIX, "")),
+        : fit(row.item.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "")),
     );
   const names =
     fromItems.length > 0
       ? fromItems
       : (rows.find((row) => row.item.id === itemId)?.documents ?? [])
-          .filter(isCandidacy)
-          .map((document) => fit(document.title));
+          .filter(isEntry)
+          .map((document) =>
+            fit(document.title.replace(ELECTION_ENTRY_TITLE_PREFIX, "")),
+          );
   return names.slice(0, ELECTION_MAX_CANDIDATES);
 }
 

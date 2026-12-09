@@ -42,6 +42,9 @@ import {
   sessionDocumentDebateRefusal,
   isVoteTie,
   sessionRollCallKept,
+  sessionRollCallHeadcount,
+  sessionRollCallStale,
+  sessionAlternativesDecided,
   sessionErrorData,
   sessionQueueOrder,
   sessionQueueCounts,
@@ -100,6 +103,7 @@ import {
   sessionItemVotes,
   sortSessionAmendments,
   openRoomAlternatives,
+  sessionRowAfterDecision,
 } from "./sessionModel";
 
 const b = (id: string, text: string): Block => ({
@@ -208,6 +212,63 @@ describe("session model", () => {
       ),
     ).toEqual(["a3", "a1+a2"]);
     expect(sessionQueueOrder(q)).toEqual(["a4", "a3", "a1", "a2"]);
+  });
+
+  it("keeps a global replacement out of the passage groups, off the bloc while it shares one (MOT-5)", () => {
+    const globalReplace = { find: "gato", replace: "felino" };
+    const g = am("g", {
+      ops: [rep("b1", 3, 7, "felino"), rep("b3", 4, 7, "de")],
+      globalReplace,
+      positionKey: 0.05,
+    });
+    const x1 = am("x1", {
+      ops: [rep("b1", 3, 12, "perro come")],
+      positionKey: 0.1,
+    });
+    const x3 = am("x3", {
+      ops: [rep("b3", 0, 7, "Final del")],
+      positionKey: 2.1,
+    });
+    const { entries } = buildSessionQueue([x3, g, x1]);
+    expect(entries.every((entry) => entry.type === "amendment")).toBe(true);
+    expect(
+      entries.map((entry) =>
+        entry.type === "amendment" ? entry.amendment.id : entry.id,
+      ),
+    ).toEqual(["g", "x1", "x3"]);
+    // Every row that meets g stays off the bloc, g included.
+    expect(entries[0]).toMatchObject({ sharesPassage: true });
+    expect(entries[1]).toMatchObject({ sharesPassage: true });
+    expect(entries[2]).toMatchObject({ sharesPassage: true });
+
+    // A global replacement that meets no other amendment.
+    const alone = am("alone", {
+      ops: [rep("b2", 3, 7, "choza")],
+      globalReplace: { find: "casa", replace: "choza" },
+      positionKey: 1,
+    });
+    const queue = buildSessionQueue([alone, x1]);
+    const entry = queue.entries.find(
+      (other) => other.type === "amendment" && other.amendment.id === "alone",
+    );
+    expect(entry).toBeDefined();
+    expect(entry).not.toHaveProperty("sharesPassage");
+    // An amendment that meets no global replacement is offered as before.
+    expect(
+      queue.entries.find(
+        (other) => other.type === "amendment" && other.amendment.id === "x1",
+      ),
+    ).not.toHaveProperty("sharesPassage");
+  });
+
+  it("finds the row the focus goes to after a decision in the queue (ACC-4)", () => {
+    const order = ["a", "b", "c"];
+    // Still shown: its own row.
+    expect(sessionRowAfterDecision(order, order, "b")).toBe("b");
+    // Hidden by «Ocultar decididas»: the next row shown.
+    expect(sessionRowAfterDecision(order, ["a", "c"], "b")).toBe("c");
+    expect(sessionRowAfterDecision(["a", "b"], ["a"], "b")).toBe(null);
+    expect(sessionRowAfterDecision(["a"], ["a"], "x")).toBe(null);
   });
 
   describe("order by the main presenter's answers", () => {
@@ -751,8 +812,10 @@ describe("session model", () => {
 
   it("reads error data", () => {
     expect(
-      sessionErrorData({ data: { statusCode: 409, data: { tie: true } } }),
-    ).toEqual({ tie: true });
+      sessionErrorData({
+        data: { statusCode: 409, data: { reason: "vote_tie" } },
+      }),
+    ).toEqual({ reason: "vote_tie" });
     expect(
       sessionErrorData({
         data: { statusCode: 409, data: { undecided: ["a1"] } },
@@ -761,16 +824,16 @@ describe("session model", () => {
     expect(sessionErrorData(new Error("x"))).toBe(null);
   });
 
-  it("reads a tie from its reason, and from the flag of the previous release", () => {
+  it("reads a tie from its reason", () => {
     const refusal = (data: Record<string, unknown>) => ({
       statusCode: 409,
       data: { statusCode: 409, data },
     });
-    expect(isVoteTie(refusal({ reason: "vote_tie", tie: true }))).toBe(true);
+    expect(isVoteTie(refusal({ reason: "vote_tie" }))).toBe(true);
     expect(isVoteTie(refusal({ reason: "vote_tie", undecided: "short" }))).toBe(
       true,
     );
-    expect(isVoteTie(refusal({ tie: true }))).toBe(true);
+    expect(isVoteTie(refusal({ tie: true }))).toBe(false);
     expect(isVoteTie(refusal({ reason: "stale_write" }))).toBe(false);
     expect(isVoteTie(refusal({}))).toBe(false);
     expect(isVoteTie(new Error("x"))).toBe(false);
@@ -792,6 +855,74 @@ describe("session model", () => {
     // Nothing to drop: the same array, so the form is not rewritten.
     const voters = ["m1", "m2", "m3", "m4"].map((memberId) => ({ memberId }));
     expect(sessionRollCallKept(ballots, voters)).toBe(ballots);
+  });
+
+  it("pins a roll call to the headcount of its first mark", () => {
+    const latest = { id: "c2", entries: ["x"] };
+    const older = { id: "c1", entries: ["y"] };
+    const stripped = { id: "c1", entries: [] as string[] };
+    const kept = { id: "c1", entries: ["z"] };
+    expect(sessionRollCallHeadcount({ calledFrom: null, latest })).toBe(latest);
+    // A correction of the pinned count keeps its id: it flows in.
+    expect(sessionRollCallHeadcount({ calledFrom: "c2", latest })).toBe(latest);
+    // The Mesa gets every count whole.
+    expect(
+      sessionRollCallHeadcount({
+        calledFrom: "c1",
+        latest,
+        headcounts: [latest, older],
+      }),
+    ).toBe(older);
+    // A reader whose list carries no entries: the copy the form kept.
+    expect(
+      sessionRollCallHeadcount({
+        calledFrom: "c1",
+        latest,
+        headcounts: [latest, stripped],
+        kept,
+      }),
+    ).toBe(kept);
+    // Neither the list nor a copy: the latest, as a last resort.
+    expect(sessionRollCallHeadcount({ calledFrom: "c1", latest })).toBe(latest);
+    expect(
+      sessionRollCallHeadcount({ calledFrom: null, latest: undefined }),
+    ).toBeUndefined();
+  });
+
+  it("says when a newer headcount came after the pin", () => {
+    expect(sessionRollCallStale(null, { id: "c2" })).toBe(false);
+    expect(sessionRollCallStale("c2", { id: "c2" })).toBe(false);
+    expect(sessionRollCallStale("c1", { id: "c2" })).toBe(true);
+    expect(sessionRollCallStale("c1", undefined)).toBe(false);
+    expect(sessionRollCallStale("c1", null)).toBe(false);
+  });
+
+  it("keeps the marks of delegations still voting when the roll is called again", () => {
+    const ballots = [
+      { memberId: "m1", choice: "in_favor" as const },
+      { memberId: "m2", choice: "against" as const },
+      { memberId: "m3", choice: "abstention" as const },
+    ];
+    // «Pasar lista con el nuevo»: m2 is not in the new count, m4 is new.
+    const kept = sessionRollCallKept(ballots, [
+      { memberId: "m1" },
+      { memberId: "m3" },
+      { memberId: "m4" },
+    ]);
+    expect(kept.map((ballot) => ballot.memberId)).toEqual(["m1", "m3"]);
+    expect(kept.some((ballot) => ballot.memberId === "m4")).toBe(false);
+  });
+
+  it("lists the alternatives' amendments decided elsewhere", () => {
+    const byId = new Map([
+      ["a", { status: "submitted" }],
+      ["b", { status: "approved" }],
+      ["c", { status: "rejected" }],
+    ]);
+    // In the dialog's order; one missing from the list is left out.
+    const ids = ["a", "b", "c", "missing"];
+    expect(sessionAlternativesDecided(ids, byId)).toEqual(["b", "c"]);
+    expect(sessionAlternativesDecided(["a"], byId)).toEqual([]);
   });
 
   it("decides who can be admitted or declared inadmissible", () => {
@@ -2623,6 +2754,10 @@ describe("sessionElectionCandidates (an election point among its candidacies)", 
     title: string,
     status: DocumentSummaryDto["status"] = "published",
   ) => ({ kind: "candidacy" as const, status, title });
+  const venue = (
+    title: string,
+    status: DocumentSummaryDto["status"] = "published",
+  ) => ({ kind: "venue" as const, status, title });
   const convocation = {
     kind: "other" as const,
     status: "published" as const,
@@ -2695,6 +2830,62 @@ describe("sessionElectionCandidates (an election point among its candidacies)", 
     expect(sessionElectionCandidates("p", rows)).toEqual([
       "Ana Pérez",
       "Luis Gil",
+    ]);
+  });
+
+  it("names each venue sub-item without «Sede:» or «Candidatura a sede:»", () => {
+    const rows = [
+      {
+        item: item("p", "Elección de la sede de la 82.ª AGO"),
+        documents: [],
+      },
+      {
+        item: item("a", "Sede: Universidad de León", { parentId: "p" }),
+        documents: [venue("Candidatura de la Universidad de León")],
+      },
+      {
+        item: item("b", "Candidatura a sede - Universidad de Cádiz", {
+          parentId: "p",
+        }),
+        documents: [venue("Dossier de la Universidad de Cádiz")],
+      },
+    ];
+    expect(sessionElectionCandidates("p", rows)).toEqual([
+      "Universidad de León",
+      "Universidad de Cádiz",
+    ]);
+  });
+
+  it("takes the item's own published venues", () => {
+    const rows = [
+      {
+        item: item("p", "Sede de la 82.ª AGO"),
+        documents: [
+          convocation,
+          venue("Candidatura a sede: Universidad de León"),
+          venue("Universidad de Cádiz", "withdrawn"),
+        ],
+      },
+    ];
+    expect(sessionElectionCandidates("p", rows)).toEqual([
+      "Universidad de León",
+    ]);
+  });
+
+  it("leaves out a venue voted by itself (stored before ENM-7)", () => {
+    const rows = [
+      { item: item("p", "Elección de la sede"), documents: [] },
+      {
+        item: item("a", "Sede: Universidad de León", { parentId: "p" }),
+        documents: [{ ...venue("Dossier de León"), voted: true }],
+      },
+      {
+        item: item("b", "Sede: Universidad de Cádiz", { parentId: "p" }),
+        documents: [{ ...venue("Dossier de Cádiz"), voted: false }],
+      },
+    ];
+    expect(sessionElectionCandidates("p", rows)).toEqual([
+      "Universidad de Cádiz",
     ]);
   });
 

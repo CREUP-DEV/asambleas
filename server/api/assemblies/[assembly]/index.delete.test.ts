@@ -24,6 +24,27 @@ const driveRetractionPending = vi.fn(
 );
 const requestDriveSyncNow = vi.fn(async (_id: string) => true);
 const removeAssemblyPackages = vi.fn();
+/** What the assembly's documents leave on disk, read before the cascade. */
+const files = [
+  {
+    fileUrls: ["/api/uploads/documents/a.pdf", "/api/uploads/documents/b.pdf"],
+    images: [{ id: "i1", mimeType: "image/png" }],
+    signing: { prepared: "p.pdf", signed: "s.pdf" },
+  },
+];
+const assemblyDocumentFiles = vi.fn(async (_executor: unknown, _id: string) => {
+  steps.push("files");
+  return files;
+});
+const removeStoredPdf = vi.fn(async (url: string) => {
+  steps.push(`pdf:${url}`);
+});
+const removeImageFiles = vi.fn(async () => {
+  steps.push("images");
+});
+const removeAllSigningFiles = vi.fn(async () => {
+  steps.push("signing");
+});
 
 /** A statement whose every step answers itself, and `rows` once awaited. */
 function chain(rows: () => unknown[]): unknown {
@@ -45,16 +66,19 @@ const tx = {
   select: () => chain(() => []),
   delete: () => chain(() => [{ id: "a1" }]),
 };
-const transaction = vi.fn(async (run: (executor: unknown) => Promise<void>) => {
-  steps.push("begin");
-  try {
-    await run(tx);
-    steps.push("commit");
-  } catch (error) {
-    steps.push("rollback");
-    throw error;
-  }
-});
+const transaction = vi.fn(
+  async (run: (executor: unknown) => Promise<unknown>) => {
+    steps.push("begin");
+    try {
+      const result = await run(tx);
+      steps.push("commit");
+      return result;
+    } catch (error) {
+      steps.push("rollback");
+      throw error;
+    }
+  },
+);
 
 vi.mock("../../../db", () => ({
   db: { select: () => chain(() => []), transaction },
@@ -85,6 +109,14 @@ vi.mock("../../../utils/export/package/storage", () => ({
 }));
 vi.mock("../../../utils/drive/service", () => ({ driveRetractionPending }));
 vi.mock("../../../utils/drive/queue", () => ({ requestDriveSyncNow }));
+vi.mock("../../../utils/domain/documents", () => ({
+  assemblyDocumentFiles,
+  removeStoredPdf,
+}));
+vi.mock("../../../utils/domain/documentImages", () => ({ removeImageFiles }));
+vi.mock("../../../utils/domain/agreementsSignedFile", () => ({
+  removeAllSigningFiles,
+}));
 
 const { default: handler } = await import("./index.delete");
 const event = {} as H3Event;
@@ -118,7 +150,20 @@ beforeEach(() => {
   });
   transaction.mockClear();
   removeAssemblyPackages.mockClear();
+  assemblyDocumentFiles.mockClear();
+  removeStoredPdf.mockClear();
+  removeImageFiles.mockClear();
+  removeAllSigningFiles.mockClear();
 });
+
+/** Nothing was read for the disk, nor removed from it. */
+function expectNoFilesTouched(): void {
+  expect(assemblyDocumentFiles).not.toHaveBeenCalled();
+  expect(removeStoredPdf).not.toHaveBeenCalled();
+  expect(removeImageFiles).not.toHaveBeenCalled();
+  expect(removeAllSigningFiles).not.toHaveBeenCalled();
+  expect(steps).not.toContain("files");
+}
 
 describe("DELETE /api/assemblies/[assembly]", () => {
   it("deletes a draft whose copy has nothing left to retire, asking Drive for nothing", async () => {
@@ -126,15 +171,24 @@ describe("DELETE /api/assemblies/[assembly]", () => {
     expect(driveRetractionPending).toHaveBeenCalledWith("a1", tx);
     expect(requestDriveSyncNow).not.toHaveBeenCalled();
     expect(transaction).toHaveBeenCalledTimes(1);
-    // The row locked, then the copy read, then the deletion itself.
+    // The row locked, then the copy read, then the deletion itself; the
+    // documents' files read before the cascade, removed after the commit.
     expect(steps).toEqual([
       "begin",
       "lock:update",
       "pending",
       "event",
+      "files",
       "commit",
+      "pdf:/api/uploads/documents/a.pdf",
+      "pdf:/api/uploads/documents/b.pdf",
+      "images",
+      "signing",
     ]);
     expect(removeAssemblyPackages).toHaveBeenCalledWith("a1");
+    expect(assemblyDocumentFiles).toHaveBeenCalledWith(tx, "a1");
+    expect(removeImageFiles).toHaveBeenCalledWith(files[0]!.images);
+    expect(removeAllSigningFiles).toHaveBeenCalledWith([files[0]!.signing]);
   });
 
   it("refuses an assembly that is not a draft before reading its copy", async () => {
@@ -158,6 +212,7 @@ describe("DELETE /api/assemblies/[assembly]", () => {
       "request",
     ]);
     expect(removeAssemblyPackages).not.toHaveBeenCalled();
+    expectNoFilesTouched();
   });
 
   it("answers 503, never saying the sync was asked for, when it could not be queued", async () => {
@@ -168,5 +223,6 @@ describe("DELETE /api/assemblies/[assembly]", () => {
     expect(error.data).not.toEqual({ reason: "drive_copy_pending" });
     expect(steps).not.toContain("event");
     expect(removeAssemblyPackages).not.toHaveBeenCalled();
+    expectNoFilesTouched();
   });
 });

@@ -7,7 +7,11 @@ import {
   FakeDrive,
   source,
 } from "../../testing/drive";
-import { planPackage, type PackageSource } from "../export/package/plan";
+import {
+  planPackage,
+  type PackageDocument,
+  type PackageSource,
+} from "../export/package/plan";
 import {
   DRIVE_FOLDER_MIME,
   DriveError,
@@ -125,7 +129,11 @@ describe("parseDriveFolderId", () => {
 
 describe("drive names", () => {
   it("writes references, codes and titles as the drive's files do", () => {
-    expect(referenceCode("RES 012/2026")).toBe("RES_012");
+    expect(referenceCode("RES 012/2026")).toBe("RES_12");
+    expect(referenceCode("RES 001/2026")).toBe("RES_1");
+    expect(referenceCode("RES 100/2026")).toBe("RES_100");
+    expect(referenceCode("MI 010/2026")).toBe("MI_10");
+    expect(referenceCode("RES 000/2026")).toBe("RES_0");
     expect(referenceCode("PRE 3")).toBe("PRE_3");
     expect(referenceCode(null)).toBeNull();
     expect(amendmentCodeWords("UGR1")).toBe("UGR_1");
@@ -151,6 +159,13 @@ describe("drive names", () => {
         reference: "RES 12/2026",
       }),
     ).toBe("80AGO_RES_12_Resolución_sobre_becas");
+    // Without the zeros the stored reference carries in front of its number.
+    expect(
+      documentStem("80AGO", {
+        title: "Resolución sobre becas",
+        reference: "RES 012/2026",
+      }),
+    ).toBe("80AGO_RES_12_Resolución_sobre_becas");
     expect(
       documentStem("80AGO", {
         title: "Acta",
@@ -165,6 +180,13 @@ describe("drive names", () => {
         { id: "a", number: 7, code: "UGR1" },
       ),
     ).toBe("7. 80AGO_Enmienda_RES_12_UGR_1.pdf");
+    expect(
+      amendmentFileName(
+        "80AGO",
+        { title: "Resolución", reference: "RES 007/2026" },
+        { id: "a", number: 7, code: "UGR1" },
+      ),
+    ).toBe("7. 80AGO_Enmienda_RES_7_UGR_1.pdf");
   });
 
   it("dates by the month the session opens in Madrid", () => {
@@ -249,6 +271,37 @@ function drivePlan(input: PackageSource = source()): DrivePlan {
     planPackage(input, { locale: "es", editable: true, justified: true }, t),
     t,
   );
+}
+
+/** A final vote that approved the text. */
+const APPROVED: NonNullable<PackageDocument["finalVote"]> = {
+  inFavor: 30,
+  against: 2,
+  abstentions: 1,
+  blank: 0,
+  invalid: 0,
+  majority: "simple",
+  rejectionBase: null,
+  result: "approved",
+  method: "show_of_hands",
+  unanimous: false,
+  recordedAt: new Date("2026-11-21T12:00:00Z"),
+};
+
+/** The acta de acuerdos, in «2. Ruegos y preguntas.». */
+function agreementsRecord(
+  overrides: Partial<PackageDocument> = {},
+): PackageDocument {
+  return document({
+    id: "rec",
+    agendaItemId: "item-2",
+    title: "Acta de acuerdos",
+    reference: null,
+    kind: "minutes",
+    generated: "agreements_record",
+    amendments: [],
+    ...overrides,
+  });
 }
 
 describe("planDrive", () => {
@@ -367,6 +420,109 @@ describe("planDrive", () => {
         .filter((folder) => folder.slot.startsWith("amendments:"))
         .map((folder) => folder.name),
     ).toEqual(["Enmiendas", "Forma", "Transaccionales"]);
+  });
+
+  it("copies the acta de acuerdos as one file per format, never a «[CONSOLIDADO]»", () => {
+    const record = (plan: DrivePlan) =>
+      plan.files
+        .filter((file) => file.entry.documentId === "rec")
+        .map(({ slot, folder, name, key, mimeType, entry }) => ({
+          slot,
+          folder,
+          name,
+          key,
+          mimeType,
+          entry: entry.slot,
+        }));
+
+    // Approved: the text in force under the base text's slots.
+    const approved = source({
+      documents: [
+        document({ consolidatedVersionId: "v-cons", finalVote: APPROVED }),
+        agreementsRecord({
+          consolidatedVersionId: "v-cons",
+          finalVote: APPROVED,
+        }),
+      ],
+    });
+    const packagePlan = planPackage(
+      approved,
+      { locale: "es", editable: true, justified: true },
+      t,
+    );
+    const keyOf = (slot: string) =>
+      packagePlan.entries.find((entry) => entry.slot === slot)!.key;
+    const plan = planDrive(approved, packagePlan, t);
+    expect(record(plan)).toEqual([
+      {
+        slot: "document:rec:base:pdf",
+        folder: "item:item-2",
+        name: "80AGO_Acta_Acuerdos.pdf",
+        key: keyOf("document:rec:consolidated:pdf"),
+        mimeType: PDF_MIME,
+        entry: "document:rec:consolidated:pdf",
+      },
+      {
+        slot: "document:rec:base:docx",
+        folder: "item:item-2",
+        name: "80AGO_Acta_Acuerdos.docx",
+        key: keyOf("document:rec:consolidated:docx"),
+        mimeType: DOCX_MIME,
+        entry: "document:rec:consolidated:docx",
+      },
+    ]);
+    expect(
+      plan.files.some((file) =>
+        file.name.startsWith("[CONSOLIDADO] 80AGO_Acta"),
+      ),
+    ).toBe(false);
+    // Any other approved text keeps its «[CONSOLIDADO]» beside the base one.
+    expect(plan.files.map((file) => file.name)).toEqual(
+      expect.arrayContaining([
+        "80AGO_RES_4_Resolución_sobre_becas.pdf",
+        "[CONSOLIDADO] 80AGO_RES_4_Resolución_sobre_becas.pdf",
+        "[CONSOLIDADO] 80AGO_RES_4_Resolución_sobre_becas.docx",
+      ]),
+    );
+
+    // Signed: the signed PDF stands for the text in force, in the same file.
+    const signed = drivePlan(
+      source({
+        documents: [
+          document(),
+          agreementsRecord({
+            consolidatedVersionId: "v-cons",
+            finalVote: APPROVED,
+            signedStoredFile: "s.pdf",
+            signedFileUrl: "/api/uploads/agreements/s.pdf",
+          }),
+        ],
+      }),
+    ).files.find((file) => file.slot === "document:rec:base:pdf")!;
+    expect(signed).toMatchObject({
+      name: "80AGO_Acta_Acuerdos.pdf",
+      key: "file:s.pdf",
+    });
+    expect(signed.entry.piece.kind).toBe("file");
+
+    // Not approved yet: the base text, as any document.
+    const draft = drivePlan(
+      source({ documents: [document(), agreementsRecord()] }),
+    );
+    expect(
+      record(draft).map(({ slot, name, entry }) => ({ slot, name, entry })),
+    ).toEqual([
+      {
+        slot: "document:rec:base:pdf",
+        name: "80AGO_Acta_Acuerdos.pdf",
+        entry: "document:rec:base:pdf",
+      },
+      {
+        slot: "document:rec:base:docx",
+        name: "80AGO_Acta_Acuerdos.docx",
+        entry: "document:rec:base:docx",
+      },
+    ]);
   });
 });
 
@@ -726,6 +882,171 @@ describe("syncDrive", () => {
     expect(result.summary).toMatchObject({ renamed: 1, moved: 0 });
   });
 
+  it("renames in place, by id, the files the previous release named with the reference's zeros", async () => {
+    const { api, run } = setup();
+    const padded = source({
+      documents: [document({ reference: "RES 004/2026" })],
+    });
+    await run(drivePlan(padded));
+    // As the previous release named them from «RES 004/2026».
+    const before: Record<string, string> = {
+      "document:doc1:base:pdf": "80AGO_RES_004_Resolución_sobre_becas.pdf",
+      "document:doc1:base:docx": "80AGO_RES_004_Resolución_sobre_becas.docx",
+      "amendment:am1": "1. 80AGO_Enmienda_RES_004_UGR_1.pdf",
+    };
+    const after: Record<string, string> = {
+      "document:doc1:base:pdf": "80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "document:doc1:base:docx": "80AGO_RES_4_Resolución_sobre_becas.docx",
+      "amendment:am1": "1. 80AGO_Enmienda_RES_4_UGR_1.pdf",
+    };
+    const ofSlot = (slot: string) =>
+      [...api.files.values()].filter(
+        (file) => file.appProperties[PROPERTY_SLOT] === slot,
+      );
+    const ids = new Map<string, string>();
+    for (const [slot, name] of Object.entries(before)) {
+      const file = ofSlot(slot)[0]!;
+      file.name = name;
+      ids.set(slot, file.id);
+    }
+    api.calls = [];
+    const result = await run(drivePlan(padded));
+    expect(result.operations).toHaveLength(3);
+    expect(result.operations).toEqual(
+      expect.arrayContaining(
+        Object.entries(after).map(([slot, name]) => ({
+          kind: "rename",
+          slot,
+          name,
+        })),
+      ),
+    );
+    expect(result.summary).toMatchObject({
+      renamed: 3,
+      created: 0,
+      updated: 0,
+      retired: 0,
+    });
+    const writes = api.calls.filter((call) => /^(upload|update):/.test(call));
+    expect(writes).toEqual([]);
+    for (const [slot, id] of ids) {
+      expect(api.files.get(id)!.name).toBe(after[slot]);
+      expect(ofSlot(slot)).toHaveLength(1);
+    }
+  });
+
+  it("turns the acta de acuerdos' approval and signature into new revisions of the same files", async () => {
+    const { api, run } = setup();
+    const ofSlot = (slot: string) =>
+      [...api.files.values()].filter(
+        (file) => !file.trashed && file.appProperties[PROPERTY_SLOT] === slot,
+      );
+    const recordOperations = (operations: { slot: string }[]) =>
+      operations.filter((operation) =>
+        operation.slot.startsWith("document:rec:"),
+      );
+    const consolidatedCopies = () =>
+      [...api.files.values()].filter(
+        (file) =>
+          !file.trashed && file.name.startsWith("[CONSOLIDADO] 80AGO_Acta"),
+      );
+
+    // Not approved yet: the base text.
+    await run(
+      drivePlan(source({ documents: [document(), agreementsRecord()] })),
+    );
+    const pdf = ofSlot("document:rec:base:pdf")[0]!.id;
+    const docx = ofSlot("document:rec:base:docx")[0]!.id;
+
+    // Approved: new revisions of the same two files.
+    const approved = await run(
+      drivePlan(
+        source({
+          documents: [
+            document(),
+            agreementsRecord({
+              consolidatedVersionId: "v-cons",
+              finalVote: APPROVED,
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(recordOperations(approved.operations)).toEqual([
+      {
+        kind: "update",
+        slot: "document:rec:base:pdf",
+        name: "80AGO_Acta_Acuerdos.pdf",
+      },
+      {
+        kind: "update",
+        slot: "document:rec:base:docx",
+        name: "80AGO_Acta_Acuerdos.docx",
+      },
+    ]);
+    expect(ofSlot("document:rec:base:pdf").map((file) => file.id)).toEqual([
+      pdf,
+    ]);
+    expect(ofSlot("document:rec:base:docx").map((file) => file.id)).toEqual([
+      docx,
+    ]);
+    expect(consolidatedCopies()).toEqual([]);
+
+    // Signed: the PDF only, on the same file.
+    const signedSource = source({
+      documents: [
+        document(),
+        agreementsRecord({
+          consolidatedVersionId: "v-cons",
+          finalVote: APPROVED,
+          signedStoredFile: "s.pdf",
+          signedFileUrl: "/api/uploads/agreements/s.pdf",
+        }),
+      ],
+    });
+    const signed = await run(drivePlan(signedSource));
+    expect(recordOperations(signed.operations)).toEqual([
+      {
+        kind: "update",
+        slot: "document:rec:base:pdf",
+        name: "80AGO_Acta_Acuerdos.pdf",
+      },
+    ]);
+    expect(api.contents.get(pdf)).toBe("file:s.pdf");
+    expect(ofSlot("document:rec:base:pdf").map((file) => file.id)).toEqual([
+      pdf,
+    ]);
+
+    // A «[CONSOLIDADO]» an earlier release copied goes to «Retirados».
+    const itemFolder = [...api.files.values()].find(
+      (file) =>
+        file.mimeType === DRIVE_FOLDER_MIME &&
+        file.name === "2. Ruegos y preguntas.",
+    )!;
+    const old = api.add({
+      name: "[CONSOLIDADO] 80AGO_Acta_Acuerdos.pdf",
+      parents: [itemFolder.id],
+      appProperties: {
+        [PROPERTY_ASSEMBLY]: "assembly1",
+        [PROPERTY_SLOT]: "document:rec:consolidated:pdf",
+        [PROPERTY_KEY]: "x",
+      },
+    });
+    const retired = await run(drivePlan(signedSource));
+    // Besides making the item's «Retirados».
+    expect(retired.summary.retired).toBe(1);
+    expect(recordOperations(retired.operations)).toEqual([
+      {
+        kind: "retire",
+        slot: "document:rec:consolidated:pdf",
+        name: "[CONSOLIDADO] 80AGO_Acta_Acuerdos.pdf",
+      },
+    ]);
+    const moved = api.files.get(old.id)!;
+    expect(moved.trashed).toBe(false);
+    expect(api.files.get(moved.parents[0]!)!.name).toBe(RETIRED_FOLDER_NAME);
+  });
+
   it("retires a folder it made that no item uses, under a name with no title, and brings it back", async () => {
     const { api, documentation, store, run } = setup();
     await run(drivePlan());
@@ -1080,10 +1401,12 @@ describe("syncDrive", () => {
             against: 2,
             abstentions: 1,
             blank: 0,
+            invalid: 0,
             majority: "simple",
             result: "approved",
             method: "show_of_hands",
             unanimous: false,
+            rejectionBase: null,
             recordedAt: new Date("2026-11-21T12:00:00Z"),
           },
           amendments: [

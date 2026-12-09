@@ -29,11 +29,6 @@ const atLeastOne = (value: Record<string, unknown>) =>
 export const controlSheetItemBodySchema = z
   .strictObject({
     observations: field(observations).optional(),
-    // The old «Añadir punto» mark: accepted and ignored. Every item is on
-    // the sheet now, but a tab opened on an earlier release may still send
-    // it, and this object is strict: dropping the key would answer those
-    // tabs 400. updateSheetItem neither checks nor writes it.
-    listed: field(z.boolean()).optional(),
     result: field(z.enum(CONTROL_SHEET_MANUAL_RESULTS).nullable()).optional(),
     treated: field(z.boolean()).optional(),
   })

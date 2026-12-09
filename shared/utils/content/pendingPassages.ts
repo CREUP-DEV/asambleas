@@ -1,4 +1,8 @@
-import type { AmendmentOp, Block } from "../../types/content";
+import type {
+  AmendmentOp,
+  Block,
+  ConsolidationConflict,
+} from "../../types/content";
 import { passageFragment, type ApprovedConsolidation } from "./passages";
 
 /**
@@ -10,6 +14,14 @@ import { passageFragment, type ApprovedConsolidation } from "./passages";
  * pending (`document_versions.pending_passages`). Each conciliation after
  * the vote words one of them and gives a new consolidated version without
  * it; the text is final once the list is empty.
+ *
+ * Unapplied amendments (user's decision of 2026-12-09). An approved
+ * amendment the consolidation cannot apply (its ops no longer fit the base,
+ * or a collision no wording settles) never refuses the final vote either:
+ * an approval stores the text without it and lists it in
+ * `document_versions.unapplied_amendments`. The text is not final while that
+ * list has entries: a conciliation carries it forward, recomputed from its
+ * rebuild, and any applied correction of form clears it.
  */
 
 /** A passage the final vote left to conciliate, as the version stores it. */
@@ -64,6 +76,35 @@ export function storedPendingPassages(
   value: readonly PendingPassage[] | null | undefined,
 ): PendingPassage[] {
   return Array.isArray(value) ? [...value] : [];
+}
+
+/** An approved amendment the stored text could not apply. */
+export type UnappliedAmendment = ConsolidationConflict;
+
+/** The unapplied amendments of a stored version: empty for none. */
+export function storedUnappliedAmendments(
+  value: readonly ConsolidationConflict[] | null | undefined,
+): ConsolidationConflict[] {
+  return Array.isArray(value) ? [...value] : [];
+}
+
+/**
+ * Whether a stored version still awaits its final text: passages pending
+ * conciliation or approved amendments it could not apply.
+ */
+export function awaitsFinalText(
+  version:
+    | {
+        pendingPassages?: readonly PendingPassage[] | null;
+        unappliedAmendments?: readonly ConsolidationConflict[] | null;
+      }
+    | null
+    | undefined,
+): boolean {
+  return (
+    storedPendingPassages(version?.pendingPassages).length > 0 ||
+    storedUnappliedAmendments(version?.unappliedAmendments).length > 0
+  );
 }
 
 /**

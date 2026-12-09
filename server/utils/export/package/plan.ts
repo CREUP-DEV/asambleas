@@ -88,9 +88,15 @@ export interface PackageDocument {
   finalVote: ExportVote | null;
   /**
    * Passages its consolidated text leaves pending conciliation (user's
-   * decisions of 2026-11-21; ExportDocumentMeta.pendingConciliation).
+   * decisions of 2026-11-21; ExportDocumentMeta.pendingConciliation), and
+   * with `unapplied` the approved amendments the text could not apply
+   * (ExportDocumentMeta).
    */
-  pendingConciliation?: { blockId: string | null; codes: string[] }[];
+  pendingConciliation?: {
+    blockId: string | null;
+    codes: string[];
+    unapplied?: true;
+  }[];
   baseVersionId: string | null;
   consolidatedVersionId: string | null;
   /** The uploaded PDF's URL and its name on disk. */

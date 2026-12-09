@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AmendmentDto } from "~~/shared/types/api";
+import type { AmendmentDto, RelationDto } from "~~/shared/types/api";
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { consolidate } from "~~/shared/utils/content/consolidate";
 import { blocksToEditor, editorToBlocks } from "~~/shared/utils/content/editor";
@@ -13,6 +13,7 @@ import {
   amendmentErrorKey,
   amendmentErrorReasons,
   amendmentOverlapIndex,
+  amendmentRelationsOf,
   composerAuthorMemberIds,
   composerAuthorSeed,
   composerSyncState,
@@ -539,6 +540,41 @@ describe("markers and groups", () => {
       ["overlap", ["a", "b"]],
       ["single", ["c"]],
     ]);
+  });
+
+  it("leaves a global replacement out of the groups and keeps its overlaps pair by pair (MOT-5)", () => {
+    const ops = [
+      replace("b1", 7, 14, "apartado"),
+      replace("b3", 7, 14, "apartado"),
+    ];
+    const g = amendment("g", ops, {
+      positionKey: 0,
+      globalReplace: { find: "párrafo", replace: "apartado" },
+    });
+    const x1 = amendment("x1", [replace("b1", 0, 14, "Primer apartado")], {
+      positionKey: 0,
+    });
+    const x3 = amendment("x3", [replace("b3", 0, 14, "Tercer bloque")], {
+      positionKey: 2,
+    });
+    const shape = (list: AmendmentDto[]) =>
+      groupAmendmentsByOverlap(list).map((group) => [
+        group.kind,
+        group.amendments.map((x) => x.id),
+      ]);
+    expect(shape([x3, g, x1])).toEqual([
+      ["single", ["g"]],
+      ["single", ["x1"]],
+      ["single", ["x3"]],
+    ]);
+    expect(
+      (amendmentOverlapIndex([g, x1, x3]).get("g") ?? [])
+        .map((x) => x.id)
+        .sort(),
+    ).toEqual(["x1", "x3"]);
+    // The same change, not global, chains the three into one group.
+    const partial = amendment("g", ops, { positionKey: 0 });
+    expect(shape([x3, partial, x1])).toEqual([["overlap", ["g", "x1", "x3"]]]);
   });
 
   describe("once the main presenter's answers are public", () => {
@@ -2302,5 +2338,31 @@ describe("compareAmendmentCodes", () => {
   it("is zero for the same code and for two missing ones", () => {
     expect(compareAmendmentCodes("CEA 3", "CEA 3")).toBe(0);
     expect(compareAmendmentCodes(null, undefined)).toBe(0);
+  });
+});
+
+describe("amendmentRelationsOf", () => {
+  it("lists an amendment's relations from either end, with its direction", () => {
+    const r1: RelationDto = {
+      id: "r1",
+      fromId: "a",
+      toId: "b",
+      kind: "incompatible",
+      note: null,
+      createdAt: "2026-01-01T00:00:00Z",
+    };
+    const r2: RelationDto = {
+      id: "r2",
+      fromId: "c",
+      toId: "a",
+      kind: "duplicate",
+      note: null,
+      createdAt: "2026-01-01T00:00:00Z",
+    };
+    expect(amendmentRelationsOf("a", [r1, r2])).toEqual([
+      { relation: r1, otherId: "b", direction: "from" },
+      { relation: r2, otherId: "c", direction: "to" },
+    ]);
+    expect(amendmentRelationsOf("z", [r1, r2])).toEqual([]);
   });
 });

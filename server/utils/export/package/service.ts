@@ -24,7 +24,7 @@ import {
   type PackageFilter,
 } from "./filter";
 import { loadPackageSource } from "./load";
-import { PREBUILD_DELAY_MS, PREBUILD_STATUSES } from "./prebuild";
+import { PREBUILD_DELAY_MS, prebuildsIn } from "./prebuild";
 import {
   packageStillPublic,
   planPackage,
@@ -96,6 +96,11 @@ const QUEUED_TTL_MS = 30 * 60_000;
 /** Packages whose last build failed, until someone asks again. */
 const failures = new Set<string>();
 const prebuildTimers = new Map<string, ReturnType<typeof setTimeout>>();
+/**
+ * Assemblies whose status changed since their build ahead was scheduled
+ * (prebuildsIn: a session that closed builds once).
+ */
+const statusChanges = new Set<string>();
 
 /**
  * What the package shows now, from the cache while fresh. `loadedSince`
@@ -178,6 +183,9 @@ export function onPackageLiveMessage(message: LiveMessage): void {
     message.assemblyId,
     (generations.get(message.assemblyId) ?? 0) + 1,
   );
+  if (message.type === "assembly_status_changed") {
+    statusChanges.add(message.assemblyId);
+  }
   schedulePrebuild(message.assemblyId);
 }
 
@@ -185,7 +193,8 @@ function schedulePrebuild(assemblyId: string): void {
   clearTimeout(prebuildTimers.get(assemblyId));
   const timer = setTimeout(() => {
     prebuildTimers.delete(assemblyId);
-    void prebuild(assemblyId).catch((error) =>
+    const statusChanged = statusChanges.delete(assemblyId);
+    void prebuild(assemblyId, statusChanged).catch((error) =>
       logError("package.prebuild", error),
     );
   }, PREBUILD_DELAY_MS);
@@ -193,12 +202,15 @@ function schedulePrebuild(assemblyId: string): void {
   prebuildTimers.set(assemblyId, timer);
 }
 
-async function prebuild(assemblyId: string): Promise<void> {
+async function prebuild(
+  assemblyId: string,
+  statusChanged: boolean,
+): Promise<void> {
   const [row] = await db
     .select({ status: assemblies.status })
     .from(assemblies)
     .where(eq(assemblies.id, assemblyId));
-  if (!row || !PREBUILD_STATUSES.has(row.status)) return;
+  if (!row || !prebuildsIn(row.status, statusChanged)) return;
   // Justified only: the default; text aligned to the left is built when asked.
   for (const editable of [false, true]) {
     await queueBuild(assemblyId, PREBUILD_LOCALE, {
@@ -211,7 +223,9 @@ async function prebuild(assemblyId: string): Promise<void> {
 /**
  * Whether a build ahead is waiting for the assembly's changes to settle:
  * it queues the Spanish justified variants then, so the copy in Drive does
- * not ask for one now.
+ * not ask for one now. In a session the timer still runs but builds
+ * nothing (prebuildsIn): the sync the same change queues a minute later
+ * (DRIVE_SYNC_QUIET_MS) asks for its pieces itself.
  */
 export function packagePrebuildScheduled(assemblyId: string): boolean {
   return prebuildTimers.has(assemblyId);
@@ -220,6 +234,7 @@ export function packagePrebuildScheduled(assemblyId: string): boolean {
 export function stopPackagePrebuilds(): void {
   for (const timer of prebuildTimers.values()) clearTimeout(timer);
   prebuildTimers.clear();
+  statusChanges.clear();
 }
 
 /** Queues a build unless one for the same package already waits. */

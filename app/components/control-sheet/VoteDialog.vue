@@ -11,6 +11,7 @@ import {
   sessionEmptyVote,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
+import { focusOnClose as giveFocusOnClose } from "~/composables/accessibility/menuDialogFocus";
 import type { ItemVoteContext } from "./-model";
 
 /**
@@ -48,10 +49,7 @@ const { t } = useI18n();
 
 const content = {
   onCloseAutoFocus: (event: Event) => {
-    const target = props.focusOnClose?.();
-    if (!target?.isConnected) return;
-    event.preventDefault();
-    target.focus();
+    giveFocusOnClose(event, props.focusOnClose?.());
   },
 };
 

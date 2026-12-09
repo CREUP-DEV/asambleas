@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
+import { ROLL_CALL_HEADCOUNT_CHANGED_REASON } from "~~/shared/constants/errorReasons";
 import type { HeadcountDto, VoteInput } from "~~/shared/types/api";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
 import { db } from "../../db";
@@ -178,7 +179,10 @@ describe("withHeadcount", () => {
       ),
     ).rejects.toMatchObject({
       statusCode: 409,
-      data: { messageKey: "session.rollCall.errors.headcountChanged" },
+      data: {
+        reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON,
+        messageKey: "session.rollCall.errors.headcountChanged",
+      },
     });
     expect(db.select).not.toHaveBeenCalled();
   });

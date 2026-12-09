@@ -10,7 +10,8 @@ import { STATUS_BOX } from "~/utils/statusTone";
 /**
  * The text as it stands: the base with every approved amendment applied in
  * approval order, each fragment linked to its amendment (provenance), the
- * conflicts that stop amendments from applying together, and the final vote.
+ * conflicts that stop amendments from applying together (once voted, the
+ * approved amendments the stored text could not apply), and the final vote.
  * A wrongly recorded final vote can be annulled while the assembly is open:
  * the vote stays in the record and the text awaits its final vote again.
  * An approved one by assent can be marked unanimous then, or no longer.
@@ -29,6 +30,16 @@ const document = computed(() => session.document.value);
 const preview = computed(() => session.preview.value);
 const structured = computed(() => document.value?.format === "structured");
 const finalVote = computed(() => document.value?.finalVote ?? null);
+/**
+ * Before the vote, what the preview cannot apply; once voted, the approved
+ * amendments the stored text could not apply, until a correction of form
+ * incorporates them (user's decision of 2026-12-09).
+ */
+const shownConflicts = computed(() =>
+  finalVote.value
+    ? (document.value?.consolidatedVersion?.unappliedAmendments ?? [])
+    : preview.value.conflicts,
+);
 /** The Mesa words passages until the final vote fixes the text. */
 const canWord = computed(
   () => Boolean(document.value?.can.moderate) && !finalVote.value,
@@ -279,22 +290,28 @@ const awaitingValidation = computed(
       />
       <template v-else>
         <UAlert
-          v-if="preview.conflicts.length > 0"
-          color="error"
+          v-if="shownConflicts.length > 0"
+          color="warning"
           variant="subtle"
           icon="i-lucide-git-compare"
           :title="
-            t(
-              'session.preview.conflictsTitle',
-              { count: preview.conflicts.length },
-              preview.conflicts.length,
-            )
+            finalVote
+              ? t(
+                  'document.unapplied.title',
+                  { count: shownConflicts.length },
+                  shownConflicts.length,
+                )
+              : t(
+                  'session.preview.conflictsTitle',
+                  { count: shownConflicts.length },
+                  shownConflicts.length,
+                )
           "
         >
           <template #description>
             <ul class="mt-1 list-disc space-y-1 ps-4">
               <li
-                v-for="conflict in preview.conflicts"
+                v-for="conflict in shownConflicts"
                 :key="conflict.amendmentId"
               >
                 <button

@@ -112,12 +112,12 @@
       "driveCopyPending": "Drive-ko kopiak batzar honen dokumentuak erretiratu behar ditu oraindik, eta dagoeneko eskatu zaio. Saiatu berriro minutu batzuk barru edo aukeratu «Utzi kopiatzeari» «Drive-ko kopia» atalean.",
       "controlSheetObservationsTooLong": "Orriko oharrak luzeegiak dira dagoeneko testu hau gehitzeko. Laburtu testua edo laburbildu lehenago oharrak.",
       "autoItem": "Azpipuntu hori beste dokumentu batena da. Aukeratu beste bat.",
-      "fileKind": "Dokumentu mota honek zuzenketak onartzen ditu eta plataforman testu gisa aurkezten da. Idazkaritzak bakarrik igo dezake PDFan.",
+      "fileKind": "Dokumentu mota honek zuzenketak onartzen ditu; beraz, plataforman testu gisa aurkezten da. Idazkaritzak bakarrik igo dezake PDFan.",
       "formCorrectionStale": "Beste zuzenketa batek testua aldatu du proposamen hau egin zenetik. Egin aldaketa eskuz egungo testuan.",
       "formCorrectionPendingConciliation": "Lehenik, testu onartuaren zain dauden zuzenketak uztartu behar dira.",
       "formCorrectionNoChange": "Ez duzu ezer aldatu testuan.",
       "passageChanged": "Pasarte hori aldatu da edo jada ez dago uztartzeko zain. Uneko bertsioa kargatuko da.",
-      "wordingOutside": "Idazkerak pasarte horren testua bakarrik alda dezake.",
+      "wordingOutside": "Idazkerak pasartetik kanpoko testua aldatzen du, eta ez da gorde. Aldatu pasartearen testua bakarrik; huts egiten jarraitzen badu, kargatu berriro orria.",
       "presenterKind": "Sektorialek ezin dute barne-moziorik aurkeztu: kendu itzazu aurkezleen artetik.",
       "presentersMainOnly": "Aurkezle nagusiak edo Idazkaritzak bakarrik alda dezakete nor den aurkezle nagusia.",
       "rollCallMismatch": "Izen-deiaren bidezko botoren bat ez dator bat bertaratuen azken zenbaketarekin edo bozketa honekin: jada ez dagoen ordezkaritza bat, bi aldiz bozkatzen duen bat edo existitzen ez den aukera bat. Berrikusi botoak eta erregistratu berriro.",
@@ -1505,6 +1505,16 @@
       "errors": {
         "save": "Ezin izan da pasartea uztartu"
       }
+    },
+    "unapplied": {
+      "title": "Onartutako zuzenketa 1 testuan txertatzeko dago | Onartutako {count} zuzenketa testuan txertatzeko daude",
+      "description": "Testua onartu zen, aurkeztu ziren bezala aplikatu ezin izan gabe. Forma-zuzentze baten bidez txertatzen dira; ordura arte testua ez da behin betikoa.",
+      "correct": "Txertatu testuan",
+      "propose": "Proposatu nola txertatu"
+    },
+    "finalVoteBadge": {
+      "approved": "Onartuta",
+      "rejected": "Baztertuta"
     }
   },
   "amendment": {
@@ -1731,6 +1741,7 @@
       "back": "Itzuli zerrendara",
       "navLabel": "Joan beste zuzenketa batera",
       "position": "{n} / {total}",
+      "stepAnnouncement": "{label}, {n} / {total}",
       "whatChanges": "Zer aldatzen den",
       "why": "Zergatik",
       "showInText": "Ikusi dokumentuan",
@@ -2782,6 +2793,10 @@
         "presenter_changed": {
           "title": "Funtsezko aldaketa",
           "description": "Beste pertsona batek haren zuzenketa birsailkatzen duenean, nork aurkezten duen zuzentzen duenean edo haren dokumentuaren barne-epea aldatzen duenean."
+        },
+        "presenter_deadline_reminder": {
+          "title": "Epe-oroigarria",
+          "description": "Haren dokumentu enkargatua oraindik Idazkaritzara bidali ez bada: barne-epea baino bi egun lehenago eta egun berean, 08:00etako bidalketarekin. Behin epe bakoitzeko."
         }
       },
       "audience": {
@@ -2791,7 +2806,8 @@
         "presenter_validated": "Aurkezten duena",
         "presenter_transactional": "Dokumentua aurkezten duena",
         "presenter_decided": "Aurkezten duena",
-        "presenter_changed": "Aurkezten duena"
+        "presenter_changed": "Aurkezten duena",
+        "presenter_deadline_reminder": "Dokumentua aurkezten duena"
       },
       "frequencies": {
         "immediate": "Berehala",
@@ -2863,15 +2879,19 @@
       "voteCounts": "aldeko botoak: {inFavor}, aurkakoak: {against}, abstentzioak: {abstentions}",
       "alternativeOption": "{option} aukera: {count}",
       "voteCountsSecret": "aldeko botoak: {inFavor}, aurkakoak: {against}, zuriak: {blank}",
+      "voteCountsSecretInvalid": "aldeko botoak: {inFavor}, aurkakoak: {against}, zuriak: {blank}, baliogabeak: {invalid}",
       "finalVote": {
         "approved": "Onartuta {assembly} batzarrean, {date} egunean, {majority} lortuta ({counts}).",
         "rejected": "Baztertuta {assembly} batzarrean, {date} egunean ({counts}); {majority} behar zen.",
+        "rejectedOfPresent": "Baztertuta {assembly} batzarrean, {date} egunean ({counts}); {majority} behar zen: {threshold} aldeko boto, bertan dauden {denominator} kideen gainean.",
+        "rejectedOfValid": "Baztertuta {assembly} batzarrean, {date} egunean ({counts}); {majority} behar zen: {threshold} aldeko boto, baliozko {denominator} botoen gainean.",
         "assent": "Baiespenez onartuta {assembly} batzarrean, {date} egunean.",
         "unanimous": "Aho batez onartuta {assembly} batzarrean, {date} egunean."
       },
       "pendingConciliation": {
         "heading": "Onartuta, zuzenketa hauek uztartzeko zain: {passages}.",
-        "passage": "Uztartzeko zain: {codes}"
+        "passage": "Uztartzeko zain: {codes}",
+        "unapplied": "Onartuta, testuan txertatzeko zain: {codes}."
       },
       "majorities": {
         "simple": "gehiengo soila",
@@ -3694,7 +3714,6 @@
     "document": {
       "windowCloses": "Zuzenketak: ixten dira",
       "windowOpens": "Zuzenketak: irekitzen dira",
-      "consolidated": "Azken testua",
       "amendments": "Zuzenketarik ez | {count} zuzenketa | {count} zuzenketa"
     },
     "documentKinds": {
@@ -4124,6 +4143,7 @@
       "reasonHelp": "Zer zuzentzen den eta zergatik. Denek ikusten dute zuzentzearen ondoan.",
       "reasonRequired": "Idatzi zuzentzearen arrazoia.",
       "noChange": "Oraindik ez duzu testuan ezer aldatu.",
+      "unapplied": "Txertatu baita ere {codes}, aplikatu ezin izan gabe onartuak: aplikatzen den zuzentzeak behin betiko uzten du testua.",
       "apply": "Gorde zuzentzea",
       "send": "Bidali Idazkaritzara",
       "applyShort": "Gorde…",
@@ -4324,13 +4344,14 @@
       "title": "Gai-zerrenda",
       "empty": "Gai-zerrenda hutsik dago",
       "error": "Ezin izan da gai-zerrenda kargatu",
-      "progress": "{total} dokumentutatik {done} azken testuarekin",
+      "progress": "{total} dokumentutatik {done} bozkatuta",
       "progressLabel": "Gai-zerrendaren aurrerapena",
       "debateItem": "Jarri eztabaidan {title} puntua",
       "debateDocument": "Jarri eztabaidan",
       "debateDocumentNamed": "Jarri eztabaidan {title}",
       "amendments": "Zuzenketarik gabe | Zuzenketa 1 | {count} zuzenketa",
-      "final": "Azken testua onartuta",
+      "final": "Onartuta",
+      "rejected": "Baztertuta",
       "inDebate": "Eztabaidan",
       "debateItemShort": "Jarri puntua eztabaidan"
     },
@@ -4777,13 +4798,14 @@
       "open": "Testuaren azken bozketa",
       "undecided": "Erabakitzeko zuzenketa 1 geratzen da | Erabakitzeko {count} zuzenketa geratzen dira",
       "conflictsTitle": "Onartutako zuzenketak ezin dira batera aplikatu",
-      "conflictsHint": "Ireki berriro edo erabaki berriro horietako bat azken bozketaren aurretik.",
+      "conflictsHint": "Hala ere bozka daiteke: onartzen bada, testua uztartzeko zain geratzen da haiek gabe, eta Mahaiak edo Idazkaritzak geroago txertatzen dituzte forma-zuzentze baten bidez.",
       "leavePending": "Bozkatu pasartea uztartzeko zain utzita | Bozkatu {count} pasarteak uztartzeko zain utzita",
       "leavePendingHint": "Onartzen bada, testuak proposamen automatikoa izango du eta «Onartuta · uztartzeko zain» geratuko da, Mahaiak edo Idazkaritzak idazkera finkatu arte.",
       "submit": "Erregistratu azken bozketa",
       "confirmTitle": "Egiaztatu emaitza erregistratu aurretik",
       "confirmDescription": "Azken bozketak dokumentuaren zuzenketak ixten ditu. Akatsen bat badago, Mahaiak baliogabetu beharko du.",
       "pendingNote": "Pasarte 1 geratzen da uztartzeko zain. | {count} pasarte geratzen dira uztartzeko zain.",
+      "unappliedNote": "Onartutako zuzenketa 1 testuan txertatzeko zain geratzen da. | Onartutako {count} zuzenketa testuan txertatzeko zain geratzen dira.",
       "confirm": "Berretsi eta erregistratu",
       "annul": "Baliogabetu azken bozketa",
       "annulTitle": "Baliogabetu azken bozketa",
@@ -5224,6 +5246,8 @@
       "nameVotedBy": "{code} ({by} kideak bozkatzen du)",
       "unmarked": "Markatu gabekorik ez | Markatu gabe: 1 (ez du bozkatzen) | Markatu gabe: {count} (ez dute bozkatzen)",
       "show": "Ikusi botoaren norabidea",
+      "newHeadcount": "Bertan daudenen zenbaketa aldatu egin da izen-deian zehar.",
+      "recall": "Egin izen-deia zenbaketa berriarekin",
       "errors": {
         "headcountChanged": "Bertan daudenen zenbaketa aldatu egin da: egin berriro izen-deia zenbaketa berriarekin"
       }
@@ -7956,6 +7980,14 @@
         "reclassifiedLeadFromTo": "Idazkaritzak «{title}» dokumentuari egindako zure {code} zuzenketaren mota aldatu du: «{from}» motatik «{to}» motara.",
         "authorsHeading": "Zure zuzenketa nork aurkezten duen aldatu da",
         "authorsLead": "Idazkaritzak zuzendu du nork aurkezten duen «{title}» dokumentuari egindako {code} zuzenketa."
+      },
+      "presenterDeadlineReminder": {
+        "soonHeading": "Zure dokumentuaren epea hurbiltzen ari da",
+        "soonLead": "Zure «{title}» dokumentuaren barne-epea {date} amaitzen da, eta oraindik ez da Idazkaritzara bidali.",
+        "dueHeading": "Gaur amaitzen da zure dokumentuaren epea",
+        "dueLead": "Zure «{title}» dokumentuaren barne-epea gaur amaitzen da, {date}, eta oraindik ez da Idazkaritzara bidali.",
+        "passedHeading": "Zure dokumentuaren epea amaitu da",
+        "passedLead": "Zure «{title}» dokumentuaren barne-epea {date} amaitu zen, eta oraindik ez da Idazkaritzara bidali."
       }
     },
     "reasons": {

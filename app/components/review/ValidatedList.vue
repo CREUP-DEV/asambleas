@@ -6,6 +6,7 @@ import type {
   UndoValidationBody,
 } from "~~/shared/types/api";
 import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
+import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
 import { affectsReviewQueue } from "./-live";
 import { focusAfterUndo } from "./-validated";
 
@@ -161,10 +162,7 @@ const confirmContent = {
         : box.value?.querySelector<HTMLElement>(
             `[data-undo-id="${CSS.escape(next.id)}"]`,
           );
-    const element = button?.isConnected ? button : help.value;
-    if (!element?.isConnected) return;
-    event.preventDefault();
-    element.focus();
+    if (!focusOnClose(event, button)) focusOnClose(event, help.value);
   },
 };
 

@@ -1186,10 +1186,13 @@ export function newsValue(
         : null;
     case "document_voted":
       // Approved leaving passages pending conciliation (user's decisions
-      // of 2026-11-21): never news of a final text.
+      // of 2026-11-21) or with approved amendments it could not apply
+      // (user's decision of 2026-12-09): never news of a final text.
       return payload.result === "approved" &&
-        Array.isArray(payload.pendingPassageKeys) &&
-        payload.pendingPassageKeys.length > 0
+        ((Array.isArray(payload.pendingPassageKeys) &&
+          payload.pendingPassageKeys.length > 0) ||
+          (Array.isArray(payload.unappliedAmendmentIds) &&
+            payload.unappliedAmendmentIds.length > 0))
         ? "approved_pending"
         : text(payload.result);
     case "document_status_changed":

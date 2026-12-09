@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { MeWorkSigningDto } from "~~/shared/types/api";
+import { awaitsFinalText } from "~~/shared/utils/content/pendingPassages";
 import { db } from "../../db";
 import {
   agreementRecordSignings,
@@ -97,6 +98,7 @@ export async function loadWorkSigning(
       .select({
         id: documentVersions.id,
         pending: documentVersions.pendingPassages,
+        unapplied: documentVersions.unappliedAmendments,
         replaces: documentVersions.replacesVersionId,
       })
       .from(documentVersions)
@@ -126,7 +128,14 @@ export async function loadWorkSigning(
     const record = row.generated === "agreements_record";
     const version = versionOf.get(row.inForce);
     if (row.voted && resultOf.get(row.finalVoteId!) !== "approved") continue;
-    if ((version?.pending?.length ?? 0) > 0) continue;
+    if (
+      awaitsFinalText({
+        pendingPassages: version?.pending,
+        unappliedAmendments: version?.unapplied,
+      })
+    ) {
+      continue;
+    }
     if (record) {
       // Frozen: its last agreement written, as signableRecord asks.
       if (!row.consolidatedVersionId || !version?.replaces) continue;

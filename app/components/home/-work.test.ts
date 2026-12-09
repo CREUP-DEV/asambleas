@@ -84,6 +84,7 @@ const doc = (
     correctionRequestedAt: null,
     consolidated: false,
     pendingConciliation: 0,
+    finalVoteResult: null,
     updatedAt: "2026-11-01T00:00:00Z",
     ...over,
   },
@@ -179,7 +180,6 @@ const empty = (over: Partial<MeWorkDto> = {}): MeWorkDto => ({
   proponent: [],
   acceptances: [],
   signing: [],
-  news: [],
   ...over,
 });
 
@@ -490,7 +490,6 @@ describe("home work", () => {
       ],
       acceptances: [answer("t1", ["CEUM 1"]), answer("t9", ["CEUM 9"], age)],
       signing: [toSign("s-a"), toSign("s-b", "document", age)],
-      news: [],
     };
     const ours = homeWorkForAssembly(work, "s1");
     expect(ours.signing.map((entry) => entry.document.id)).toEqual(["s-a"]);

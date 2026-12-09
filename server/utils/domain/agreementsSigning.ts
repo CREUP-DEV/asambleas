@@ -566,17 +566,14 @@ export async function attachSignedRecord(
  * Takes a document's signed PDF away (the generated one stands again), and
  * removes its file once that commits. `updatedAt` is the signing's lock, as
  * the page read it (FIR-4): a PDF signed or prepared since answers 409
- * `stale_write` instead of being taken away unseen. `undefined` is a page of
- * the previous release, which sent no lock: for one release it removes
- * unchecked, and without a signed PDF does nothing, as before; an empty
- * token is still refused.
+ * `stale_write` instead of being taken away unseen.
  */
 export async function removeSigned(
   actor: Actor,
   assembly: AssemblyRow,
   document: DocumentRow,
   eventType: string,
-  updatedAt: string | undefined,
+  updatedAt: string,
 ): Promise<void> {
   const removed = await db.transaction(async (tx) => {
     // As attachSigned: the document, then the signing row.
@@ -586,9 +583,7 @@ export async function removeSigned(
       .from(agreementRecordSignings)
       .where(eq(agreementRecordSignings.documentId, document.id))
       .for("update");
-    assertOptimisticLock(updatedAt, row?.updatedAt, STALE_MESSAGE, {
-      optional: updatedAt === undefined,
-    });
+    assertOptimisticLock(updatedAt, row?.updatedAt, STALE_MESSAGE);
     if (!row?.signedFileUrl) return null;
     await tx
       .update(agreementRecordSignings)
@@ -618,7 +613,7 @@ export async function removeSigned(
 export async function removeSignedRecord(
   actor: Actor,
   assembly: AssemblyRow,
-  updatedAt: string | undefined,
+  updatedAt: string,
 ): Promise<AgreementsRecordDto> {
   requireRecordManager(actor);
   const document = await findAgreementsRecord(assembly.id);

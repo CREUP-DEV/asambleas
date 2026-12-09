@@ -3,6 +3,7 @@ import { voteTextKey } from "~~/shared/utils/votes";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { AmendmentDto } from "~~/shared/types/api";
 import { GLOBAL_REPLACE_ROOM_BLOCKS } from "~~/shared/utils/content/globalReplace";
+import { amendmentRelationsOf } from "~/composables/amendment/workspace";
 import {
   isSessionClosureReversible,
   isSessionPublishable,
@@ -38,6 +39,8 @@ import { useSessionPosition } from "~/composables/session/useSessionPosition";
  *   row: transactional, withdrawal and lapse move to the top of "Más". A
  *   pending transactional over it, which deciding it would withdraw, is
  *   named under the status, with who it waits for;
+ * - its relations with other amendments (incompatible, duplicate, …) in one
+ *   muted line under the status;
  * - a transactional waiting for its main authors: recording their answers
  *   is the next step, so their list comes right under the status and no
  *   decision is offered; its withdrawal stays in "Más";
@@ -215,6 +218,32 @@ const transactionalsLine = computed(() =>
 );
 
 /**
+ * Its relations with other amendments of the document, worded as in the
+ * proponent review and the document's cards (SES-9).
+ */
+const relationViews = computed(() =>
+  amendmentRelationsOf(id.value, session.relations.value).filter((view) =>
+    session.byId.value.has(view.otherId),
+  ),
+);
+const relationIds = computed(() =>
+  relationViews.value.map((view) => view.otherId),
+);
+/** «Incompatible con CEUM 5 · Duplicada de UAH 1», or empty. */
+const relationsLine = computed(() =>
+  relationViews.value
+    .map(
+      (view) =>
+        `${t(
+          view.direction === "from"
+            ? `amendment.relations.kinds.${view.relation.kind}`
+            : `amendment.relations.inverse.${view.relation.kind}`,
+        )} ${session.label(view.otherId)}`,
+    )
+    .join(" · "),
+);
+
+/**
  * Turned down or closed by the server: the status sentence already says
  * who or why, and what follows.
  */
@@ -320,12 +349,12 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       {
         label: t("session.actions.withdraw"),
         icon: "i-lucide-undo-2",
-        onSelect: () => void session.withdraw(amendment),
+        onSelect: () => void session.withdraw(amendment, { place: "now" }),
       },
       {
         label: t("session.actions.lapse"),
         icon: "i-lucide-circle-slash",
-        onSelect: () => void session.lapse(amendment),
+        onSelect: () => void session.lapse(amendment, { place: "now" }),
       },
     ]);
   }
@@ -336,7 +365,8 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       {
         label: t("session.actions.formal"),
         icon: "i-lucide-spell-check",
-        onSelect: () => void session.approve(amendment, "formal"),
+        onSelect: () =>
+          void session.approve(amendment, "formal", { place: "now" }),
       },
     ];
     if (position) decide.push(position);
@@ -357,7 +387,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       {
         label: t("session.actions.withdraw"),
         icon: "i-lucide-undo-2",
-        onSelect: () => void session.withdraw(amendment),
+        onSelect: () => void session.withdraw(amendment, { place: "now" }),
       },
       relateItem.value,
     ]);
@@ -376,7 +406,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       {
         label: t("session.actions.reopen"),
         icon: "i-lucide-rotate-ccw",
-        onSelect: () => void session.reopen(amendment),
+        onSelect: () => void session.reopen(amendment, "now"),
       },
     ]);
   }
@@ -399,10 +429,14 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="space-y-4" :data-session-now-amendment="amendment.id">
     <!-- Who and what, in large type. -->
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h3 class="text-highlighted text-3xl font-bold tabular-nums sm:text-4xl">
+      <h3
+        data-session-now-title
+        tabindex="-1"
+        class="text-highlighted text-3xl font-bold tabular-nums outline-none sm:text-4xl"
+      >
         {{ t("session.card.label", { code }) }}
       </h3>
       <span class="inline-flex flex-wrap items-center gap-1.5">
@@ -445,6 +479,22 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         {{ transactionalsLine }}
       </p>
     </div>
+
+    <!-- Its relations with other amendments, in one muted line (SES-9). -->
+    <p v-if="relationsLine" class="text-muted flex items-start gap-1.5 text-sm">
+      <UIcon
+        name="i-lucide-link-2"
+        class="mt-0.5 size-4 shrink-0"
+        aria-hidden="true"
+      />
+      <span>
+        <AmendmentLinkedText
+          :text="relationsLine"
+          :ids="relationIds"
+          :label-of="session.label"
+        />
+      </span>
+    </p>
 
     <!-- It acts on text approved amendments already changed. -->
     <SessionApprovalImpact v-if="!decided" :amendment="amendment" />
@@ -566,7 +616,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             :label="t('session.now.assent')"
             :loading="busy"
             :disabled="busy || closed"
-            @click="session.approve(amendment, 'assent')"
+            @click="session.approve(amendment, 'assent', { place: 'now' })"
           />
         </UTooltip>
         <UTooltip :text="t('session.actions.voteHint')" :kbds="kbdsOf('v')">
@@ -577,7 +627,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon="i-lucide-gavel"
             :label="t('session.actions.vote')"
             :disabled="busy || closed"
-            @click="session.openVote(amendment)"
+            @click="session.openVote(amendment, 'now')"
           />
         </UTooltip>
         <template v-if="wide">
@@ -596,7 +646,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon="i-lucide-undo-2"
             :label="t('session.actions.withdraw')"
             :disabled="busy || closed"
-            @click="session.withdraw(amendment)"
+            @click="session.withdraw(amendment, { place: 'now' })"
           />
           <UButton
             color="neutral"
@@ -604,7 +654,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             icon="i-lucide-circle-slash"
             :label="t('session.actions.lapse')"
             :disabled="busy || closed"
-            @click="session.lapse(amendment)"
+            @click="session.lapse(amendment, { place: 'now' })"
           />
         </template>
       </template>
@@ -618,7 +668,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           :label="t('session.actions.withdraw')"
           :loading="busy"
           :disabled="busy"
-          @click="session.withdrawSubmission(amendment)"
+          @click="session.withdrawSubmission(amendment, 'now')"
         />
       </template>
 
@@ -635,6 +685,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       <template v-else-if="decided">
         <UButton
           v-if="next"
+          data-session-next-step
           size="lg"
           trailing-icon="i-lucide-arrow-right"
           :label="t('session.now.next', { code: session.label(next.id) })"
@@ -643,6 +694,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         />
         <UButton
           v-else-if="finalVoteReady"
+          data-session-next-step
           size="lg"
           icon="i-lucide-gavel"
           :label="t('session.finalVote.open')"
@@ -652,6 +704,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         <template v-else-if="lateIds.length > 0">
           <!-- Nothing to debate next: the late ones first, else the document. -->
           <UButton
+            data-session-next-step
             size="lg"
             color="warning"
             icon="i-lucide-gavel"
@@ -668,6 +721,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         </template>
         <UButton
           v-else
+          data-session-next-step
           size="lg"
           icon="i-lucide-file-text"
           :label="t('session.now.backToDocument')"

@@ -52,13 +52,11 @@ describe("finalRootChange", () => {
       }
       expect(thrown).toMatchObject({
         statusCode: 409,
-        // `code` is the shape before ARQ-1, sent for one release: assert
-        // `reason` alone once it is dropped.
-        data: {
-          reason: AGENDA_FINAL_CONFLICT_REASON,
-          code: AGENDA_FINAL_CONFLICT_REASON,
-        },
+        data: { reason: AGENDA_FINAL_CONFLICT_REASON },
       });
+      expect(
+        (thrown as { data: Record<string, unknown> }).data,
+      ).not.toHaveProperty("code");
     }
     expect(AGENDA_FINAL_CONFLICT_REASON).toBe("agenda_final");
   });

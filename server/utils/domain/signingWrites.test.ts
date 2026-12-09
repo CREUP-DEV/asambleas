@@ -87,4 +87,23 @@ describe("taking a signature away", () => {
       }
     }
   });
+
+  it("removes a deleted assembly's documents' signing PDFs", () => {
+    // Deleting a draft assembly lets its documents cascade without
+    // removeDocument: assemblyDocumentFiles reads what they leave on disk,
+    // signing PDFs included, and the deletion removes it after its commit
+    // (DAT-3).
+    expect(callersOf("assemblyDocumentFiles(")).toEqual(
+      [
+        "api/assemblies/[assembly]/index.delete.ts",
+        "utils/domain/documents.ts",
+      ].sort(),
+    );
+    const source = readFileSync(
+      join(serverDir, "api/assemblies/[assembly]/index.delete.ts"),
+      "utf8",
+    );
+    expect(source).toContain("removeAllSigningFiles(");
+    expect(source).toContain("removeStoredPdf(");
+  });
 });

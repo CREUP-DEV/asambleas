@@ -3,6 +3,7 @@ import { fail } from "../core/http";
 import type { DocumentDto } from "~~/shared/types/api";
 import { db } from "../../db";
 import { documentVersions } from "../../db/schema";
+import { storedUnappliedAmendments } from "~~/shared/utils/content/pendingPassages";
 import { canManageDocuments } from "./actor";
 import { isApproved } from "./agreementsRecord";
 import {
@@ -95,11 +96,17 @@ async function signableDocument(
     fail(409, "El documento se firma una vez aprobado en su votación final");
   }
   const [version] = await db
-    .select({ pending: documentVersions.pendingPassages })
+    .select({
+      pending: documentVersions.pendingPassages,
+      unapplied: documentVersions.unappliedAmendments,
+    })
     .from(documentVersions)
     .where(eq(documentVersions.id, inForce));
   if (version?.pending?.length) {
     fail(409, "Concilia antes los pasajes pendientes del documento");
+  }
+  if (storedUnappliedAmendments(version?.unapplied).length > 0) {
+    fail(409, "Incorpora antes al texto las enmiendas aprobadas que faltan");
   }
   const closer = await loadSigningCloser(document);
   if (!closer) {
@@ -165,7 +172,7 @@ export async function attachSignedDocument(
 /** Takes the signed PDF away; `updatedAt` is the signing's lock. */
 export async function removeSignedDocument(
   ctx: DocumentRouteContext,
-  updatedAt: string | undefined,
+  updatedAt: string,
 ): Promise<DocumentDto> {
   requireDocumentSigner(ctx, true);
   await removeSigned(

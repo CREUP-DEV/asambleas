@@ -126,14 +126,11 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
         held.map((entry) => entry.amendments),
       );
       if (blocker) {
-        // `code` is the shape before ARQ-1, for an open tab of the previous
-        // client: drop it in the release after (also below).
         fail(
           409,
           "No se puede eliminar: hay documentos con enmiendas en este punto o en sus subpuntos",
           {
             reason: AGENDA_DELETE_AMENDMENTS_REASON,
-            code: AGENDA_DELETE_AMENDMENTS_REASON,
             ...blocker,
           },
         );
@@ -142,10 +139,7 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
         fail(
           409,
           "No se puede eliminar: hay votaciones o anotaciones de la hoja de control de este punto o de sus subpuntos",
-          {
-            reason: AGENDA_DELETE_SHEET_REASON,
-            code: AGENDA_DELETE_SHEET_REASON,
-          },
+          { reason: AGENDA_DELETE_SHEET_REASON },
         );
       }
       if (
@@ -160,10 +154,7 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
         fail(
           409,
           "No se puede eliminar durante la sesión: se está tratando este punto, un subpunto o uno de sus documentos",
-          {
-            reason: AGENDA_DELETE_LIVE_REASON,
-            code: AGENDA_DELETE_LIVE_REASON,
-          },
+          { reason: AGENDA_DELETE_LIVE_REASON },
         );
       }
 

@@ -147,8 +147,6 @@ const rows: GeneralSheetRow[] = [
     sheet: {
       id: "s",
       agendaItemId: "2b",
-      listed: false,
-      listedUpdatedAt: null,
       manualResult: null,
       resultUpdatedAt: null,
       treated: null,

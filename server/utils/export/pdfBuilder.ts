@@ -33,7 +33,11 @@ import {
 } from "../../../shared/utils/agreementsRecord";
 import { annexStart } from "../../../shared/utils/content/writtenClosing";
 import { formatAssemblyOrdinal } from "../../../shared/utils/slug";
-import { thirdCount, voteTextKey } from "../../../shared/utils/votes";
+import {
+  thirdCount,
+  voteTextKey,
+  type RejectionBase,
+} from "../../../shared/utils/votes";
 import {
   BRAND_RED,
   CONTACT,
@@ -112,11 +116,18 @@ export interface ExportVote {
   abstentions: number;
   /** A secret vote's blank ballots, which stand where abstentions would. */
   blank: number;
+  /** A secret vote's null ballots. */
+  invalid: number;
   majority: Majority;
   result: VoteResult;
   method: VoteMethod;
   /** An assent nobody objected to when unanimity was asked. */
   unanimous: boolean;
+  /**
+   * The figure and base a rejection fell short of (rejectionBase), resolved
+   * from the assembly's denominator when the vote is read; null otherwise.
+   */
+  rejectionBase: RejectionBase | null;
   recordedAt: Date;
 }
 
@@ -136,8 +147,14 @@ export interface ExportDocumentMeta {
    * Passages its approved text leaves pending conciliation (user's
    * decisions of 2026-11-21): the codes of the amendments that collide in
    * each and its first block in the text (null when it deletes them all).
+   * Entries with `unapplied` are approved amendments the text could not
+   * apply (user's decision of 2026-12-09): `blockId` null, one code each.
    */
-  pendingConciliation?: { blockId: string | null; codes: string[] }[];
+  pendingConciliation?: {
+    blockId: string | null;
+    codes: string[];
+    unapplied?: true;
+  }[];
   /**
    * A text the platform writes itself (`documents.generated`): the acta de
    * acuerdos carries its own approval as its last agreement and the
@@ -588,10 +605,28 @@ function voteCounts(
 }
 
 /**
+ * The counts a rejection prints: a secret vote's null ballots too, when
+ * there were any (ENM-6); the approval line keeps voteCounts.
+ */
+function rejectionCounts(vote: ExportVote, t: Translate): string {
+  if (vote.method === "secret" && vote.invalid > 0) {
+    return t("voteCountsSecretInvalid", {
+      inFavor: vote.inFavor,
+      against: vote.against,
+      blank: vote.blank,
+      invalid: vote.invalid,
+    });
+  }
+  return voteCounts(vote, t);
+}
+
+/**
  * The line under the title that says how the final vote went. It stands
  * for the template's approval line (fillApprovalLines), so it is official
  * text and reads in Spanish in a PDF of any language (user's decision of
- * 2026-12-02), as the filled approval line does.
+ * 2026-12-02), as the filled approval line does. A rejection names the
+ * figure and base it fell short of (rejectionBase) and a secret vote's
+ * null ballots.
  */
 export function finalVoteText(
   meta: ExportDocumentMeta,
@@ -600,22 +635,36 @@ export function finalVoteText(
   const vote = meta.finalVote;
   if (!vote) return null;
   const t = createTranslator(OFFICIAL_LOCALE);
+  const rejected = vote.result !== "approved";
   const params = {
     assembly: formatAssemblyOrdinal(assembly, OFFICIAL_LOCALE),
     date: formatExportDate(vote.recordedAt, OFFICIAL_LOCALE),
     majority: t(`majorities.${vote.majority}`),
-    counts: voteCounts(vote, t),
+    counts: rejected ? rejectionCounts(vote, t) : voteCounts(vote, t),
   };
+  if (rejected) {
+    const base = vote.rejectionBase;
+    return base
+      ? t(
+          base.of === "present"
+            ? "finalVote.rejectedOfPresent"
+            : "finalVote.rejectedOfValid",
+          {
+            ...params,
+            threshold: base.threshold,
+            denominator: base.denominator,
+          },
+        )
+      : t("finalVote.rejected", params);
+  }
   // An assent counts nothing: it reads as the approval line does
   // (approvedBy in approvalLine.ts), unanimity once nobody objected to it.
   const key =
-    vote.result !== "approved"
-      ? "finalVote.rejected"
-      : vote.method !== "assent"
-        ? "finalVote.approved"
-        : vote.unanimous
-          ? "finalVote.unanimous"
-          : "finalVote.assent";
+    vote.method !== "assent"
+      ? "finalVote.approved"
+      : vote.unanimous
+        ? "finalVote.unanimous"
+        : "finalVote.assent";
   return t(key, params);
 }
 
@@ -638,8 +687,10 @@ function joinCodes(codes: readonly string[], locale: ExportLocale): string {
 }
 
 /**
- * «Aprobado pendiente de conciliar las enmiendas E3 y E5»: the text is not
- * final while a passage waits for its wording.
+ * «Aprobado pendiente de conciliar las enmiendas E3 y E5», then «Aprobado
+ * pendiente de incorporar al texto E7.»: the text is not final while a
+ * passage waits for its wording or an approved amendment it could not apply
+ * waits for a correction of form.
  */
 function pendingConciliationText(
   meta: ExportDocumentMeta,
@@ -647,14 +698,34 @@ function pendingConciliationText(
   t: Translate,
 ): string | null {
   const pending = meta.pendingConciliation ?? [];
-  if (pending.length === 0 || meta.finalVote?.result !== "approved") {
+  const passages = pending.filter((entry) => !entry.unapplied);
+  const unapplied = pending
+    .filter((entry) => entry.unapplied)
+    .flatMap((entry) => entry.codes);
+  if (
+    (passages.length === 0 && unapplied.length === 0) ||
+    meta.finalVote?.result !== "approved"
+  ) {
     return null;
   }
-  return t("pendingConciliation.heading", {
-    passages: pending
-      .map((passage) => joinCodes(passage.codes, locale))
-      .join("; "),
-  });
+  const sentences: string[] = [];
+  if (passages.length > 0) {
+    sentences.push(
+      t("pendingConciliation.heading", {
+        passages: passages
+          .map((passage) => joinCodes(passage.codes, locale))
+          .join("; "),
+      }),
+    );
+  }
+  if (unapplied.length > 0) {
+    sentences.push(
+      t("pendingConciliation.unapplied", {
+        codes: joinCodes(unapplied, locale),
+      }),
+    );
+  }
+  return sentences.join(" ");
 }
 
 function pendingConciliationLine(
@@ -719,6 +790,8 @@ export function pendingConciliationNotes(
   const notes = new Map<string, string>();
   if (meta.finalVote?.result !== "approved") return notes;
   for (const passage of meta.pendingConciliation ?? []) {
+    // An unapplied amendment has no block (blockId null): only the lead
+    // line says it.
     if (!passage.blockId || notes.has(passage.blockId)) continue;
     notes.set(
       passage.blockId,

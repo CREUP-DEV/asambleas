@@ -506,42 +506,4 @@ describe("removeSigned", () => {
     expect(removals()).toEqual([]);
     expect((await readdir(dir)).sort()).toEqual([preparedName, signed].sort());
   });
-
-  // A page of the previous release sends no lock: for one release it still
-  // removes, as that release did, instead of failing until a reload.
-  it("removes without a lock from a page of the previous release", async () => {
-    const signed = `${randomUUID()}.pdf`;
-    await writeFile(join(dir, signed), "signed");
-    state.txReads = [
-      [
-        signingRow({
-          updatedAt: new Date("2026-12-07T09:00:00.000Z"),
-          signedFileUrl: `${AGREEMENTS_URL_PREFIX}${signed}`,
-          signedFileName: "firmado.pdf",
-        }),
-      ],
-    ];
-    await removeSigned(
-      testActor(),
-      assembly,
-      document as never,
-      "document_signature_removed",
-      undefined,
-    );
-    expect(state.writes[0]!.values).toMatchObject({ signedFileUrl: null });
-    expect(state.log).toEqual(["commit", `remove:${signed}`]);
-  });
-
-  it("does nothing without a lock when nothing is signed", async () => {
-    state.txReads = [[]];
-    await removeSigned(
-      testActor(),
-      assembly,
-      document as never,
-      "document_signature_removed",
-      undefined,
-    );
-    expect(state.writes).toEqual([]);
-    expect(recordEvent).not.toHaveBeenCalled();
-  });
 });

@@ -266,6 +266,17 @@ const { codes: joinedCodes, marks: pendingMarksOf } = usePendingConciliation();
 const conciliation = computed(
   () => document.value?.consolidatedVersion?.pendingPassages ?? [],
 );
+// Approved amendments the voted text could not apply (user's decision of
+// 2026-12-09): listed until a correction of form incorporates them. Before
+// the vote, what the consolidation cannot apply.
+const unapplied = computed(
+  () => document.value?.consolidatedVersion?.unappliedAmendments ?? [],
+);
+const shownConflicts = computed(() =>
+  document.value?.finalVote
+    ? unapplied.value
+    : (consolidation.value?.conflicts ?? []),
+);
 const pendingMarks = computed(() =>
   pendingMarksOf(document.value?.consolidatedVersion, list.labelOf),
 );
@@ -653,17 +664,28 @@ watch(popoverOpen, (open) => {
             </p>
           </template>
         </UAlert>
+        <!-- Once voted, the approved amendments the text could not apply:
+             it carries a button, so it stays unfolded, as the conciliation
+             notice does. -->
         <UAlert
-          v-if="consolidation.conflicts.length > 0"
+          v-if="shownConflicts.length > 0"
           color="warning"
           variant="subtle"
           icon="i-lucide-triangle-alert"
-          :title="t('workspace.consolidated.conflicts')"
+          :title="
+            document.finalVote
+              ? t(
+                  'document.unapplied.title',
+                  { count: unapplied.length },
+                  unapplied.length,
+                )
+              : t('workspace.consolidated.conflicts')
+          "
         >
           <template #description>
             <ul class="list-disc ps-5">
               <li
-                v-for="conflict in consolidation.conflicts"
+                v-for="conflict in shownConflicts"
                 :key="conflict.amendmentId"
               >
                 {{
@@ -680,18 +702,36 @@ watch(popoverOpen, (open) => {
                 }}
               </li>
             </ul>
+            <template v-if="document.finalVote">
+              <p class="mt-2">{{ t("document.unapplied.description") }}</p>
+              <UButton
+                v-if="document.can.correctForm"
+                class="mt-2"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-spell-check"
+                :label="
+                  document.can.correctForm === 'direct'
+                    ? t('document.unapplied.correct')
+                    : t('document.unapplied.propose')
+                "
+                @click="startCorrection()"
+              />
+            </template>
           </template>
         </UAlert>
 
         <!-- Text -->
-        <!-- The text keeps the editor's measure (`main.css`), centred. Its
-             heading names the section for screen readers (the page's title
-             already says what it is); the row above the text shows only for
-             the correction's button. -->
+        <!-- Its box is 52rem, centred, and the text in it keeps the editor's
+             measure (`reading-measure`, main.css). Its heading names the
+             section for screen readers (the page's title already says what
+             it is); the row above the text shows only for the correction's
+             button. -->
         <section
           v-if="!correcting"
           ref="textRoot"
-          class="sm:border-default sm:rounded-lg sm:border sm:p-6 lg:px-[max(1.5rem,calc((100%_-_52rem)/2))]"
+          class="reading-measure sm:border-default sm:rounded-lg sm:border sm:p-6 lg:px-[max(1.5rem,calc((100%_-_52rem)/2))]"
           aria-labelledby="consolidated-text"
         >
           <h2 id="consolidated-text" class="sr-only">

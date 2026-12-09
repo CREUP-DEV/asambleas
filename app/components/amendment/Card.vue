@@ -225,9 +225,12 @@ const readMark = computed(() => {
       </span>
     </span>
 
+    <!-- Seen, not read: the button's name stops at its state; the detail
+         reads it whole under «Por qué» (ACC-ENM-7). -->
     <span
       v-if="amendment.justification"
       class="text-muted mt-2 line-clamp-1 text-sm"
+      aria-hidden="true"
     >
       {{ amendment.justification }}
     </span>

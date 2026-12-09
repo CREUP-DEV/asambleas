@@ -1059,7 +1059,6 @@ export function homeWorkForAssembly(
     proponent: work.proponent.filter(here),
     acceptances: work.acceptances.filter(here),
     signing: (work.signing ?? []).filter(here),
-    news: [],
   };
 }
 

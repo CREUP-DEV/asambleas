@@ -109,9 +109,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
   });
 
   it("rejects an empty document, telling it apart from a limit hit", async () => {
-    // The code before ARQ-1 for one release (the client reads it as
-    // `docx_empty`); `docx_empty` itself in the release after.
-    const empty = { statusCode: 422, data: { reason: "empty" } };
+    const empty = { statusCode: 422, data: { reason: "docx_empty" } };
     await expect(convert(await buildDocx("<w:p/>"))).rejects.toMatchObject(
       empty,
     );
@@ -137,7 +135,7 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
     const data = await buildDocx(imageParagraph, imageParts);
     await expect(convert(data)).rejects.toMatchObject({
       statusCode: 422,
-      data: { reason: "empty" },
+      data: { reason: "docx_empty" },
     });
   });
 

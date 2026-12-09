@@ -61,6 +61,7 @@ import { errorPayload, useApi } from "../api/useApi";
 import {
   ITEM_HAS_VOTED_DOCUMENTS_REASON,
   ITEM_VOTE_CHANGED_REASON,
+  ROLL_CALL_HEADCOUNT_CHANGED_REASON,
   ROLL_CALL_MISMATCH_REASON,
 } from "~~/shared/constants/errorReasons";
 import { useAlternativesVoteText } from "../vote/useAlternativesVoteText";
@@ -77,9 +78,16 @@ import { cancelStaleRead } from "../fetch/cancelStaleRead";
 import {
   keepLastGoodData,
   onlyForKey,
+  useRetryFailed,
   useStaleDataNotice,
 } from "../fetch/lastGoodData";
 import { followLiveState } from "../live/-liveState";
+import {
+  focusInClosingDialog,
+  focusLost,
+  nowDecisionTarget,
+  type SessionDecisionPlace,
+} from "./decisionFocus";
 import {
   affectsDocumentAmendments,
   affectsDocumentDto,
@@ -120,6 +128,7 @@ import {
   sessionPendingTransactionalIds,
   sessionQueueCounts,
   sessionQueueOrder,
+  sessionRowAfterDecision,
   sessionSettleConfirm,
   sessionValidationIds,
   type SessionAdmissionDecision,
@@ -233,6 +242,12 @@ export interface SettleOptions {
    * confirmation says so too (one dialog with the transactional's, if any).
    */
   notDebated?: boolean;
+  /**
+   * Where it was asked for, for the focus once decided (focusAfterDecision):
+   * «Ahora en debate» or the amendment's row. By default «Ahora en debate»
+   * for the amendment in debate, else its row.
+   */
+  place?: SessionDecisionPlace;
 }
 
 /**
@@ -273,6 +288,12 @@ interface OutcomeOptions {
   offer?: boolean;
   /** Show a toast with an undo action. Default true. */
   toast?: boolean;
+  /**
+   * Where the decision was taken: the focus goes back there if the
+   * decision lost it (not for a vote: the form does it as it closes), and
+   * so does the toast's undo.
+   */
+  place?: SessionDecisionPlace;
 }
 
 /**
@@ -347,9 +368,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         .then((state) => liveFollower.fetched(state) ?? state),
   );
   const { status: liveStatus, refresh: refreshLive } = liveFetch;
-  const { data: liveState, stale: liveStale } = keepLastGoodData(liveFetch, {
-    resetOn: param,
-  });
+  const {
+    data: liveState,
+    stale: liveStale,
+    failed: liveFailed,
+  } = keepLastGoodData(liveFetch, { resetOn: param });
   liveFollower.fetched(liveState.value ?? null);
 
   // Control of the projection (user's decision of 2026-11-19) -------------------
@@ -489,10 +512,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   } = documentFetch;
   // Switching documents forgets the kept one: it must never stand in for
   // the document now under debate.
-  const { data: fetchedDocument, stale: documentStale } = keepLastGoodData(
-    documentFetch,
-    { resetOn: documentId },
-  );
+  const {
+    data: fetchedDocument,
+    stale: documentStale,
+    failed: documentFailed,
+  } = keepLastGoodData(documentFetch, { resetOn: documentId });
   // Nor may the previous document's DTO, which Nuxt carries into the new
   // key's entry until it loads: the panels show their loading state, so no
   // final vote typed for the old document reaches the new one's URL.
@@ -519,10 +543,11 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     error: amendmentsError,
     refresh: refreshAmendments,
   } = amendmentsFetch;
-  const { data: fetchedAmendments, stale: amendmentsStale } = keepLastGoodData(
-    amendmentsFetch,
-    { resetOn: documentId },
-  );
+  const {
+    data: fetchedAmendments,
+    stale: amendmentsStale,
+    failed: amendmentsFailed,
+  } = keepLastGoodData(amendmentsFetch, { resetOn: documentId });
   // The previous document's list, carried like its DTO, would count its
   // undecided amendments (or none) against the new document.
   const amendmentsDto = onlyForKey(
@@ -641,7 +666,13 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
    */
   const blocOrder = computed(() =>
     queue.value.entries
-      .map((entry) => (entry.type === "amendment" ? entry.amendment : null))
+      // Never a global replacement that shares a passage with another, nor
+      // that other (sharesPassage): a group's rows are not offered either.
+      .map((entry) =>
+        entry.type === "amendment" && !entry.sharesPassage
+          ? entry.amendment
+          : null,
+      )
       .filter(
         (amendment): amendment is AmendmentDto =>
           amendment !== null &&
@@ -808,6 +839,85 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     });
   }
 
+  /**
+   * Where a decision on an amendment is taken when the caller does not say
+   * (a key, the composer's vote): «Ahora en debate» for the amendment in
+   * debate, else its row.
+   */
+  function decisionPlaceOf(id: string): SessionDecisionPlace {
+    return debate.value?.amendmentId === id ? "now" : "queue";
+  }
+
+  /**
+   * Where the focus goes after a decision on an amendment taken at `place`:
+   * the next step of «Ahora en debate» or its title, or the amendment's row
+   * (the next one shown when «Ocultar decididas» hid it).
+   */
+  function decisionFocusTarget(
+    place: SessionDecisionPlace,
+    id: string,
+  ): HTMLElement | null {
+    const doc = window.document;
+    if (place === "now") return nowDecisionTarget(doc, id);
+    const row = sessionRowAfterDecision(
+      sessionQueueOrder(queue.value),
+      queueOrder.value,
+      id,
+    );
+    return row
+      ? (doc.getElementById(`session-amendment-${row}`) as HTMLElement | null)
+      : null;
+  }
+
+  /** How long to wait for a closing confirmation to give the focus back. */
+  const CLOSING_DIALOG_FRAMES = 30;
+
+  /**
+   * After a decision taken here, gives the focus back to where it was taken
+   * when the decision lost it (ACC-4): the next step of «Ahora en debate» or
+   * its title, or the amendment's row. Never scrolls (the debate column is
+   * the one scroll the projection follows), and never when a dialog opens
+   * next (the lapse offer, the passage's wording).
+   */
+  function focusAfterDecision(id: string, place: SessionDecisionPlace): void {
+    if (!import.meta.client) return;
+    let frames = 0;
+    const check = (): void => {
+      if (anyDialogOpen.value || wordingAfterLapse.value === id) return;
+      const active = window.document.activeElement;
+      if (focusInClosingDialog(active) && frames++ < CLOSING_DIALOG_FRAMES) {
+        requestAnimationFrame(check);
+        return;
+      }
+      if (!focusLost(active, window.document.body)) return;
+      decisionFocusTarget(place, id)?.focus({ preventScroll: true });
+    };
+    void nextTick(check);
+  }
+
+  /**
+   * As the vote form closes after recording its vote (its
+   * onCloseAutoFocus): reka would give the focus back to the button that
+   * opened it, which the decision took away or disabled; then it goes where
+   * the vote was asked for. Otherwise the dialog does as usual.
+   */
+  function focusAfterVote(event: Event, id: string): void {
+    const opener = voteOpener;
+    voteOpener = null;
+    if (
+      !import.meta.client ||
+      anyDialogOpen.value ||
+      wordingAfterLapse.value === id
+    ) {
+      return;
+    }
+    if (!focusLost(opener, window.document.body)) return;
+    const target = decisionFocusTarget(voteDialog.place, id);
+    if (!target) return;
+    event.preventDefault();
+    target.focus({ preventScroll: true });
+  }
+
   // Another document clears the target, except the one in debate, whose
   // debated amendment stays the target (the watcher below may run first
   // when the debate jumps to another document).
@@ -905,10 +1015,17 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
    * A roll call the server refused because its ballots no longer match the
    * latest headcount (ROLL_CALL_MISMATCH_REASON: it changed meanwhile): the
    * headcounts load again, so the form offers the voters of the count in
-   * force; `notifyError` words the refusal.
+   * force; `notifyError` words the refusal. So does one called from a
+   * headcount that is no longer the latest
+   * (ROLL_CALL_HEADCOUNT_CHANGED_REASON): the reload shows the form the new
+   * count, which offers to call it.
    */
   function refreshOnRollCallMismatch(error: unknown): void {
-    if (errorPayload(error).reason === ROLL_CALL_MISMATCH_REASON) {
+    const { reason } = errorPayload(error);
+    if (
+      reason === ROLL_CALL_MISMATCH_REASON ||
+      reason === ROLL_CALL_HEADCOUNT_CHANGED_REASON
+    ) {
       void headcounts.refresh();
     }
   }
@@ -926,9 +1043,10 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         : Promise.resolve(null),
     { server: false, watch: [canModerate] },
   );
-  const { data: itemVotesDto } = keepLastGoodData(itemVotesFetch, {
-    resetOn: param,
-  });
+  const { data: itemVotesDto, failed: itemVotesFailed } = keepLastGoodData(
+    itemVotesFetch,
+    { resetOn: param },
+  );
   const itemVotes = computed<VoteDto[]>(() => itemVotesDto.value?.votes ?? []);
   /**
    * The list has come at least once: only then does a vote dialog know
@@ -953,9 +1071,10 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         : Promise.resolve(null),
     { server: false, watch: [canModerate] },
   );
-  const { data: progressDto } = keepLastGoodData(progressFetch, {
-    resetOn: param,
-  });
+  const { data: progressDto, failed: progressFailed } = keepLastGoodData(
+    progressFetch,
+    { resetOn: param },
+  );
   const projectedDocumentIds = computed(
     () => new Set(progressDto.value?.projectedDocumentIds ?? []),
   );
@@ -1184,9 +1303,56 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     if (progressChanged) void refreshProgress();
   }
 
-  const { connected, polling, statePushed } = hub.live;
+  const { connected, polling, statePushed, expired } = hub.live;
   hub.onLive(onLive);
   hub.onLiveState(liveFollower.pushed);
+
+  // Live events only refresh what they touch, and polls only run while the
+  // stream is down: a read that fails while the stream stays up (a 502
+  // under the refetch herd of a vote) is retried here with backoff until it
+  // succeeds, as on Directo and the projection (SES-10). Paused once the
+  // session is gone: every retry would only get a 401.
+  useRetryFailed(
+    [
+      { failed: liveFailed, status: liveStatus, refresh: refreshLive },
+      {
+        failed: sharedAgenda.failed,
+        status: agendaStatus,
+        refresh: refreshAgenda,
+      },
+      {
+        failed: documentFailed,
+        status: documentStatus,
+        refresh: refreshDocument,
+      },
+      {
+        failed: amendmentsFailed,
+        status: amendmentsStatus,
+        refresh: refreshAmendments,
+      },
+      {
+        failed: itemVotesFailed,
+        status: itemVotesFetch.status,
+        refresh: refreshItemVotes,
+      },
+      {
+        failed: progressFailed,
+        status: progressFetch.status,
+        refresh: refreshProgress,
+      },
+      {
+        failed: speakers.failed,
+        status: speakers.status,
+        refresh: speakers.refresh,
+      },
+      {
+        failed: headcounts.failed,
+        status: headcounts.status,
+        refresh: headcounts.refresh,
+      },
+    ],
+    { paused: () => expired.value },
+  );
 
   // Until the first connection is ready the console is connecting, not
   // offline: the badge must not alarm the Mesa while the page opens.
@@ -1676,7 +1842,14 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   const voteDialog = reactive({
     open: false,
     amendmentId: null as string | null,
+    /** Where the vote was asked for (focusAfterVote). */
+    place: "queue" as SessionDecisionPlace,
   });
+  /**
+   * What had the focus when the vote form opened: reka gives it back there
+   * as the form closes.
+   */
+  let voteOpener: Element | null = null;
   const relationDialog = reactive({
     open: false,
     amendmentId: null as string | null,
@@ -2148,8 +2321,13 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       itemVoteDialog.open,
   );
 
-  function openVote(amendment: AmendmentDto): void {
+  function openVote(
+    amendment: AmendmentDto,
+    place: SessionDecisionPlace = decisionPlaceOf(amendment.id),
+  ): void {
     if (!requireInSession()) return;
+    voteDialog.place = place;
+    voteOpener = import.meta.client ? window.document.activeElement : null;
     voteDialog.amendmentId = amendment.id;
     voteDialog.open = true;
   }
@@ -2285,7 +2463,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
                     color: "neutral",
                     variant: "outline",
                     onClick: () => {
-                      void reopen(result.amendment);
+                      void reopen(result.amendment, options.place);
                     },
                   },
                 ],
@@ -2302,6 +2480,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         ) {
           wordingAfterLapse.value = result.amendment.id;
         }
+      }
+      if (action.action !== "vote" && options.place) {
+        focusAfterDecision(result.amendment.id, options.place);
       }
       return result;
     } catch (error) {
@@ -2447,17 +2628,24 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     method: "assent" | "proponent" | "formal",
     options: SettleOptions = {},
   ) {
+    const place = options.place ?? decisionPlaceOf(amendment.id);
     return settle(
       amendment,
       method === "proponent" ? "incorporate" : method,
       options,
       isSessionOpen,
-      (fresh) => runOutcome(fresh, { action: "approve", method }),
+      (fresh) => runOutcome(fresh, { action: "approve", method }, { place }),
     );
   }
 
   function vote(amendment: AmendmentDto, input: VoteInput) {
-    return runOutcome(amendment, { action: "vote", vote: input });
+    // The place is only for the toast's undo: the form moves the focus as
+    // it closes (focusAfterVote).
+    return runOutcome(
+      amendment,
+      { action: "vote", vote: input },
+      { place: voteDialog.place },
+    );
   }
 
   // The outcome endpoint settles only what the Mesa can decide now:
@@ -2465,14 +2653,16 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   // validates it or while the assembly has not agreed to treat it. Both ask
   // first when a pending transactional over it would be withdrawn.
   function withdraw(amendment: AmendmentDto, options: SettleOptions = {}) {
+    const place = options.place ?? decisionPlaceOf(amendment.id);
     return settle(amendment, "withdraw", options, isSessionOpen, (fresh) =>
-      runOutcome(fresh, { action: "withdraw" }),
+      runOutcome(fresh, { action: "withdraw" }, { place }),
     );
   }
 
   function lapse(amendment: AmendmentDto, options: SettleOptions = {}) {
+    const place = options.place ?? decisionPlaceOf(amendment.id);
     return settle(amendment, "lapse", options, isSessionOpen, (fresh) =>
-      runOutcome(fresh, { action: "lapse" }),
+      runOutcome(fresh, { action: "lapse" }, { place }),
     );
   }
 
@@ -2485,6 +2675,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
    */
   async function withdrawSubmission(
     amendment: AmendmentDto,
+    place: SessionDecisionPlace = decisionPlaceOf(amendment.id),
   ): Promise<AmendmentDto | null> {
     const fresh = byId.value.get(amendment.id) ?? amendment;
     if (fresh.status !== "submitted") return null;
@@ -2509,11 +2700,12 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
             color: "neutral",
             variant: "outline",
             onClick: () => {
-              void reopen(updated);
+              void reopen(updated, place);
             },
           },
         ],
       });
+      focusAfterDecision(updated.id, place);
       return updated;
     } catch (error) {
       api.notifyError(error, "session.errors.outcome");
@@ -2527,7 +2719,10 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
    * that vote and reopens every amendment it decided, so it asks first and
    * says which (user's decision of 2026-11-20).
    */
-  async function reopen(amendment: AmendmentDto) {
+  async function reopen(
+    amendment: AmendmentDto,
+    place: SessionDecisionPlace = decisionPlaceOf(amendment.id),
+  ) {
     const vote = amendment.outcomeVote;
     const several = [
       ...(vote?.options ?? []).flatMap((option) => option.amendmentIds),
@@ -2563,10 +2758,10 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       return runOutcome(
         amendment,
         { action: "reopen", wholeVote: true },
-        { offer: false },
+        { offer: false, place },
       );
     }
-    return runOutcome(amendment, { action: "reopen" }, { offer: false });
+    return runOutcome(amendment, { action: "reopen" }, { offer: false, place });
   }
 
   /**
@@ -3481,6 +3676,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     anyDialogOpen,
     confirm,
     menuDialogContent,
+    focusAfterVote,
     transactionalsOver,
     openVote,
     openRelation,

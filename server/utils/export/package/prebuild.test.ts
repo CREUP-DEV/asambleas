@@ -4,21 +4,43 @@ import {
   pagesJobStartAfter,
   pagesRetryAfter,
   PREBUILD_DELAY_MS,
+  prebuildsIn,
 } from "./prebuild";
 
 describe("pagesJobStartAfter", () => {
-  it("waits past the prebuild in a convened or sitting assembly", () => {
-    for (const status of ["convened", "in_session"]) {
+  it("waits past the prebuild in a convened assembly", () => {
+    for (const status of ["convened"]) {
       const seconds = pagesJobStartAfter(status);
       expect(seconds).toBeDefined();
       expect(seconds! * 1000).toBeGreaterThan(PREBUILD_DELAY_MS);
     }
   });
 
-  it("runs at once where nothing is built ahead", () => {
-    for (const status of ["draft", "closed"]) {
+  it("runs at once where nothing is built ahead after each change", () => {
+    for (const status of ["draft", "in_session", "closed"]) {
       expect(pagesJobStartAfter(status)).toBeUndefined();
     }
+  });
+});
+
+describe("prebuildsIn", () => {
+  it("builds a convened assembly's package after every change", () => {
+    expect(prebuildsIn("convened", false)).toBe(true);
+    expect(prebuildsIn("convened", true)).toBe(true);
+  });
+
+  it("never builds during a session, also one reopened from closed", () => {
+    expect(prebuildsIn("in_session", false)).toBe(false);
+    expect(prebuildsIn("in_session", true)).toBe(false);
+  });
+
+  it("builds once when a session closes, not on a later change", () => {
+    expect(prebuildsIn("closed", true)).toBe(true);
+    expect(prebuildsIn("closed", false)).toBe(false);
+  });
+
+  it("never builds an assembly back in draft", () => {
+    expect(prebuildsIn("draft", true)).toBe(false);
   });
 });
 
@@ -47,8 +69,8 @@ describe("pagesRetryAfter", () => {
     );
   });
 
-  it("answers the whole wait of a job queued now in a sitting assembly", () => {
-    const startAfter = pagesJobStartAfter("in_session");
+  it("answers the whole wait of a job queued in a convened assembly", () => {
+    const startAfter = pagesJobStartAfter("convened");
     expect(pagesRetryAfter(queuedAt, startAfter, queuedAt)).toBe(startAfter);
   });
 });

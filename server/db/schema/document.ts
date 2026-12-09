@@ -17,7 +17,10 @@ import { assemblies } from "./assembly";
 import { agendaItems } from "./agendaItem";
 import { members } from "./member";
 import { amendments } from "./amendment";
-import type { Block } from "../../../shared/types/content";
+import type {
+  Block,
+  ConsolidationConflict,
+} from "../../../shared/types/content";
 import type {
   ConciliationPassage,
   PendingPassage,
@@ -312,6 +315,16 @@ export const documentVersions = pgTable(
      * automatic proposal. Null or empty: the text is final.
      */
     pendingPassages: jsonb("pending_passages").$type<PendingPassage[]>(),
+    /**
+     * A consolidated version approved with approved amendments it could not
+     * apply (user's decision of 2026-12-09;
+     * shared/utils/content/pendingPassages.ts): the text is stored without
+     * them and is not final until a correction of form incorporates them.
+     * Null or empty: none.
+     */
+    unappliedAmendments: jsonb("unapplied_amendments").$type<
+      ConsolidationConflict[]
+    >(),
     createdByUserId: text("created_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),

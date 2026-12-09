@@ -63,6 +63,14 @@ useHead({
       .join(" · "),
 });
 
+// Shared with the home page; asked before the agenda so both leave
+// together, and never awaited, so the overview never waits for it; a
+// failure only leaves these summaries out.
+const { data: work, refresh: refreshWork } = useFetch<MeWorkDto>(
+  "/api/me/work",
+  { key: "me-work", lazy: true },
+);
+
 const {
   data: agenda,
   pending: agendaPending,
@@ -101,13 +109,6 @@ async function onDocumentCreated(): Promise<void> {
 }
 
 // Your work here ----------------------------------------------------------
-
-// Shared with the home page; not awaited, so the overview never waits for
-// it, and a failure only leaves these summaries out.
-const { data: work, refresh: refreshWork } = useFetch<MeWorkDto>(
-  "/api/me/work",
-  { key: "me-work", lazy: true },
-);
 
 current.onLive((events) => {
   if (

@@ -35,6 +35,11 @@ import {
 import { blockLabels } from "~~/shared/utils/content/render";
 import { kindAcceptsFile } from "~~/shared/utils/documentFormat";
 import {
+  DETAIL_ENTRY_STATE,
+  detailEntryWrite,
+  ownsDetailEntry,
+} from "~/composables/amendment/-detailEntry";
+import {
   proponentReviewBacklog,
   transactionalSourceCandidates,
   transactionalSourceEligible,
@@ -184,6 +189,11 @@ interface TransactionalState {
   sourceIds: string[];
   /** Include them in this existing transactional (an inclusion). */
   reviseId?: string;
+  /**
+   * The amendment whose detail opened it: the focus goes back to its card
+   * (ACC-4).
+   */
+  originId: string | null;
 }
 
 const { t, locale } = useI18n();
@@ -1007,10 +1017,17 @@ async function loadDraftAuthors(
 }
 
 /** "Proponer una transaccional", on these amendments or picking them there. */
-function startTransactional(ids: string[]): void {
+function startTransactional(
+  ids: string[],
+  originId: string | null = null,
+): void {
   if (!canTransact.value) return;
   composer.value = null;
-  transactional.value = { key: (composerSeq += 1), sourceIds: [...ids] };
+  transactional.value = {
+    key: (composerSeq += 1),
+    sourceIds: [...ids],
+    originId,
+  };
   showComposerPanel();
 }
 
@@ -1021,7 +1038,11 @@ function startTransactional(ids: string[]): void {
  * Mesa, the Secretaría), never `canTransact`, which governs proposing a new
  * one. Read from `listed`, as the composer's `revise` is.
  */
-function startInclusion(transactionalId: string, ids: string[] = []): void {
+function startInclusion(
+  transactionalId: string,
+  ids: string[] = [],
+  originId: string | null = null,
+): void {
   const target = list.listed.value.find((item) => item.id === transactionalId);
   if (!target?.can.revise) return;
   composer.value = null;
@@ -1029,13 +1050,51 @@ function startInclusion(transactionalId: string, ids: string[] = []): void {
     key: (composerSeq += 1),
     sourceIds: [...ids],
     reviseId: transactionalId,
+    originId,
   };
   showComposerPanel();
+}
+
+/**
+ * From an amendment's detail: the composer gives the focus back to its
+ * card.
+ */
+function onDetailTransact(ids: string[]): void {
+  startTransactional(ids, selectedId.value);
+}
+
+function onDetailInclude(transactionalId: string, ids: string[] = []): void {
+  startInclusion(transactionalId, ids, selectedId.value);
 }
 
 function closeTransactional(): void {
   transactional.value = null;
   transactionalPassage.value = [];
+}
+
+/**
+ * The reader closed the transactional composer (Cancelar, its X, «Cerrar»
+ * once sent): the focus goes to the card of the amendment whose detail
+ * opened it, else to «Más», which opens one too, else to the list (ACC-4).
+ * «Ver la transaccional» closed it already and placed the focus itself.
+ */
+function onTransactionalClose(): void {
+  const state = transactional.value;
+  if (!state) return;
+  closeTransactional();
+  void focusAfterTransactional(state.originId);
+}
+
+async function focusAfterTransactional(originId: string | null): Promise<void> {
+  if (originId) {
+    mobilePane.value = "amendments";
+    await restoreListFocus(originId);
+    return;
+  }
+  await nextTick();
+  const more =
+    globalThis.document?.querySelector<HTMLElement>("[data-more-entry]");
+  (more ?? listHeading.value)?.focus();
 }
 
 /**
@@ -1087,6 +1146,10 @@ function onTransactionalView(id: string): void {
   }
   selectAmendment(id);
   mobilePane.value = "amendments";
+  // Its heading takes the focus (ACC-4): in the panel, or as its slideover
+  // opens.
+  if (isDesktop.value) void focusDetail();
+  else titleOnOpen = mobileDetailOpen.value;
 }
 
 /**
@@ -1273,6 +1336,25 @@ const listHeading = useTemplateRef<HTMLElement>("listHeading");
 const desktopDetail = useTemplateRef<{ focusHeading: () => void }>(
   "desktopDetail",
 );
+/** The detail in the slideover (narrow screens). */
+const mobileDetail = useTemplateRef<{ focusHeading: () => void }>(
+  "mobileDetail",
+);
+/**
+ * «Ver la transaccional» on a narrow screen: its slideover opens on its
+ * heading, not on its first button.
+ */
+let titleOnOpen = false;
+const mobileDetailContent = {
+  onOpenAutoFocus: (event: Event) => {
+    if (!titleOnOpen) return;
+    titleOnOpen = false;
+    const detail = mobileDetail.value;
+    if (!detail) return;
+    event.preventDefault();
+    detail.focusHeading();
+  },
+};
 /**
  * Where the selected card sat in the list it was picked from, so focus can
  * go to its neighbour when it leaves the list (sent back for correction,
@@ -1326,6 +1408,7 @@ async function restoreListFocus(id: string | null): Promise<void> {
 let locateAfterClose: AmendmentDto | null = null;
 
 function onSlideoverClosed(): void {
+  titleOnOpen = false;
   const located = locateAfterClose;
   locateAfterClose = null;
   if (located) {
@@ -1683,9 +1766,11 @@ const amendmentsPanelClass = computed(() =>
   ].join(" "),
 );
 /**
- * Alone and wide, the text keeps the editor's measure (`main.css`), centred
- * by the body's padding, instead of running edge to edge; the two columns
- * of "Original y resultado" need the whole width. With an index the left
+ * Outside «Original y resultado», whose two columns need the whole width,
+ * the text keeps the editor's measure (`reading-measure`, main.css: 70ch of
+ * the content's font, from the text's start; a table of six columns or more
+ * takes the whole box). Alone and wide, its box is 52rem, centred by the
+ * body's padding, instead of running edge to edge. With an index the left
  * padding leaves its marks room apart from the text.
  */
 const textPanelUi = computed(() => {
@@ -1695,7 +1780,12 @@ const textPanelUi = computed(() => {
       : textOutline.value.length > 1
         ? "lg:ps-11"
         : "";
-  return { ...panelUi, body: `${panelUi.body} ${extra}`.trim() };
+  return {
+    ...panelUi,
+    body: [panelUi.body, extra, compareColumns.value ? "" : "reading-measure"]
+      .filter(Boolean)
+      .join(" "),
+  };
 });
 /**
  * The index in the text's left margin. With the list hidden the text sits
@@ -1709,23 +1799,94 @@ const outlineRailClass = computed(() =>
     : "-ms-9",
 );
 
+/** Our own Back out of the detail's entry, until the router lands. */
+let leavingDetailEntry = false;
+
 /**
  * The open amendment in the address (`?enmienda=<id>`), so its link can be
- * shared. Replaced, not pushed: Back leaves the page instead of walking
- * through every card opened. Not run on arrival, so the query that opens
- * an amendment is read first.
+ * shared. On a narrow screen, opening it from the page (a card, a mark in
+ * the text, «Ver la transaccional», «Ver qué corregir») adds one entry to
+ * the browser's history, marked as this page's in `history.state`
+ * (`-detailEntry.ts`; UXM-7, user's decision of 2026-12-09), so Back closes
+ * the slideover and leaves the list where it was. «Anterior», «Siguiente»
+ * and the links between amendments replace it inside that entry (the router
+ * keeps the mark), and closing the detail any other way goes back out of
+ * the entry. A detail opened from a link, or on a wide screen, keeps
+ * replacing, and closing it never leaves the page. The watcher below is not
+ * run on arrival, so the query that opens an amendment is read first.
  */
+function writeDetailQuery(id: string | null, previous: string | null): void {
+  const current =
+    typeof route.query.enmienda === "string" ? route.query.enmienda : null;
+  const owned =
+    import.meta.client && ownsDetailEntry(window.history.state, route.path);
+  const write = detailEntryWrite({
+    id,
+    previous,
+    current,
+    owned,
+    narrow: !isDesktop.value,
+  });
+  if (write === "none") return;
+  if (write === "back") {
+    leavingDetailEntry = true;
+    // The watcher on ?enmienda clears the flag when it lands, but stays
+    // silent when the entry it lands on carries the same ?enmienda (a stale
+    // one): then clear it here, or the address would stop following.
+    const off = router.afterEach((to, from) => {
+      off();
+      if (leavingDetailEntry && to.query.enmienda === from.query.enmienda) {
+        leavingDetailEntry = false;
+        writeDetailQuery(detailOpen.value ? selectedId.value : null, null);
+      }
+    });
+    router.back();
+    return;
+  }
+  const query = {
+    ...route.query,
+    transaccional: undefined,
+    enmienda: id ?? undefined,
+  };
+  if (write === "push") {
+    void router.push({ query, state: { [DETAIL_ENTRY_STATE]: route.path } });
+    return;
+  }
+  void router.replace({ query });
+}
+
 watch(
   () => (detailOpen.value ? selectedId.value : null),
-  (id) => {
-    if ((route.query.enmienda ?? null) === id) return;
-    void router.replace({
-      query: {
-        ...route.query,
-        transaccional: undefined,
-        enmienda: id ?? undefined,
-      },
-    });
+  (id, previous) => {
+    if (leavingDetailEntry) return;
+    writeDetailQuery(id, previous ?? null);
+  },
+);
+
+/**
+ * Back, Forward or a link to the page itself: the detail follows the
+ * address. Back out of the detail's entry closes it; Forward into one
+ * reopens its amendment; after our own Back, what was opened meanwhile is
+ * written again as a new entry.
+ */
+watch(
+  () => route.query.enmienda,
+  (wanted) => {
+    if (leavingDetailEntry) {
+      leavingDetailEntry = false;
+      writeDetailQuery(detailOpen.value ? selectedId.value : null, null);
+      return;
+    }
+    const id = typeof wanted === "string" ? wanted : null;
+    if (id === null) {
+      if (detailOpen.value) detailOpen.value = false;
+      return;
+    }
+    if (detailOpen.value && selectedId.value === id) return;
+    if (!composing.value && list.byId.value.has(id)) selectAmendment(id);
+    else if (detailOpen.value) detailOpen.value = false;
+    // Nothing to close: the address would keep an amendment nobody sees.
+    else writeDetailQuery(null, null);
   },
 );
 
@@ -1827,6 +1988,18 @@ const pendingMarks = computed(() =>
   pendingMarksOf(document.value?.consolidatedVersion, list.labelOf),
 );
 /**
+ * Approved amendments the voted text could not apply (user's decision of
+ * 2026-12-09): listed until a correction of form incorporates them, and the
+ * text is never read as final meanwhile. Before the vote, what the live
+ * consolidation cannot apply.
+ */
+const unapplied = computed(
+  () => document.value?.consolidatedVersion?.unappliedAmendments ?? [],
+);
+const shownConflicts = computed(() =>
+  finalText.value ? unapplied.value : (consolidation.value?.conflicts ?? []),
+);
+/**
  * The approved text as shown: its approval line filled in from the final
  * vote, as the PDF writes it (approvalFill.ts). The original keeps it as
  * written.
@@ -1921,8 +2094,13 @@ const fallbackText = computed(
 
 // Live list announcement --------------------------------------------------------------
 
+/**
+ * Empty only while the skeleton shows: a full reload (a reconnection's poll,
+ * an event that is not partial) leaves the count as it was, so it is not
+ * announced again (ACC-ENM-5).
+ */
 const listAnnouncement = computed(() =>
-  list.pending.value
+  list.pending.value && list.amendments.value.length === 0
     ? ""
     : t(
         "amendment.list.count",
@@ -2145,6 +2323,7 @@ const filteredBlockLabel = computed(() =>
               v-if="moreEntries.length === 1 && moreEntries[0]"
               color="neutral"
               variant="outline"
+              data-more-entry
               v-bind="moreButton(moreEntries[0])"
             />
             <UDropdownMenu
@@ -2163,6 +2342,7 @@ const filteredBlockLabel = computed(() =>
                 trailing-icon="i-lucide-chevron-down"
                 color="neutral"
                 variant="outline"
+                data-more-entry
                 :label="t('workspace.more.label')"
               />
             </UDropdownMenu>
@@ -2233,11 +2413,12 @@ const filteredBlockLabel = computed(() =>
           :title="t('workspace.text.unpublished')"
           :description="t('workspace.text.unpublishedDescription')"
         />
-        <!-- The text keeps the editor's measure (`main.css`), centred; with
-             an index the left padding leaves its marks room apart. -->
+        <!-- A box of 52rem, centred; the text in it keeps the editor's
+             measure (`reading-measure`, main.css); with an index the left
+             padding leaves its marks room apart. -->
         <div
           v-if="fallbackText && fallbackText.length > 0"
-          class="border-default rounded-lg border p-4 sm:p-6 lg:px-[max(2.75rem,calc((100%_-_52rem)/2))]"
+          class="reading-measure border-default rounded-lg border p-4 sm:p-6 lg:px-[max(2.75rem,calc((100%_-_52rem)/2))]"
           :class="{ 'sm:ps-11': draftOutline.length > 1 }"
         >
           <template v-if="draftOutline.length > 1">
@@ -2634,20 +2815,23 @@ const filteredBlockLabel = computed(() =>
                   "
                 />
                 <UAlert
-                  v-else-if="finalText"
+                  v-else-if="finalText && unapplied.length === 0"
                   color="success"
                   variant="subtle"
                   icon="i-lucide-badge-check"
                   :title="t('workspace.consolidated.final')"
                 />
                 <UAlert
-                  v-else-if="consolidation.applied.length === 0"
+                  v-else-if="!finalText && consolidation.applied.length === 0"
                   color="neutral"
                   variant="subtle"
                   icon="i-lucide-info"
                   :title="t('workspace.consolidated.none')"
                 />
-                <p v-else class="text-muted text-sm">
+                <p
+                  v-else-if="consolidation.applied.length > 0"
+                  class="text-muted text-sm"
+                >
                   {{
                     t(
                       "workspace.consolidated.applied",
@@ -2679,16 +2863,24 @@ const filteredBlockLabel = computed(() =>
                   "
                 />
                 <UAlert
-                  v-if="consolidation.conflicts.length > 0"
+                  v-if="shownConflicts.length > 0"
                   color="warning"
                   variant="subtle"
                   icon="i-lucide-triangle-alert"
-                  :title="t('workspace.consolidated.conflicts')"
+                  :title="
+                    finalText
+                      ? t(
+                          'document.unapplied.title',
+                          { count: unapplied.length },
+                          unapplied.length,
+                        )
+                      : t('workspace.consolidated.conflicts')
+                  "
                 >
                   <template #description>
                     <ul class="list-disc ps-5">
                       <li
-                        v-for="conflict in consolidation.conflicts"
+                        v-for="conflict in shownConflicts"
                         :key="conflict.amendmentId"
                       >
                         {{
@@ -2865,7 +3057,7 @@ const filteredBlockLabel = computed(() =>
                       ) ?? null)
                     : null
                 "
-                @close="closeTransactional"
+                @close="onTransactionalClose"
                 @created="onTransactionalCreated"
                 @view="onTransactionalView"
                 @conflict="refreshAll()"
@@ -2890,8 +3082,8 @@ const filteredBlockLabel = computed(() =>
                 @select="selectAmendment"
                 @locate="showInDocument"
                 @edit="onDetailEdit"
-                @transact="startTransactional"
-                @include="startInclusion"
+                @transact="onDetailTransact"
+                @include="onDetailInclude"
                 @updated="list.upsert"
                 @replaced="list.replace"
                 @removed="onDetailRemoved"
@@ -3049,11 +3241,13 @@ const filteredBlockLabel = computed(() =>
           :title="selectedAmendment ? list.labelOf(selectedAmendment.id) : ''"
           :description="t('workspace.detailDescription')"
           :ui="{ content: 'max-w-full sm:max-w-lg', body: 'p-4 sm:p-6' }"
+          :content="mobileDetailContent"
           @after:leave="onSlideoverClosed"
         >
           <template #body>
             <AmendmentDetail
               v-if="selectedAmendment"
+              ref="mobileDetail"
               in-overlay
               :amendment="selectedAmendment"
               :base="base"
@@ -3071,8 +3265,8 @@ const filteredBlockLabel = computed(() =>
               @select="selectAmendment"
               @locate="showInDocument"
               @edit="onDetailEdit"
-              @transact="startTransactional"
-              @include="startInclusion"
+              @transact="onDetailTransact"
+              @include="onDetailInclude"
               @updated="list.upsert"
               @replaced="list.replace"
               @removed="onDetailRemoved"

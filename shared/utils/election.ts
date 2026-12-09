@@ -1,4 +1,4 @@
-import type { AssemblySettings } from "../constants/domain";
+import type { AssemblySettings, DocumentKind } from "../constants/domain";
 import { majorityThreshold } from "./votes";
 
 /**
@@ -32,6 +32,27 @@ export type ElectionRule = (typeof ELECTION_RULES)[number];
 /** The most candidates an election takes. */
 export const ELECTION_MAX_CANDIDATES = 30;
 export const ELECTION_CANDIDATE_MAX_LENGTH = 120;
+
+/**
+ * Kinds of document an election chooses among: candidacies to an office and
+ * an assembly's venues. Neither is voted by itself (DOCUMENT_KIND_DEFAULTS):
+ * its agenda item's vote elects among them.
+ */
+export const ELECTION_DOCUMENT_KINDS = [
+  "candidacy",
+  "venue",
+] as const satisfies readonly DocumentKind[];
+
+export function isElectionDocumentKind(kind: string): boolean {
+  return (ELECTION_DOCUMENT_KINDS as readonly string[]).includes(kind);
+}
+
+/**
+ * What titles an election entry's sub-item, «Candidatura: X», «Candidatura a
+ * sede: X» or «Sede: X»: stripped, X is its name.
+ */
+export const ELECTION_ENTRY_TITLE_PREFIX =
+  /^\s*(?:candidaturas?(?:\s+a\s+(?:la\s+)?sede)?|sedes?)\s*[:.\-–—]\s*/i;
 
 /** An election as the Mesa records it. */
 export interface ElectionInput {

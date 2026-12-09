@@ -309,6 +309,45 @@ describe("agreementsRecord on the 80.ª AGO", () => {
     expect(printed(input)).toHaveLength(8);
   });
 
+  it("elects a venue in the item's election (ENM-7)", () => {
+    const input = ago80();
+    input.items = [
+      ...input.items,
+      item("sede", "Elección de la sede de la 82.ª Asamblea General Ordinaria"),
+      item("leon", "Sede: Universidad de León", "sede"),
+      item("cadiz", "Candidatura a sede: Universidad de Cádiz", "sede"),
+    ];
+    input.documents = [
+      ...input.documents,
+      doc(
+        "dleon",
+        "leon",
+        "venue",
+        "Candidatura de la Universidad de León",
+        null,
+        { voted: false },
+      ),
+      doc(
+        "dcadiz",
+        "cadiz",
+        "venue",
+        "Candidatura de la Universidad de Cádiz",
+        null,
+        { voted: false },
+      ),
+    ];
+    input.itemVotes = [
+      ...input.itemVotes,
+      itemVote("sede", counted(0, 0, 0), {
+        candidates: ["Universidad de León", "Universidad de Cádiz"],
+        elected: [0],
+      }),
+    ];
+    expect(printed(input).at(-1)).toBe(
+      "9. Se elige como sede de la 82.ª Asamblea General Ordinaria a la Universidad de León.",
+    );
+  });
+
   it("keeps the corrections and leaves out what the Secretaría omits", () => {
     const input = ago80();
     const texts = new Map<string, RecordText>([
@@ -346,6 +385,98 @@ describe("agreementsRecord on the 80.ª AGO", () => {
     expect(lines[1]).toBe(
       "2. Se aprueban las actas de la 33.ª y 34.ª Asamblea General Extraordinaria Telemática, por asentimiento.",
     );
+  });
+});
+
+describe("agreementsRecord on candidacies and venues (ENM-7)", () => {
+  it("names the one venue a «Sí» elects, held by the item itself", () => {
+    const input = base({
+      items: [item("sede", "Sede de la 82.ª AGO")],
+      documents: [
+        doc(
+          "cev",
+          "sede",
+          "venue",
+          "Consejo de Estudiantes de la Universidad de León",
+          null,
+          { voted: false },
+        ),
+      ],
+      itemVotes: [
+        itemVote("sede", counted(0, 0, 0), {
+          candidates: ["Sí"],
+          elected: [0],
+        }),
+      ],
+    });
+    expect(printed(input)).toEqual([
+      "1. Se elige como sede de la 82.ª AGO a «Consejo de Estudiantes de la Universidad de León».",
+    ]);
+  });
+
+  it("names the candidacy a «Sí» elects when the item holds it itself", () => {
+    const input = base({
+      items: [item("presidencia", "Elección de la Presidencia del CAS")],
+      documents: [
+        doc("ana", "presidencia", "candidacy", "Ana Pérez", null, {
+          voted: false,
+        }),
+      ],
+      itemVotes: [
+        itemVote("presidencia", counted(0, 0, 0), {
+          candidates: ["Sí"],
+          elected: [0],
+        }),
+      ],
+    });
+    expect(printed(input)).toEqual([
+      "1. Se elige como Presidencia del CAS a la candidatura «Ana Pérez».",
+    ]);
+  });
+
+  it("keeps a venue voted by itself as it read (data stored before)", () => {
+    const input = base({
+      items: [item("sede", "Sede de la 82.ª AGO")],
+      documents: [
+        doc(
+          "leon",
+          "sede",
+          "venue",
+          "Candidatura a sede de la Universidad de León",
+          counted(20, 15, 0),
+        ),
+      ],
+    });
+    expect(printed(input)).toEqual([
+      "1. Se aprueba Candidatura a sede de la Universidad de León.",
+    ]);
+  });
+
+  it("words a mixed election as one among candidacies", () => {
+    const input = base({
+      items: [
+        item("eleccion", "Elección de la Presidencia"),
+        item("ana", "Candidatura: Ana Pérez", "eleccion"),
+        item("leon", "Sede: Universidad de León", "eleccion"),
+      ],
+      documents: [
+        doc("dana", "ana", "candidacy", "Programa de Ana Pérez", null, {
+          voted: false,
+        }),
+        doc("dleon", "leon", "venue", "Candidatura de León", null, {
+          voted: false,
+        }),
+      ],
+      itemVotes: [
+        itemVote("eleccion", counted(0, 0, 0), {
+          candidates: ["Ana Pérez", "Universidad de León"],
+          elected: [0],
+        }),
+      ],
+    });
+    expect(printed(input)).toEqual([
+      "1. Se elige como Presidencia a la candidatura «Ana Pérez».",
+    ]);
   });
 });
 

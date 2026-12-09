@@ -70,16 +70,6 @@ export const users = pgTable(
       "access_revoked_reason",
     ).$type<AccessRevokedReason>(),
     /**
-     * No longer read nor written: whether the welcome was seen is kept per
-     * browser now. Kept one release, because better-auth reads every column
-     * of the row: the previous release, and a rollback to it, still select
-     * it. Drop it in a later migration.
-     */
-    onboardingSeenAt: timestamp("onboarding_seen_at", {
-      withTimezone: true,
-      mode: "date",
-    }),
-    /**
      * The language the account uses the platform in (LOCALE_CODES), which
      * its emails follow: set when it switches language, or the first time it
      * opens the platform signed in. Null until then, read as Spanish

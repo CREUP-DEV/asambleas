@@ -42,6 +42,9 @@ const blocks: Block[] = [
   { id: "a1p", type: "paragraph", text: "Texto del anexo.", marks: [] },
 ];
 
+vi.mock("../../domain/documents", () => ({
+  assemblySettings: () => ({ denominator: "valid_votes" }),
+}));
 vi.mock("../buildData", () => ({
   loadVersionBlocks: async (ids: string[]) => new Map([[ids[0], blocks]]),
   loadExportImages: async () => ({}),

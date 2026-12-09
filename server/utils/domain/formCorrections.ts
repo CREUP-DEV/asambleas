@@ -21,6 +21,7 @@ import {
 import {
   pendingPassagesOf,
   storedPendingPassages,
+  storedUnappliedAmendments,
   type ConciliationPassage,
   type PendingPassage,
 } from "~~/shared/utils/content/pendingPassages";
@@ -52,7 +53,7 @@ import type {
   FormCorrectionsDto,
   FormCorrectionWithdrawBody,
 } from "~~/shared/types/api";
-import type { Block } from "~~/shared/types/content";
+import type { Block, ConsolidationConflict } from "~~/shared/types/content";
 import type { SigningFiles } from "./agreementsSignedFile";
 import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
 
@@ -71,6 +72,10 @@ import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
  * (409 `stale_write`), and so is applying a proposal another correction
  * overtook (409 `form_correction_stale`). Annulling the final vote voids the proposals still waiting
  * (voidPendingFormCorrections).
+ * A text approved with amendments it could not apply (user's decision of
+ * 2026-12-09, `unappliedAmendments`) waits for a correction of form: any
+ * applied correction clears that list, even one that changes nothing while
+ * the list is present, and a conciliation carries it forward.
  */
 
 type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -83,13 +88,9 @@ const STALE_MESSAGE =
 const PENDING_MESSAGE =
   "Primero hay que conciliar las enmiendas pendientes del texto aprobado";
 
-/**
- * The data of that refusal. `pendingConciliation` is the flag before ARQ-1,
- * for an open tab of the previous client: drop it in the release after.
- */
+/** The data of that refusal. */
 const PENDING_CONCILIATION_DATA = {
   reason: FORM_CORRECTION_PENDING_CONCILIATION_REASON,
-  pendingConciliation: true,
 } as const;
 
 /** Reads the corrections that are not applied (and their texts). */
@@ -225,6 +226,11 @@ async function applyText(
     reason: string;
     /** After a conciliation, the passages still pending (none: final). */
     pendingPassages?: PendingPassage[];
+    /**
+     * After a conciliation, the approved amendments still unapplied; a
+     * correction of form clears them.
+     */
+    unappliedAmendments?: ConsolidationConflict[];
   },
   actor: Actor,
   /** Collects the signed PDFs it voids, removed once the caller commits. */
@@ -242,6 +248,10 @@ async function applyText(
       pendingPassages:
         input.pendingPassages && input.pendingPassages.length > 0
           ? input.pendingPassages
+          : null,
+      unappliedAmendments:
+        input.unappliedAmendments && input.unappliedAmendments.length > 0
+          ? input.unappliedAmendments
           : null,
       replacesVersionId: document.consolidatedVersionId,
       createdByUserId: actor.user.id,
@@ -287,19 +297,25 @@ export async function createFormCorrection(
       fail(403, "No puedes corregir el texto aprobado de este documento");
     }
     if (document.consolidatedVersionId !== body.fromVersionId) {
-      fail(409, STALE_MESSAGE, { stale: true, ...STALE_WRITE_DATA });
+      fail(409, STALE_MESSAGE, STALE_WRITE_DATA);
     }
     const [from] = await tx
       .select({
         contentHash: documentVersions.contentHash,
         pendingPassages: documentVersions.pendingPassages,
+        unapplied: documentVersions.unappliedAmendments,
       })
       .from(documentVersions)
       .where(eq(documentVersions.id, body.fromVersionId));
     if (storedPendingPassages(from?.pendingPassages).length > 0) {
       fail(409, PENDING_MESSAGE, PENDING_CONCILIATION_DATA);
     }
-    if (from?.contentHash === contentHash) {
+    // While approved amendments are unapplied, the corrector may conclude
+    // that the text needs no change: saving it, with its reason, clears them.
+    if (
+      from?.contentHash === contentHash &&
+      storedUnappliedAmendments(from?.unapplied).length === 0
+    ) {
       fail(422, "El texto no tiene ningún cambio", {
         reason: FORM_CORRECTION_NO_CHANGE_REASON,
       });
@@ -448,8 +464,7 @@ export async function decideFormCorrection(
       fail(
         409,
         "Otra corrección ha cambiado el texto desde esta propuesta: corrígelo directamente con lo que proponía",
-        // `stale` is the flag before ARQ-1: drop it in the release after.
-        { reason: FORM_CORRECTION_STALE_REASON, stale: true },
+        { reason: FORM_CORRECTION_STALE_REASON },
       );
     }
     if ((await pendingOf(tx, document.consolidatedVersionId)).length > 0) {
@@ -566,6 +581,8 @@ interface ConciliatedText {
   contentHash: string;
   /** The passages that stay pending after it. */
   pending: PendingPassage[];
+  /** The approved amendments the rebuild still cannot apply. */
+  unapplied: ConsolidationConflict[];
   passage: ConciliationPassage;
   /** The codes of the amendments it conciliates, for the record. */
   codes: (string | null)[];
@@ -589,8 +606,7 @@ async function conciliatedText(
     fail(
       409,
       "Ese pasaje ya no está pendiente de conciliar. Recarga la página",
-      // `code` is the shape before ARQ-1: drop it in the release after.
-      { reason: PASSAGE_CHANGED_REASON, code: PASSAGE_CHANGED_REASON },
+      { reason: PASSAGE_CHANGED_REASON },
     );
   }
   if (!document.baseVersionId) fail(409, "El documento no tiene texto base");
@@ -619,10 +635,13 @@ async function conciliatedText(
       (passage) => passage.key === key && passage.wordingId === TRIAL_WORDING,
     )
   ) {
-    fail(422, "La redacción solo puede cambiar el texto de ese pasaje", {
-      reason: WORDING_OUTSIDE_REASON,
-      code: WORDING_OUTSIDE_REASON,
-    });
+    fail(
+      422,
+      "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página",
+      {
+        reason: WORDING_OUTSIDE_REASON,
+      },
+    );
   }
   const remaining = new Set(pending.map((passage) => passage.key));
   remaining.delete(key);
@@ -630,6 +649,9 @@ async function conciliatedText(
     blocks: outcome.blocks,
     contentHash: await hashBlocks(outcome.blocks),
     pending: pendingPassagesOf(outcome, remaining),
+    // The rebuild takes the same inputs as the vote (approval order and
+    // every wording), so it finds the same amendments it cannot apply.
+    unapplied: outcome.conflicts,
     passage: {
       key,
       amendmentIds: target.amendmentIds,
@@ -710,6 +732,7 @@ async function applyConciliation(
       contentHash: text.contentHash,
       reason: row.reason,
       pendingPassages: text.pending,
+      unappliedAmendments: text.unapplied,
     },
     actor,
     cleanup,
@@ -767,7 +790,7 @@ export async function createConciliation(
       fail(403, "No puedes conciliar el texto aprobado de este documento");
     }
     if (document.consolidatedVersionId !== body.fromVersionId) {
-      fail(409, STALE_MESSAGE, { stale: true, ...STALE_WRITE_DATA });
+      fail(409, STALE_MESSAGE, STALE_WRITE_DATA);
     }
     const text = await conciliatedText(tx, document, body);
     const direct = mode === "direct";
@@ -785,6 +808,7 @@ export async function createConciliation(
             contentHash: text.contentHash,
             reason,
             pendingPassages: text.pending,
+            unappliedAmendments: text.unapplied,
           },
           actor,
           cleanup,

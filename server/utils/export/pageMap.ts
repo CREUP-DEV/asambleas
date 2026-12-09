@@ -153,6 +153,8 @@ function voteKey(vote: ExportVote | null) {
     against: vote.against,
     abstentions: vote.abstentions,
     blank: vote.blank,
+    invalid: vote.invalid,
+    rejectionBase: vote.rejectionBase,
     recordedAt: vote.recordedAt.toISOString(),
   };
 }
@@ -169,8 +171,16 @@ export interface PageLayoutInputs {
   assembly: { label: string; number: number; type: string };
   /** The consolidated text's final vote; the base text prints none. */
   finalVote: ExportVote | null;
-  /** Passages left pending conciliation, as their notes print them. */
-  pendingConciliation: { blockId: string | null; codes: string[] }[];
+  /**
+   * Passages left pending conciliation, as their notes print them, and with
+   * `unapplied` the approved amendments the text could not apply
+   * (ExportDocumentMeta).
+   */
+  pendingConciliation: {
+    blockId: string | null;
+    codes: string[];
+    unapplied?: true;
+  }[];
   /**
    * A signed PDF with the closing of its signing stands for this text: the
    * map leaves out its annexes' pages (CleanDocumentSource.signedVersion).

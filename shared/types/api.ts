@@ -71,7 +71,12 @@ import type {
   ImpersonationEndReason,
   MeActivityTab,
 } from "../constants/activity";
-import type { AmendmentOp, Block, ChangeKind } from "./content";
+import type {
+  AmendmentOp,
+  Block,
+  ChangeKind,
+  ConsolidationConflict,
+} from "./content";
 import type {
   CalendarDocument,
   CalendarRules,
@@ -277,12 +282,6 @@ export interface MeWorkDto {
    * assemblies too.
    */
   signing: MeWorkSigningDto[];
-  /**
-   * Always empty: kept one release so that pages loaded before «Avisos»
-   * keep working; the news are in GET /api/me/notices (MeNoticesDto).
-   * Remove it in the release after.
-   */
-  news: MeWorkNewsDto[];
 }
 
 /**
@@ -1016,11 +1015,18 @@ export interface DocumentSummaryDto {
   /** Final text approved and stored. */
   consolidated: boolean;
   /**
-   * Passages of the approved text still pending conciliation (user's
-   * decisions of 2026-11-21): while above 0 the text reads «Aprobado ·
-   * pendiente de conciliar», never as the final text.
+   * What keeps the approved text from being final: passages pending
+   * conciliation (user's decisions of 2026-11-21) plus approved amendments
+   * it could not apply (VersionDto.unappliedAmendments, user's decision of
+   * 2026-12-09). While above 0 it reads «Aprobado · pendiente de
+   * conciliar», never as the final text.
    */
   pendingConciliation: number;
+  /**
+   * The result of its final vote, null while it has none (or is not
+   * voted). Public with the document, as DocumentDto.finalVote.
+   */
+  finalVoteResult: VoteResult | null;
   updatedAt: IsoDate;
 }
 
@@ -1054,6 +1060,12 @@ export interface VersionDto {
    * final text and for any other version.
    */
   pendingPassages: PendingPassageDto[];
+  /**
+   * Approved amendments a consolidated version could not apply (user's
+   * decision of 2026-12-09): stored without them until a correction of
+   * form incorporates them. Empty for a final text and any other version.
+   */
+  unappliedAmendments: ConsolidationConflict[];
   createdAt: IsoDate;
 }
 
@@ -1921,17 +1933,18 @@ export interface VoteInput {
   notCast?: number;
   present?: number | null;
   /**
-   * A registered vote (`roll_call`): what each delegation at the latest
-   * headcount votes. The server rebuilds the voters from that count,
+   * A registered vote (`roll_call`): what each delegation at the headcount
+   * the roll is called from votes (the latest one when the Mesa marked the
+   * first ballot). The server rebuilds the voters from the latest count,
    * refuses a stranger or a repeat (422) and takes the counts and `present`
    * from the ballots, whatever the body says; a voter left out does not
    * vote. Never with another method.
    */
   ballots?: VoteBallotInput[];
   /**
-   * The headcount the roll call was called from, with `ballots`: 409
-   * `session.rollCall.errors.headcountChanged` when a newer one was taken
-   * meanwhile, so the Mesa calls the new voters.
+   * The headcount the roll call was called from, pinned at the first mark,
+   * with `ballots`: 409 `roll_call_headcount_changed` when a newer one was
+   * taken meanwhile, so the Mesa calls the new voters.
    */
   rollCallHeadcountId?: string;
   majority?: Majority;
@@ -2071,7 +2084,10 @@ export interface FinalVoteBody {
    * Approve the text with passages still to word (user's decisions of
    * 2026-11-21): the version carries their automatic proposal and lists
    * them as pending conciliation. Without it a pending passage answers 409
-   * `{ pendingPassages }`. Never together with `order`.
+   * `{ pendingPassages }`. Never together with `order`. Approved amendments
+   * that cannot be applied never refuse the vote (user's decision of
+   * 2026-12-09): an approval stores the text without them
+   * (VersionDto.unappliedAmendments).
    */
   allowPendingPassages?: boolean;
 }
@@ -2852,9 +2868,6 @@ export interface ControlSheetItemRowDto {
   /** The sheet row's own id (its history). */
   id: string;
   agendaItemId: string;
-  /** An item without documents shown on the sheet. */
-  listed: boolean;
-  listedUpdatedAt: IsoDate | null;
   manualResult: ControlSheetManualResult | null;
   resultUpdatedAt: IsoDate | null;
   /** The Mesa's treated mark, when it set one. */
@@ -2885,19 +2898,14 @@ export interface ControlSheetField<T> {
 }
 
 /**
- * PATCH /api/assemblies/[assembly]/control-sheet/items/[item]. Observations,
- * `listed` and the result need control_sheet:edit (the result also
- * session:moderate); `treated` is the Mesa's (session:moderate). Each field
- * is checked with its own token; a stale one answers 409 with the row as it
- * is (`data.row`). Returns the row.
+ * PATCH /api/assemblies/[assembly]/control-sheet/items/[item]. Observations
+ * and the result need control_sheet:edit (the result also session:moderate);
+ * `treated` is the Mesa's (session:moderate). Each field is checked with its
+ * own token; a stale one answers 409 with the row as it is (`data.row`).
+ * Returns the row.
  */
 export interface ControlSheetItemBody {
   observations?: ControlSheetField<string>;
-  /**
-   * @deprecated Accepted and ignored (still behind control_sheet:edit): a
-   * tab of an earlier release may send it. Every item is on the sheet.
-   */
-  listed?: ControlSheetField<boolean>;
   result?: ControlSheetField<ControlSheetManualResult | null>;
   treated?: ControlSheetField<boolean>;
 }
@@ -2935,6 +2943,10 @@ export interface ControlSheetHistoryEntryDto {
     from: ControlSheetManualResult | null;
     to: ControlSheetManualResult | null;
   };
+  /**
+   * Only in older history (`control_sheet_listed_changed`): nothing writes
+   * it any longer.
+   */
   listed?: boolean;
   treated?: boolean;
 }

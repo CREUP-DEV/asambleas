@@ -29,14 +29,20 @@ const {
   assemblySettings,
   assertStatusChange,
   deleteBlocker,
+  groupDocumentFiles,
   isExpectedDocument,
+  PDF_URL_PREFIX,
   presentationClosed,
   presentationItemAfterMove,
   requirePresentationChangeOpen,
   recordFinalVote,
   requireNotOthersAutoItem,
+  finalVoteConsolidation,
   toDocumentSummaryDto,
+  toVersionDto,
 } = await import("./documents");
+const { consolidateApproved } =
+  await import("../../../shared/utils/content/passages");
 const { db: stubDb } = await import("../../db");
 const actorHelpers = await import("./actor");
 const { assemblies, headcounts } = await import("../../db/schema");
@@ -489,6 +495,7 @@ describe("toDocumentSummaryDto", () => {
     correctionNote: "Falta el resumen",
     correctionRequestedAt: at,
     consolidatedVersionId: null,
+    finalVoteId: null,
     updatedAt: at,
   } as unknown as Parameters<typeof toDocumentSummaryDto>[0];
   const extra = {
@@ -527,6 +534,125 @@ describe("toDocumentSummaryDto", () => {
         { ...extra, coProponents: [co], showCorrection: false },
       ),
     ).toMatchObject({ coProponents: [co], acceptedAmendments: "incorporate" });
+  });
+
+  it("gives the final vote's result only with a final vote (DOC-4)", () => {
+    expect(
+      toDocumentSummaryDto(row, {
+        ...extra,
+        showCorrection: false,
+        finalVoteResult: "approved",
+      }).finalVoteResult,
+    ).toBeNull();
+    expect(
+      toDocumentSummaryDto(
+        { ...row, finalVoteId: "v1" },
+        { ...extra, showCorrection: false, finalVoteResult: "rejected" },
+      ).finalVoteResult,
+    ).toBe("rejected");
+  });
+});
+
+describe("toVersionDto", () => {
+  const unapplied = [{ amendmentId: "X", conflictsWith: ["Y"] }];
+  const version = (kind: "base" | "consolidated") =>
+    ({
+      id: "v1",
+      documentId: "d1",
+      number: 2,
+      kind,
+      blocks: [],
+      contentHash: "h",
+      note: null,
+      replacesVersionId: null,
+      pendingPassages: null,
+      unappliedAmendments: unapplied,
+      createdByUserId: null,
+      createdAt: at,
+      updatedAt: at,
+    }) as unknown as Parameters<typeof toVersionDto>[0];
+
+  it("carries the unapplied amendments of a consolidated version", () => {
+    expect(toVersionDto(version("consolidated")).unappliedAmendments).toEqual(
+      unapplied,
+    );
+  });
+
+  it("gives none for any other version, whatever the column holds", () => {
+    expect(toVersionDto(version("base")).unappliedAmendments).toEqual([]);
+  });
+});
+
+describe("finalVoteConsolidation", () => {
+  const p = (id: string, text: string) => ({
+    id,
+    type: "paragraph" as const,
+    text,
+    marks: [],
+  });
+  const base = [
+    p("b1", "Las ratios se disparan en muchas asignaturas."),
+    p("b2", "Hace falta un modelo centrado en el estudiantado."),
+  ];
+  const replace = (blockId: string, find: string, text: string) => {
+    const block = base.find((item) => item.id === blockId)!;
+    const from = block.text.indexOf(find);
+    return {
+      op: "replace" as const,
+      blockId,
+      from,
+      to: from + find.length,
+      text,
+      baseText: find,
+    };
+  };
+  // An approved amendment whose op no longer fits the base.
+  const broken = {
+    id: "X",
+    ops: [{ ...replace("b1", "muchas", "bastantes"), baseText: "otras" }],
+  };
+  // Two approved amendments changing the same text: a passage to word.
+  const a = { id: "A", ops: [replace("b1", "muchas", "bastantes")] };
+  const b = {
+    id: "B",
+    ops: [replace("b1", "en muchas asignaturas", "en asignaturas troncales")],
+  };
+
+  it("stores an approval without the amendments it cannot apply", () => {
+    const stored = finalVoteConsolidation(
+      consolidateApproved(base, [broken]),
+      "approved",
+      false,
+    );
+    expect(stored.unapplied).toEqual([{ amendmentId: "X", conflictsWith: [] }]);
+    expect(stored.blocks).toEqual(base);
+    expect(stored.applied).not.toContain("X");
+  });
+
+  it("records a rejection with them too", () => {
+    expect(() =>
+      finalVoteConsolidation(
+        consolidateApproved(base, [broken]),
+        "rejected",
+        false,
+      ),
+    ).not.toThrow();
+  });
+
+  it("refuses an approval with a passage still to word unless left pending", () => {
+    const outcome = consolidateApproved(base, [a, b]);
+    let refused: { statusCode?: number; data?: { pendingPassages?: unknown } } =
+      {};
+    try {
+      finalVoteConsolidation(outcome, "approved", false);
+    } catch (error) {
+      refused = error as typeof refused;
+    }
+    expect(refused.statusCode).toBe(409);
+    expect(refused.data?.pendingPassages).toBeDefined();
+    expect(
+      finalVoteConsolidation(outcome, "approved", true).pending.length,
+    ).toBeGreaterThan(0);
   });
 });
 
@@ -639,5 +765,54 @@ describe("the final vote counted under the assembly's lock (CON-3)", () => {
       }),
     ).rejects.toMatchObject({ statusCode: 404 });
     expect(tables).toEqual([assemblies]);
+  });
+});
+
+describe("groupDocumentFiles", () => {
+  const current = "0b6f3a4e-1c2d-4e5f-8a9b-0c1d2e3f4a5b.pdf";
+  const replaced = "1c7a4b5f-2d3e-4f60-9b0c-1d2e3f4a5b6c.pdf";
+  const prepared = "2d8b5c60-3e4f-4071-a1b2-2e3f4a5b6c7d.pdf";
+  const signed = "3e9c6d71-4f50-4182-b2c3-3f4a5b6c7d8e.pdf";
+
+  it("groups each document's PDFs, once each, its images and its signing's PDFs", () => {
+    const [d1, d2] = groupDocumentFiles(
+      [
+        { id: "d1", fileUrl: `${PDF_URL_PREFIX}${current}` },
+        { id: "d2", fileUrl: null },
+      ],
+      [
+        // The current PDF has its row too: counted once.
+        { documentId: "d1", storedName: current },
+        { documentId: "d1", storedName: replaced },
+      ],
+      [{ documentId: "d1", id: "i1", mimeType: "image/png" }],
+      [
+        {
+          documentId: "d1",
+          prepared,
+          signed: `/api/uploads/agreements/${signed}`,
+        },
+      ],
+    );
+    expect(d1).toEqual({
+      fileUrls: [`${PDF_URL_PREFIX}${current}`, `${PDF_URL_PREFIX}${replaced}`],
+      images: [{ id: "i1", mimeType: "image/png" }],
+      signing: { prepared, signed },
+    });
+    expect(d2).toEqual({
+      fileUrls: [],
+      images: [],
+      signing: { prepared: null, signed: null },
+    });
+  });
+
+  it("leaves out a signed PDF outside the agreements' uploads", () => {
+    const [d1] = groupDocumentFiles(
+      [{ id: "d1", fileUrl: null }],
+      [],
+      [],
+      [{ documentId: "d1", prepared: null, signed: `/elsewhere/${signed}` }],
+    );
+    expect(d1?.signing).toEqual({ prepared: null, signed: null });
   });
 });

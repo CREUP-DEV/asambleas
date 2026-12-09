@@ -58,7 +58,9 @@ export function useAssemblySections(
     current: AssemblyDto,
     section: AssemblySectionDef,
   ): NavigationMenuItem {
-    const to = localePath(assemblySectionPath(current.slug, section.key));
+    const path = assemblySectionPath(current.slug, section.key);
+    // The projection has no language prefix: it is always in Spanish (ACC-7).
+    const to = section.key === "projection" ? path : localePath(path);
     const label = t(`shell.assembly.${section.key}`);
 
     if (section.key === "projection") {

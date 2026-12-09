@@ -16,6 +16,7 @@ import {
   isVoteTie,
   sessionMissingAcceptances,
 } from "~/composables/session/sessionModel";
+import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
 import type { ItemVoteContext } from "./-model";
 
 /**
@@ -98,10 +99,7 @@ function focusAfterRecord(): HTMLElement | null {
 }
 const confirmContent = {
   onCloseAutoFocus: (event: Event) => {
-    const target = focusAfterRecord();
-    if (!target?.isConnected) return;
-    event.preventDefault();
-    target.focus();
+    focusOnClose(event, focusAfterRecord());
   },
 };
 

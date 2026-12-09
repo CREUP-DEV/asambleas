@@ -53,6 +53,23 @@ async function loadDocumentPresenterIds(
   ];
 }
 
+/** The accounts with access that act for these members. */
+export async function loadMemberAccounts(
+  memberIds: readonly string[],
+  executor: Executor = db,
+): Promise<{ id: string; memberId: string | null }[]> {
+  if (memberIds.length === 0) return [];
+  return executor
+    .select({ id: users.id, memberId: users.memberId })
+    .from(users)
+    .where(
+      and(
+        inArray(users.memberId, [...memberIds]),
+        isNull(users.accessRevokedAt),
+      ),
+    );
+}
+
 async function loadFacts(
   event: NotifyingEvent,
   executor: Executor,
@@ -131,15 +148,7 @@ export async function planDeliveries(
           and(inArray(roles.name, config.roles), isNull(users.accessRevokedAt)),
         );
     } else {
-      accounts = await executor
-        .select({ id: users.id, memberId: users.memberId })
-        .from(users)
-        .where(
-          and(
-            inArray(users.memberId, notice.memberIds),
-            isNull(users.accessRevokedAt),
-          ),
-        );
+      accounts = await loadMemberAccounts(notice.memberIds, executor);
     }
     for (const account of accounts) {
       if (ownAct && account.id === event.actorUserId) continue;

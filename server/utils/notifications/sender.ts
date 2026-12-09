@@ -1,6 +1,18 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  sql,
+} from "drizzle-orm";
 import { db } from "../../db";
 import {
+  assemblies,
+  documents,
   emailDeliveries,
   events,
   notificationOutbox,
@@ -8,12 +20,15 @@ import {
 } from "../../db/schema";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { loadActorForUser, type Actor } from "../domain/actor";
+import { loadCoProponentIds } from "../domain/presenters";
 import { emailFingerprint } from "../members/intranet";
 import {
+  DEADLINE_REMINDER_DAYS_BEFORE,
   EMAIL_MAX_ATTEMPTS,
   EMAIL_TEST_KIND,
   NOTIFICATION_KINDS,
   type EmailSkipReason,
+  type NotificationFrequency,
   type NotificationKind,
   type NotificationSettings,
 } from "~~/shared/constants/notifications";
@@ -32,7 +47,16 @@ import {
   siteOrigin,
   type SmtpConfig,
 } from "./mailer";
-import { planDeliveries, type NotifyingEvent } from "./plan";
+import {
+  loadMemberAccounts,
+  planDeliveries,
+  type NotifyingEvent,
+} from "./plan";
+import {
+  deadlineReminderEvent,
+  deadlineReminderKey,
+  deadlineReminderPhase,
+} from "./rules";
 import { loadNotificationSettings } from "./settings";
 import {
   renderDigestEmail,
@@ -48,6 +72,8 @@ import {
  * 2. `sendImmediate` sends the `immediate` deliveries one by one, retrying
  *    a failed send with a growing pause up to EMAIL_MAX_ATTEMPTS.
  * 3. `sendDigests` sends the `daily` ones once a day, one email per account.
+ * 4. `queueDueReminders` queues the deadline reminders, rows without an
+ *    event, before the daily summaries (the same daily job).
  * Each email is composed when it goes, as its account sees things then,
  * in its language (users.locale; Spanish while it has none).
  * Rows are claimed with SKIP LOCKED, so two processes never send one twice.
@@ -250,8 +276,11 @@ async function noticeFor(
 ): Promise<{ notice: EmailNotice; reason: string } | EmailSkipReason> {
   if (!isKind(row.kind)) return "gone";
   if (!settings.enabled || !settings.kinds[row.kind].enabled) return "disabled";
-  if (!row.eventId) return "gone";
-  const event = await loadEvent(row.eventId);
+  // A deadline reminder has no event: its key names the document. Any other
+  // row whose event was deleted (event_id set null) is gone.
+  const event = row.eventId
+    ? await loadEvent(row.eventId)
+    : deadlineReminderEvent(row);
   if (!event) return "gone";
   const result = await composeNotice({
     kind: row.kind,
@@ -424,6 +453,106 @@ export async function releaseStaleClaims(): Promise<void> {
     .update(emailDeliveries)
     .set({ status: "pending" })
     .where(eq(emailDeliveries.status, "sending"));
+}
+
+// 4. Deadline reminders ---------------------------------------------------------
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Queues the reminders of the commissioned drafts whose internal deadline
+ * falls in DEADLINE_REMINDER_DAYS_BEFORE days, or today, in Madrid: one row
+ * per account, phase and deadline (the dedupe key, so a retry or a second
+ * run never repeats one, and a moved deadline gets its own). Run by the
+ * daily job before the summaries; the composer drops a row whose document
+ * changed meanwhile. Rows have no event. Never logs an address.
+ */
+export async function queueDueReminders(
+  now: Date = new Date(),
+): Promise<{ queued: number; immediate: boolean }> {
+  const { settings } = await loadNotificationSettings();
+  const config = settings.kinds.presenter_deadline_reminder;
+  if (!settings.enabled || !config.enabled) {
+    return { queued: 0, immediate: false };
+  }
+  const candidates = await db
+    .select({
+      id: documents.id,
+      assemblyId: documents.assemblyId,
+      dueAt: documents.dueAt,
+      proponentMemberId: documents.proponentMemberId,
+    })
+    .from(documents)
+    .innerJoin(assemblies, eq(assemblies.id, documents.assemblyId))
+    .where(
+      and(
+        eq(documents.status, "draft"),
+        isNull(documents.generated),
+        isNotNull(documents.dueAt),
+        gte(documents.dueAt, new Date(now.getTime() - DAY)),
+        lte(
+          documents.dueAt,
+          new Date(now.getTime() + (DEADLINE_REMINDER_DAYS_BEFORE + 1) * DAY),
+        ),
+        inArray(assemblies.status, ["convened", "in_session"]),
+      ),
+    );
+  const due = candidates.flatMap((row) => {
+    if (!row.dueAt) return [];
+    const phase = deadlineReminderPhase(row.dueAt, now);
+    return phase ? [{ ...row, dueAt: row.dueAt, phase }] : [];
+  });
+  if (due.length === 0) return { queued: 0, immediate: false };
+
+  const co = await loadCoProponentIds(due.map((row) => row.id));
+  const presenters = new Map(
+    due.map((row) => [
+      row.id,
+      new Set([
+        ...(row.proponentMemberId ? [row.proponentMemberId] : []),
+        ...(co.get(row.id) ?? []),
+      ]),
+    ]),
+  );
+  const accounts = await loadMemberAccounts([
+    ...new Set([...presenters.values()].flatMap((ids) => [...ids])),
+  ]);
+  const values: {
+    kind: NotificationKind;
+    eventId: null;
+    assemblyId: string;
+    userId: string;
+    dedupeKey: string;
+    frequency: NotificationFrequency;
+  }[] = [];
+  for (const row of due) {
+    const members = presenters.get(row.id)!;
+    const dedupeKey = deadlineReminderKey(row.id, row.phase, row.dueAt);
+    // One row per account: an account acts for one member at most.
+    for (const account of accounts) {
+      if (!account.memberId || !members.has(account.memberId)) continue;
+      values.push({
+        kind: "presenter_deadline_reminder",
+        eventId: null,
+        assemblyId: row.assemblyId,
+        userId: account.id,
+        dedupeKey,
+        frequency: config.frequency,
+      });
+    }
+  }
+  if (values.length === 0) return { queued: 0, immediate: false };
+  const inserted = await db
+    .insert(emailDeliveries)
+    .values(values)
+    .onConflictDoNothing({
+      target: [emailDeliveries.userId, emailDeliveries.dedupeKey],
+    })
+    .returning({ id: emailDeliveries.id });
+  return {
+    queued: inserted.length,
+    immediate: config.frequency === "immediate" && inserted.length > 0,
+  };
 }
 
 // Test email ---------------------------------------------------------------------

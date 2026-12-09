@@ -9,7 +9,7 @@ import { SYSTEM_ROLES } from "./roles";
  * - `presenters`: the accounts that act for the members a document or an
  *   amendment concerns (its presenters, its authors, the parties of a
  *   transactional). Who they are follows the entity, never a setting.
- * The emails are in Spanish only, like the web's transactional emails.
+ * The emails are in the language of the account (users.locale).
  */
 export const NOTIFICATION_KINDS = [
   // To roles -----------------------------------------------------------------
@@ -56,6 +56,12 @@ export const NOTIFICATION_KINDS = [
    * authors corrected, the document's internal deadline changed.
    */
   "presenter_changed",
+  /**
+   * Reminder to the presenters of a draft with an internal deadline (dueAt):
+   * DEADLINE_REMINDER_DAYS_BEFORE days before and on its day, at the daily
+   * job (no event; queueDueReminders in server/utils/notifications/sender.ts).
+   */
+  "presenter_deadline_reminder",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -77,6 +83,7 @@ export const NOTIFICATION_AUDIENCE: Record<
   presenter_transactional: "presenters",
   presenter_decided: "presenters",
   presenter_changed: "presenters",
+  presenter_deadline_reminder: "presenters",
 };
 
 /**
@@ -89,6 +96,13 @@ export type NotificationFrequency = (typeof NOTIFICATION_FREQUENCIES)[number];
 /** When the daily summaries go out, Europe/Madrid. */
 export const NOTIFICATION_DIGEST_CRON = "0 8 * * *";
 export const NOTIFICATION_DIGEST_HOUR = "08:00";
+
+/**
+ * Calendar days (Europe/Madrid) before a document's internal deadline when
+ * its presenters get the first reminder; the second goes on the deadline's
+ * day. The admin description says two days: keep them in step.
+ */
+export const DEADLINE_REMINDER_DAYS_BEFORE = 2;
 
 export interface NotificationKindSettings {
   enabled: boolean;
@@ -131,6 +145,9 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
     presenter_transactional: kind(),
     presenter_decided: kind(),
     presenter_changed: kind(),
+    // Queued by the 08:00 job anyway: one email per account however many
+    // documents are due.
+    presenter_deadline_reminder: kind([], "daily"),
   },
 };
 
@@ -149,6 +166,7 @@ export const NOTIFICATION_GROUPS: {
     key: "presenters",
     kinds: [
       "presenter_assigned",
+      "presenter_deadline_reminder",
       "presenter_correction",
       "presenter_validated",
       "presenter_transactional",

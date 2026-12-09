@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { db } from "../../db";
 import {
   agendaItems,
+  agreementRecordSignings,
   amendmentAcceptances,
   amendmentAuthors,
   amendments,
@@ -73,6 +74,7 @@ import {
   loadDocumentSigning,
   loadSignedRecordFile,
   removeAllSigningFiles,
+  signedRecordStoredName,
   voidSigning,
   type SigningFiles,
 } from "./agreementsSignedFile";
@@ -144,7 +146,7 @@ import type {
   VersionDto,
   VoteInput,
 } from "~~/shared/types/api";
-import type { Block } from "~~/shared/types/content";
+import type { Block, ConsolidationConflict } from "~~/shared/types/content";
 import {
   amendmentWindow,
   isWindowOpen,
@@ -153,10 +155,14 @@ import {
 } from "~~/shared/utils/calendar";
 import { isAutoItem, itemAcceptsKind } from "~~/shared/utils/agendaSubmissions";
 import { inApprovalOrder } from "~~/shared/utils/approvalOrder";
-import { consolidateApproved } from "~~/shared/utils/content/passages";
+import {
+  consolidateApproved,
+  type ApprovedConsolidation,
+} from "~~/shared/utils/content/passages";
 import {
   pendingPassagesOf,
   storedPendingPassages,
+  storedUnappliedAmendments,
   type PendingPassage,
 } from "~~/shared/utils/content/pendingPassages";
 import { loadPassageWordings, wordingInputs } from "./wordings";
@@ -638,6 +644,10 @@ export function toVersionDto(version: VersionRow): VersionDto {
       version.kind === "consolidated"
         ? storedPendingPassages(version.pendingPassages)
         : [],
+    unappliedAmendments:
+      version.kind === "consolidated"
+        ? storedUnappliedAmendments(version.unappliedAmendments)
+        : [],
     createdAt: version.createdAt.toISOString(),
   };
 }
@@ -657,8 +667,13 @@ export function toDocumentSummaryDto(
     hasContent: boolean;
     /** The actor may read the correction note (canSeeDocumentCorrection). */
     showCorrection: boolean;
-    /** Passages of its consolidated version pending conciliation. */
+    /**
+     * What keeps its consolidated version from being final: passages
+     * pending conciliation plus approved amendments it could not apply.
+     */
     pendingConciliation?: number;
+    /** The result of its final vote (DOC-4), read with finalVoteId. */
+    finalVoteResult?: VoteResult | null;
   },
 ): DocumentSummaryDto {
   return {
@@ -694,6 +709,9 @@ export function toDocumentSummaryDto(
       document.consolidatedVersionId !== null
         ? (extra.pendingConciliation ?? 0)
         : 0,
+    finalVoteResult: document.finalVoteId
+      ? (extra.finalVoteResult ?? null)
+      : null,
     updatedAt: document.updatedAt.toISOString(),
   };
 }
@@ -726,8 +744,13 @@ export function toDocumentDto(input: DocumentDtoInput): DocumentDto {
   const now = input.now ?? new Date();
   const window = amendmentWindow(document, milestones);
   const frozen = isTextFrozen(document);
+  // Passages only: correcting in form stays available while only unapplied
+  // amendments remain, and conciliating does not.
   const pendingPassages = storedPendingPassages(
     input.consolidatedVersion?.pendingPassages,
+  ).length;
+  const unapplied = storedUnappliedAmendments(
+    input.consolidatedVersion?.unappliedAmendments,
   ).length;
   return {
     ...toDocumentSummaryDto(document, {
@@ -738,7 +761,8 @@ export function toDocumentDto(input: DocumentDtoInput): DocumentDto {
       window: documentWindow(document, milestones, now),
       hasContent: input.hasContent,
       showCorrection: canSeeDocumentCorrection(actor, document),
-      pendingConciliation: pendingPassages,
+      pendingConciliation: pendingPassages + unapplied,
+      finalVoteResult: input.finalVote?.result ?? null,
     }),
     summary: document.summary,
     signed: document.signed,
@@ -1010,20 +1034,25 @@ export async function buildDocumentSummaries(
   loadedCoProponents?: Map<string, MemberRef[]>,
 ): Promise<DocumentSummaryDto[]> {
   const ids = rows.map((row) => row.id);
-  const [counts, content, coProponents, amended, pending] = await Promise.all([
-    countVisibleAmendments(actor, ids, executor),
-    loadContentFlags(executor, rows),
-    loadedCoProponents
-      ? Promise.resolve(loadedCoProponents)
-      : loadCoProponents(ids, executor),
-    seesAmendmentExistence(actor)
-      ? loadAmendedDocumentIds(executor, ids)
-      : Promise.resolve(null),
-    countPendingConciliation(
-      executor,
-      rows.map((row) => row.consolidatedVersionId),
-    ),
-  ]);
+  const [counts, content, coProponents, amended, pending, results] =
+    await Promise.all([
+      countVisibleAmendments(actor, ids, executor),
+      loadContentFlags(executor, rows),
+      loadedCoProponents
+        ? Promise.resolve(loadedCoProponents)
+        : loadCoProponents(ids, executor),
+      seesAmendmentExistence(actor)
+        ? loadAmendedDocumentIds(executor, ids)
+        : Promise.resolve(null),
+      countPendingConciliation(
+        executor,
+        rows.map((row) => row.consolidatedVersionId),
+      ),
+      loadFinalVoteResults(
+        executor,
+        rows.map((row) => row.finalVoteId),
+      ),
+    ]);
   return rows.map(({ proponent, ...document }) => {
     const co = coProponents.get(document.id) ?? [];
     return toDocumentSummaryDto(document, {
@@ -1044,13 +1073,18 @@ export async function buildDocumentSummaries(
       pendingConciliation: document.consolidatedVersionId
         ? (pending.get(document.consolidatedVersionId) ?? 0)
         : 0,
+      finalVoteResult: document.finalVoteId
+        ? (results.get(document.finalVoteId) ?? null)
+        : null,
     });
   });
 }
 
 /**
- * How many passages each consolidated version leaves pending conciliation
- * (user's decisions of 2026-11-21), by version id; final ones are left out.
+ * What keeps each consolidated version from being final, by version id:
+ * its passages pending conciliation (user's decisions of 2026-11-21) plus
+ * the approved amendments it could not apply (user's decision of
+ * 2026-12-09). Final ones are left out.
  */
 async function countPendingConciliation(
   executor: Executor,
@@ -1062,15 +1096,35 @@ async function countPendingConciliation(
     .select({
       id: documentVersions.id,
       pending: documentVersions.pendingPassages,
+      unapplied: documentVersions.unappliedAmendments,
     })
     .from(documentVersions)
     .where(inArray(documentVersions.id, ids));
   const counts = new Map<string, number>();
   for (const row of rows) {
-    const count = storedPendingPassages(row.pending).length;
+    const count =
+      storedPendingPassages(row.pending).length +
+      storedUnappliedAmendments(row.unapplied).length;
     if (count > 0) counts.set(row.id, count);
   }
   return counts;
+}
+
+/**
+ * The result of each final vote, by vote id (DOC-4): what the lists and the
+ * agenda show in place of «Texto final».
+ */
+async function loadFinalVoteResults(
+  executor: Executor,
+  voteIds: (string | null)[],
+): Promise<Map<string, VoteResult>> {
+  const ids = [...new Set(voteIds.filter((id): id is string => !!id))];
+  if (ids.length === 0) return new Map();
+  const rows = await executor
+    .select({ id: votes.id, result: votes.result })
+    .from(votes)
+    .where(inArray(votes.id, ids));
+  return new Map(rows.map((row) => [row.id, row.result]));
 }
 
 /** Summaries of the documents of an assembly that the actor can see, in creation order. */
@@ -1716,7 +1770,7 @@ async function loadSubmissionContainer(
 
 /** What a presenter reads when a PDF is refused (fileFormatRefused). */
 export const FILE_FORMAT_REFUSED_MESSAGE =
-  "Este tipo de documento admite enmiendas y se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.";
+  "Este tipo de documento admite enmiendas, así que se presenta como texto en la plataforma. Solo Secretaría puede subirlo en PDF.";
 
 /**
  * Updates the metadata of a document. Presenters may change title, summary,
@@ -2230,9 +2284,9 @@ export function requireTextEditor(
 
 /**
  * Replaces the blocks of the working draft in place. `baseHash` must be the
- * stored contentHash the client edited; a stale hash answers 409 with
- * `{ stale: true }`. The document's updatedAt is left alone, so saving the
- * text never invalidates a metadata form open at the same time.
+ * stored contentHash the client edited; a stale hash answers 409
+ * `stale_write`. The document's updatedAt is left alone, so saving the text
+ * never invalidates a metadata form open at the same time.
  */
 export async function updateDocumentContent(
   ctx: DocumentRouteContext,
@@ -2262,7 +2316,7 @@ export async function updateDocumentContent(
       fail(
         409,
         "El texto ha cambiado desde que lo abriste. Recarga la página",
-        { stale: true, ...STALE_WRITE_DATA },
+        STALE_WRITE_DATA,
       );
     }
     if (contentHash === body.baseHash) return;
@@ -2701,6 +2755,102 @@ export async function removeDocument(
 }
 
 /**
+ * Groups what an assembly's documents leave on disk, per document, as
+ * removeDocument hands it back: its PDFs (the current one and every
+ * document_files row, once each), its images and its signing's PDFs (the
+ * signed one by its stored name). Exported for tests.
+ */
+export function groupDocumentFiles(
+  docs: { id: string; fileUrl: string | null }[],
+  files: { documentId: string; storedName: string }[],
+  images: { documentId: string; id: string; mimeType: string }[],
+  signings: {
+    documentId: string;
+    prepared: string | null;
+    signed: string | null;
+  }[],
+): DeletedDocumentFiles[] {
+  const filesOf = new Map<string, string[]>();
+  for (const file of files) {
+    const list = filesOf.get(file.documentId) ?? [];
+    list.push(`${PDF_URL_PREFIX}${file.storedName}`);
+    filesOf.set(file.documentId, list);
+  }
+  const imagesOf = new Map<string, DeletedDocumentFiles["images"]>();
+  for (const image of images) {
+    const list = imagesOf.get(image.documentId) ?? [];
+    list.push({ id: image.id, mimeType: image.mimeType });
+    imagesOf.set(image.documentId, list);
+  }
+  const signingOf = new Map<string, (typeof signings)[number]>();
+  for (const row of signings) signingOf.set(row.documentId, row);
+  return docs.map((doc) => {
+    const signing = signingOf.get(doc.id);
+    return {
+      fileUrls: [
+        ...new Set([
+          ...(doc.fileUrl ? [doc.fileUrl] : []),
+          ...(filesOf.get(doc.id) ?? []),
+        ]),
+      ],
+      images: imagesOf.get(doc.id) ?? [],
+      signing: signing
+        ? {
+            prepared: signing.prepared,
+            signed: signedRecordStoredName(signing.signed),
+          }
+        : { prepared: null, signed: null },
+    };
+  });
+}
+
+/**
+ * What a draft assembly's documents leave on disk once their rows cascade
+ * with it (DAT-3): plain selects inside the deletion's transaction, after
+ * the assembly's row is locked; nothing changes and no event is recorded
+ * (the signing rows cascade, and nobody is to sign a document that is
+ * gone). The caller removes them once that commits (removeStoredPdf,
+ * removeImageFiles, removeAllSigningFiles), as the agenda delete does.
+ */
+export async function assemblyDocumentFiles(
+  tx: Executor,
+  assemblyId: string,
+): Promise<DeletedDocumentFiles[]> {
+  const docs = await tx
+    .select({ id: documents.id, fileUrl: documents.fileUrl })
+    .from(documents)
+    .where(eq(documents.assemblyId, assemblyId));
+  if (docs.length === 0) return [];
+  const files = await tx
+    .select({
+      documentId: documentFiles.documentId,
+      storedName: documentFiles.storedName,
+    })
+    .from(documentFiles)
+    .innerJoin(documents, eq(documents.id, documentFiles.documentId))
+    .where(eq(documents.assemblyId, assemblyId));
+  const images = await tx
+    .select({
+      documentId: documentImages.documentId,
+      id: documentImages.id,
+      mimeType: documentImages.mimeType,
+    })
+    .from(documentImages)
+    .innerJoin(documents, eq(documents.id, documentImages.documentId))
+    .where(eq(documents.assemblyId, assemblyId));
+  const signings = await tx
+    .select({
+      documentId: agreementRecordSignings.documentId,
+      prepared: agreementRecordSignings.preparedFile,
+      signed: agreementRecordSignings.signedFileUrl,
+    })
+    .from(agreementRecordSignings)
+    .innerJoin(documents, eq(documents.id, agreementRecordSignings.documentId))
+    .where(eq(documents.assemblyId, assemblyId));
+  return groupDocumentFiles(docs, files, images, signings);
+}
+
+/**
  * The documents under these agenda items, locked FOR UPDATE in id order
  * (after the assembly, "Row locks"), with their co-presenters and how many
  * amendment rows of any status each one has. For the agenda delete, which
@@ -3105,13 +3255,63 @@ export function evaluateFinalVote(
     });
   }
   if (outcome.result === "tie") {
-    // `tie` is the flag before ERR-4: drop it in the release after.
     fail(409, "Empate: hay que repetir la votación", {
       reason: VOTE_TIE_REASON,
-      tie: true,
     });
   }
   return outcome.result;
+}
+
+/** What the final vote stores of a structured text. */
+export interface FinalVoteConsolidation {
+  blocks: Block[];
+  applied: string[];
+  wordingIds: string[];
+  /** Approved pending conciliation (allowPendingPassages). */
+  pending: PendingPassage[];
+  /** Approved amendments the text could not apply. */
+  unapplied: ConsolidationConflict[];
+}
+
+/**
+ * What the final vote stores of a structured text (user's decisions of
+ * 2026-11-21 and 2026-12-09): passages still to word refuse an approval
+ * unless left pending; approved amendments it cannot apply never refuse it:
+ * the text is stored without them and stays pending until a correction of
+ * form incorporates them.
+ */
+export function finalVoteConsolidation(
+  outcome: ApprovedConsolidation,
+  result: VoteResult,
+  allowPendingPassages: boolean,
+): FinalVoteConsolidation {
+  // Where approved amendments collide, the Mesa words the passage first
+  // (shared/utils/content/passages.ts), unless it chose to vote leaving it
+  // pending conciliation (user's decisions of 2026-11-21): the text then
+  // carries the automatic proposal there.
+  const pendingPassages = outcome.passages.filter(
+    (passage) => passage.status === "pending",
+  );
+  // A rejection fixes no text: nothing is left pending then.
+  if (
+    pendingPassages.length > 0 &&
+    result === "approved" &&
+    !allowPendingPassages
+  ) {
+    fail(409, "Falta que la Mesa fije la redacción de algún pasaje", {
+      pendingPassages,
+    });
+  }
+  return {
+    blocks: outcome.blocks,
+    applied: outcome.applied,
+    wordingIds: outcome.wordingIds,
+    pending: pendingPassagesOf(outcome),
+    unapplied: outcome.conflicts.map((conflict) => ({
+      amendmentId: conflict.amendmentId,
+      conflictsWith: [...conflict.conflictsWith],
+    })),
+  };
 }
 
 /**
@@ -3119,8 +3319,10 @@ export function evaluateFinalVote(
  *
  * - Every amendment must be decided first: 409 `{ undecided: ids }`.
  * - Approved amendments are consolidated over the base in approval order, or
- *   in `body.order`, which must list exactly those amendments. Conflicts
- *   answer 409 `{ conflicts }` and nothing is stored.
+ *   in `body.order`, which must list exactly those amendments. Approved
+ *   amendments that cannot be applied no longer answer 409 (user's decision
+ *   of 2026-12-09): an approval stores the text without them and lists them
+ *   in the version's `unappliedAmendments`; a rejection stores no text.
  * - The vote is stored and linked as `finalVoteId` whatever its result, which
  *   closes the amendments of the document. When approved, a structured text
  *   gets its `consolidated` version. The live projection shows the vote.
@@ -3211,13 +3413,7 @@ export async function recordFinalVote(
       ordered = body.order.map((id) => byId.get(id)!);
     }
 
-    let consolidated: {
-      blocks: Block[];
-      applied: string[];
-      wordingIds: string[];
-      /** Approved pending conciliation (allowPendingPassages). */
-      pending: PendingPassage[];
-    } | null = null;
+    let consolidated: FinalVoteConsolidation | null = null;
     if (document.format === "structured") {
       const base = await loadVersion(document.baseVersionId, tx);
       if (!base) fail(409, "El documento no tiene texto base");
@@ -3227,34 +3423,11 @@ export async function recordFinalVote(
         ordered.map((row) => ({ id: row.id, ops: row.ops })),
         { wordings: wordingInputs(wordings) },
       );
-      if (outcome.conflicts.length > 0) {
-        fail(409, "Las enmiendas aprobadas no se pueden aplicar juntas", {
-          conflicts: outcome.conflicts,
-        });
-      }
-      // Where approved amendments collide, the Mesa words the passage
-      // first (shared/utils/content/passages.ts), unless it chose to vote
-      // leaving it pending conciliation (user's decisions of 2026-11-21):
-      // the text then carries the automatic proposal there.
-      const pendingPassages = outcome.passages.filter(
-        (passage) => passage.status === "pending",
+      consolidated = finalVoteConsolidation(
+        outcome,
+        result,
+        body.allowPendingPassages === true,
       );
-      // A rejection fixes no text: nothing is left pending then.
-      if (
-        pendingPassages.length > 0 &&
-        result === "approved" &&
-        !body.allowPendingPassages
-      ) {
-        fail(409, "Falta que la Mesa fije la redacción de algún pasaje", {
-          pendingPassages,
-        });
-      }
-      consolidated = {
-        blocks: outcome.blocks,
-        applied: outcome.applied,
-        wordingIds: outcome.wordingIds,
-        pending: pendingPassagesOf(outcome),
-      };
     }
 
     const [voteRow] = await tx
@@ -3295,6 +3468,8 @@ export async function recordFinalVote(
           contentHash: await hashBlocks(consolidated.blocks),
           pendingPassages:
             consolidated.pending.length > 0 ? consolidated.pending : null,
+          unappliedAmendments:
+            consolidated.unapplied.length > 0 ? consolidated.unapplied : null,
           createdByUserId: actor.user.id,
         })
         .returning({ id: documentVersions.id });
@@ -3303,6 +3478,10 @@ export async function recordFinalVote(
     const pendingPassageKeys =
       consolidatedVersionId && consolidated
         ? consolidated.pending.map((passage) => passage.key)
+        : [];
+    const unappliedAmendmentIds =
+      consolidatedVersionId && consolidated
+        ? consolidated.unapplied.map((conflict) => conflict.amendmentId)
         : [];
 
     await tx
@@ -3347,6 +3526,7 @@ export async function recordFinalVote(
         wordingIds:
           result === "approved" ? (consolidated?.wordingIds ?? []) : [],
         ...(pendingPassageKeys.length > 0 ? { pendingPassageKeys } : {}),
+        ...(unappliedAmendmentIds.length > 0 ? { unappliedAmendmentIds } : {}),
       },
       actor,
     });

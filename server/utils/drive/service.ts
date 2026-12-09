@@ -297,28 +297,6 @@ export const DRIVE_COPY_WRITTEN = sql`(d.last_attempt_at is not null or exists (
 ))`;
 
 /**
- * Once per boot (server/plugins/drive-written-roots.ts), what migration
- * 0071 did: every binding a sync ran (or failed) for (`last_attempt_at`)
- * gets its folder in drive_written_roots. The previous release sets
- * `last_attempt_at` but never writes that table, so a binding it synced
- * first (while a deploy applies the migrations with the old container still
- * serving, or after `scripts/rollback.sh --force`) would lose that its copy
- * wrote there once «Dejar de copiar» drops the binding. Running it again
- * changes nothing. Returns how many folders it recorded.
- */
-export async function backfillDriveWrittenRoots(): Promise<number> {
-  const result = await db.execute(sql`
-    insert into drive_written_roots (assembly_id, root_folder_id)
-    select assembly_id, root_folder_id from drive_assemblies
-    where last_attempt_at is not null
-    on conflict do nothing
-  `);
-  const recorded = result.rowCount ?? 0;
-  if (recorded > 0) logInfo("drive.written_backfill", { folders: recorded });
-  return recorded;
-}
-
-/**
  * How far the copy can say it is up to date: the newest event that may
  * change what it holds, as Postgres writes it (a Date would cut its
  * microseconds, and the hourly check would find that same event newer than
@@ -377,7 +355,9 @@ export type DriveSyncOutcome =
  * - `building`: its build is queued or running;
  * - `scheduled`: a build ahead waits for the changes to settle
  *   (packagePrebuildScheduled), and the change that scheduled it also
- *   queues a sync after it (onDriveLiveMessage);
+ *   queues a sync after it (onDriveLiveMessage) (in a session that build
+ *   builds nothing, prebuildsIn, and the sync the change queued asks for
+ *   the pieces itself);
  * - `failed`: its build failed and is not asked for again yet.
  */
 export type DrivePackagePieces = "whole" | "building" | "scheduled" | "failed";
@@ -394,10 +374,11 @@ const packageRetries = new Map<string, number>();
 
 /**
  * Asks the package's build for the pieces a sync is missing, unless a build
- * ahead is scheduled (it renders them once the changes settle), and a
- * failed build at most once per DRIVE_PACKAGE_RETRY_MS: one piece that never
- * renders would otherwise keep the only package worker busy. Exported for
- * tests.
+ * ahead is scheduled (it renders them once the changes settle; in a session
+ * it renders nothing, and the sync its change queues a minute later asks
+ * here), and a failed build at most once per DRIVE_PACKAGE_RETRY_MS: one
+ * piece that never renders would otherwise keep the only package worker
+ * busy. Exported for tests.
  */
 export async function askForPackagePieces(
   assemblyId: string,

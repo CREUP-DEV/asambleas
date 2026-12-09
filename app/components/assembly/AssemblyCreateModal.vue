@@ -323,12 +323,8 @@ async function submit(): Promise<void> {
     }
   } catch (error) {
     const refusal = errorPayload(error);
-    // By its reason (ERR-3); a bare 409 is how the previous release says it
-    // (never the identity-changed 409, which carries its messageKey).
-    if (
-      refusal.reason === ASSEMBLY_NUMBER_TAKEN_REASON ||
-      (refusal.status === 409 && !refusal.reason && !refusal.messageKey)
-    ) {
+    // By its reason (ERR-3).
+    if (refusal.reason === ASSEMBLY_NUMBER_TAKEN_REASON) {
       formRef.value?.setErrors(
         [
           {

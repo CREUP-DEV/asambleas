@@ -3,6 +3,7 @@ import { LIVE_MESSAGE_MAX_LENGTH } from "~~/shared/constants/assembly";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import { formatTime } from "~/utils/format";
 import { recessTimeOf, recessUntilFromTime } from "~/utils/recess";
+import { projectionPath } from "~/composables/assembly/-sections";
 
 /**
  * Top bar of the Mesa console: assembly status, live connection, the
@@ -15,15 +16,12 @@ import { recessTimeOf, recessUntilFromTime } from "~/utils/recess";
  */
 const session = useSessionConsoleContext();
 const { t, locale } = useI18n();
-const localePath = useLocalePath();
 
 const assembly = computed(() => session.assembly.value);
 const live = computed(() => session.liveState.value);
 
-const projectionPath = computed(() =>
-  assembly.value
-    ? localePath(`/proyeccion/${encodeURIComponent(assembly.value.slug)}`)
-    : undefined,
+const projectionLink = computed(() =>
+  assembly.value ? projectionPath(assembly.value.slug) : undefined,
 );
 
 const CONNECTION = {
@@ -333,8 +331,8 @@ const SHORTCUTS = [
         />
 
         <UButton
-          v-if="projectionPath"
-          :to="projectionPath"
+          v-if="projectionLink"
+          :to="projectionLink"
           target="_blank"
           color="neutral"
           variant="outline"

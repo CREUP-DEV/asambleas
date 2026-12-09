@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentSummaryDto } from "~~/shared/types/api";
+import { finalVoteBadge } from "~/composables/document/finalVoteBadge";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import {
   isSessionDocumentUnpublished,
@@ -49,14 +50,12 @@ const documents = computed(() => rows.value.flatMap((row) => row.documents));
 const votable = computed(() =>
   documents.value.filter((document) => document.voted),
 );
-// A text approved pending conciliation is not final yet (user's decisions
-// of 2026-11-21).
-const finished = computed(
-  () =>
-    votable.value.filter(
-      (document) => document.consolidated && document.pendingConciliation === 0,
-    ).length,
-);
+// Voted, whatever the result or the state of its text (DOC-4): a PDF and a
+// text approved pending conciliation are done for the session too.
+// `!= null`: a server of the previous release sends no finalVoteResult.
+const isVoted = (document: DocumentSummaryDto) =>
+  document.finalVoteResult != null;
+const finished = computed(() => votable.value.filter(isVoted).length);
 
 const loading = computed(
   () => !session.agenda.value && session.agendaStatus.value === "pending",
@@ -124,7 +123,7 @@ function debate(document: DocumentSummaryDto): void {
 
 function itemDone(documents: DocumentSummaryDto[]): boolean {
   const voted = documents.filter((document) => document.voted);
-  return voted.length > 0 && voted.every((document) => document.consolidated);
+  return voted.length > 0 && voted.every(isVoted);
 }
 
 function itemTreated(row: {
@@ -369,19 +368,22 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                       }}
                     </span>
                     <span
-                      v-if="
-                        document.consolidated &&
-                        document.pendingConciliation > 0
-                      "
+                      v-if="finalVoteBadge(document) === 'approvedPending'"
                       class="text-warning"
                     >
                       {{ t("document.pendingConciliation.status") }}
                     </span>
                     <span
-                      v-else-if="document.consolidated"
+                      v-else-if="finalVoteBadge(document) === 'approved'"
                       class="text-success"
                     >
                       {{ t("session.agenda.final") }}
+                    </span>
+                    <span
+                      v-else-if="finalVoteBadge(document) === 'rejected'"
+                      class="text-error"
+                    >
+                      {{ t("session.agenda.rejected") }}
                     </span>
                     <span
                       v-else-if="liveDocumentId === document.id"
@@ -391,7 +393,8 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                     </span>
                     <SessionProgressMark
                       v-if="
-                        !document.consolidated && liveDocumentId !== document.id
+                        document.finalVoteResult == null &&
+                        liveDocumentId !== document.id
                       "
                       :progress="session.documentProgress(document.id)"
                     />

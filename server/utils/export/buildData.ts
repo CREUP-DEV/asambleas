@@ -12,7 +12,10 @@ import {
   documentVersions,
   votes,
 } from "../../db/schema";
-import type { MemberKind } from "../../../shared/constants/domain";
+import type {
+  AssemblySettings,
+  MemberKind,
+} from "../../../shared/constants/domain";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
 import { unlistedAgendaItemIds } from "../../../shared/utils/agendaNumbering";
 import {
@@ -24,12 +27,13 @@ import {
 import { consolidateApproved } from "../../../shared/utils/content/passages";
 import { positionsArePublic } from "../../../shared/utils/positions";
 import { formatAssemblyLabel } from "../../../shared/utils/slug";
+import { rejectionBase } from "../../../shared/utils/votes";
 import {
   canManageAssemblies,
   canManageDocuments,
   type Actor,
 } from "../domain/actor";
-import { loadAmendmentVisibility } from "../domain/documents";
+import { assemblySettings, loadAmendmentVisibility } from "../domain/documents";
 import { loadPassageWordings, wordingInputs } from "../domain/wordings";
 import { getImageDir, imageFileName } from "../domain/documentImages";
 import { logError } from "../core/logger";
@@ -51,7 +55,10 @@ import {
   type AgendaTree,
   type AnnexAmendment,
 } from "./mapping";
-import { storedPendingPassages } from "../../../shared/utils/content/pendingPassages";
+import {
+  storedPendingPassages,
+  storedUnappliedAmendments,
+} from "../../../shared/utils/content/pendingPassages";
 import type {
   AssemblyDocumentEntry,
   AssemblyExportData,
@@ -129,17 +136,23 @@ function alternativeOf(
   };
 }
 
-export function toExportVote(vote: VoteRow): ExportVote {
+/** `settings`: the assembly's, for the base a rejection names. */
+export function toExportVote(
+  vote: VoteRow,
+  settings: Pick<AssemblySettings, "denominator">,
+): ExportVote {
   return {
     inFavor: vote.inFavor,
     against: vote.against,
     abstentions: vote.abstentions,
     blank: vote.blank,
+    invalid: vote.invalid,
     majority: vote.majority,
     result: vote.result,
     method: vote.method,
     // An assent the approval line words «unanimidad».
     unanimous: vote.unanimous,
+    rejectionBase: rejectionBase(vote, settings),
     recordedAt: vote.recordedAt,
   };
 }
@@ -168,7 +181,9 @@ export async function loadVersionBlocks(
  * The passages each consolidated version leaves pending conciliation
  * (user's decisions of 2026-11-21), as the files name them: the codes of
  * the approved amendments that collide there and its first block in the
- * text. Versions whose text is final are left out.
+ * text. After them, the approved amendments it could not apply (user's
+ * decision of 2026-12-09), one entry each with `unapplied` and no block.
+ * Versions whose text is final are left out.
  */
 export async function loadPendingConciliation(
   versionIds: (string | null | undefined)[],
@@ -181,17 +196,28 @@ export async function loadPendingConciliation(
     .select({
       id: documentVersions.id,
       pending: documentVersions.pendingPassages,
+      unapplied: documentVersions.unappliedAmendments,
     })
     .from(documentVersions)
     .where(inArray(documentVersions.id, ids));
   const pending = rows
-    .map((row) => [row.id, storedPendingPassages(row.pending)] as const)
-    .filter(([, passages]) => passages.length > 0);
+    .map(
+      (row) =>
+        [
+          row.id,
+          storedPendingPassages(row.pending),
+          storedUnappliedAmendments(row.unapplied),
+        ] as const,
+    )
+    .filter(
+      ([, passages, unapplied]) => passages.length > 0 || unapplied.length > 0,
+    );
   const amendmentIds = [
     ...new Set(
-      pending.flatMap(([, passages]) =>
-        passages.flatMap((passage) => passage.amendmentIds),
-      ),
+      pending.flatMap(([, passages, unapplied]) => [
+        ...passages.flatMap((passage) => passage.amendmentIds),
+        ...unapplied.map((conflict) => conflict.amendmentId),
+      ]),
     ),
   ];
   const codes =
@@ -207,14 +233,21 @@ export async function loadPendingConciliation(
       : [];
   const codeOf = new Map(codes.map((row) => [row.id, amendmentCode(row)]));
   return new Map(
-    pending.map(([id, passages]) => [
+    pending.map(([id, passages, unapplied]) => [
       id,
-      passages.map((passage) => ({
-        blockId: passage.textBlockIds[0] ?? null,
-        codes: passage.amendmentIds.map(
-          (amendmentId) => codeOf.get(amendmentId) ?? "?",
-        ),
-      })),
+      [
+        ...passages.map((passage) => ({
+          blockId: passage.textBlockIds[0] ?? null,
+          codes: passage.amendmentIds.map(
+            (amendmentId) => codeOf.get(amendmentId) ?? "?",
+          ),
+        })),
+        ...unapplied.map((conflict) => ({
+          blockId: null,
+          codes: [codeOf.get(conflict.amendmentId) ?? "?"],
+          unapplied: true as const,
+        })),
+      ],
     ]),
   );
 }
@@ -280,6 +313,7 @@ export function documentMeta(
   agenda: AgendaTree,
   agendaTitles: Map<string, string>,
   finalVote: VoteRow | undefined,
+  settings: Pick<AssemblySettings, "denominator">,
   coProponents: readonly AcronymMember[] = [],
 ): ExportDocumentMeta {
   return {
@@ -294,7 +328,7 @@ export function documentMeta(
     fileName: document.fileName,
     agendaNumbering: agenda.numbering.get(document.agendaItemId) ?? null,
     agendaTitle: agendaTitles.get(document.agendaItemId) ?? null,
-    finalVote: finalVote ? toExportVote(finalVote) : null,
+    finalVote: finalVote ? toExportVote(finalVote, settings) : null,
     generated: document.generated ?? null,
   };
 }
@@ -596,6 +630,7 @@ export async function buildDocumentExportData(
         agenda,
         agendaTitles,
         document.finalVoteId ? finalVotes.get(document.finalVoteId) : undefined,
+        assemblySettings(assembly),
         coProponents.get(document.id) ?? [],
       ),
       pendingConciliation: document.consolidatedVersionId
@@ -719,6 +754,7 @@ export async function buildAssemblyExportData(
           document.finalVoteId
             ? finalVotes.get(document.finalVoteId)
             : undefined,
+          assemblySettings(assembly),
           coProponents.get(document.id) ?? [],
         ),
         pendingConciliation: document.consolidatedVersionId

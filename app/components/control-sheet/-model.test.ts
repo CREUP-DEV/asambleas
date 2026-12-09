@@ -191,8 +191,6 @@ describe("listed items", () => {
           {
             id: "r1",
             agendaItemId: "1",
-            listed: true,
-            listedUpdatedAt: "2026-11-20T10:00:00.000Z",
             manualResult: "lapsed",
             resultUpdatedAt: "2026-11-20T10:00:00.000Z",
             treated: null,
@@ -383,8 +381,6 @@ describe("treated controls", () => {
   const itemRow = (over: Partial<ControlSheetItemRowDto>) => ({
     id: "r1",
     agendaItemId: "1",
-    listed: true,
-    listedUpdatedAt: "2026-11-20T10:00:00.000Z",
     manualResult: null,
     resultUpdatedAt: null,
     treated: null,

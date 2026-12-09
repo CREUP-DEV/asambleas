@@ -12,7 +12,9 @@ import {
 } from "~~/shared/constants/domain";
 import {
   sessionFillPresent,
+  sessionRollCallHeadcount,
   sessionRollCallKept,
+  sessionRollCallStale,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
 import { useOptionalSessionConsole } from "~/composables/session/useSessionConsole";
@@ -32,6 +34,7 @@ import {
 import {
   rollCallCounts,
   rollCallVoters,
+  type RollCallVoter,
   type VoteBallotInput,
 } from "~~/shared/utils/rollCall";
 import { liveBallotStep, type LiveBallotAction } from "./-voteControls";
@@ -169,8 +172,12 @@ function setField<K extends "method" | "majority" | "note">(
   if (key === "method") {
     for (const foreign of foreignBallotKeys(next.method)) next[foreign] = 0;
     if (next.method !== "secret") reveal.value = null;
-    // Only a registered vote keeps each delegation's ballot.
-    if (next.method !== "roll_call") delete next.ballots;
+    // Only a registered vote keeps each delegation's ballot; leaving it
+    // forgets its pin, so a roll called again pins afresh.
+    if (next.method !== "roll_call") {
+      delete next.ballots;
+      delete next.rollCallHeadcountId;
+    }
   }
   vote.value = next;
 }
@@ -178,14 +185,53 @@ function setField<K extends "method" | "majority" | "note">(
 // A registered vote, delegation by delegation ------------------------------------
 
 /**
- * The voters at the latest headcount when the vote is registered (user's
- * decision of 2026-11-21): the rows to call. Empty when the form has no
+ * The headcount the roll is pinned to: set at the first mark, kept while
+ * there are ballots.
+ */
+const pinnedId = computed(() =>
+  (vote.value.ballots?.length ?? 0) > 0
+    ? (vote.value.rollCallHeadcountId ?? null)
+    : null,
+);
+/**
+ * The pinned count as last seen whole, for a form without the whole list
+ * (the control sheet, Validación): the latest while it is the pinned one or
+ * nothing is pinned.
+ */
+const keptHeadcount = shallowRef<HeadcountDto | null>(null);
+watch(
+  () => props.headcount,
+  (latest) => {
+    if (
+      latest &&
+      latest.entries.length > 0 &&
+      (!pinnedId.value || latest.id === pinnedId.value)
+    ) {
+      keptHeadcount.value = latest;
+    }
+  },
+  { immediate: true },
+);
+const rollCallHeadcount = computed(() =>
+  sessionRollCallHeadcount({
+    calledFrom: pinnedId.value,
+    latest: props.headcount,
+    headcounts: session?.headcounts.data.value?.headcounts ?? null,
+    kept: keptHeadcount.value,
+  }),
+);
+/**
+ * The voters of the headcount the roll is called from when the vote is
+ * registered (user's decision of 2026-11-21; pinned at the first mark,
+ * owner's decision of 2026-12-08): the rows to call. The latest until
+ * then, after it the pinned one (sessionRollCallHeadcount), so a count
+ * taken mid-list never changes the rows. Empty when the form has no
  * headcount with its entries (only the Mesa reads them): then the counts
  * are typed as for any method.
  */
 const rollCallList = computed(() =>
-  vote.value.method === "roll_call" && props.headcount
-    ? rollCallVoters(props.headcount.entries)
+  vote.value.method === "roll_call" && rollCallHeadcount.value
+    ? rollCallVoters(rollCallHeadcount.value.entries)
     : [],
 );
 const rollCall = computed(() => rollCallList.value.length > 0);
@@ -199,10 +245,11 @@ const rollCallChoices = computed(() => [
 function setRollCallBallots(
   ballots: VoteBallotInput[],
   rollCallHeadcountId: string | undefined,
+  voters: readonly RollCallVoter[] = rollCallList.value,
 ): void {
   const byMember = new Map(ballots.map((ballot) => [ballot.memberId, ballot]));
   const counts = rollCallCounts(
-    rollCallList.value.map((voter) => ({
+    voters.map((voter) => ({
       choice: byMember.get(voter.memberId)?.choice ?? "not_voting",
       option: null,
     })),
@@ -220,16 +267,20 @@ function setRollCallBallots(
     present: counts.present,
   };
 }
-/** Each row's ballot; the counts follow them. */
+/**
+ * Each row's ballot; the counts follow them. The first mark pins the latest
+ * headcount.
+ */
 const rollCallBallots = computed<VoteBallotInput[]>({
   get: () => vote.value.ballots ?? [],
-  set: (ballots) => setRollCallBallots(ballots, props.headcount?.id),
+  set: (ballots) =>
+    setRollCallBallots(ballots, pinnedId.value ?? props.headcount?.id),
 });
-// A headcount corrected under the roll call (same id, ERR-1's reload after
-// roll_call_mismatch) drops the ballots of delegations that no longer vote:
-// no row shows them and the server would refuse them on every retry. The
-// headcount the roll was called from stays, so a new count still asks the
-// Mesa to call it again.
+// A correction of the pinned headcount (same id: ERR-1's reload after
+// roll_call_mismatch, or another Mesa device) drops the ballots of
+// delegations that no longer vote: no row shows them and the server would
+// refuse them on every retry. A newer count leaves the rows alone (they come
+// from the pinned one) and the form offers to call it (rollCallStale).
 watch(rollCallList, (voters) => {
   const current = vote.value.ballots;
   if (voters.length === 0 || !current) return;
@@ -238,6 +289,26 @@ watch(rollCallList, (voters) => {
     setRollCallBallots(kept, vote.value.rollCallHeadcountId);
   }
 });
+const rollCallStale = computed(
+  () => rollCall.value && sessionRollCallStale(pinnedId.value, props.headcount),
+);
+/**
+ * «Pasar lista con el nuevo»: the latest count becomes the roll's; the
+ * delegations still voting keep their marks, new ones start unmarked, and
+ * the counts are worked out on the new rows at once (the watch above only
+ * rewrites when a ballot goes).
+ */
+function recallRoll(): void {
+  const latest = props.headcount;
+  if (!latest) return;
+  const voters = rollCallVoters(latest.entries);
+  keptHeadcount.value = latest;
+  setRollCallBallots(
+    sessionRollCallKept(vote.value.ballots ?? [], voters),
+    latest.id,
+    voters,
+  );
+}
 
 const assent = computed(() => vote.value.method === "assent");
 /** An assent nobody objected to when unanimity was asked. */
@@ -454,7 +525,9 @@ const otherDay = computed(
 );
 /** What the form says about the base of majorities, under the counts. */
 const presentNote = computed<string | null>(() => {
-  if (!onPresent.value) return null;
+  // A roll call on an older count: the stale line says a newer one exists,
+  // and this note would describe the newer one under the older rows.
+  if (!onPresent.value || rollCallStale.value) return null;
   const headcount = props.headcount;
   if (headcount === undefined) return t("session.vote.presentFromHeadcount");
   if (headcount === null || !taken.value) return null;
@@ -599,11 +672,14 @@ const denominatorText = computed(() =>
       />
 
       <template v-else-if="rollCall">
-        <!-- A registered vote: each delegation of the latest headcount. -->
+        <!-- A registered vote: each delegation of the headcount the roll is
+             called from. -->
         <SessionRollCallBallots
           v-model="rollCallBallots"
           :voters="rollCallList"
           :choices="rollCallChoices"
+          :stale="rollCallStale"
+          @recall="recallRoll"
         />
       </template>
 

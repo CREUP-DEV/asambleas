@@ -63,12 +63,25 @@ const emptyVote = () =>
 const vote = ref<VoteInput>(emptyVote());
 /** This form is recording the vote: the amendment it decides is its own. */
 const recording = ref(false);
+/**
+ * The amendment whose vote this form recorded, for where the focus goes as
+ * it closes (ACC-4).
+ */
+let recordedId: string | null = null;
+const closeFocus = {
+  onCloseAutoFocus: (event: Event) => {
+    const id = recordedId;
+    recordedId = null;
+    if (id) session.focusAfterVote(event, id);
+  },
+};
 // "Present" opens empty: the latest headcount fills it, on screen and on
 // the server, also one another Mesa device takes while the form is open.
 watch(open, (isOpen) => {
   if (isOpen) {
     vote.value = emptyVote();
     recording.value = false;
+    recordedId = null;
   }
 });
 /**
@@ -126,6 +139,7 @@ const { onDismiss, onOpenUpdate } = useDirtyDialog({
 
 async function submit(): Promise<void> {
   if (!amendment.value || blocked.value || decided.value) return;
+  const id = amendment.value.id;
   recording.value = true;
   let recorded = false;
   try {
@@ -133,8 +147,12 @@ async function submit(): Promise<void> {
       await session.vote(amendment.value, sessionCleanVote(vote.value)),
     );
   } finally {
-    if (recorded) open.value = false;
-    else recording.value = false;
+    if (recorded) {
+      recordedId = id;
+      open.value = false;
+    } else {
+      recording.value = false;
+    }
   }
 }
 </script>
@@ -150,6 +168,7 @@ async function submit(): Promise<void> {
     "
     :description="description"
     :ui="{ content: 'sm:max-w-2xl' }"
+    :content="closeFocus"
     @update:open="onOpenUpdate"
     @close:prevent="onDismiss"
   >

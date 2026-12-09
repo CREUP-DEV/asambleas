@@ -13,9 +13,15 @@ import {
   seatingPlans,
 } from "../../../db/schema";
 import { requireCan } from "../../../utils/domain/actor";
+import { removeAllSigningFiles } from "../../../utils/domain/agreementsSignedFile";
 import { throwAssemblyMutationError } from "../../../utils/domain/assemblies";
 import { recordAudit } from "../../../utils/domain/audit";
 import { removeConvocationPdf } from "../../../utils/domain/convocation";
+import { removeImageFiles } from "../../../utils/domain/documentImages";
+import {
+  assemblyDocumentFiles,
+  removeStoredPdf,
+} from "../../../utils/domain/documents";
 import { recordEvent, type Executor } from "../../../utils/domain/events";
 import { removeSeatingPlanImages } from "../../../utils/seating/images";
 import { removeAssemblyPackages } from "../../../utils/export/package/storage";
@@ -82,7 +88,10 @@ class DriveCopyPending extends Error {}
  * is either seen there or finds the assembly gone); after the rollback the
  * request asks for that sync now, never calls Google itself (503 when it
  * could not be queued). Once it ran, or the copy is stopped («Dejar de
- * copiar»), the deletion goes ahead.
+ * copiar»), the deletion goes ahead. Once committed, its convocatoria, its
+ * room's images, its packages and its documents' PDFs, images and signing
+ * PDFs leave the disk (assemblyDocumentFiles, read in the transaction
+ * before the rows cascade).
  */
 export default defineEventHandler(async (event): Promise<{ success: true }> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
@@ -100,7 +109,7 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
     .where(eq(seatingPlans.assemblyId, assembly.id));
 
   try {
-    await db.transaction(async (tx) => {
+    const files = await db.transaction(async (tx) => {
       // The row first (FOR UPDATE, which a sync's KEY SHARE waits for), then
       // the copy's state as committed by then.
       await tx
@@ -122,6 +131,9 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
       });
       // Read before the delete: the events cascade with the assembly.
       const trace = await deletedAssemblyTrace(tx, assembly.id);
+      // Read before the rows cascade: their files stay on disk otherwise
+      // (DAT-3).
+      const files = await assemblyDocumentFiles(tx, assembly.id);
       const deleted = await tx
         .delete(assemblies)
         .where(
@@ -151,11 +163,19 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
           ...trace,
         },
       });
+      return files;
     });
     // Its signed convocatoria, if any, has nobody pointing to it any more.
     await removeConvocationPdf(assembly.convocationFileUrl);
     if (seating) await removeSeatingPlanImages(seating.id);
     await removeAssemblyPackages(assembly.id);
+    // Its documents' PDFs, images and signing PDFs, best effort, once
+    // nothing points at them.
+    for (const file of files) {
+      for (const fileUrl of file.fileUrls) await removeStoredPdf(fileUrl);
+      await removeImageFiles(file.images);
+    }
+    await removeAllSigningFiles(files.map((file) => file.signing));
     return { success: true };
   } catch (error) {
     if (error instanceof DriveCopyPending) {

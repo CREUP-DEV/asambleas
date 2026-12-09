@@ -152,10 +152,12 @@ describe("pageLayoutKey", () => {
       against: 2,
       abstentions: 1,
       blank: 0,
+      invalid: 0,
       majority: "simple",
       result: "approved",
       method: "show_of_hands",
       unanimous: false,
+      rejectionBase: null,
       recordedAt: new Date("2026-11-21T10:00:00Z"),
     } as PageLayoutInputs["finalVote"],
     pendingConciliation: [],
@@ -177,6 +179,16 @@ describe("pageLayoutKey", () => {
       { assembly: { label: "81.ª AGO", number: 81, type: "AGO" } },
     ],
     ["the vote", { finalVote: { ...inputs.finalVote!, inFavor: 31 } }],
+    ["the null ballots", { finalVote: { ...inputs.finalVote!, invalid: 1 } }],
+    [
+      "the base a rejection names",
+      {
+        finalVote: {
+          ...inputs.finalVote!,
+          rejectionBase: { threshold: 20, denominator: 30, of: "present" },
+        },
+      },
+    ],
     ["a vote annulled", { finalVote: null }],
     [
       "a passage pending conciliation",

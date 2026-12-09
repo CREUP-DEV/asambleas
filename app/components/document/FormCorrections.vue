@@ -172,11 +172,24 @@ const changedText = computed(
     current.value !== null &&
     JSON.stringify(draft.value) !== JSON.stringify(current.value?.blocks),
 );
+/**
+ * Approved amendments the text in force could not apply (user's decision
+ * of 2026-12-09): any correction applied clears them, so one may be saved
+ * without changing the text when the corrector finds nothing to change.
+ */
+const unapplied = computed(() => current.value?.unappliedAmendments ?? []);
+const unappliedCodes = computed(() =>
+  joinedCodes(
+    unapplied.value.map((conflict) => conflict.amendmentId),
+    props.labelOf ?? (() => "?"),
+  ),
+);
+const savable = computed(() => changedText.value || unapplied.value.length > 0);
 const reasonMissing = computed(() => reason.value.trim().length === 0);
 
 async function submit(): Promise<void> {
   reasonTouched.value = true;
-  if (!fromVersionId.value || reasonMissing.value || !changedText.value) {
+  if (!fromVersionId.value || reasonMissing.value || !savable.value) {
     return;
   }
   busy.value = true;
@@ -360,6 +373,13 @@ function when(value: string | null): string {
                 : t("workspace.formCorrections.description")
           }}
         </p>
+        <!-- Approved amendments still to incorporate: the correction saved
+             leaves the text final, so it says so before saving. -->
+        <p v-if="editing && unapplied.length > 0" class="text-warning text-sm">
+          {{
+            t("workspace.formCorrections.unapplied", { codes: unappliedCodes })
+          }}
+        </p>
         <!-- A signed acta loses its signature with the correction: said
              before saving (user's decision of 2026-11-26). -->
         <p
@@ -422,7 +442,7 @@ function when(value: string | null): string {
                     ? t('workspace.formCorrections.applyShort')
                     : t('workspace.formCorrections.sendShort')
                 "
-                :disabled="!changedText"
+                :disabled="!savable"
                 @click="toReason"
               />
             </UTooltip>
@@ -452,7 +472,7 @@ function when(value: string | null): string {
           @blur="reasonTouched = true"
         />
       </UFormField>
-      <p v-if="!changedText" class="text-muted text-sm">
+      <p v-if="!savable" class="text-muted text-sm">
         {{ t("workspace.formCorrections.noChange") }}
       </p>
       <div class="flex flex-wrap justify-end gap-2">
@@ -472,7 +492,7 @@ function when(value: string | null): string {
               : t('workspace.formCorrections.send')
           "
           :loading="busy"
-          :disabled="!changedText || reasonMissing"
+          :disabled="!savable || reasonMissing"
         />
       </div>
     </form>

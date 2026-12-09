@@ -5,6 +5,7 @@ import { buildDocumentDocx } from "./docxWriter";
 import { createTranslator } from "./labels";
 import {
   documentLeadLines,
+  pendingConciliationNotes,
   type ExportAssembly,
   type ExportDocumentMeta,
 } from "./pdfBuilder";
@@ -141,10 +142,12 @@ describe("the lines under a text's title (PLA-5)", () => {
       against: 2,
       abstentions: 1,
       blank: 0,
+      invalid: 0,
       majority: "simple",
       result: "approved",
       method: "show_of_hands",
       unanimous: false,
+      rejectionBase: null,
       recordedAt: new Date("2026-11-21T10:00:00Z"),
     },
   };
@@ -180,6 +183,35 @@ describe("the lines under a text's title (PLA-5)", () => {
         text: "Aprobado pendiente de conciliar las enmiendas E3 y E5.",
         strong: true,
       },
+    ]);
+  });
+
+  it("name the approved amendments the text could not apply", () => {
+    const unapplied = {
+      ...meta,
+      pendingConciliation: [
+        { blockId: null, codes: ["E7"], unapplied: true as const },
+      ],
+    };
+    expect(documentLeadLines(unapplied, assembly, 1, "es", t)).toEqual([
+      { text: "Aprobado pendiente de incorporar al texto E7.", strong: true },
+    ]);
+    const both = {
+      ...meta,
+      pendingConciliation: [
+        { blockId: "b1", codes: ["E3", "E5"] },
+        { blockId: null, codes: ["E7"], unapplied: true as const },
+      ],
+    };
+    expect(documentLeadLines(both, assembly, 1, "es", t)).toEqual([
+      {
+        text: "Aprobado pendiente de conciliar las enmiendas E3 y E5. Aprobado pendiente de incorporar al texto E7.",
+        strong: true,
+      },
+    ]);
+    // No block carries a note for them: only the lead line says it.
+    expect([...pendingConciliationNotes(both, "es", t)]).toEqual([
+      ["b1", "Pendiente de conciliar E3 y E5"],
     ]);
   });
 

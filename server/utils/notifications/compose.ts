@@ -24,6 +24,7 @@ import type {
   NotificationKind,
 } from "~~/shared/constants/notifications";
 import type { LocaleCode } from "~~/shared/constants/locales";
+import { assemblyDayOffset } from "~~/shared/utils/calendar";
 import { buildAssemblySlug } from "~~/shared/utils/slug";
 import {
   emailAssemblyTag,
@@ -727,6 +728,58 @@ const COMPOSERS: Record<NotificationKind, Composer> = {
       action: {
         label: t("email.actions.viewAmendment"),
         url: amendmentLink(paths.documentPath, amendment),
+      },
+    };
+  },
+
+  presenter_deadline_reminder(ctx) {
+    const { t } = ctx;
+    // Queued without an event (queueDueReminders): gone once the document
+    // was sent, or its deadline removed or moved since.
+    const dueAt = ctx.document.dueAt;
+    const expected = ctx.event.payload.dueAt;
+    if (
+      !dueAt ||
+      ctx.document.status !== "draft" ||
+      typeof expected !== "number" ||
+      dueAt.getTime() !== expected
+    ) {
+      return null;
+    }
+    // Worded as things are when it goes: a send retried the next morning,
+    // or a deadline earlier than the job, reads as passed.
+    const now = new Date();
+    // A «soon» reminder still waiting on the deadline's day or later (its
+    // sends failed): that day's own «due» row says it, or nothing does.
+    if (
+      ctx.event.payload.phase === "soon" &&
+      assemblyDayOffset(dueAt, now) <= 0
+    ) {
+      return null;
+    }
+    const which =
+      dueAt.getTime() <= now.getTime()
+        ? "passed"
+        : assemblyDayOffset(dueAt, now) === 0
+          ? "due"
+          : "soon";
+    const k = "email.notices.presenterDeadlineReminder";
+    const paths = base(ctx);
+    const title = ctx.document.title;
+    const date = deadline(ctx, dueAt)!;
+    const heading = t(`${k}.${which}Heading`);
+    return {
+      subject: t("email.subjects.headingAndTitle", { heading, title }),
+      heading,
+      lead: t(`${k}.${which}Lead`, { date, title }),
+      details: [
+        ...paths.details,
+        { label: t("email.details.internalDeadline"), value: date },
+      ],
+      note: null,
+      action: {
+        label: t("email.actions.prepareDocument"),
+        url: `${paths.documentPath}/editar`,
       },
     };
   },

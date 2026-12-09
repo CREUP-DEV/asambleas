@@ -172,10 +172,11 @@ html {
  *   the red tint 6.1:1 (5.1:1 on an elevated surface), strike 5.5:1.
  */
 /*
- * The measure of text being written (E-059): a length, so `70ch` is worked
- * out once, in the content's font where it is set (`.content-editor`), and
- * every block below, a heading in a larger size included, inherits the same
- * width.
+ * The measure of text (E-059, E-040): a length, so `70ch` is worked out
+ * once, in the content's font where it is set (`.content-editor` in the
+ * editor, `.rich-text` inside a reader's `.reading-measure`), and every
+ * block below, a heading in a larger size included, inherits the same
+ * width. Unset, it is 52rem.
  */
 @property --content-measure {
   syntax: "<length>";
@@ -689,6 +690,29 @@ html {
   .content-editor.ProseMirror > :not(.tableWrapper),
   .content-editor.ProseMirror
     > .tableWrapper:not(:has(> table > tbody > tr > :nth-child(6))) {
+    max-width: var(--content-measure);
+    margin-inline: 0 auto;
+  }
+
+  /*
+   * The readers keep the editor's measure (E-040, user's decision of
+   * 2026-12-08): the agenda item reader, the document page (outside
+   * «Original y resultado») and the consolidated text mark the box of their
+   * text `reading-measure`. The 70ch are worked out on `.rich-text`, which
+   * carries the content's font and size, never on a wrapper in the UI font.
+   * Each block keeps that width from the text's start, as in the editor, so
+   * both break lines alike; a table of six columns or more takes the box's
+   * whole width. Never on `.rich-text` alone: the projection, the live view
+   * and the console keep their own widths.
+   */
+  .reading-measure .rich-text {
+    --content-measure: 70ch;
+  }
+
+  .reading-measure .rich-text > :not(.cx-table-wrap),
+  .reading-measure
+    .rich-text
+    > .cx-table-wrap:not(:has(> table > tbody > tr > :nth-child(6))) {
     max-width: var(--content-measure);
     margin-inline: 0 auto;
   }

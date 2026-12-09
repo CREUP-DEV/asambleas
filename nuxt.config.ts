@@ -9,7 +9,11 @@ import {
   UPLOAD_REQUEST_MARGIN_BYTES,
 } from "./shared/constants/uploads";
 import { getOptionalConfigUrl } from "./shared/utils/config";
-import { DEFAULT_LOCALE, LOCALE_DEFINITIONS } from "./shared/constants/locales";
+import {
+  DEFAULT_LOCALE,
+  LOCALE_COOKIE_KEY,
+  LOCALE_DEFINITIONS,
+} from "./shared/constants/locales";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -313,6 +317,14 @@ const routeRules = {
       "Cache-Control": "public, max-age=31536000, immutable",
     },
   },
+  // The projection is in Spanish only (ACC-7): a link or an open tab with a
+  // language prefix, which reloads itself on a deploy, goes to it. Temporary
+  // (307), never cached.
+  ...Object.fromEntries(
+    LOCALE_DEFINITIONS.filter(({ code }) => code !== DEFAULT_LOCALE).map(
+      ({ code }) => [`/${code}/proyeccion/**`, { redirect: "/proyeccion/**" }],
+    ),
+  ),
 } satisfies Record<
   string,
   NitroRouteConfig & { security?: NuxtSecurityRouteRules }
@@ -631,7 +643,7 @@ export default defineNuxtConfig({
     strategy: "prefix_except_default",
     detectBrowserLanguage: {
       useCookie: true,
-      cookieKey: "user-locale",
+      cookieKey: LOCALE_COOKIE_KEY,
       fallbackLocale: "es",
       redirectOn: "root",
     },

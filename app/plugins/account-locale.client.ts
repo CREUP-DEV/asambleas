@@ -3,6 +3,7 @@ import {
   canStoreAccountLocale,
   registerAccountLocaleSender,
 } from "~/composables/locale/accountLocale";
+import { isProjectionPath } from "~/composables/shell/newVersion";
 import { isLocaleCode } from "~~/shared/constants/locales";
 
 /**
@@ -13,6 +14,7 @@ import { isLocaleCode } from "~~/shared/constants/locales";
  *   language it reads it in is sent with `onlyIfUnset`, so an account that
  *   never chose one gets the one it uses, and one chosen elsewhere stays.
  * Never while an Admin acts as another account, and silent on failure.
+ * Never from the projection, which is always in Spanish.
  */
 export default defineNuxtPlugin((nuxtApp) => {
   const api = useApi();
@@ -59,6 +61,9 @@ export default defineNuxtPlugin((nuxtApp) => {
       () => me.value?.id ?? null,
       async (id) => {
         if (!id || !canStoreAccountLocale(me.value)) return;
+        // The projection is always in Spanish (ACC-7): never the account's
+        // choice.
+        if (isProjectionPath(nuxtApp.$router.currentRoute.value.path)) return;
         const key = accountLocaleStorageKey(id);
         if (readSent(key)) return;
         const locale = String(nuxtApp.$i18n.locale.value);

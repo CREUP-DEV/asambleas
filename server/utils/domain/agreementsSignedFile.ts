@@ -8,6 +8,7 @@ import type {
   DocumentSigningDto,
 } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
+import { awaitsFinalText } from "~~/shared/utils/content/pendingPassages";
 import {
   annexStart,
   isClosingFormula,
@@ -245,7 +246,10 @@ export async function loadDocumentSigning(
     | "baseVersionId"
   >,
   /** The version in force (signedTextVersionId), when loaded. */
-  text: Pick<VersionRow, "blocks" | "pendingPassages"> | null,
+  text: Pick<
+    VersionRow,
+    "blocks" | "pendingPassages" | "unappliedAmendments"
+  > | null,
   finalVote: { result: string | null; voidedAt?: Date | null } | null,
   executor: Executor = db,
 ): Promise<DocumentSigningDto> {
@@ -270,7 +274,7 @@ export async function loadDocumentSigning(
       text !== null &&
       document.status === "published" &&
       closer !== null &&
-      !(text.pendingPassages?.length ?? 0),
+      !awaitsFinalText(text),
     closingInText: text ? endsWithClosing(text.blocks) : false,
     signer: closer?.name ?? null,
     image: closer ? closer.secretary || closer.intranetId !== null : false,

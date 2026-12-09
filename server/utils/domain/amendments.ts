@@ -766,9 +766,8 @@ function voteCounts(vote: VoteInput): Required<Omit<VoteCounts, "present">> & {
 /**
  * Computes a vote with `computeVoteOutcome`, under the vote's majority or
  * else `defaultMajority`. A tie under tieRule "repeat" answers 409
- * `vote_tie` (VOTE_TIE_REASON, with `tie: true` for one release) before
- * anything is stored, and counts that exceed the
- * members present are refused.
+ * `vote_tie` (VOTE_TIE_REASON) before anything is stored, and counts that
+ * exceed the members present are refused.
  */
 export function evaluateVoteInput(
   vote: VoteInput,
@@ -794,10 +793,8 @@ export function evaluateVoteInput(
   }
   const outcome = computeVoteOutcome(voteCounts(vote), majority, settings);
   if (outcome.result === "tie") {
-    // `tie` is the flag before ERR-4: drop it in the release after.
     fail(409, "Empate: hay que repetir la votación", {
       reason: VOTE_TIE_REASON,
-      tie: true,
     });
   }
   if (outcome.inconsistent) {
@@ -4552,124 +4549,6 @@ export async function publishAmendments(
 }
 
 /**
- * Brings the formal amendments among `ids` of the document to where today's
- * rules would have left them (backfillFormalAnswers): a validated one still
- * private is published (publishOnValidation, user's decision of
- * 2026-11-20; amendment_published, numbered as on publication), one that
- * can be answered now with no answer yet is accepted by itself
- * (autoAcceptFormal), and an admitted, undecided one its main presenter
- * accepted is incorporated (incorporateOnAdmission: a formal one always
- * follows "incorporate", amendmentRule). Nothing once the document is
- * voted. The same locks as publishAmendments; `ctx.actor` is who validated
- * them, who made them answerable.
- */
-export async function settleFormalAmendments(
-  ctx: DocumentAmendmentContext,
-  ids: string[],
-): Promise<void> {
-  if (ids.length === 0) return;
-  const { actor, document, now } = ctx;
-  await db.transaction(async (tx) => {
-    const documentRow = await lockDocumentRow(tx, document.id, "share");
-    if (documentVoted(documentRow)) return;
-    const sourceMap = await loadSourceMap(tx, document.id);
-    const overIds = transactionalsOverIds(sourceMap, ids);
-    const lockedAll = await lockAmendments(
-      tx,
-      document.id,
-      unique([...ids, ...overIds]),
-    );
-    const parties =
-      overIds.length > 0 ? await lockParties(tx, overIds, "share") : [];
-    const toPublish = lockedAll
-      .filter(
-        (row) =>
-          ids.includes(row.id) &&
-          row.kind === "formal" &&
-          row.status === "submitted" &&
-          isAmendmentPublishable(row),
-      )
-      .map((row) => row.id);
-    if (toPublish.length > 0) {
-      await tx
-        .update(amendments)
-        .set({ publishedAt: now })
-        .where(
-          and(
-            inArray(amendments.id, toPublish),
-            isNotNull(amendments.validatedAt),
-            isNull(amendments.publishedAt),
-          ),
-        );
-      await numberAmendments(tx, document.id, toPublish);
-      for (const id of toPublish) {
-        await recordEvent(tx, {
-          assemblyId: ctx.assembly.id,
-          documentId: document.id,
-          entityType: "amendment",
-          entityId: id,
-          type: "amendment_published",
-          payload: {},
-          actor,
-        });
-      }
-    }
-    const lockedIds = lockedAll.map((row) => row.id);
-    await autoAcceptFormal(tx, ctx, {
-      ids,
-      lockedIds,
-      sourceMap,
-      parties,
-      rule: documentRow.acceptedAmendments,
-      voted: false,
-    });
-    await incorporateOnAdmission(tx, ctx, {
-      ids,
-      lockedIds,
-      sourceMap,
-      rule: documentRow.acceptedAmendments,
-      voted: false,
-    });
-  });
-}
-
-/**
- * Records the acceptance of the transactionals among `ids` that a presenter
- * of the document presented and nobody ever answered
- * (acceptProposedTransactionals), for those validated before that rule
- * (backfillProposedTransactionals; user's decision of 2026-11-21). Nothing
- * once the document is voted. Locks as validateAmendments does: the
- * document (share), then in one ordered pass the transactionals, what they
- * group and the other transactionals over those and over them, then their
- * acceptances; the position rows last.
- */
-export async function settleProposedTransactionals(
-  ctx: DocumentAmendmentContext,
-  ids: string[],
-): Promise<void> {
-  if (ids.length === 0) return;
-  await db.transaction(async (tx) => {
-    const documentRow = await lockDocumentRow(tx, ctx.document.id, "share");
-    if (documentVoted(documentRow)) return;
-    const sourceMap = await loadSourceMap(tx, ctx.document.id);
-    const lockedAll = await lockAmendments(
-      tx,
-      ctx.document.id,
-      proposedAcceptanceLockIds(sourceMap, ids),
-    );
-    const parties = await lockParties(tx, ids, "share");
-    await acceptProposedTransactionals(tx, ctx, {
-      ids,
-      lockedIds: lockedAll.map((row) => row.id),
-      sourceMap,
-      parties,
-      rule: documentRow.acceptedAmendments,
-      voted: false,
-    });
-  });
-}
-
-/**
  * What still keeps a validated amendment from going back to review, read
  * under the document lock: the Mesa has it on screen, or a pending
  * transactional builds on it (it builds only on published, admitted
@@ -7089,7 +6968,7 @@ export async function decideAlternatives(
  * the assembly's lock: a registered vote's ballots and the members present
  * come from the latest headcount, which a headcount write cannot replace
  * until the vote commits. 422 for more votes than members present; 409
- * `vote_tie` (VOTE_TIE_REASON, with `tie: true` for one release) when no
+ * `vote_tie` (VOTE_TIE_REASON, `undecided` "tie" or "short") when no
  * option wins and the Mesa did not say what to do.
  */
 async function alternativesVotePlan(
@@ -7166,8 +7045,7 @@ async function alternativesVotePlan(
       outcome.undecided === "short"
         ? "Ninguna opción alcanza la mayoría: la Mesa decide qué hacer"
         : "Empate: la Mesa decide qué hacer",
-      // `tie` is the flag before ERR-4: drop it in the release after.
-      { reason: VOTE_TIE_REASON, tie: true, undecided: outcome.undecided },
+      { reason: VOTE_TIE_REASON, undecided: outcome.undecided },
     );
   }
   const tieResolution = winner === null ? (body.tieResolution ?? null) : null;

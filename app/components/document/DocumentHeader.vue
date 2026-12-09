@@ -14,10 +14,12 @@ import {
   documentCoPresenters,
   isDocumentPresenter,
 } from "~/composables/document/documentPresenters";
+import { finalVoteBadge } from "~/composables/document/finalVoteBadge";
 import { toDate } from "~/utils/format";
 
 /**
  * Title block of a document screen: kind and reference, the title, status,
+ * the result of its final vote (DocumentFinalVoteBadge, DOC-4),
  * who presents it ("Presenta CEUM con UPV", the main presenter first; one
  * presenting it alone by its full name only) and
  * the amendment window countdown. When several members present a document
@@ -199,6 +201,7 @@ const statusLine = computed(
     !props.detailsCard ||
     pending.value ||
     showStatus.value ||
+    finalVoteBadge(props.document) !== null ||
     (windowState.value === "open" && Boolean(closesAt.value)) ||
     (windowState.value === "upcoming" && Boolean(opensAt.value)) ||
     Boolean(slots.badges),
@@ -321,6 +324,7 @@ const windowState = computed<"open" | "upcoming" | "closed" | null>(() => {
               kind="document"
               :value="document.status"
             />
+            <DocumentFinalVoteBadge :document="document" />
             <DocumentPresenters
               v-if="!detailsCard"
               :document="document"

@@ -176,6 +176,11 @@ const { member } = useMe();
 
 const url = computed(() => `${props.amendmentsUrl}/${props.amendment.id}`);
 const label = computed(() => props.labelOf(props.amendment.id));
+/**
+ * «CEUM 3, 4 de 17», said once a step with «Anterior» or «Siguiente» lands
+ * (ACC-ENM-5).
+ */
+const stepAnnouncement = ref("");
 
 const busy = ref<"submit" | "withdraw" | "delete" | null>(null);
 const detailsOpen = ref(false);
@@ -188,6 +193,7 @@ watch(
     confirming.value = null;
     reasons.value = [];
     detailsOpen.value = false;
+    stepAnnouncement.value = "";
   },
 );
 
@@ -210,6 +216,14 @@ async function go(id: string | null | undefined): Promise<void> {
   stepped = true;
   emit("select", id);
   await nextTick();
+  const at = position.value;
+  stepAnnouncement.value = at
+    ? t("amendment.detail.stepAnnouncement", {
+        label: label.value,
+        n: at.n,
+        total: at.total,
+      })
+    : "";
   const active = globalThis.document?.activeElement;
   if (
     !active ||
@@ -836,10 +850,7 @@ async function remove(): Promise<void> {
           :label="t('common.previous')"
           @click="go(nav?.previous)"
         />
-        <span
-          class="text-muted text-sm whitespace-nowrap tabular-nums"
-          aria-live="polite"
-        >
+        <span class="text-muted text-sm whitespace-nowrap tabular-nums">
           {{ t("amendment.detail.position", position) }}
         </span>
         <UButton
@@ -854,6 +865,8 @@ async function remove(): Promise<void> {
         />
       </nav>
     </div>
+    <!-- Which amendment a step opened; the counter above is not live. -->
+    <p class="sr-only" aria-live="polite">{{ stepAnnouncement }}</p>
 
     <!-- 1. Code, who presents it and one status. -->
     <header class="flex flex-col gap-2">

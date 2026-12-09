@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./sender", () => ({
   processOutbox: vi.fn(async () => 0),
+  queueDueReminders: vi.fn(async () => ({ queued: 0, immediate: false })),
   releaseStaleClaims: vi.fn(async () => undefined),
   sendDigests: vi.fn(async () => 0),
   sendImmediate: vi.fn(async () => 0),
@@ -23,6 +24,7 @@ const {
   stopNotifications,
 } = await import("./runner");
 const { logError } = await import("../core/logger");
+const { queueDueReminders, sendDigests } = await import("./sender");
 
 function fakeBoss() {
   return {
@@ -68,5 +70,39 @@ describe("startDigestSchedule", () => {
     await expect(startDigestSchedule(boss as never)).resolves.toBe(undefined);
     expect(logError).toHaveBeenCalledWith("email.digest", error);
     expect(boss.work).not.toHaveBeenCalled();
+  });
+
+  /** The daily job's handler, as the schedule gave it to pg-boss. */
+  async function digestHandler(): Promise<(jobs: unknown[]) => Promise<void>> {
+    const boss = fakeBoss();
+    await startDigestSchedule(boss as never);
+    const calls = boss.work.mock.calls as unknown as [
+      string,
+      unknown,
+      (jobs: unknown[]) => Promise<void>,
+    ][];
+    return calls[0]![2];
+  }
+
+  it("queues the deadline reminders before the summaries", async () => {
+    vi.mocked(queueDueReminders).mockClear();
+    vi.mocked(sendDigests).mockClear();
+    const handler = await digestHandler();
+    await handler([]);
+    expect(queueDueReminders).toHaveBeenCalledTimes(1);
+    expect(sendDigests).toHaveBeenCalledTimes(1);
+    const [reminded] = vi.mocked(queueDueReminders).mock.invocationCallOrder;
+    const [summarized] = vi.mocked(sendDigests).mock.invocationCallOrder;
+    expect(reminded).toBeLessThan(summarized!);
+  });
+
+  it("still sends the summaries when the reminders fail", async () => {
+    vi.mocked(sendDigests).mockClear();
+    const error = new Error("reminders down");
+    vi.mocked(queueDueReminders).mockRejectedValueOnce(error);
+    const handler = await digestHandler();
+    await handler([]);
+    expect(sendDigests).toHaveBeenCalledTimes(1);
+    expect(logError).toHaveBeenCalledWith("email.reminders", error);
   });
 });

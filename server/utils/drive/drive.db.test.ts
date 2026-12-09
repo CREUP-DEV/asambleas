@@ -520,7 +520,7 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
     ).toEqual([]);
   });
 
-  it("backfills a written folder for every binding a sync ran for (0071, and again at every boot)", async () => {
+  it("backfills a written folder for every binding a sync ran for (0071)", async () => {
     const { readFileSync } = await import("node:fs");
     const { db } = await import("../../db");
     const { driveAssemblies, driveWrittenRoots } =
@@ -575,23 +575,6 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
     expect(await rowsOf(synced.id, `backfill-root-${synced.id}`)).toHaveLength(
       1,
     );
-    expect(await rowsOf(never.id, `backfill-root-${never.id}`)).toHaveLength(0);
-
-    // A binding the previous release synced after 0071 ran: it sets
-    // last_attempt_at only. The boot's backfill records its folder, once.
-    const { backfillDriveWrittenRoots } = await import("./service");
-    const late = await makeAssembly();
-    await db.insert(driveAssemblies).values({
-      assemblyId: late.id,
-      rootFolderId: `backfill-root-${late.id}`,
-      convocationFolderId: `backfill-01-${late.id}`,
-      documentationFolderId: `backfill-02-${late.id}`,
-      lastAttemptAt: new Date("2026-12-07T10:00:00Z"),
-    });
-    expect(await rowsOf(late.id, `backfill-root-${late.id}`)).toHaveLength(0);
-    expect(await backfillDriveWrittenRoots()).toBeGreaterThanOrEqual(1);
-    expect(await rowsOf(late.id, `backfill-root-${late.id}`)).toHaveLength(1);
-    expect(await backfillDriveWrittenRoots()).toBe(0);
     expect(await rowsOf(never.id, `backfill-root-${never.id}`)).toHaveLength(0);
   });
 });

@@ -30,9 +30,12 @@ force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
   - `sheetNotesIn` no longer counts an old `listed` mark
     (`sheetNoteCondition`), so it no longer blocks deleting an item. The
     PATCH still accepts `listed` and ignores it: tabs of an earlier
-    release may send it, and the strict schema would answer them 400.
-  - The `cea_position` columns and enum are out of the Drizzle schema, so
-    no select nor `returning()` names them (step 1 of 2).
+    release may send it, and the strict schema would answer them 400. In
+    the release after 8a95a53 the PATCH refuses `listed` (400) and the
+    columns leave the Drizzle schema; the next release drops them.
+  - The `cea_position` columns and enum left the Drizzle schema in
+    c1eed25 and were dropped by migration 0072 in the release after
+    8a95a53.
   - One `portal` filter, `voteMethodsFor` in `shared/utils/votes.ts`: every
     vote form of the console (amendment, bloc, admission, final vote,
     alternatives, item vote), of the sheet and of Validación's admission
@@ -42,12 +45,9 @@ force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
     the ballots. The export reads the sheet once when it starts and asks
     for the amendment lists four at a time.
 - **What is left**, all low priority:
-  1. **Drop the `cea_position` columns** (step 2) in the release after the
-     one that took them out of the schema: the next `pnpm db:generate`
-     emits the drop (AGENTS.md, «Control sheet»).
-  2. **Optional.** «Aplicar a todos los documentos del punto» in the
+  1. **Optional.** «Aplicar a todos los documentos del punto» in the
      final-vote dialog.
-  3. **Phase 5, only if a real session asks for it**, with a smaller scope:
+  2. **Phase 5, only if a real session asks for it**, with a smaller scope:
      motions as an item vote with a motive, and a word other than
      «Aplazado», which is now a document status.
 - **Known limits.**

@@ -5,7 +5,14 @@ await loadAllExportLabels();
 
 vi.mock("../../db", () => ({ db: {} }));
 
-const { noticesForEvent } = await import("./rules");
+const {
+  DEADLINE_REMINDER_EVENT_TYPE,
+  deadlineReminderEvent,
+  deadlineReminderKey,
+  deadlineReminderPhase,
+  noticesForEvent,
+  parseDeadlineReminderKey,
+} = await import("./rules");
 const { eventMayNotify } = await import("./triggers");
 const { renderDigestEmail, renderNoticeEmail } = await import("./template");
 const { readSmtpConfig, describeSmtpError } = await import("./mailer");
@@ -26,8 +33,12 @@ const { default: glMessages } = await import("../../../i18n/locales/gl.json");
 const { default: valMessages } = await import("../../../i18n/locales/val.json");
 const { readNotificationSettings } =
   await import("~~/shared/utils/schemas/notifications");
-const { DEFAULT_NOTIFICATION_SETTINGS } =
-  await import("~~/shared/constants/notifications");
+const {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  NOTIFICATION_AUDIENCE,
+  NOTIFICATION_GROUPS,
+  NOTIFICATION_KINDS,
+} = await import("~~/shared/constants/notifications");
 
 type Event = Parameters<typeof noticesForEvent>[0];
 type Facts = Parameters<typeof noticesForEvent>[1];
@@ -368,6 +379,87 @@ describe("noticesForEvent", () => {
   });
 });
 
+describe("deadline reminders", () => {
+  // 08:00 in Madrid on 8 December (UTC+1).
+  const now = new Date("2026-12-08T07:00:00Z");
+  const phase = (dueAt: string) => deadlineReminderPhase(new Date(dueAt), now);
+
+  it("reminds two days before and on the day, by Madrid days", () => {
+    expect(phase("2026-12-10T22:59:00Z")).toBe("soon");
+    expect(phase("2026-12-10T07:00:00Z")).toBe("soon");
+    expect(phase("2026-12-08T22:59:00Z")).toBe("due");
+    // Already past at 08:00, but still today's deadline.
+    expect(phase("2026-12-08T06:00:00Z")).toBe("due");
+    // 00:30 on the 11th in Madrid: three days ahead.
+    expect(phase("2026-12-10T23:30:00Z")).toBeNull();
+    // One day ahead: no second "soon".
+    expect(phase("2026-12-09T12:00:00Z")).toBeNull();
+    // Yesterday: never for a deadline already past.
+    expect(phase("2026-12-07T22:59:00Z")).toBeNull();
+    expect(deadlineReminderPhase(new Date(Number.NaN), now)).toBeNull();
+  });
+
+  it("keys a reminder by document, phase and deadline", () => {
+    const dueAt = new Date("2026-12-10T22:59:00Z");
+    const key = deadlineReminderKey("doc1", "soon", dueAt);
+    expect(key).toBe(
+      `presenter_deadline_reminder:doc1:soon:${dueAt.getTime()}`,
+    );
+    expect(parseDeadlineReminderKey(key)).toEqual({
+      documentId: "doc1",
+      phase: "soon",
+      dueAt: dueAt.getTime(),
+    });
+    expect(
+      deadlineReminderKey("doc1", "soon", new Date("2026-12-11T22:59:00Z")),
+    ).not.toBe(key);
+    expect(parseDeadlineReminderKey("presenter_assigned:ev1")).toBeNull();
+    expect(
+      parseDeadlineReminderKey("presenter_deadline_reminder:doc1:late:1"),
+    ).toBeNull();
+    expect(
+      parseDeadlineReminderKey("presenter_deadline_reminder:doc1:due:soon"),
+    ).toBeNull();
+    expect(parseDeadlineReminderKey(`${key}:extra`)).toBeNull();
+  });
+
+  it("reads an eventless reminder row as a document event", () => {
+    const dueAt = new Date("2026-12-08T22:59:00Z");
+    const row = {
+      id: "d1",
+      kind: "presenter_deadline_reminder",
+      dedupeKey: deadlineReminderKey("doc1", "due", dueAt),
+      assemblyId: "asm1",
+    };
+    expect(deadlineReminderEvent(row)).toEqual({
+      id: "d1",
+      assemblyId: "asm1",
+      entityType: "document",
+      entityId: "doc1",
+      type: DEADLINE_REMINDER_EVENT_TYPE,
+      payload: { phase: "due", dueAt: dueAt.getTime() },
+      actorUserId: null,
+      actorMemberId: null,
+      impersonationId: null,
+    });
+    expect(
+      deadlineReminderEvent({ ...row, kind: "presenter_assigned" }),
+    ).toBeNull();
+    expect(deadlineReminderEvent({ ...row, dedupeKey: "doc1" })).toBeNull();
+    expect(deadlineReminderEvent({ ...row, assemblyId: null })).toBeNull();
+  });
+
+  it("never comes from a recorded event", () => {
+    expect(eventMayNotify(DEADLINE_REMINDER_EVENT_TYPE, {})).toBe(false);
+    expect(
+      noticesForEvent(
+        event(DEADLINE_REMINDER_EVENT_TYPE),
+        documentFacts(["m2"]),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("inadmissibleWording", () => {
   const amendment = { code: "ABC 4", title: "Ley" };
   const t = emailTranslator("es");
@@ -445,6 +537,40 @@ describe("email language", () => {
     }
   });
 
+  it("has the admin texts of every kind in every language", () => {
+    type AdminTexts = {
+      admin: {
+        notifications: {
+          kinds: Record<string, { title?: unknown; description?: unknown }>;
+          audience: Record<string, unknown>;
+        };
+      };
+    };
+    const all = {
+      es: esMessages,
+      en: enMessages,
+      ca: caMessages,
+      eu: euMessages,
+      gl: glMessages,
+      val: valMessages,
+    };
+    const filled = (value: unknown) =>
+      typeof value === "string" && value.trim() !== "";
+    for (const [code, messages] of Object.entries(all)) {
+      const admin = (messages as unknown as AdminTexts).admin.notifications;
+      for (const kind of NOTIFICATION_KINDS) {
+        const label = `${code} ${kind}`;
+        expect(filled(admin.kinds[kind]?.title), label).toBe(true);
+        expect(filled(admin.kinds[kind]?.description), label).toBe(true);
+        if (NOTIFICATION_AUDIENCE[kind] === "presenters") {
+          expect(filled(admin.audience[kind]), label).toBe(true);
+        }
+      }
+    }
+    const grouped = NOTIFICATION_GROUPS.flatMap((group) => group.kinds);
+    expect([...grouped].sort()).toEqual([...NOTIFICATION_KINDS].sort());
+  });
+
   it("reads an account without a language, or with an unknown one, as Spanish", () => {
     expect(emailLocale(null)).toBe("es");
     expect(emailLocale("fr")).toBe("es");
@@ -489,14 +615,18 @@ describe("email language", () => {
 });
 
 describe("DEFAULT_NOTIFICATION_SETTINGS", () => {
-  it("sends presented amendments in the daily summary and the rest at once", () => {
+  it("sends presented amendments and deadline reminders in the daily summary and the rest at once", () => {
+    const daily = ["amendment_submitted", "presenter_deadline_reminder"];
     for (const [kind, settings] of Object.entries(
       DEFAULT_NOTIFICATION_SETTINGS.kinds,
     )) {
       expect(settings.frequency, kind).toBe(
-        kind === "amendment_submitted" ? "daily" : "immediate",
+        daily.includes(kind) ? "daily" : "immediate",
       );
     }
+    expect(
+      DEFAULT_NOTIFICATION_SETTINGS.kinds.presenter_deadline_reminder,
+    ).toEqual({ enabled: true, roles: [], frequency: "daily" });
   });
 });
 

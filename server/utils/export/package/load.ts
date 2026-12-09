@@ -4,7 +4,11 @@ import { amendments, assemblies, assemblyMilestones } from "../../../db/schema";
 import { agendaFinalSince } from "../../../../shared/utils/calendar";
 import { formatAssemblyLabel } from "../../../../shared/utils/slug";
 import { agendaChildGroups } from "../../../../shared/utils/agendaNumbering";
-import { loadVisibleAmendmentIds, storedPdfName } from "../../domain/documents";
+import {
+  assemblySettings,
+  loadVisibleAmendmentIds,
+  storedPdfName,
+} from "../../domain/documents";
 import { convocationStoredName } from "../../domain/convocation";
 import {
   hasSigning,
@@ -130,6 +134,7 @@ export async function loadPackageSource(
       agenda,
       new Map(),
       document.finalVoteId ? finalVotes.get(document.finalVoteId) : undefined,
+      assemblySettings(assembly),
       coProponents.get(document.id) ?? [],
     );
     return {

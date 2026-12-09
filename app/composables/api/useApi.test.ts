@@ -10,12 +10,15 @@ import {
   listedErrorReasonMessageKey,
 } from "~~/shared/constants/errorReasons";
 import {
+  GET_RETRY_DELAY_MS,
+  GET_RETRY_SPREAD_MS,
   IDENTITY_CHANGED_KEY,
   errorKeyCandidates,
   errorMessageKey,
   errorPayload,
   errorReasonKey,
   errorStatus,
+  getRetryDelay,
   isConflict,
   isIdentityChanged,
 } from "./useApi";
@@ -69,6 +72,18 @@ function fetchError(statusCode: number, data?: Record<string, unknown>) {
     data: { error: true, statusCode, message: "x", data },
   });
 }
+
+describe("getRetryDelay", () => {
+  it("waits 300 to 800 ms at random before a failed GET's retry", () => {
+    expect(getRetryDelay(() => 0)).toBe(300);
+    expect(getRetryDelay(() => 0.999)).toBe(799);
+    for (const random of [0, 0.25, 0.5, 0.9999]) {
+      const delay = getRetryDelay(() => random);
+      expect(delay).toBeGreaterThanOrEqual(GET_RETRY_DELAY_MS);
+      expect(delay).toBeLessThan(GET_RETRY_DELAY_MS + GET_RETRY_SPREAD_MS);
+    }
+  });
+});
 
 describe("errorMessageKey", () => {
   it("reads the key from a fetch error body and from an H3Error", () => {

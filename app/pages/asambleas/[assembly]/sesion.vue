@@ -2,6 +2,7 @@
 import type { AmendmentDto } from "~~/shared/types/api";
 import type { SideRailItem } from "~/components/session/SideRail.vue";
 import { provideAmendmentLinks } from "~/composables/amendment/amendmentLinks";
+import { projectionPath } from "~/composables/assembly/-sections";
 import {
   isSessionDecidable,
   isSessionOpen,
@@ -32,7 +33,6 @@ const route = useRoute();
 const { t } = useI18n();
 const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
-const localePath = useLocalePath();
 
 const param = computed(() => String(route.params.assembly ?? ""));
 const session = useSessionConsole(param);
@@ -171,10 +171,8 @@ const sideItems = computed<SideRailItem[]>(() => [
 const assemblyLoading = computed(
   () => !assembly.value && session.assemblyPending.value,
 );
-const projectionPath = computed(() =>
-  localePath(
-    `/proyeccion/${encodeURIComponent(assembly.value?.slug ?? param.value)}`,
-  ),
+const projectionLink = computed(() =>
+  projectionPath(assembly.value?.slug ?? param.value),
 );
 
 // Keyboard shortcuts ----------------------------------------------------------
@@ -335,9 +333,12 @@ defineShortcuts({
     >
       <template #action>
         <UButton
-          :to="projectionPath"
+          :to="projectionLink"
+          target="_blank"
           icon="i-lucide-presentation"
+          trailing-icon="i-lucide-external-link"
           :label="t('session.toolbar.projection')"
+          :aria-label="t('session.toolbar.projectionNewTab')"
         />
       </template>
     </CommonEmptyState>

@@ -559,7 +559,7 @@ function duration(turn: SpeakingTurnDto): string | null {
           />
           <template #content>
             <form
-              class="w-72 space-y-3 p-3"
+              class="w-72 max-w-[calc(100vw-2rem)] space-y-3 p-3"
               @submit.prevent="saveTurnLimit(clampLimit(turnSeconds))"
             >
               <SessionDurationFields
