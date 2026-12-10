@@ -824,7 +824,6 @@ describe("the final vote counted under the assembly's lock (CON-3)", () => {
           { id: "acc", cause: "unpublished" },
           { id: "val", cause: "unpublished" },
         ],
-        undecided: ["pub", "acc", "val"],
       },
     });
   });

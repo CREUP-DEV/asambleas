@@ -279,26 +279,17 @@ describe("errorPayload", () => {
     expect(errorPayload(null).data).toEqual({});
   });
 
-  it("reads the shape before ARQ-1 for one release", () => {
-    expect(
-      errorPayload(fetchError(409, { code: "agenda_item_live" })).reason,
-    ).toBe("agenda_item_live");
-    expect(
-      errorPayload(fetchError(409, { code: "passage_changed" })).reason,
-    ).toBe("passage_changed");
-    expect(errorPayload(fetchError(409, { stale: true })).reason).toBe(
-      "form_correction_stale",
-    );
-    expect(
-      errorPayload(fetchError(409, { pendingConciliation: true })).reason,
-    ).toBe("form_correction_pending_conciliation");
-    expect(errorPayload(fetchError(422, { reason: "empty" })).reason).toBe(
-      "docx_empty",
-    );
-    expect(errorPayload(fetchError(422, { reason: "no_change" })).reason).toBe(
-      "form_correction_no_change",
-    );
-    // A real lock miss keeps its own reason over the old flag.
+  it("reads the reason only from `data.reason`, never from the shape before ARQ-1", () => {
+    for (const data of [
+      { code: "agenda_item_live" },
+      { code: "passage_changed" },
+      { stale: true },
+      { pendingConciliation: true },
+      { reason: "empty" },
+      { reason: "no_change" },
+    ]) {
+      expect(errorPayload(fetchError(409, data)).reason).toBeNull();
+    }
     expect(
       errorPayload(fetchError(409, { stale: true, reason: "stale_write" }))
         .reason,

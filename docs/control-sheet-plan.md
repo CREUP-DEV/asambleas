@@ -28,11 +28,10 @@ force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
     approval method.
 - **Done since (2026-12-07).**
   - `sheetNotesIn` no longer counts an old `listed` mark
-    (`sheetNoteCondition`), so it no longer blocks deleting an item. The
-    PATCH still accepts `listed` and ignores it: tabs of an earlier
-    release may send it, and the strict schema would answer them 400. In
-    the release after 8a95a53 the PATCH refuses `listed` (400) and the
-    columns leave the Drizzle schema; the next release drops them.
+    (`sheetNoteCondition`), so it no longer blocks deleting an item. Since
+    8c08dcb the PATCH refuses `listed` (400, the strict schema) and the
+    columns are out of the Drizzle schema; migration 0074, in the release
+    after, drops them.
   - The `cea_position` columns and enum left the Drizzle schema in
     c1eed25 and were dropped by migration 0072 in the release after
     8a95a53.
@@ -183,7 +182,7 @@ running on it.
   `created_at`, `updated_at`.
 - `control_sheet_items`: `id` (cuid, the entityId of its events),
   `agenda_item_id` (unique), `assembly_id`, `listed` with
-  `listed_updated_at`, `manual_result` (`withdrawn`, `lapsed`,
+  `listed_updated_at` (dropped, 0074), `manual_result` (`withdrawn`, `lapsed`,
   `not_applicable`), the Mesa's marks (`treated_at`, `treated_by_user_id`,
   `postponed_at`, `postponed_by_user_id`, `postponed_after_item_id`,
   `postponed_motion_id`) with `progress_updated_at`, the observations
@@ -503,7 +502,8 @@ cancelling one from the sheet; notes after the assembly closes.
   - `GET .../control-sheet/history?subjectType=&subjectId=` (view), built
     like `amendmentHistory` (`redactEventActor`, the impersonator only to
     the account acted as and to Admins);
-  - `PATCH .../control-sheet/items/[item]` (edit: observations, listed;
+  - `PATCH .../control-sheet/items/[item]` (edit: observations, and
+    `listed` until 8c08dcb;
     Mesa: manual result, treated, postponed; a «Retirado» by hand only
     without documents), each field with its own
     permission and token, the whole body refused if one fails;

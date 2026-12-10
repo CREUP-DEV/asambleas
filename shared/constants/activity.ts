@@ -169,8 +169,8 @@ export const AUDIT_ACTIONS = {
   /**
    * No longer written: the welcome is now kept per browser. Older rows
    * recorded that the account closed it for the first time (the endpoint
-   * POST /api/me/onboarding is gone, and the column users.onboarding_seen_at
-   * with it). Target user; before {onboardingSeen: false}; after
+   * POST /api/me/onboarding is gone, and migration 0074 dropped the column
+   * users.onboarding_seen_at). Target user; before {onboardingSeen: false}; after
    * {onboardingSeen: true}.
    */
   USER_ONBOARDING_SEEN: "user.onboarding_seen",

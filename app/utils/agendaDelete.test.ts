@@ -131,7 +131,7 @@ describe("agendaDeleteRefusal", () => {
     ).toEqual({ reason: "amendments", documents: 2, amendments: 7 });
   });
 
-  it("reads the shape before ARQ-1 (only `code`) for one release", () => {
+  it("reads only `reason`, never the shape before ARQ-1 (only `code`)", () => {
     expect(
       agendaDeleteRefusal({
         statusCode: 409,
@@ -140,17 +140,17 @@ describe("agendaDeleteRefusal", () => {
           data: { code: "agenda_item_amendments", documents: 2, amendments: 7 },
         },
       }),
-    ).toEqual({ reason: "amendments", documents: 2, amendments: 7 });
+    ).toBeNull();
     expect(
       agendaDeleteRefusal({ data: { data: { code: "agenda_item_sheet" } } }),
-    ).toEqual({ reason: "sheet" });
+    ).toBeNull();
   });
 
   it("reads it from an h3 error too", () => {
     expect(
       agendaDeleteRefusal({
         statusCode: 409,
-        data: { code: "agenda_item_amendments", documents: 1, amendments: 1 },
+        data: { reason: "agenda_item_amendments", documents: 1, amendments: 1 },
       }),
     ).toEqual({ reason: "amendments", documents: 1, amendments: 1 });
   });

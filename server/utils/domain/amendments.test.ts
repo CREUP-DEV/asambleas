@@ -2145,6 +2145,10 @@ describe("the Mesa's lapse of a transactional in force (console and bulk)", () =
         messageKey: null,
       }),
     ]);
+    // The console words each one itself: no Spanish `message` goes with it.
+    for (const failure of result.failed) {
+      expect(failure).not.toHaveProperty("message");
+    }
   });
 });
 

@@ -6,8 +6,8 @@
 # scripts/deploy.sh warns when a tag has moved on (a Node or Debian
 # security release). To move one:
 #   docker buildx imagetools inspect <tag>     (its first "Digest:")
-# node:24 (24.23.0 when pinned)
-FROM node:24@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc AS base
+# node:24 (24.24.0 when pinned)
+FROM node:24@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624 AS base
 WORKDIR /app
 
 RUN corepack enable \
@@ -43,7 +43,7 @@ RUN mkdir -p /app/storage/exports /app/storage/uploads
 # longer updated. Still glibc, so MALLOC_ARENA_MAX below applies, and still
 # /nodejs/bin/node, which the HEALTHCHECK calls.
 # gcr.io/distroless/nodejs24-debian13:nonroot
-FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6 AS runner
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe AS runner
 
 # Links the GHCR package to the repository, so it inherits the repository's
 # access instead of starting as a private package nobody else can pull.

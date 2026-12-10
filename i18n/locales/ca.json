@@ -3010,12 +3010,8 @@
         "annotated": "anotat"
       },
       "package": {
-        "root": "Documentació {assembly}",
-        "convocation": "Convocatòria",
-        "agenda": "Ordre del dia",
         "agendaHeading": "Ordre del dia de la {assembly}",
         "session": "Sessió",
-        "consolidated": "text consolidat",
         "amendments": "Esmenes",
         "item": "Punt {number}",
         "documentCount": "{count} documents",

@@ -3010,12 +3010,8 @@
         "annotated": "oharrekin"
       },
       "package": {
-        "root": "{assembly} dokumentazioa",
-        "convocation": "Deialdia",
-        "agenda": "Gai-zerrenda",
         "agendaHeading": "{assembly} batzarraren gai-zerrenda",
         "session": "Saioa",
-        "consolidated": "testu kontsolidatua",
         "amendments": "Zuzenketak",
         "item": "{number}. puntua",
         "documentCount": "{count} dokumentu",

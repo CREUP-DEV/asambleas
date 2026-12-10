@@ -102,34 +102,6 @@ export interface ErrorPayload {
   data: Record<string, unknown>;
 }
 
-/**
- * The shape before ARQ-1, which the server stopped sending after 8a95a53
- * (`data.code`, the flags `stale` and `pendingConciliation`, and the codes
- * `empty` and `no_change`). Still read for one release, so a page of this
- * release understands a server of the previous one during a deploy or after
- * a rollback; remove it, and its paragraph in AGENTS.md, in the release
- * after.
- */
-const LEGACY_REASONS: Record<string, ErrorReason> = {
-  empty: "docx_empty",
-  no_change: "form_correction_no_change",
-};
-
-function legacyReason(data: Record<string, unknown>): ErrorReason | null {
-  if (
-    typeof data.reason === "string" &&
-    Object.hasOwn(LEGACY_REASONS, data.reason)
-  ) {
-    return LEGACY_REASONS[data.reason]!;
-  }
-  if (isErrorReason(data.code)) return data.code;
-  if (data.pendingConciliation === true) {
-    return "form_correction_pending_conciliation";
-  }
-  if (data.stale === true) return "form_correction_stale";
-  return null;
-}
-
 /** A plain object, or null. */
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -159,7 +131,7 @@ export function errorPayload(error: unknown): ErrorPayload {
     typeof data.messageKey === "string" && data.messageKey.length > 0
       ? data.messageKey
       : null;
-  const reason = isErrorReason(data.reason) ? data.reason : legacyReason(data);
+  const reason = isErrorReason(data.reason) ? data.reason : null;
   const reasons = Array.isArray(data.reasons)
     ? data.reasons.flatMap((item): ErrorListedReason[] => {
         const entry = record(item);

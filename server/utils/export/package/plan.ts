@@ -58,8 +58,10 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // (2026-12-07). 11: pdfmake 0.3.16 / pdfkit 0.21: line and page breaks
 // move (2026-12-07). 12: formulas drawn by the render process, which loads
 // MathJax's AMS configuration, which the built app dropped
-// (\dfrac, aligned or cases printed as text) (2026-12-08).
-export const PACKAGE_RENDERER_VERSION = 12;
+// (\dfrac, aligned or cases printed as text) (2026-12-08). 13: the
+// package labels nothing read (root, convocation, agenda, consolidated)
+// left `export.pdf`, whose labels every key fingerprints (2026-12-10).
+export const PACKAGE_RENDERER_VERSION = 13;
 
 /**
  * Bumped whenever the ZIP's paths would come out different from the same

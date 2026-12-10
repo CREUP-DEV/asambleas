@@ -1126,11 +1126,7 @@ export async function resolveRollCallBallots(
     fail(
       409,
       "El recuento de presentes ha cambiado: vuelve a pasar lista con el nuevo",
-      {
-        reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON,
-        // For the previous release's pages, one release only.
-        messageKey: "session.rollCall.errors.headcountChanged",
-      },
+      { reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON },
     );
   }
   const entries = await executor

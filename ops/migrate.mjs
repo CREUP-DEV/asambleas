@@ -10,6 +10,18 @@ const scriptFile = fileURLToPath(import.meta.url);
 const migrationsFolder = resolve(scriptDir, "..", "drizzle");
 const MIGRATIONS_ADVISORY_LOCK_ID = 8_821_144;
 const MIGRATION_TIME_ZONE = process.env.TZ?.trim() || "Europe/Madrid";
+// How long a migration waits for a table lock before giving up. A DDL such as
+// ALTER TABLE takes ACCESS EXCLUSIVE, and while it waits behind an open
+// transaction it heads the lock queue: every later query on that table waits
+// behind it, `users` included, which better-auth reads on every request, so
+// the running app would stall up to its own statement_timeout (30 s,
+// server/db/index.ts). After 5 s the migration fails instead: Drizzle applies
+// all pending migrations in one transaction, so it rolls back whole and none
+// is recorded, `scripts/deploy.sh` stops before replacing the container, and
+// the deploy can simply be run again. It bounds lock waits only, never how
+// long a migration runs. Set after the advisory lock, so a second migrator
+// still queues behind the first instead of failing.
+const MIGRATION_LOCK_TIMEOUT = "5s";
 
 export async function runMigrations() {
   const databaseUrl = process.env.DATABASE_URL;
@@ -32,6 +44,7 @@ export async function runMigrations() {
       await client.query("SELECT pg_advisory_lock($1)", [
         MIGRATIONS_ADVISORY_LOCK_ID,
       ]);
+      await client.query(`SET lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`);
 
       console.log("Applying Drizzle migrations.");
       const db = drizzle(client);

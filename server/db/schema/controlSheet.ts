@@ -36,11 +36,9 @@ const at = (name: string) =>
  * never compared. The row's own id names it in the history and the live
  * stream, which never tells which item someone was writing about.
  *
- * The table still holds the old «Añadir punto» mark (`listed`, NOT NULL
- * default false, and `listed_updated_at`), no longer read since c1eed25. It
- * is out of this schema so that no select, insert nor returning() names it.
- * The release before still selects and inserts it, so the next release drops
- * it with a hand-written migration (AGENTS.md, «Database And Migrations»).
+ * The old «Añadir punto» mark (`listed` and `listed_updated_at`), unread
+ * since c1eed25, was dropped by the hand-written migration 0074; old
+ * `control_sheet_listed_changed` events still carry it in their payload.
  */
 export const controlSheetItems = pgTable(
   "control_sheet_items",

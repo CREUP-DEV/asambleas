@@ -166,24 +166,22 @@ describe("withHeadcount", () => {
   it("checks a roll call's headcount with that transaction too", async () => {
     vi.mocked(db.select).mockClear();
     const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
-    await expect(
-      withHeadcount(
-        "asm",
-        {
-          method: "roll_call",
-          ballots: [{ memberId: "m1", choice: "in_favor" }],
-          rollCallHeadcountId: "count-1",
-        },
-        DEFAULT_ASSEMBLY_SETTINGS,
-        tx,
-      ),
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      data: {
-        reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON,
-        messageKey: "session.rollCall.errors.headcountChanged",
+    const refusal = await withHeadcount(
+      "asm",
+      {
+        method: "roll_call",
+        ballots: [{ memberId: "m1", choice: "in_favor" }],
+        rollCallHeadcountId: "count-1",
       },
+      DEFAULT_ASSEMBLY_SETTINGS,
+      tx,
+    ).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      data: { reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON },
     });
+    // The page words it from the reason: no `messageKey` comes with it.
+    expect((refusal as { data: object }).data).not.toHaveProperty("messageKey");
     expect(db.select).not.toHaveBeenCalled();
   });
 });

@@ -3458,8 +3458,7 @@ async function restoreFinalVoteLapses(
  * - Whatever the result, no amendment that matters for the text may be
  *   unpublished (validated, undecided or approved) or published and
  *   undecided (user's decision of 2026-12-09, finalVoteGate): 409
- *   FINAL_VOTE_AMENDMENTS_OPEN_REASON with `{ blocking: [{ id, cause }] }`
- *   (and `undecided`, the same ids, one release for the pages before).
+ *   FINAL_VOTE_AMENDMENTS_OPEN_REASON with `{ blocking: [{ id, cause }] }`.
  * - Amendments presented and never validated lapse in the vote's transaction
  *   (`amendment_lapsed` with `reason: "final_vote"` and the vote's id, in-app
  *   news for their authors, no email): annulFinalVote brings them back.
@@ -3544,8 +3543,6 @@ export async function recordFinalVote(
       fail(409, "Quedan enmiendas por publicar o por decidir", {
         reason: FINAL_VOTE_AMENDMENTS_OPEN_REASON,
         blocking: gate.blocking,
-        // The pages of the release before read the ids here.
-        undecided: gate.blocking.map((entry) => entry.id),
       });
     }
 

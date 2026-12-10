@@ -2074,16 +2074,13 @@ export interface BulkAssentBody {
  * One amendment a bulk outcome left out, with why as the single outcome's
  * refusal says it: its HTTP status and the catalog's `reason` or a
  * `messageKey`, which the client words in its own language (as
- * `useApi().notifyError` words a refusal). `message` is the server's
- * Spanish diagnostic, never shown: kept one release for a console of the
- * release before, which shows it; drop it in the release after.
+ * `useApi().notifyError` words a refusal).
  */
 export interface BulkOutcomeFailure {
   id: string;
   status: number;
   reason: ErrorReason | null;
   messageKey: string | null;
-  message: string;
 }
 
 /**
@@ -2350,12 +2347,6 @@ export interface AlternativesVoteBody {
   blank?: number;
   invalid?: number;
   notCast?: number;
-  /**
-   * No form sends it since M-118 (the members present are never typed);
-   * kept for one release. The server keeps a figure sent, as fillPresent
-   * does for every vote.
-   */
-  present?: number | null;
   note?: string | null;
   tieResolution?: AlternativesTieResolution;
   /**

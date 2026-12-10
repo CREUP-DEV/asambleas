@@ -894,19 +894,21 @@ describe("session model", () => {
             { id: "h1", cause: "unpublished" },
             { cause: "unpublished" },
           ],
-          undecided: ["a1", "h1"],
         }),
       ),
     ).toEqual([
       { id: "a1", cause: "undecided" },
       { id: "h1", cause: "unpublished" },
     ]);
-    // A server of the release before: the ids alone, read as undecided.
-    const legacy = refusal({ undecided: ["a1"] });
-    expect(sessionFinalVoteBlockingIds(legacy)).toEqual(["a1"]);
-    expect(sessionFinalVoteBlocking(legacy)).toEqual([
-      { id: "a1", cause: "undecided" },
-    ]);
+    // Only `blocking` names them: ids alone under `undecided` read nothing.
+    const idsAlone = refusal({
+      reason: "final_vote_amendments_open",
+      undecided: ["a1"],
+    });
+    expect(sessionFinalVoteBlockingIds(idsAlone)).toEqual([]);
+    expect(sessionFinalVoteBlocking(refusal({ undecided: ["a1"] }))).toEqual(
+      [],
+    );
     const tie = refusal({ reason: "vote_tie" });
     expect(sessionFinalVoteBlocking(tie)).toEqual([]);
     expect(sessionFinalVoteBlocking(new Error("x"))).toEqual([]);

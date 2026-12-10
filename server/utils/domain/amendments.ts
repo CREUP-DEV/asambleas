@@ -6135,7 +6135,6 @@ async function applyBulkOutcome(
           status: 404,
           reason: null,
           messageKey: null,
-          message: "Enmienda no encontrada",
         });
         continue;
       }
@@ -6185,12 +6184,11 @@ async function applyBulkOutcome(
 /**
  * One amendment a bulk outcome left out, as its refusal said why: the
  * status and the catalog's `reason` or the `messageKey`, which the console
- * words in its own language (never `message`, the Spanish diagnostic, kept
- * one release for a console of the release before, which shows it).
+ * words in its own language (never a Spanish diagnostic).
  */
 function bulkFailure(
   id: string,
-  error: { statusCode: number; message: string; data?: unknown },
+  error: { statusCode: number; data?: unknown },
 ): BulkOutcomeFailure {
   const data =
     error.data && typeof error.data === "object"
@@ -6204,7 +6202,6 @@ function bulkFailure(
       typeof data.messageKey === "string" && data.messageKey.length > 0
         ? data.messageKey
         : null,
-    message: error.message,
   };
 }
 
@@ -7001,10 +6998,10 @@ async function alternativesVotePlan(
       blank: 0,
       invalid: 0,
       notCast: rollCall.counts.notCast,
-      present: rollCall.counts.present,
     };
   }
-  // The members present come from the Mesa's latest headcount unless typed.
+  // The members present come from the roll call, or else from the Mesa's
+  // latest headcount.
   const based = await withHeadcount(
     ctx.assembly.id,
     {
@@ -7013,7 +7010,7 @@ async function alternativesVotePlan(
       blank: body.blank ?? 0,
       invalid: body.invalid ?? 0,
       notCast: body.notCast ?? 0,
-      present: body.present ?? null,
+      present: rollCall ? rollCall.counts.present : null,
       note: body.note ?? null,
     },
     ctx.settings,

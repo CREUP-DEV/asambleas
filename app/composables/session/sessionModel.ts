@@ -111,44 +111,33 @@ export function isVoteTie(error: unknown): boolean {
   return errorPayload(error).reason === VOTE_TIE_REASON;
 }
 
-/** String ids found under `key` of an error's data, e.g. `undecided`. */
-export function sessionErrorIds(error: unknown, key: string): string[] {
-  const value = sessionErrorData(error)?.[key];
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-}
-
 /**
  * The amendments a refused final vote named as holding it back (409
  * FINAL_VOTE_AMENDMENTS_OPEN_REASON, `blocking`), with why; empty for any
- * other answer. A server of the release before sent the ids alone, under
- * `undecided`: they read as undecided.
+ * other answer.
  */
 export function sessionFinalVoteBlocking(
   error: unknown,
 ): { id: string; cause: FinalVoteBlockCause }[] {
   const payload = errorPayload(error);
-  if (payload.reason === FINAL_VOTE_AMENDMENTS_OPEN_REASON) {
-    const blocking = payload.data.blocking;
-    if (Array.isArray(blocking)) {
-      return blocking.flatMap((entry: unknown) => {
-        if (!entry || typeof entry !== "object") return [];
-        const { id, cause } = entry as Record<string, unknown>;
-        if (typeof id !== "string") return [];
-        return [
-          {
-            id,
-            cause: cause === "unpublished" ? "unpublished" : "undecided",
-          },
-        ];
-      });
-    }
+  const blocking = payload.data.blocking;
+  if (
+    payload.reason !== FINAL_VOTE_AMENDMENTS_OPEN_REASON ||
+    !Array.isArray(blocking)
+  ) {
+    return [];
   }
-  return sessionErrorIds(error, "undecided").map((id) => ({
-    id,
-    cause: "undecided",
-  }));
+  return blocking.flatMap((entry: unknown) => {
+    if (!entry || typeof entry !== "object") return [];
+    const { id, cause } = entry as Record<string, unknown>;
+    if (typeof id !== "string") return [];
+    return [
+      {
+        id,
+        cause: cause === "unpublished" ? "unpublished" : "undecided",
+      },
+    ];
+  });
 }
 
 /** The ids of sessionFinalVoteBlocking, in its order. */

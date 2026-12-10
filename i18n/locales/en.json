@@ -3010,12 +3010,8 @@
         "annotated": "annotated"
       },
       "package": {
-        "root": "{assembly} documents",
-        "convocation": "Notice of meeting",
-        "agenda": "Agenda",
         "agendaHeading": "Agenda for the {assembly}",
         "session": "Session",
-        "consolidated": "consolidated text",
         "amendments": "Amendments",
         "item": "Item {number}",
         "documentCount": "{count} documents",

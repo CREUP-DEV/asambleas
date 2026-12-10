@@ -181,9 +181,7 @@ export const FILE_FORMAT_REFUSED_REASON = "file_kind";
 /**
  * A DOCX with no text the import reads (blank, or text only in images,
  * headers or shapes). It shares its 422 with «too extensive», so the client
- * tells the member that splitting the file cannot help. The server sent it
- * as `empty` until 8a95a53; `errorPayload` still reads that one release
- * more.
+ * tells the member that splitting the file cannot help.
  */
 export const DOCX_EMPTY_REASON = "docx_empty";
 
@@ -256,8 +254,7 @@ export const DOCUMENT_VOTED_REASON = "document_voted";
  * 2026-12-09; finalVoteGate in `shared/utils/finalVoteGate.ts`): the
  * Secretaría publishes them, or the Mesa settles them, first. `data.blocking`
  * lists each `{ id, cause }` (FinalVoteBlockCause, no code: the page names
- * the ones it can read); `data.undecided` repeats the ids one release for
- * the pages of the previous release.
+ * the ones it can read).
  */
 export const FINAL_VOTE_AMENDMENTS_OPEN_REASON = "final_vote_amendments_open";
 
@@ -298,8 +295,7 @@ export const ROLL_CALL_MISMATCH_REASON = "roll_call_mismatch";
  * The 409 of a roll call called from another headcount than the latest
  * (`rollCallHeadcountId`): a count was taken while the roll was called. The
  * console reloads the headcounts and the form offers to call the new one
- * («Pasar lista con el nuevo»). `data.messageKey` carries the same key for
- * the pages of the previous release: drop it in the release after.
+ * («Pasar lista con el nuevo»).
  */
 export const ROLL_CALL_HEADCOUNT_CHANGED_REASON = "roll_call_headcount_changed";
 

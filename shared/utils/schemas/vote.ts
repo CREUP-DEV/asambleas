@@ -127,7 +127,6 @@ export const alternativesVoteBodySchema = z
     blank: count.optional(),
     invalid: count.optional(),
     notCast: count.optional(),
-    present: count.nullable().optional(),
     note: noteSchema,
     tieResolution: z.enum(ALTERNATIVES_TIE_RESOLUTIONS).optional(),
     winnerOutcome: z.enum(ALTERNATIVES_WINNER_OUTCOMES).optional(),

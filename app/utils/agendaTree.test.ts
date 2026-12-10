@@ -367,9 +367,9 @@ describe("moves and the final agenda", () => {
     expect(isAgendaFinalConflict({ data: { reason: "agenda_final" } })).toBe(
       true,
     );
-    // The shape before ARQ-1, read for one release.
+    // Only `reason` says it, never the shape before ARQ-1 (`code`).
     expect(isAgendaFinalConflict({ data: { code: "agenda_final" } })).toBe(
-      true,
+      false,
     );
     expect(isAgendaFinalConflict({ statusCode: 409, data: {} })).toBe(false);
     expect(isAgendaFinalConflict({ data: { data: { code: "other" } } })).toBe(
