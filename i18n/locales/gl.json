@@ -864,7 +864,7 @@
       "itemHidden": "Punto sen título público",
       "wholeItem": "Todo o punto ({count} documento) | Todo o punto ({count} documentos)",
       "texts": "Textos dos documentos",
-      "textsHelp": "O texto presentado e, se xa se votou, o consolidado; dos que non admiten emendas, só o texto vixente.",
+      "textsHelp": "O texto presentado e, se xa se votou con algunha emenda aprobada, o consolidado; dos demais, só o texto vixente.",
       "amendments": "Emendas",
       "amendmentsAll": "Todas",
       "amendmentsAuthors": "De certos emendantes",

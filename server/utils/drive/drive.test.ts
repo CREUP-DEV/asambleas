@@ -298,14 +298,14 @@ function agreementsRecord(
     title: "Acta de acuerdos",
     reference: null,
     kind: "minutes",
-    amendable: false,
+    amended: false,
     generated: "agreements_record",
     amendments: [],
     ...overrides,
   });
 }
 
-/** An acta de sesión in «2. Ruegos y preguntas.», which admits no amendments. */
+/** An acta de sesión in «2. Ruegos y preguntas.», no amendment approved. */
 function sessionMinutes(
   overrides: Partial<PackageDocument> = {},
 ): PackageDocument {
@@ -315,7 +315,7 @@ function sessionMinutes(
     title: "Acta de la 79.ª AGO",
     reference: null,
     kind: "minutes",
-    amendable: false,
+    amended: false,
     amendments: [],
     ...overrides,
   });
@@ -577,10 +577,10 @@ describe("planDrive", () => {
         entry: "document:min:consolidated:docx",
       },
     ]);
-    // By the flag, not the kind: the same acta admitting amendments keeps
-    // its «[CONSOLIDADO]».
+    // By an approved amendment, not the kind: the same acta one changed
+    // keeps its «[CONSOLIDADO]».
     expect(
-      texts(plan(sessionMinutes({ ...approved, amendable: true }))).map(
+      texts(plan(sessionMinutes({ ...approved, amended: true }))).map(
         (file) => file.name,
       ),
     ).toEqual([
@@ -1167,7 +1167,7 @@ describe("syncDrive", () => {
 
     // As an earlier release copied it, a «[CONSOLIDADO]» beside the text
     // as presented.
-    await run(approved({ amendable: true }));
+    await run(approved({ amended: true }));
     const pdf = ofSlot("document:min:base:pdf")[0]!.id;
     const docx = ofSlot("document:min:base:docx")[0]!.id;
     const consolidated = ofSlot("document:min:consolidated:pdf")[0]!;

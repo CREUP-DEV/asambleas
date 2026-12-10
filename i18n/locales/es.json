@@ -864,7 +864,7 @@
       "itemHidden": "Punto sin título público",
       "wholeItem": "Todo el punto ({count} documento) | Todo el punto ({count} documentos)",
       "texts": "Textos de los documentos",
-      "textsHelp": "El texto presentado y, si ya se ha votado, el consolidado; de los que no admiten enmiendas, solo el texto en vigor.",
+      "textsHelp": "El texto presentado y, si ya se ha votado con alguna enmienda aprobada, el consolidado; de los demás, solo el texto en vigor.",
       "amendments": "Enmiendas",
       "amendmentsAll": "Todas",
       "amendmentsAuthors": "De ciertos enmendantes",

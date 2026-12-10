@@ -48,7 +48,7 @@ export function document(
     reference: "RES 4",
     kind: "resolution",
     format: "structured",
-    amendable: true,
+    amended: true,
     proponent: "UGR",
     finalVote: null,
     baseVersionId: "v-base",

@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { db } from "../../../db";
 import {
   amendments,
@@ -111,19 +111,25 @@ export async function loadPackageSource(
   const structuredIds = documentRows
     .filter((document) => document.format === "structured")
     .map((document) => document.id);
-  const [finalVotes, coProponents, visibleAmendments, pendingConciliation] =
-    await Promise.all([
-      loadVotes(documentRows.map((document) => document.finalVoteId)),
-      loadCoProponents(documentRows.map((document) => document.id)),
-      loadVisibleAmendmentIds(reader, structuredIds),
-      loadPendingConciliation(
-        documentRows.map((document) =>
-          document.format === "structured"
-            ? document.consolidatedVersionId
-            : null,
-        ),
+  const [
+    finalVotes,
+    coProponents,
+    visibleAmendments,
+    pendingConciliation,
+    amended,
+  ] = await Promise.all([
+    loadVotes(documentRows.map((document) => document.finalVoteId)),
+    loadCoProponents(documentRows.map((document) => document.id)),
+    loadVisibleAmendmentIds(reader, structuredIds),
+    loadPendingConciliation(
+      documentRows.map((document) =>
+        document.format === "structured"
+          ? document.consolidatedVersionId
+          : null,
       ),
-    ]);
+    ),
+    loadAmendedDocumentIds(structuredIds),
+  ]);
   const { byDocument: amendmentsByDocument, authors } =
     await loadPackageAmendments([...visibleAmendments]);
   // The acta de acuerdos and the actas once signed: the signed PDF stands
@@ -154,7 +160,7 @@ export async function loadPackageSource(
       reference: document.reference,
       kind: document.kind,
       format: document.format,
-      amendable: document.amendable,
+      amended: amended.has(document.id),
       proponent: meta.proponent,
       finalVote: meta.finalVote,
       pendingConciliation: document.consolidatedVersionId
@@ -243,6 +249,26 @@ async function loadHostAcronym(assembly: {
     driveHostOptions([...byUniversity.values()]),
     assembly,
   );
+}
+
+/**
+ * The documents with an approved amendment, whoever reads (singleText):
+ * only these go as presented plus «[CONSOLIDADO]» once approved (user's
+ * decision of 2026-12-09).
+ */
+async function loadAmendedDocumentIds(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ documentId: amendments.documentId, total: count() })
+    .from(amendments)
+    .where(
+      and(
+        inArray(amendments.documentId, ids),
+        eq(amendments.status, "approved"),
+      ),
+    )
+    .groupBy(amendments.documentId);
+  return new Set(rows.map((row) => row.documentId));
 }
 
 /** The published amendments by document, by number, as the public names them. */

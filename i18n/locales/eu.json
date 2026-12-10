@@ -864,7 +864,7 @@
       "itemHidden": "Izenburu publikorik gabeko puntua",
       "wholeItem": "Puntu osoa ({count} dokumentu) | Puntu osoa ({count} dokumentu)",
       "texts": "Dokumentuen testuak",
-      "textsHelp": "Aurkeztutako testua eta, bozkatu bada, testu kontsolidatua; zuzenketarik jasotzen ez dutenetan, indarrean dagoen testua soilik.",
+      "textsHelp": "Aurkeztutako testua eta, zuzenketaren bat onartuta bozkatu bada, testu kontsolidatua; gainerakoetan, indarrean dagoen testua soilik.",
       "amendments": "Zuzenketak",
       "amendmentsAll": "Guztiak",
       "amendmentsAuthors": "Zuzenketa-egile jakin batzuenak",

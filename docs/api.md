@@ -3033,9 +3033,12 @@ also names the download.
   name; a text as presented (no approval line, `80AGO_RES_12_Título`) and,
   once voted, its consolidated text with the approval line
   (`[CONSOLIDADO] 80AGO_RES_12_Título`), as PDF and, with `editable`, as Word
-  (`buildDocumentDocx`). A text that admits no amendments (`amendable`
-  false, and the acta de acuerdos) goes only as its text in force under the
-  plain name: as presented, then as approved, then signed. Then its
+  (`buildDocumentDocx`). A text no approved amendment changed (whether it
+  admits amendments or not, and the acta de acuerdos; `PackageDocument.amended`,
+  read whoever downloads) goes only as its text in force under the plain
+  name: as presented, then as approved, then signed; a correction of form is
+  not an amendment and only changes that text in force (user's decisions of
+  2026-12-09). Then its
   published amendments, one PDF each on CREUP's amendment template
   (`buildAmendmentPdf`) in `Enmiendas/`, formal ones in `Enmiendas/Forma/`
   and transactional ones in `Enmiendas/Transaccionales/`

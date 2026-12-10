@@ -21,7 +21,8 @@ import type {
  *                           ones too, nested as the agenda
  *     <item>/               the item's documents: «80AGO_RES_12_Título»
  *                           (.pdf and .docx), «[CONSOLIDADO] …» once
- *                           approved for a text that admits amendments
+ *                           approved for a text an approved amendment
+ *                           changed
  *                           (any other goes as one file per format, whose
  *                           text in force replaces the one presented:
  *                           singleText), uploaded PDFs under their own name
@@ -214,16 +215,17 @@ export const DOCUMENTATION_FOLDER_NAME = "02. Documentación";
  * Whether a text goes as one file per format holding its text in force
  * (as presented, then as approved, then the signed PDF once signed; in
  * Drive, new revisions of the same file), never as presented plus a
- * «[CONSOLIDADO]» once approved: every text that does not admit amendments
- * («Admite enmiendas» off, decided per document: by default actas de
- * sesión, cuentas, plan de trabajo and convenios) and the acta de acuerdos
- * (user's decisions of 2026-12-09). A text that admits amendments keeps
- * the pair, so what was presented stays beside what was approved.
+ * «[CONSOLIDADO]» once approved: every text no approved amendment changed,
+ * whether it admits amendments or not, and the acta de acuerdos (user's
+ * decisions of 2026-12-09). Corrections of form do not count: they are not
+ * amendments, and come as new revisions of the file in force. A text with
+ * an approved amendment keeps the pair, so what was presented stays beside
+ * what the assembly approved.
  */
 export function singleText(
-  document: Pick<PackageDocument, "amendable" | "generated">,
+  document: Pick<PackageDocument, "amended" | "generated">,
 ): boolean {
-  return document.generated === "agreements_record" || !document.amendable;
+  return document.generated === "agreements_record" || !document.amended;
 }
 
 /** Names already given in a folder: a second one gets « (2)». */

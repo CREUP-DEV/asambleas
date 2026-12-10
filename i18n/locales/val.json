@@ -864,7 +864,7 @@
       "itemHidden": "Punt sense títol públic",
       "wholeItem": "Tot el punt ({count} document) | Tot el punt ({count} documents)",
       "texts": "Textos dels documents",
-      "textsHelp": "El text presentat i, si ja s'ha votat, el consolidat; dels que no admeten esmenes, només el text vigent.",
+      "textsHelp": "El text presentat i, si ja s'ha votat amb alguna esmena aprovada, el consolidat; dels altres, només el text vigent.",
       "amendments": "Esmenes",
       "amendmentsAll": "Totes",
       "amendmentsAuthors": "D'alguns esmenants",

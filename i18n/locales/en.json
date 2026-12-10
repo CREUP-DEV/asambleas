@@ -864,7 +864,7 @@
       "itemHidden": "Item without a public title",
       "wholeItem": "The whole item ({count} document) | The whole item ({count} documents)",
       "texts": "Document texts",
-      "textsHelp": "The text as submitted and, once voted on, the consolidated text; for texts that accept no amendments, only the text in force.",
+      "textsHelp": "The text as submitted and, once voted on with an amendment approved, the consolidated text; for the rest, only the text in force.",
       "amendments": "Amendments",
       "amendmentsAll": "All",
       "amendmentsAuthors": "By some amendment authors",

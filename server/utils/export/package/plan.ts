@@ -66,8 +66,8 @@ export const PACKAGE_RENDERER_VERSION = 12;
  * data (how folders and files are named): every ZIP is zipped again from
  * the pieces it has, and a ZIP of another layout is never handed out while
  * the new one builds (servableState). 2: the shared drive's names, as the
- * copy in Drive (layout.ts), and one file per format for a text that does
- * not admit amendments (user's decisions of 2026-12-09). 3: the root
+ * copy in Drive (layout.ts), and one file per format for a text no
+ * approved amendment changed (user's decisions of 2026-12-09). 3: the root
  * carries the host university's acronym, «20261119 80 AGO ULE», as the
  * assembly's folder in Drive is first named (user's decision of
  * 2026-12-09).
@@ -124,12 +124,13 @@ export interface PackageDocument {
   kind: DocumentKind;
   format: DocumentFormat;
   /**
-   * «Admite enmiendas»: a text that admits amendments goes as presented and,
-   * once approved, as «[CONSOLIDADO]»; any other as its text in force alone
-   * (singleText in layout.ts). Never part of a piece's key, since the PDF
-   * does not show it.
+   * Whether an amendment to it was approved, whoever reads: only then does
+   * it go as presented and, once approved, as «[CONSOLIDADO]»; otherwise as
+   * its text in force alone (singleText in layout.ts, user's decision of
+   * 2026-12-09). Never part of a piece's key, since the PDF does not show
+   * it.
    */
-  amendable: boolean;
+  amended: boolean;
   /** Who presents it, as the public reads it. */
   proponent: string | null;
   finalVote: ExportVote | null;
@@ -531,9 +532,9 @@ export function planPackage(
         assembly: assemblyInputs(assembly, locale),
       };
       // The text as presented carries no approval: only the consolidated
-      // one, once voted, says how it was approved. A text that admits
-      // amendments keeps both; any other goes only as its text in force
-      // (singleText, user's decision of 2026-12-09).
+      // one, once voted, says how it was approved. A text an approved
+      // amendment changed keeps both; any other goes only as its text in
+      // force (singleText, user's decision of 2026-12-09).
       const versions: {
         version: "base" | "consolidated";
         versionId: string;

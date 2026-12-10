@@ -136,7 +136,7 @@ function document(overrides: Partial<PackageDocument> = {}): PackageDocument {
     reference: "RES 4",
     kind: "resolution",
     format: "structured",
-    amendable: true,
+    amended: true,
     proponent: "UGR",
     finalVote: null,
     baseVersionId: "v-base",
@@ -350,7 +350,7 @@ describe("planPackage", () => {
             title: "Acta de la 79.ª AGO",
             reference: null,
             kind: "minutes",
-            amendable: false,
+            amended: false,
             amendments: [],
             ...overrides,
           }),
@@ -412,17 +412,39 @@ describe("planPackage", () => {
       name: "80AGO_Acta_de_la_79.ª_AGO.pdf",
       piece: "file",
     });
-    // Decided by the flag, not by the kind: an acta that admits amendments
-    // keeps the pair.
+    // Decided by an approved amendment, not by the kind: an acta one
+    // changed keeps the pair.
     expect(
-      texts(minutes({ ...approved, amendable: true })).map(
-        (entry) => entry.name,
-      ),
+      texts(minutes({ ...approved, amended: true })).map((entry) => entry.name),
     ).toEqual([
       "80AGO_Acta_de_la_79.ª_AGO.pdf",
       "80AGO_Acta_de_la_79.ª_AGO.docx",
       "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.pdf",
       "[CONSOLIDADO] 80AGO_Acta_de_la_79.ª_AGO.docx",
+    ]);
+    // A resolution that took amendments but approved none goes as one file
+    // too: its approved text is the one presented, corrections of form
+    // aside (user's decision of 2026-12-09).
+    expect(
+      texts(
+        minutes({
+          ...approved,
+          title: "Resolución sobre becas",
+          reference: "RES 4",
+          kind: "resolution",
+          amended: false,
+          amendments: [amendment({ status: "rejected" })],
+        }),
+      )
+        .filter(
+          (entry) =>
+            entry.slot.includes(":base:") ||
+            entry.slot.includes(":consolidated:"),
+        )
+        .map((entry) => entry.name),
+    ).toEqual([
+      "80AGO_RES_4_Resolución_sobre_becas.pdf",
+      "80AGO_RES_4_Resolución_sobre_becas.docx",
     ]);
   });
 

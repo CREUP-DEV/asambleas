@@ -55,7 +55,7 @@ export interface DriveFileSpec {
   /**
    * The package entry's slot (PackageEntry.slot); the text in force of a
    * text that goes as one file (singleText: the acta de acuerdos and every
-   * text that does not admit amendments) keeps its base text's slot, so its
+   * text no approved amendment changed) keeps its base text's slot, so its
    * approval and its signed PDF are new revisions of one file.
    */
   slot: string;
