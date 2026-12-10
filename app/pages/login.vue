@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { safeRedirectPath } from "~/middleware/-session";
+import { copyToClipboard, isInAppBrowser } from "~/utils/inAppBrowser";
 
 const { t } = useI18n();
 const { signInWithGoogle } = useAuth();
@@ -33,6 +34,40 @@ const signInError = computed(() => {
     : undefined;
   return t(key ?? "auth.signInErrors.generic");
 });
+
+/**
+ * Google refuses to sign in from a browser built into another app (a link
+ * opened from a Telegram or Instagram group): one notice says to open the
+ * page in Chrome or Safari, shows its address, redirect included, to be
+ * selected by hand, and copies it. The copy says whether it really copied
+ * (copyToClipboard), since such a browser may block the clipboard. The
+ * Google button stays, since the detection is only a hint (SEG-12).
+ */
+const inAppBrowser = ref(false);
+const pageLink = ref("");
+onMounted(() => {
+  inAppBrowser.value = isInAppBrowser(navigator.userAgent);
+  pageLink.value = window.location.href;
+});
+
+const toast = useToast();
+
+async function copyPageLink(): Promise<void> {
+  const copied = await copyToClipboard(window.location.href);
+  toast.add(
+    copied
+      ? {
+          title: t("auth.inAppBrowser.copied"),
+          color: "success",
+          icon: "i-lucide-clipboard-check",
+        }
+      : {
+          title: t("auth.inAppBrowser.copyFailed"),
+          color: "warning",
+          icon: "i-lucide-circle-alert",
+        },
+  );
+}
 
 const handleGoogleSignIn = async () => {
   if (isSigningIn.value) {
@@ -84,6 +119,34 @@ useHead({
           :title="t('auth.signInErrors.title')"
           :description="signInError"
         />
+        <UAlert
+          v-if="inAppBrowser"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-external-link"
+          :title="t('auth.inAppBrowser.title')"
+          :actions="[
+            {
+              label: t('auth.inAppBrowser.copy'),
+              icon: 'i-lucide-link',
+              color: 'neutral',
+              variant: 'outline',
+              onClick: () => {
+                void copyPageLink();
+              },
+            },
+          ]"
+        >
+          <template #description>
+            <p>{{ t("auth.inAppBrowser.description") }}</p>
+            <p
+              v-if="pageLink"
+              class="mt-1 font-mono text-xs break-all select-all"
+            >
+              {{ pageLink }}
+            </p>
+          </template>
+        </UAlert>
         <UButton
           icon="i-local-brand-google"
           :label="t('auth.signInWithGoogle')"

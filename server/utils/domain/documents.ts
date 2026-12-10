@@ -142,6 +142,7 @@ import type {
   EventDto,
   FinalVoteAnnulBody,
   FinalVoteBody,
+  FinalVoteResultDto,
   MemberRef,
   VersionDto,
   VoteInput,
@@ -3105,7 +3106,9 @@ async function writeLiveState(
  * vote only replaces the vote. Records `live_changed`, marks in session the
  * document it takes the screen to as projected (applyOnScreenMarks), and
  * forgets a secret vote's count kept for the projection (endLiveTally), so none left
- * behind covers the result.
+ * behind covers the result. Answers whether it went on screen (false
+ * without a live_state row), which the vote's response carries as
+ * `projected` (CON-7).
  */
 export async function pointLiveVote(
   tx: Executor,
@@ -3119,9 +3122,9 @@ export async function pointLiveVote(
       amendmentId: string | null;
     };
   },
-): Promise<void> {
+): Promise<boolean> {
   const locked = await lockLiveState(tx, input.assemblyId);
-  if (!locked) return;
+  if (!locked) return false;
   const { previous } = locked;
   // A vote takes the bloc off the screen (nextLivePointer).
   const next: LivePointer = {
@@ -3142,6 +3145,7 @@ export async function pointLiveVote(
   // A result goes on screen: no count left behind may cover it (open
   // projections drop theirs when the vote on screen changes).
   endLiveTally(input.assemblyId);
+  return true;
 }
 
 /**
@@ -3469,7 +3473,9 @@ async function restoreFinalVoteLapses(
  *   in the version's `unappliedAmendments`; a rejection stores no text.
  * - The vote is stored and linked as `finalVoteId` whatever its result, which
  *   closes the amendments of the document. When approved, a structured text
- *   gets its `consolidated` version. The live projection shows the vote.
+ *   gets its `consolidated` version. The live projection shows the vote when
+ *   it comes from the console that controls it; the response's `projected`
+ *   says whether it went on screen (CON-7).
  * - DELETE .../final-vote annuls it (annulFinalVote).
  */
 export async function recordFinalVote(
@@ -3480,7 +3486,7 @@ export async function recordFinalVote(
    * projection (controlsProjection): only then does a vote go on screen.
    */
   options: { controlsProjection?: boolean } = {},
-): Promise<DocumentDto> {
+): Promise<FinalVoteResultDto> {
   const { actor, assembly } = ctx;
   if (!canRecordResults(actor))
     fail(403, "No tienes permiso para registrar votaciones");
@@ -3492,7 +3498,7 @@ export async function recordFinalVote(
     canModerate(actor) &&
     options.controlsProjection === true;
 
-  await db.transaction(async (tx) => {
+  const projected = await db.transaction(async (tx) => {
     // The projection shows the vote: assembly before document ("Row locks").
     // The session is still open under that lock (a suspension waits), and
     // the latest headcount is read under it: a headcount write waits.
@@ -3695,8 +3701,9 @@ export async function recordFinalVote(
       ids: gate.lapsing,
       actor,
     });
-    if (project) {
-      await pointLiveVote(tx, {
+    return (
+      project &&
+      (await pointLiveVote(tx, {
         assemblyId: assembly.id,
         voteId: voteRow!.id,
         actor,
@@ -3705,11 +3712,14 @@ export async function recordFinalVote(
           agendaItemId: document.agendaItemId,
           amendmentId: null,
         },
-      });
-    }
+      }))
+    );
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return {
+    ...(await loadDocumentDto(assembly, ctx.document.id, actor)),
+    projected,
+  };
 }
 
 /**

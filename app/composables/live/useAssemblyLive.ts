@@ -15,6 +15,8 @@ import {
   shouldReopenOnShow,
 } from "./-watchdog";
 import { liveChannels } from "./-channels";
+import { fallbackPollDelay } from "./-fallbackPoll";
+import { dedupeLiveEvents, holdLiveBatch } from "./-hiddenHold";
 import { liveStatePushTracker } from "./-liveState";
 import type { AmendmentPushTracker } from "./-amendmentPushes";
 import { checkForNewVersion } from "~/composables/shell/newVersion";
@@ -27,9 +29,11 @@ const MAX_WAIT_MS = 1_500;
 /** First reconnect delay; it doubles on every failure up to the cap. */
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
-/** Consecutive failures after which the client also polls. */
+/**
+ * Consecutive failures after which the client also polls, ever less often
+ * (fallbackPollDelay: 15 s, 30 s, then every 60 s).
+ */
 const FAILURES_BEFORE_POLLING = 3;
-const POLL_INTERVAL_MS = 15_000;
 
 /** The synthetic event delivered when the client must refetch everything. */
 export function livePollEvent(assemblyId: string): LiveEventDto {
@@ -61,30 +65,29 @@ function parseChange(data: unknown): LiveEventDto | null {
   }
 }
 
-function dedupe(events: LiveEventDto[]): LiveEventDto[] {
-  const seen = new Set<string>();
-  return events.filter((event) => {
-    const key = `${event.entityType}|${event.entityId}|${event.type}|${event.documentId ?? ""}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 /**
  * Live updates of one assembly through GET /api/assemblies/{id}/live (SSE).
  *
  * - Bursts are coalesced: `onChange` receives the distinct events of a burst
  *   once things settle for 300 ms (at most 1.5 s after the first one).
  * - Lost connections reconnect with exponential backoff. After 3 failures in a
- *   row it also polls: every 15 s `onChange` receives a single
+ *   row it also polls: `onChange` receives a single
  *   `{ type: "poll", entityType: "assembly", entityId }` event, meaning
- *   "refetch everything". It keeps trying the stream and stops polling as soon
- *   as the stream is back.
+ *   "refetch everything", after 15 s, then 30 s, then every 60 s, with
+ *   jitter (./-fallbackPoll.ts). It keeps trying the stream and stops
+ *   polling as soon as the stream is back, which starts the count again.
  * - Once the stream is ready a `poll` event is delivered too: after a
  *   reconnection, since changes made while disconnected were never received,
  *   and after the first connection, since changes made between the page's
- *   own fetch and the stream's `ready` were never sent.
+ *   own fetch and the stream's `ready` were never sent. Always: the stream
+ *   has no replay, and nothing the server writes with every change is
+ *   ordered by commit, so `ready` cannot say "nothing changed since".
+ * - A hidden page that holds (`holdWhileHidden`) hands nothing to
+ *   `onChange` while hidden: it keeps the batches (./-hiddenHold.ts) and
+ *   hands them over as one when shown again, or drops them when it reopens
+ *   the stream then (its `ready` polls); its fallback poll waits too, and
+ *   catches up once on showing. Pushes (`state`, `scroll`…) still apply as
+ *   they come: they cost no request.
  * - A stream that died in silence is found (./-watchdog.ts): the server
  *   sends a `ping` every 25 s, and a visible page that heard nothing for a
  *   minute counts it as a failure and reconnects. A page shown again after
@@ -139,6 +142,15 @@ export function useAssemblyLive(
      * 0 (the default) delivers at once.
      */
     spreadMs?: () => number;
+    /**
+     * Whether a hidden page holds its batches until it is shown again
+     * (./-hiddenHold.ts) and pauses its fallback poll meanwhile. By
+     * default, a page that spreads its batches (`spreadMs` above 0: a
+     * reader of the room) does; the Mesa's console and the projection,
+     * which deliver at once, never do, since Windows reports a window
+     * that another one covers as hidden while the room may still see it.
+     */
+    holdWhileHidden?: () => boolean;
   } = {},
 ): {
   connected: Readonly<Ref<boolean>>;
@@ -194,10 +206,17 @@ export function useAssemblyLive(
   let hiddenAt: number | null =
     document.visibilityState === "hidden" ? Date.now() : null;
 
+  /** What a hidden page holds for when it is shown (holdWhileHidden). */
+  let held: LiveEventDto[] = [];
+  /** Fallback polls already made since polling started (fallbackPollDelay). */
+  let pollStep = 0;
+  /** A fallback poll fell due while the page held: it runs on showing. */
+  let pollDue = false;
+
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let maxWaitTimer: ReturnType<typeof setTimeout> | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-  let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let watchdogTimer: ReturnType<typeof setInterval> | undefined;
 
   function clearFlushTimers(): void {
@@ -210,7 +229,20 @@ export function useAssemblyLive(
   /** This page's share of the spread (spreadMs), drawn once. */
   const spreadShare = Math.random();
 
+  /** Whether this page, hidden now, holds its batches (holdWhileHidden). */
+  function holding(): boolean {
+    if (document.visibilityState !== "hidden") return false;
+    const hold =
+      options.holdWhileHidden ?? (() => (options.spreadMs?.() ?? 0) > 0);
+    return hold();
+  }
+
   function handOver(batch: LiveEventDto[]): void {
+    if (holding()) {
+      // Nobody looks at it: keep the batch for when the page is shown.
+      if (activeId) held = holdLiveBatch(held, batch, livePollEvent(activeId));
+      return;
+    }
     try {
       onChange(batch);
     } catch (error) {
@@ -221,7 +253,7 @@ export function useAssemblyLive(
   function deliver(): void {
     clearFlushTimers();
     if (pending.length === 0) return;
-    const batch = dedupe(pending);
+    const batch = dedupeLiveEvents(pending);
     pending = [];
     const delay = Math.round(
       spreadShare * Math.max(0, options.spreadMs?.() ?? 0),
@@ -244,15 +276,42 @@ export function useAssemblyLive(
     maxWaitTimer ??= setTimeout(deliver, MAX_WAIT_MS);
   }
 
+  /**
+   * Arms the next fallback poll, ever further apart (fallbackPollDelay). A
+   * poll that falls due while the page holds is not made: it waits for the
+   * page to be shown (catchUpOnShow), and so does the next one.
+   */
+  function armPoll(id: string): void {
+    clearTimeout(pollTimer);
+    const gen = generation;
+    pollTimer = setTimeout(
+      () => {
+        pollTimer = undefined;
+        if (gen !== generation || !polling.value) return;
+        pollStep += 1;
+        if (holding()) {
+          pollDue = true;
+          return;
+        }
+        enqueue(livePollEvent(id));
+        armPoll(id);
+      },
+      fallbackPollDelay(pollStep, Math.random()),
+    );
+  }
+
   function startPolling(id: string): void {
-    if (pollTimer) return;
     polling.value = true;
-    pollTimer = setInterval(() => enqueue(livePollEvent(id)), POLL_INTERVAL_MS);
+    // Already polling, or a poll waits for the page to be shown.
+    if (pollTimer || pollDue) return;
+    armPoll(id);
   }
 
   function stopPolling(): void {
-    clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     pollTimer = undefined;
+    pollStep = 0;
+    pollDue = false;
     polling.value = false;
   }
 
@@ -473,6 +532,7 @@ export function useAssemblyLive(
     stopPolling();
     clearFlushTimers();
     pending = [];
+    held = [];
     failures = 0;
     missedChanges = false;
     connected.value = false;
@@ -518,17 +578,37 @@ export function useAssemblyLive(
     }
     const since = hiddenAt;
     hiddenAt = null;
-    if (
-      activeId &&
+    const reopening =
+      Boolean(activeId) &&
       shouldReopenOnShow({
         now: Date.now(),
         hiddenAt: since,
         lastMessageAt,
         streaming: source !== null,
-      })
-    ) {
-      reopen();
+      });
+    if (reopening) reopen();
+    catchUpOnShow(reopening);
+  }
+
+  /**
+   * The page is shown again: it hands over what it held while hidden as one
+   * batch, with the fallback poll that fell due meanwhile, and polls on as
+   * before. A stream reopened now polls at its `ready`, which covers both:
+   * they are dropped.
+   */
+  function catchUpOnShow(reopening: boolean): void {
+    const id = activeId;
+    let batch = held;
+    held = [];
+    if (!id) return;
+    if (pollDue) {
+      // A poll refetches everything: it takes the place of what was held.
+      pollDue = false;
+      batch = [livePollEvent(id)];
+      if (polling.value) armPoll(id);
     }
+    if (reopening || batch.length === 0) return;
+    handOver(batch);
   }
 
   // Restored from the browser's page cache: whatever the stream was, it

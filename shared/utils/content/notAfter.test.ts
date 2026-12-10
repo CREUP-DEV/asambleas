@@ -130,7 +130,7 @@ describe("matchesNotAfter", () => {
 });
 
 describe("globalReplaceOps without a lookbehind", () => {
-  it("replaces whole words only, as before", () => {
+  it("replaces whole words only, in any case", () => {
     const ops = globalReplaceOps(
       [
         {
@@ -143,6 +143,10 @@ describe("globalReplaceOps without a lookbehind", () => {
       "Junta",
       "Comisión",
     );
-    expect(ops.map((op) => op.from)).toEqual([0, 31]);
+    expect(ops.map((op) => [op.from, op.baseText, op.text])).toEqual([
+      [0, "Junta", "Comisión"],
+      [7, "junta", "comisión"],
+      [31, "Junta", "Comisión"],
+    ]);
   });
 });

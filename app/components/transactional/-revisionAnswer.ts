@@ -4,9 +4,12 @@
  * transactional itself: a party answering for itself reads «Aceptar» and
  * «Rechazar»; the Mesa recording a party's answer given in the room reads
  * «Registrar que CEUM la acepta». An answer that cannot be taken back asks
- * first: a rejection, which closes the inclusion for every party, and the
- * Mesa's acceptance that completes one the Mesa or the Secretaría proposed,
- * which applies it at once. A party's own acceptance acts at once.
+ * first, as on the transactional (UXM-9): a rejection, which closes the
+ * inclusion for every party, and the acceptance that completes one the Mesa
+ * or the Secretaría proposed, which applies it at once, the party's own
+ * («Aceptar y aplicar») as much as the one the Mesa records. Any other
+ * acceptance acts at once: the new text is right above the buttons, and a
+ * member's inclusion still waits for the Secretaría.
  */
 
 import type { AcceptanceDto } from "~~/shared/types/api";
@@ -66,23 +69,33 @@ export function revisionAnswerCompletes(
 }
 
 /**
- * Whether the answer asks first: any rejection, and the Mesa's acceptance
- * for another party that completes it (revisionAnswerCompletes).
+ * Whether the answer asks first: any rejection, and the acceptance that
+ * completes it (revisionAnswerCompletes), own or recorded by the Mesa.
  */
 export function revisionAnswerAsksFirst(
   decision: RevisionAnswer,
-  own: boolean,
   completes: boolean,
 ): boolean {
-  return decision === "rejected" || (!own && completes);
+  return decision === "rejected" || completes;
 }
 
-/** What the confirmation of an answer says, and its button. */
+/**
+ * What the confirmation of an answer says, and its button. Only the
+ * acceptance that completes it asks, so an acceptance's says it applies it
+ * at once: «Aceptar y aplicar» for the party itself, «Registrar la
+ * aceptación» for the Mesa.
+ */
 export function revisionAnswerConfirm(
   own: boolean,
   decision: RevisionAnswer,
   acronym: string,
 ): { text: RevisionAnswerText; confirm: RevisionAnswerText } {
+  if (decision === "accepted" && own) {
+    return {
+      text: { key: "transactional.revision.completeConfirm" },
+      confirm: { key: "transactional.revision.acceptApply" },
+    };
+  }
   if (decision === "accepted") {
     return {
       text: {

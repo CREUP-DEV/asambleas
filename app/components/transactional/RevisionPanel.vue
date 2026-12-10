@@ -25,9 +25,10 @@ import {
  * recording another party's answer reads «Registrar que CEUM la acepta».
  * What cannot be taken back asks first, in line, with the focus on its
  * button: a rejection, which closes the inclusion for every party, and the
- * Mesa's acceptance that completes one the Mesa or the Secretaría proposed,
- * which applies it at once. «Cancelar» gives the focus back to the button
- * that asked.
+ * acceptance that completes one the Mesa or the Secretaría proposed, which
+ * applies it at once, the party's own («Aceptar y aplicar») as much as the
+ * one the Mesa records (UXM-9). «Cancelar» gives the focus back to the
+ * button that asked.
  */
 const props = defineProps<{
   amendment: AmendmentDto;
@@ -133,9 +134,7 @@ async function choose(
   memberId: string,
   decision: RevisionAnswer,
 ): Promise<void> {
-  if (
-    !revisionAnswerAsksFirst(decision, isOwn(memberId), completes(memberId))
-  ) {
+  if (!revisionAnswerAsksFirst(decision, completes(memberId))) {
     answer(memberId, decision);
     return;
   }

@@ -1,5 +1,6 @@
 import { fail } from "../core/http";
 import {
+  FORM_CORRECTION_EMPTY_REASON,
   FORM_CORRECTION_NO_CHANGE_REASON,
   FORM_CORRECTION_PENDING_CONCILIATION_REASON,
   FORM_CORRECTION_STALE_REASON,
@@ -19,6 +20,7 @@ import {
   passageKey,
   wordingTrialRefusal,
 } from "~~/shared/utils/content/passages";
+import { withoutEmptied } from "~~/shared/utils/content/diff";
 import {
   correctionUnapplied,
   pendingPassagesOf,
@@ -106,6 +108,10 @@ const PENDING_CONCILIATION_DATA = {
  */
 const NO_CHANGE_MESSAGE = "El texto no tiene ningún cambio";
 const NO_CHANGE_DATA = { reason: FORM_CORRECTION_NO_CHANGE_REASON } as const;
+
+/** A correction that leaves no block of the text. */
+const EMPTY_MESSAGE = "El texto corregido no puede quedar vacío";
+const EMPTY_DATA = { reason: FORM_CORRECTION_EMPTY_REASON } as const;
 
 /**
  * The mark in the record (`incorporates`), only for a correction made on a
@@ -333,7 +339,6 @@ export async function createFormCorrection(
   if (!formCorrectionMode(actor, ctx.document)) {
     fail(403, "No puedes corregir el texto aprobado de este documento");
   }
-  const contentHash = await hashBlocks(body.blocks);
 
   const cleanup: SigningFiles[] = [];
   await db.transaction(async (tx) => {
@@ -347,6 +352,7 @@ export async function createFormCorrection(
     }
     const [from] = await tx
       .select({
+        blocks: documentVersions.blocks,
         contentHash: documentVersions.contentHash,
         pendingPassages: documentVersions.pendingPassages,
         unapplied: documentVersions.unappliedAmendments,
@@ -356,6 +362,12 @@ export async function createFormCorrection(
     if (storedPendingPassages(from?.pendingPassages).length > 0) {
       fail(409, PENDING_MESSAGE, PENDING_CONCILIATION_DATA);
     }
+    // A block of the text whose text the corrector emptied is deleted, as
+    // the page's diff (diffPassage) shows it: stored as a blank block, the
+    // text in force would keep a blank line where the reader saw a deletion.
+    const blocks = withoutEmptied(from?.blocks ?? [], body.blocks);
+    if (blocks.length === 0) fail(422, EMPTY_MESSAGE, EMPTY_DATA);
+    const contentHash = await hashBlocks(blocks);
     // Marked as incorporating the approved amendments the text could not
     // apply, it empties their list; unmarked, the list carries over. While
     // there are some, the corrector may conclude that the text needs no
@@ -375,7 +387,7 @@ export async function createFormCorrection(
           tx,
           document,
           {
-            blocks: body.blocks,
+            blocks,
             contentHash,
             reason: body.reason,
             unappliedAmendments: unapplied.after,
@@ -390,7 +402,7 @@ export async function createFormCorrection(
         assemblyId: assembly.id,
         documentId: document.id,
         fromVersionId: body.fromVersionId,
-        blocks: body.blocks,
+        blocks,
         contentHash,
         reason: body.reason,
         status: direct ? "applied" : "pending",

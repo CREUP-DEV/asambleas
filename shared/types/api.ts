@@ -2169,6 +2169,21 @@ export interface AmendmentOutcomeDto {
   vote: VoteDto | null;
   /** Present when the amendment ended up approved, null otherwise. */
   warnings: ApprovalWarnings | null;
+  /**
+   * The vote went on screen (`vote` from the console that controls the
+   * projection, with a live_state row); false for every other outcome
+   * (CON-7). Absent from a server before this field: unknown, never false.
+   */
+  projected?: boolean;
+}
+
+/**
+ * Response of POST .../documents/[document]/final-vote: the document as it
+ * ended up, and whether the vote went on screen (as
+ * AmendmentOutcomeDto.projected; absent from a server before this field).
+ */
+export interface FinalVoteResultDto extends DocumentDto {
+  projected?: boolean;
 }
 
 /** Response of POST .../amendments/admission. */
@@ -2395,6 +2410,12 @@ export interface AlternativesVoteDto {
    * offer); null when none was approved.
    */
   warnings: ApprovalWarnings | null;
+  /**
+   * The vote went on screen (asked for, from the console that controls the
+   * projection, with a live_state row; CON-7). Absent from a server before
+   * this field: unknown, never false.
+   */
+  projected?: boolean;
 }
 
 export interface DecisionDto {

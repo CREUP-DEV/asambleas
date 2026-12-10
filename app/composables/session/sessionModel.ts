@@ -1474,7 +1474,7 @@ export function sessionConnectionState(
  * · No se han podido cargar los datos» when nothing of what failed ever
  * arrived, as Directo says it; the toolbar picks the words). While the
  * stream is down and the console polls, a read that failed means the polls
- * fail too, so «Se actualiza cada pocos segundos» would be false: it reads
+ * fail too, so «Se actualiza periódicamente» would be false: it reads
  * `staleOffline` («Sin conexión · Mostrando los últimos datos recibidos», or
  * «… · No se han podido cargar los datos» when it never arrived,
  * user's decision of 2026-12-09). Offline and connecting win.
@@ -2476,6 +2476,21 @@ export function sessionFinalVoteResult(
   outcome: VoteOutcome,
 ): VoteOutcome["result"] {
   return vote.method === "assent" ? "approved" : outcome.result;
+}
+
+/**
+ * Whether a recorded vote the console asked to put on screen did not get
+ * there (CON-7): asked for (`asked`: the console held the projection's
+ * control when it sent it) and the server answered `projected: false`, as
+ * after a restart, before the console learns it lost the control. A server
+ * that does not send `projected` (an earlier release) is never read as a
+ * miss, nor is a vote the console did not ask to project.
+ */
+export function sessionVoteMissedScreen(
+  asked: boolean,
+  projected: boolean | undefined,
+): boolean {
+  return asked && projected === false;
 }
 
 /**

@@ -12,14 +12,16 @@ import type { AmendmentInput, AmendmentOp } from "../../types/content";
  */
 
 /**
- * - `same_text`: both change intersecting text of the same block (or insert
- *   at the very same point), so they cannot both be applied as written. A
- *   change of formatting counts like one of text over its range, and a
- *   change of a block's format (paragraph to heading, list level...) takes
- *   the whole block: it collides with any other change inside it.
+ * - `same_text`: both change intersecting text of the same block, so they
+ *   cannot both be applied as written. A change of formatting counts like
+ *   one of text over its range, and a change of a block's format (paragraph
+ *   to heading, list level...) takes the whole block: it collides with any
+ *   other change inside it.
  * - `removed_block`: one deletes a block the other edits or also deletes.
- * - `same_position`: both insert new blocks after the same anchor. They can
- *   coexist, but the order between them has to be decided.
+ * - `same_position`: both insert new blocks after the same anchor, or both
+ *   insert text at the very same point of a block (MOT-9). They can
+ *   coexist, in the order they are applied in (approval order), but the
+ *   order between them has to be decided.
  */
 export type OverlapKind = "same_text" | "removed_block" | "same_position";
 
@@ -37,10 +39,20 @@ export interface OverlapReport {
 
 type Range = { from: number; to: number };
 
+/** Two pure insertions at the very same point of a block's text. */
+export function samePoint(a: Range, b: Range): boolean {
+  return a.from === a.to && b.from === b.to && a.from === b.from;
+}
+
+/**
+ * Whether two changes of one block's text intersect. Two insertions never
+ * do, not even at the same point: both apply there, in the order they are
+ * applied in (MOT-9, `samePoint`).
+ */
 export function rangesCollide(a: Range, b: Range): boolean {
   const aPoint = a.from === a.to;
   const bPoint = b.from === b.to;
-  if (aPoint && bPoint) return a.from === b.from;
+  if (aPoint && bPoint) return false;
   if (aPoint) return b.from < a.from && a.from < b.to;
   if (bPoint) return a.from < b.from && b.from < a.to;
   return a.from < b.to && b.from < a.to;
@@ -90,13 +102,16 @@ function collide(a: Footprint, b: Footprint): OverlapKind | null {
   for (const id of b.formatted) {
     if (a.ranges.has(id)) return "same_text";
   }
+  let sharedPoint = false;
   for (const [blockId, aRanges] of a.ranges) {
     const bRanges = b.ranges.get(blockId);
     if (!bRanges) continue;
     if (aRanges.some((x) => bRanges.some((y) => rangesCollide(x, y)))) {
       return "same_text";
     }
+    sharedPoint ||= aRanges.some((x) => bRanges.some((y) => samePoint(x, y)));
   }
+  if (sharedPoint) return "same_position";
   for (const anchor of a.anchors) {
     if (b.anchors.has(anchor)) return "same_position";
   }

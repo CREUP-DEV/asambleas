@@ -25,6 +25,7 @@ import {
   workspaceAmendmentLocation,
 } from "~/composables/amendment/transactAnswer";
 import { useTransactAnswer } from "~/composables/amendment/useTransactAnswer";
+import { incorporatedClashIds } from "~/components/proponent-review/-review";
 import type { AmendmentSheetRow } from "./-model";
 import { answerDraftAfter } from "./-drafts";
 
@@ -49,8 +50,11 @@ import { answerDraftAfter } from "./-drafts";
  * cannot be answered yet the panel says what it waits for (validation,
  * the main authors of a transactional, the assembly's admission,
  * publication). Accepting
- * where accepted amendments are incorporated says so under the option, and
- * saving is the confirmation. One the assembly already approved (by a vote,
+ * where accepted amendments are incorporated says so under the option,
+ * with the amendments already in the text it clashes with («Choca con 12 ·
+ * UGR1, ya incorporada», incorporatedClashIds, as the workspace's answer
+ * and the presenter's review say it: MOT-3), and saving is the
+ * confirmation. One the assembly already approved (by a vote,
  * by assent or as a formal one: answerableAfterDecision) can still be
  * answered until the final vote, but changing its answer changes nothing
  * else: its options say nothing about what they do and one line says the
@@ -222,6 +226,33 @@ const code = computed(
   () => amendment.value.code ?? t("amendment.unnumberedLabel"),
 );
 
+/**
+ * Under «Aceptar» while accepting would incorporate it: the amendments
+ * already in the text it clashes with, as the workspace and the presenter's
+ * review warn (MOT-3). Only the amendments of its own document count.
+ */
+const clashText = computed(() => {
+  const document = props.document;
+  if (!document || afterDecision.value) return null;
+  const ids = incorporatedClashIds(
+    amendment.value,
+    document.acceptedAmendments,
+    (props.amendments ?? []).filter(
+      (entry) => entry.documentId === amendment.value.documentId,
+    ),
+  );
+  if (ids.length === 0) return null;
+  return t(
+    "amendment.position.clashIncorporated",
+    {
+      list: ids
+        .map((id) => byId.value.get(id)?.code ?? t("amendment.unnumberedLabel"))
+        .join(", "),
+    },
+    ids.length,
+  );
+});
+
 const items = computed(() =>
   PROPONENT_POSITIONS.filter(
     (value) =>
@@ -234,7 +265,12 @@ const items = computed(() =>
     description: afterDecision.value
       ? undefined
       : value === "accept" && incorporates.value
-        ? t("amendment.position.descriptions.acceptIncorporate")
+        ? [
+            t("amendment.position.descriptions.acceptIncorporate"),
+            clashText.value,
+          ]
+            .filter(Boolean)
+            .join(" ")
         : t(`amendment.position.descriptions.${value}`),
     disabled: value === "accept" && Boolean(menu.value?.acceptBlocked),
   })),

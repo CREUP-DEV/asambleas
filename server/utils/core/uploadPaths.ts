@@ -1,8 +1,26 @@
 import { join, resolve } from "node:path";
 
+/**
+ * The root of everything uploaded or fetched for the platform,
+ * UPLOAD_STORAGE_DIR (default `private/uploads/documents` under the working
+ * directory; the only folder a restore cannot rebuild, DEPLOYMENT.md):
+ *
+ * - `<name>.pdf` at the root: documents', convocatorias' and actas' PDFs,
+ *   named by their rows (server/utils/domain/documents.ts and others);
+ * - `images/`: document images (server/utils/domain/documentImages.ts);
+ * - `avatars/`: the accounts' photos (server/utils/auth/avatarFiles.ts);
+ * - `seating/<planId>/`: the room's logos and photos
+ *   (server/utils/seating/files.ts).
+ *
+ * Generated files live apart, under EXPORT_STORAGE_DIR
+ * (server/utils/export/storage.ts): exports and the packages.
+ *
+ * An empty variable reads as unset, as EXPORT_STORAGE_DIR does: it never
+ * means the working directory.
+ */
 export function getUploadDir(): string {
   return resolve(
-    process.env.UPLOAD_STORAGE_DIR ??
+    process.env.UPLOAD_STORAGE_DIR ||
       join(process.cwd(), "private/uploads/documents"),
   );
 }

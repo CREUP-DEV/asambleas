@@ -17,6 +17,7 @@ import type {
   AssemblyDto,
   DocumentAmendmentsDto,
   DocumentDto,
+  FinalVoteResultDto,
   FinalVoteAnnulBody,
   FinalVoteBody,
   ItemVoteBody,
@@ -133,6 +134,7 @@ import {
   sessionRowAfterDecision,
   sessionSettleConfirm,
   sessionValidationIds,
+  sessionVoteMissedScreen,
   type SessionAdmissionDecision,
   type SessionAgendaFlow,
   type SessionAgendaRow,
@@ -1189,9 +1191,15 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       }
       return false;
     } finally {
-      const { [key]: _done, ...rest } = busy.value;
-      busy.value = rest;
-      await refreshProgress();
+      // The button waits for the progress read again (MES-7): released
+      // before it, a second click would send the mark's old token and get
+      // a 409 for what had just gone through.
+      try {
+        await refreshProgress();
+      } finally {
+        const { [key]: _done, ...rest } = busy.value;
+        busy.value = rest;
+      }
     }
   }
 
@@ -1494,6 +1502,21 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       void refreshAmendments();
       void refreshDocument();
     }
+  }
+
+  /**
+   * Whether a vote this console asked to put on screen was recorded without
+   * getting there (sessionVoteMissedScreen, CON-7): its toast then says so,
+   * once. The console asks who holds the projection's control at once, so
+   * its indicator shows it before the next beat.
+   */
+  function missedScreen(
+    asked: boolean,
+    projected: boolean | undefined,
+  ): boolean {
+    const missed = sessionVoteMissedScreen(asked, projected);
+    if (missed) void control.refresh();
+    return missed;
   }
 
   // Live state ------------------------------------------------------------------
@@ -2023,13 +2046,15 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       upsertAmendments(result.amendments);
       refreshUnlessLive(refreshAmendments);
       const approved = result.decision.vote?.result === "approved";
+      const missed = missedScreen(body.project === true, result.projected);
       toast.add({
         id: `session-bloc-vote-${result.decision.id}`,
         title: approved
           ? t("session.blocVote.approved", { count: ids.length }, ids.length)
           : t("session.blocVote.rejected", { count: ids.length }, ids.length),
-        color: approved ? "success" : "warning",
-        icon: "i-lucide-check",
+        description: missed ? t("session.toasts.voteNotProjected") : undefined,
+        color: approved && !missed ? "success" : "warning",
+        icon: missed ? "i-lucide-monitor-off" : "i-lucide-check",
       });
       cancelBloc();
       const first = result.amendments.find(
@@ -2153,12 +2178,18 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
       upsertAmendments(result.amendments);
       refreshUnlessLive(refreshAmendments);
       const vote = result.decision.vote!;
+      const missed = missedScreen(body.project === true, result.projected);
+      const outcome = alternativesText.outcome(vote);
       toast.add({
         id: `session-alternatives-${result.decision.id}`,
         title: t("session.alternatives.recorded"),
-        description: alternativesText.outcome(vote),
-        color: "success",
-        icon: "i-lucide-check",
+        // «Ganó la opción A» has no stop of its own: a separator, as the
+        // console joins its parts elsewhere.
+        description: missed
+          ? `${outcome} · ${t("session.toasts.voteNotProjected")}`
+          : outcome,
+        color: missed ? "warning" : "success",
+        icon: missed ? "i-lucide-monitor-off" : "i-lucide-check",
       });
       cancelBloc();
       const approved = result.amendments.find(
@@ -2463,6 +2494,8 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     // room.
     if (action.action !== "reopen" && !requireInSession()) return null;
     const fresh = byId.value.get(amendment.id) ?? amendment;
+    // Only a vote goes on screen, and only from the console in control.
+    const asksScreen = action.action === "vote" && inControl.value;
     try {
       const result = await track(amendment.id, () =>
         api.send<AmendmentOutcomeDto>(
@@ -2482,6 +2515,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         refreshUnlessLive(refreshAmendments);
       }
 
+      const missed = missedScreen(asksScreen, result.projected);
       if (options.toast !== false) {
         const code = result.amendment.code ?? label(result.amendment.id);
         const resultKey =
@@ -2493,8 +2527,14 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         toast.add({
           id: `session-outcome-${result.amendment.id}`,
           title: t(resultKey, { code }),
-          color: result.amendment.status === "rejected" ? "warning" : "success",
-          icon: "i-lucide-check",
+          description: missed
+            ? t("session.toasts.voteNotProjected")
+            : undefined,
+          color:
+            result.amendment.status === "rejected" || missed
+              ? "warning"
+              : "success",
+          icon: missed ? "i-lucide-monitor-off" : "i-lucide-check",
           ...(action.action === "reopen"
             ? {}
             : { duration: UNDO_TOAST_DURATION_MS }),
@@ -3283,12 +3323,16 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         pendingPassages: [],
       };
     }
+    // The vote goes on screen from the console in control, unless the body
+    // says otherwise.
+    const asksScreen = body.project !== false && inControl.value;
     try {
-      const updated = await track("final-vote", () =>
-        api.send<DocumentDto>(documentApi("/final-vote"), { body }),
+      const { projected, ...updated } = await track("final-vote", () =>
+        api.send<FinalVoteResultDto>(documentApi("/final-vote"), { body }),
       );
       storeDocument(updated);
       refreshUnlessLive(refreshAgenda, refreshAmendments);
+      const missed = missedScreen(asksScreen, projected);
       toast.add({
         title:
           updated.finalVote?.result !== "approved"
@@ -3296,8 +3340,12 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
             : updated.pendingConciliation > 0
               ? t("session.toasts.finalApprovedPending")
               : t("session.toasts.finalApproved"),
-        color: updated.finalVote?.result === "approved" ? "success" : "warning",
-        icon: "i-lucide-gavel",
+        description: missed ? t("session.toasts.voteNotProjected") : undefined,
+        color:
+          updated.finalVote?.result === "approved" && !missed
+            ? "success"
+            : "warning",
+        icon: missed ? "i-lucide-monitor-off" : "i-lucide-gavel",
       });
       return { ok: true, document: updated };
     } catch (error) {

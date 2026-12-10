@@ -1,9 +1,10 @@
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { users, roles, sessions, userAvatars } from "../../db/schema";
+import { auditLog, users, roles, sessions, userAvatars } from "../../db/schema";
 import {
   AUDIT_ACTIONS,
   type AccessRevokedReason,
+  type AuditAction,
 } from "~~/shared/constants/activity";
 import { PROTECTED_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
 import { logInfo, logWarn } from "../core/logger";
@@ -102,7 +103,8 @@ const EXTERNAL_ROLES: ReadonlyMap<string, string> = new Map<string, string>([
 ]);
 
 /**
- * Platform roles that follow the intranet type on every sign-in. Admin,
+ * Platform roles that follow the intranet type on every sign-in, unless an
+ * administrator gave the current one by hand (keepsHandRole). Admin,
  * Secretaría, Presidencia, Moderador and custom roles are assigned here and
  * kept (PROTECTED_ROLES).
  */
@@ -125,16 +127,59 @@ const SYNCED_ROLES: ReadonlySet<string> = new Set([
 const RAISED_ONLY_ROLES: ReadonlySet<string> = new Set([SYSTEM_ROLES.INVITADO]);
 
 /**
+ * Whether the intranet type is news since the previous sync stored one
+ * (`users.external_role`). An account the intranet never typed (null: its
+ * lookups failed until now) changes only with a type that gives a role:
+ * Otro is what it had already.
+ */
+export function intranetTypeChanged(
+  previousExternalRole: string | null,
+  externalRole: string,
+): boolean {
+  if (previousExternalRole === null) return EXTERNAL_ROLES.has(externalRole);
+  return previousExternalRole !== externalRole;
+}
+
+/**
+ * Whether a synced role an administrator gave by hand in place of another
+ * synced role (PUT /api/admin/users/[id]/role, its `role.assign` being the
+ * account's last role change: currentRoleGivenByHand, roleGivenByHand)
+ * stays although the intranet type
+ * points elsewhere: it does while that type is the one the previous sync
+ * stored, so the fix of a relevo (a council's new representative whose
+ * Gmail the Intranet has as Invitado or Otros, given Asociado; the former
+ * one, still Asociado there, given Otro) is not undone at the next sign-in.
+ * Once the Intranet changes the type, the role follows it again, and an
+ * account the Intranet deletes still loses access (applyIntranetNotFound).
+ */
+export function keepsHandRole(input: {
+  roleGivenByHand: boolean;
+  previousExternalRole: string | null;
+  externalRole: string;
+}): boolean {
+  return (
+    input.roleGivenByHand &&
+    !intranetTypeChanged(input.previousExternalRole, input.externalRole)
+  );
+}
+
+/**
  * Role to assign after a successful sync, or null to keep the current one:
  * a new user gets the role of their intranet type (EXTERNAL_ROLES) or Otro;
- * a user with a synced role (SYNCED_ROLES) follows their type when it
- * changes; an Invitado takes the role of a type with one and keeps
- * Invitado otherwise (RAISED_ONLY_ROLES); everyone else keeps their role.
+ * a user with a synced role (SYNCED_ROLES) follows their type, unless an
+ * administrator gave that role by hand and the type is unchanged
+ * (keepsHandRole: `hand`); an Invitado takes the role of a type with one
+ * and keeps Invitado otherwise (RAISED_ONLY_ROLES); everyone else keeps
+ * their role.
  */
 export function resolveTargetRole(
   externalRole: string,
   currentRoleName: string | null,
   isNewUser: boolean,
+  hand: { roleGivenByHand: boolean; previousExternalRole: string | null } = {
+    roleGivenByHand: false,
+    previousExternalRole: null,
+  },
 ): string | null {
   const memberRole = EXTERNAL_ROLES.get(externalRole) ?? null;
   const target = memberRole ?? SYSTEM_ROLES.OTRO;
@@ -143,7 +188,89 @@ export function resolveTargetRole(
     return memberRole;
   }
   if (!currentRoleName || !SYNCED_ROLES.has(currentRoleName)) return null;
-  return currentRoleName === target ? null : target;
+  if (currentRoleName === target) return null;
+  if (keepsHandRole({ ...hand, externalRole })) return null;
+  return target;
+}
+
+/**
+ * Whether the sync would move a synced role, so whether it is worth asking
+ * the audit log if an administrator gave it by hand.
+ */
+export function syncWouldMoveRole(
+  externalRole: string,
+  currentRoleName: string | null,
+): boolean {
+  return (
+    currentRoleName !== null &&
+    SYNCED_ROLES.has(currentRoleName) &&
+    resolveTargetRole(externalRole, currentRoleName, false) !== null
+  );
+}
+
+/**
+ * Audit actions that write an account's role, as loadRoleTenure reads
+ * them (activity.ts).
+ */
+const ROLE_WRITING_ACTIONS: readonly AuditAction[] = [
+  AUDIT_ACTIONS.USER_CREATED,
+  AUDIT_ACTIONS.ROLE_ASSIGN,
+  AUDIT_ACTIONS.USER_ROLE_SYNC,
+  AUDIT_ACTIONS.USER_INITIAL_ADMIN,
+  AUDIT_ACTIONS.USER_ACCESS_REVOKED,
+];
+
+/** The `roleName` an audit row's before or after holds, or null. */
+function auditRoleName(value: unknown): string | null {
+  if (!value || typeof value !== "object") return null;
+  const name = (value as { roleName?: unknown }).roleName;
+  return typeof name === "string" ? name : null;
+}
+
+/**
+ * Whether the account's last role change (`row`, the latest audit row of
+ * ROLE_WRITING_ACTIONS whose roleName changed) is an administrator's
+ * `role.assign` that gave the role it holds now in place of another synced
+ * role (or of none): the fix of a relevo. One that came down from a role
+ * assigned here (Admin, Secretaría, Presidencia, Moderador, a custom role)
+ * or from Invitado hands the account back to the intranet, which moves it
+ * at the next sign-in as before, so a Moderador of an AGO returned to Otro
+ * gets their Asociado back.
+ */
+export function roleGivenByHand(
+  row: { action: string; before?: unknown; after: unknown } | null,
+  currentRoleName: string | null,
+): boolean {
+  if (!row || row.action !== AUDIT_ACTIONS.ROLE_ASSIGN) return false;
+  if (currentRoleName === null) return false;
+  if (auditRoleName(row.after) !== currentRoleName) return false;
+  const replaced = auditRoleName(row.before);
+  return replaced === null || SYNCED_ROLES.has(replaced);
+}
+
+/**
+ * Reads, inside the sync's transaction, whether an administrator gave the
+ * account its current role by hand (roleGivenByHand). The audit log is the
+ * mark, so hand fixes made before this rule count too and no column is
+ * needed: rows of `user.role_sync` that only moved the intranet data are
+ * skipped, since they leave the role as it was.
+ */
+export async function currentRoleGivenByHand(
+  tx: Pick<DbTx, "query">,
+  userId: string,
+  currentRoleName: string,
+): Promise<boolean> {
+  const last = await tx.query.auditLog.findFirst({
+    where: and(
+      eq(auditLog.targetType, "user"),
+      eq(auditLog.targetId, userId),
+      inArray(auditLog.action, [...ROLE_WRITING_ACTIONS]),
+      sql`(${auditLog.before} ->> 'roleName') is distinct from (${auditLog.after} ->> 'roleName')`,
+    ),
+    orderBy: [desc(auditLog.createdAt), desc(auditLog.id)],
+    columns: { action: true, before: true, after: true },
+  });
+  return roleGivenByHand(last ?? null, currentRoleName);
 }
 
 interface RoleSyncUpdate {
@@ -167,17 +294,23 @@ interface FreshUserRow {
   role: { name: string } | null | undefined;
   /** Intranet type stored by the previous sync. */
   externalRole?: string | null;
+  /**
+   * Whether an administrator gave the current role by hand
+   * (currentRoleGivenByHand); false when unknown.
+   */
+  roleGivenByHand?: boolean;
 }
 
 /**
  * Whether the account stops acting for the member it is linked to
  * (users.memberId): an account with a synced role (Otro, Asociado,
- * Sectorial, CEA)
+ * Sectorial, CEA, CAS, CAI, CdG)
  * whose role changes with its intranet type (say a CEA cargo whose term
  * ended), or whose intranet type stops being one linked to a member. Role
  * sync then links it again by its new type, if any. Accounts with a role
  * assigned here (Admin, Secretaría, Presidencia, Moderador, custom) keep
- * their link.
+ * their link, and so does a synced role kept by hand (keepsHandRole: the
+ * role stays and the type did not change).
  */
 export function stopsActingForMember(input: {
   isNewUser: boolean;
@@ -217,6 +350,9 @@ export function fallbackRoleName(
  * The columns a role sync writes. `external` is the intranet account when
  * the lookup succeeded, null otherwise: only a successful lookup writes the
  * intranet data and `lastRoleSyncAt`, so a failed one may write nothing.
+ * `keptByHand` says the intranet type would have moved a role an
+ * administrator gave by hand, and the role stays (keepsHandRole): the
+ * member link is then left as it is too.
  */
 export function computeRoleSyncUpdate(
   freshUser: FreshUserRow,
@@ -227,11 +363,13 @@ export function computeRoleSyncUpdate(
   fields: RoleSyncUpdate;
   assignRoleName: string | null;
   clearMember: boolean;
+  keptByHand: boolean;
 } {
   const isNewUser = !freshUser.roleId;
   const fields: RoleSyncUpdate = {};
 
   let assignRoleName: string | null = null;
+  let keptByHand = false;
   const currentRoleName = freshUser.role?.name ?? null;
 
   if (external) {
@@ -246,9 +384,22 @@ export function computeRoleSyncUpdate(
       ? external.university_acronym
       : null;
 
-    const target = resolveTargetRole(external.role, currentRoleName, isNewUser);
+    const target = resolveTargetRole(
+      external.role,
+      currentRoleName,
+      isNewUser,
+      {
+        roleGivenByHand: freshUser.roleGivenByHand ?? false,
+        previousExternalRole: freshUser.externalRole ?? null,
+      },
+    );
     if (target) {
       assignRoleName = target;
+    } else if (
+      !isNewUser &&
+      syncWouldMoveRole(external.role, currentRoleName)
+    ) {
+      keptByHand = true;
     }
   } else if (isNewUser) {
     assignRoleName = SYSTEM_ROLES.OTRO;
@@ -256,11 +407,13 @@ export function computeRoleSyncUpdate(
 
   if (isInitialAdmin) {
     assignRoleName = SYSTEM_ROLES.ADMIN;
+    keptByHand = false;
   }
 
   const clearMember =
     external !== null &&
     !isInitialAdmin &&
+    !keptByHand &&
     stopsActingForMember({
       isNewUser,
       currentRoleName,
@@ -269,7 +422,7 @@ export function computeRoleSyncUpdate(
       externalRole: external.role,
     });
 
-  return { fields, assignRoleName, clearMember };
+  return { fields, assignRoleName, clearMember, keptByHand };
 }
 
 /**
@@ -637,8 +790,9 @@ export async function checkSignInAccess(userId: string): Promise<SignInAccess> {
  * (before/after, RoleSyncAuditState) whenever anything but
  * `lastRoleSyncAt` changes, and `user.initial_admin` when
  * INITIAL_ADMIN_EMAIL receives Admin. The member link writes its own rows
- * (linkUserToIntranetMember). Returns how the intranet call went, for the
- * sign-in row.
+ * (linkUserToIntranetMember); it is skipped when a role given by hand is
+ * kept (keepsHandRole), so the link stays as the administrator left it.
+ * Returns how the intranet call went, for the sign-in row.
  */
 export async function syncUserRole(
   userId: string,
@@ -671,6 +825,9 @@ export async function syncUserRole(
   // is linked to until they change (linkUserToIntranetMember).
   let previousInitials: string | null = null;
   let revoked = false;
+  // A role given by hand that the sync kept: its member link stays as the
+  // administrator left it, so the intranet type does not link it again.
+  let keptByHand = false;
 
   await db.transaction(async (tx) => {
     await tx.execute(
@@ -710,11 +867,39 @@ export async function syncUserRole(
     const isInitialAdmin =
       isNewUser && freshUser.email.toLowerCase() === getInitialAdminEmail();
 
+    // The audit log is read only when the intranet type, unchanged since
+    // the previous sync, would move a synced role (a changed type moves it
+    // whoever gave it, keepsHandRole): whether an administrator gave it by
+    // hand.
+    const currentRoleName = freshUser.role?.name ?? null;
+    const givenByHand =
+      external !== null &&
+      !isNewUser &&
+      currentRoleName !== null &&
+      !intranetTypeChanged(freshUser.externalRole ?? null, external.role) &&
+      syncWouldMoveRole(external.role, currentRoleName) &&
+      (await currentRoleGivenByHand(tx, userId, currentRoleName));
+
     const {
       fields: updateFields,
       assignRoleName,
       clearMember,
-    } = computeRoleSyncUpdate(freshUser, external, isInitialAdmin);
+      keptByHand: kept,
+    } = computeRoleSyncUpdate(
+      { ...freshUser, roleGivenByHand: givenByHand },
+      external,
+      isInitialAdmin,
+    );
+    if (kept) {
+      keptByHand = true;
+      logInfo("roleSync", {
+        action: "role given by hand kept",
+        role: currentRoleName,
+        intranetType: external?.role ?? null,
+        userId,
+        accountRef,
+      });
+    }
 
     let roleName = assignRoleName;
     let roleWritten = false;
@@ -825,7 +1010,7 @@ export async function syncUserRole(
     });
     return outcome;
   }
-  if (external) {
+  if (external && !keptByHand) {
     await linkMember(userId, external, previousInitials);
   }
   return outcome;

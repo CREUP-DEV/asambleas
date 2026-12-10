@@ -8,6 +8,7 @@ import {
 } from "./queue";
 import type { ExportLocale } from "./labels";
 import { fail } from "../core/http";
+import { logError } from "../core/logger";
 import type { Actor } from "../domain/actor";
 import {
   PERMISSION_KEYS,
@@ -155,8 +156,56 @@ export function getExportMetadataDir(filePath: string) {
   return dirname(filePath);
 }
 
-export async function deleteExportMetadata(jobId: string): Promise<void> {
+/**
+ * Deletes an export's metadata, whether or not it exists. Whether a file
+ * went: a missing one is not an error, and any other failure is logged,
+ * never thrown (the enqueue's rollback and the retention sweep go on).
+ */
+export async function deleteExportMetadata(jobId: string): Promise<boolean> {
   validateExportJobId(jobId);
-  const metadataPath = getExportMetadataPath(jobId);
-  await unlink(metadataPath).catch(() => {});
+  return removeExportFile(getExportMetadataPath(jobId));
+}
+
+/**
+ * An export's own file in EXPORT_STORAGE_DIR, `<jobId>.pdf` or
+ * `<jobId>.json`, or null for any other name (`packages/`, a stray file).
+ */
+export function parseExportFileName(
+  name: string,
+): { jobId: string; kind: "pdf" | "json" } | null {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const jobId = name.slice(0, dot);
+  const extension = name.slice(dot + 1);
+  if (extension !== "pdf" && extension !== "json") return null;
+  if (!JOB_ID_PATTERN.test(jobId)) return null;
+  return { jobId, kind: extension };
+}
+
+/**
+ * Deletes both files of an export, the PDF first (a metadata left alone
+ * says `done` and the download answers 404; a PDF left alone would have no
+ * owner). How many files went; a missing one is not an error, others are
+ * logged.
+ */
+export async function removeExportFiles(jobId: string): Promise<number> {
+  validateExportJobId(jobId);
+  let removed = 0;
+  if (await removeExportFile(getExportPdfPath(jobId))) removed += 1;
+  if (await deleteExportMetadata(jobId)) removed += 1;
+  return removed;
+}
+
+/** Unlinks one file: true if it went, false if missing or busy (logged). */
+async function removeExportFile(path: string): Promise<boolean> {
+  try {
+    await unlink(path);
+    return true;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+    if (code !== "ENOENT") {
+      logError("export.storage", error, { action: "remove", code });
+    }
+    return false;
+  }
 }

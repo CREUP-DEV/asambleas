@@ -41,7 +41,8 @@ vi.mock("./documents", () => ({
   assemblySettings: vi.fn(),
   clearLiveVote: vi.fn(),
   loadMilestones: vi.fn(),
-  pointLiveVote: vi.fn(),
+  // A vote put on screen answers `projected: true` (CON-7): never undefined.
+  pointLiveVote: vi.fn(async () => true),
   shareLockAssembly: vi.fn(),
 }));
 vi.mock("./events", () => ({
@@ -1832,6 +1833,88 @@ describe("decisions under the assembly's lock (CON-4)", () => {
       });
     }
     expect(transaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an approval or a vote on an amendment out of the debate (SES-15)", () => {
+  const ctxWith = (amendment: Record<string, unknown>) =>
+    ({
+      actor: {},
+      now: new Date(),
+      assembly: { id: "asm", status: "in_session" },
+      settings: DEFAULT_ASSEMBLY_SETTINGS,
+      document: { id: "doc", finalVoteId: null, consolidatedVersionId: null },
+      amendment: {
+        id: "e3",
+        code: "E3",
+        kind: "amendment",
+        status: "submitted",
+        admission: "admitted",
+        validatedAt: new Date(),
+        publishedAt: new Date(),
+        sources: [],
+        ...amendment,
+      },
+    }) as never;
+
+  it("says who has to act first, before any transaction", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    const transaction = vi.fn();
+    Object.assign(stubDb, { transaction });
+    const cases: [Record<string, unknown>, string][] = [
+      [{ admission: "pending", validatedAt: null }, "amendment_not_validated"],
+      [{ admission: "pending" }, "amendment_admission_pending"],
+      [{ publishedAt: null }, "amendment_not_published"],
+      [{ status: "approved" }, "amendment_decided"],
+      // Sent back to its authors for a correction: a draft again, not
+      // decided; the Secretaría validates it first.
+      [
+        {
+          status: "draft",
+          admission: "pending",
+          validatedAt: null,
+          publishedAt: null,
+        },
+        "amendment_not_validated",
+      ],
+    ];
+    for (const [amendment, reason] of cases) {
+      for (const action of ["approve", "vote"] as const) {
+        await expect(
+          applyAmendmentOutcome(ctxWith(amendment), {
+            action,
+            method: "assent",
+            updatedAt: "2026-11-20T10:00:00.000Z",
+            vote: { method: "show_of_hands", inFavor: 1, against: 0 },
+          } as never),
+        ).rejects.toMatchObject({ statusCode: 409, data: { reason } });
+      }
+    }
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("does not read a draft sent back for a correction as decided when withdrawing or lapsing it", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    const transaction = vi.fn();
+    Object.assign(stubDb, { transaction });
+    const draft = {
+      status: "draft",
+      admission: "pending",
+      validatedAt: null,
+      publishedAt: null,
+    };
+    for (const action of ["withdraw", "lapse"] as const) {
+      await expect(
+        applyAmendmentOutcome(ctxWith(draft), {
+          action,
+          updatedAt: "2026-11-20T10:00:00.000Z",
+        } as never),
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        data: { reason: "amendment_not_validated" },
+      });
+    }
+    expect(transaction).not.toHaveBeenCalled();
   });
 });
 

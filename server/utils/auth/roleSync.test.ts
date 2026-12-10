@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
 import { PROTECTED_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
 
 // Only the pure role decision is tested: stub the database, the logger and
@@ -27,9 +28,12 @@ vi.mock("../members/link", () => ({
 const {
   computeRoleSyncUpdate,
   fallbackRoleName,
+  intranetTypeChanged,
   resolveTargetRole,
+  roleGivenByHand,
   roleSyncAuditStates,
   stopsActingForMember,
+  syncWouldMoveRole,
 } = await import("./roleSync");
 
 describe("roleSyncAuditStates", () => {
@@ -411,5 +415,192 @@ describe("fallbackRoleName", () => {
 
   it("lets an existing account keep its role", () => {
     expect(fallbackRoleName(SYSTEM_ROLES.CEA, false)).toBe(null);
+  });
+});
+
+describe("a role given by hand (SEG-8)", () => {
+  const hand = (previousExternalRole: string | null) => ({
+    roleGivenByHand: true,
+    previousExternalRole,
+  });
+
+  it("keeps a hand-given Asociado while the Intranet keeps the type it had", () => {
+    // The new representative's Gmail is Invitado or Otros in the Intranet.
+    expect(
+      resolveTargetRole(
+        "Invitado",
+        SYSTEM_ROLES.ASOCIADO,
+        false,
+        hand("Invitado"),
+      ),
+    ).toBe(null);
+    expect(
+      resolveTargetRole("Otros", SYSTEM_ROLES.ASOCIADO, false, hand("Otros")),
+    ).toBe(null);
+  });
+
+  it("keeps a hand-given Otro of a representative the Intranet still has as Asociado", () => {
+    expect(
+      resolveTargetRole("Asociado", SYSTEM_ROLES.OTRO, false, hand("Asociado")),
+    ).toBe(null);
+  });
+
+  it("follows the Intranet again once it changes the type", () => {
+    expect(
+      resolveTargetRole("CEA", SYSTEM_ROLES.ASOCIADO, false, hand("Otros")),
+    ).toBe(SYSTEM_ROLES.CEA);
+    // A hand-given Sectorial whose council left the association.
+    expect(
+      resolveTargetRole(
+        "Otros",
+        SYSTEM_ROLES.SECTORIAL,
+        false,
+        hand("Asociado"),
+      ),
+    ).toBe(SYSTEM_ROLES.OTRO);
+  });
+
+  it("reads a first type with no role as no change, and one with a role as a change", () => {
+    expect(
+      resolveTargetRole("Otros", SYSTEM_ROLES.ASOCIADO, false, hand(null)),
+    ).toBe(null);
+    expect(
+      resolveTargetRole("CEA", SYSTEM_ROLES.ASOCIADO, false, hand(null)),
+    ).toBe(SYSTEM_ROLES.CEA);
+  });
+
+  it("still moves a role the sync gave", () => {
+    expect(
+      resolveTargetRole("Otros", SYSTEM_ROLES.ASOCIADO, false, {
+        roleGivenByHand: false,
+        previousExternalRole: "Otros",
+      }),
+    ).toBe(SYSTEM_ROLES.OTRO);
+    expect(resolveTargetRole("Otros", SYSTEM_ROLES.ASOCIADO, false)).toBe(
+      SYSTEM_ROLES.OTRO,
+    );
+  });
+
+  it("leaves Invitado and protected roles to their own rules", () => {
+    expect(
+      resolveTargetRole("CEA", SYSTEM_ROLES.INVITADO, false, hand("CEA")),
+    ).toBe(SYSTEM_ROLES.CEA);
+    expect(
+      resolveTargetRole("Otros", SYSTEM_ROLES.MODERADOR, false, hand("Otros")),
+    ).toBe(null);
+  });
+
+  it("tells when the intranet type changed", () => {
+    expect(intranetTypeChanged("Otros", "Otros")).toBe(false);
+    expect(intranetTypeChanged("Otros", "Asociado")).toBe(true);
+    expect(intranetTypeChanged(null, "Invitado")).toBe(false);
+    expect(intranetTypeChanged(null, "Sectorial")).toBe(true);
+  });
+
+  it("asks the audit log only when the sync would move a synced role", () => {
+    expect(syncWouldMoveRole("Otros", SYSTEM_ROLES.ASOCIADO)).toBe(true);
+    expect(syncWouldMoveRole("Asociado", SYSTEM_ROLES.ASOCIADO)).toBe(false);
+    expect(syncWouldMoveRole("Otros", SYSTEM_ROLES.INVITADO)).toBe(false);
+    expect(syncWouldMoveRole("Otros", SYSTEM_ROLES.SECRETARIA)).toBe(false);
+    expect(syncWouldMoveRole("Otros", null)).toBe(false);
+  });
+
+  it("reads a role.assign that gave the current role as given by hand", () => {
+    const assign = {
+      action: AUDIT_ACTIONS.ROLE_ASSIGN,
+      before: { roleId: "r0", roleName: SYSTEM_ROLES.OTRO },
+      after: { roleId: "r1", roleName: SYSTEM_ROLES.ASOCIADO },
+    };
+    expect(roleGivenByHand(assign, SYSTEM_ROLES.ASOCIADO)).toBe(true);
+    // An account that had no role yet.
+    expect(
+      roleGivenByHand(
+        { ...assign, before: { roleId: null, roleName: null } },
+        SYSTEM_ROLES.ASOCIADO,
+      ),
+    ).toBe(true);
+    // Another role since, or a change the sync made.
+    expect(roleGivenByHand(assign, SYSTEM_ROLES.OTRO)).toBe(false);
+    expect(
+      roleGivenByHand(
+        {
+          action: AUDIT_ACTIONS.USER_ROLE_SYNC,
+          after: { roleName: SYSTEM_ROLES.ASOCIADO },
+        },
+        SYSTEM_ROLES.ASOCIADO,
+      ),
+    ).toBe(false);
+    expect(
+      roleGivenByHand(
+        {
+          action: AUDIT_ACTIONS.USER_ACCESS_REVOKED,
+          after: { roleName: SYSTEM_ROLES.OTRO },
+        },
+        SYSTEM_ROLES.OTRO,
+      ),
+    ).toBe(false);
+    expect(roleGivenByHand(null, SYSTEM_ROLES.ASOCIADO)).toBe(false);
+    expect(
+      roleGivenByHand(
+        { action: AUDIT_ACTIONS.ROLE_ASSIGN, after: null },
+        SYSTEM_ROLES.ASOCIADO,
+      ),
+    ).toBe(false);
+  });
+
+  it("reads a role.assign down from a role assigned here or from Invitado as back to the Intranet", () => {
+    // The AGO's Moderador, Asociado in the Intranet, returned to Otro.
+    for (const from of [
+      SYSTEM_ROLES.MODERADOR,
+      SYSTEM_ROLES.SECRETARIA,
+      SYSTEM_ROLES.ADMIN,
+      SYSTEM_ROLES.INVITADO,
+      "Rol propio",
+    ]) {
+      expect(
+        roleGivenByHand(
+          {
+            action: AUDIT_ACTIONS.ROLE_ASSIGN,
+            before: { roleId: "r0", roleName: from },
+            after: { roleId: "r1", roleName: SYSTEM_ROLES.OTRO },
+          },
+          SYSTEM_ROLES.OTRO,
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("keeps the role and the member link, and says so", () => {
+    const update = computeRoleSyncUpdate(
+      { ...user(SYSTEM_ROLES.ASOCIADO, "Otros"), roleGivenByHand: true },
+      external("Otros"),
+      false,
+    );
+    expect(update.assignRoleName).toBe(null);
+    expect(update.clearMember).toBe(false);
+    expect(update.keptByHand).toBe(true);
+    // The intranet data are still stored.
+    expect(update.fields).toMatchObject({ externalRole: "Otros" });
+  });
+
+  it("does not call kept by hand a role the type leaves as it is", () => {
+    const update = computeRoleSyncUpdate(
+      { ...user(SYSTEM_ROLES.ASOCIADO, "Asociado"), roleGivenByHand: true },
+      external("Asociado"),
+      false,
+    );
+    expect(update.assignRoleName).toBe(null);
+    expect(update.keptByHand).toBe(false);
+  });
+
+  it("moves a hand-given role, and unlinks, once the type changes", () => {
+    const update = computeRoleSyncUpdate(
+      { ...user(SYSTEM_ROLES.ASOCIADO, "Asociado"), roleGivenByHand: true },
+      external("Baja"),
+      false,
+    );
+    expect(update.assignRoleName).toBe(SYSTEM_ROLES.OTRO);
+    expect(update.clearMember).toBe(true);
+    expect(update.keptByHand).toBe(false);
   });
 });

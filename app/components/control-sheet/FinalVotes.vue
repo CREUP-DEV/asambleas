@@ -3,6 +3,7 @@ import type {
   DocumentDto,
   FinalVoteAnnulBody,
   FinalVoteBody,
+  FinalVoteResultDto,
   VoteInput,
 } from "~~/shared/types/api";
 import {
@@ -200,7 +201,7 @@ async function submit(vote: VoteInput): Promise<void> {
     ...(allowPending ? { allowPendingPassages: true } : {}),
   };
   try {
-    const result = await api.send<DocumentDto>(
+    const result = await api.send<FinalVoteResultDto>(
       `${documentUrl(target.id)}/final-vote`,
       { body },
     );

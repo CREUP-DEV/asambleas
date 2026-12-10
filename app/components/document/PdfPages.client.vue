@@ -3,6 +3,12 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import legacyWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 import { scrollParentOf } from "~/utils/scrollAnchor";
+import {
+  inVisualViewport,
+  maxCanvasPixels,
+  needsRedraw,
+  pageRenderScale,
+} from "~/utils/pdfZoom";
 import { createPdfCache, type LoadedPdf, type PdfLease } from "./-pdfCache";
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -101,6 +107,18 @@ const pdfDocuments = createPdfCache<PDFDocumentProxy>({
  *   tab once the component goes (pdfDocuments, the last two nobody shows),
  *   so opening it again draws its pages without downloading it again.
  *
+ * - Sharp however it is shown (pageRenderScale): drawn at the screen's pixel
+ *   ratio, and, once the reader pinches the page to zoom in
+ *   (`visualViewport.scale`), the pages in sight are drawn again at that
+ *   scale a moment after the gesture rests, and back at their own once it
+ *   is undone or they leave the sight. No canvas passes `maxCanvasPixels`
+ *   (fewer on iOS and Android), past which Mobile Safari draws nothing. A
+ *   page on show keeps its drawing until the new one is ready.
+ * - `zoom` (DocumentPdfViewer's buttons on a touch screen) makes the pages
+ *   that many times the column's width, scrolled sideways in their own box
+ *   (which never scrolls up or down, so the box that does stays the one the
+ *   page scrolls in), with the page at the top of the view kept there.
+ *
  * Emits `ready` once every page has its size, and again after the width
  * changes, so the caller can scroll to where it should be.
  */
@@ -117,8 +135,15 @@ const props = withDefaults(
      * «Abrir en una pestaña nueva») or where nobody clicks (the projection).
      */
     fileLink?: boolean;
+    /** The pages' width as times the column's (1: the column's own). */
+    zoom?: number;
   }>(),
-  { textLayer: true, fileLink: true },
+  { textLayer: true, fileLink: true, zoom: 1 },
+);
+
+/** The zoom asked, never below the column's width. */
+const zoomFactor = computed(() =>
+  Number.isFinite(props.zoom) && props.zoom > 1 ? props.zoom : 1,
 );
 
 const emit = defineEmits<{ ready: []; failed: [] }>();
@@ -165,6 +190,14 @@ function markShown(number: number, value: boolean): void {
 }
 /** The render under way of each page. */
 const renders = new Map<number, RenderTask>();
+/** The scale each page on show was drawn at, to tell when to draw it again. */
+const renderedScales = new Map<number, number>();
+/** The most pixels a page's canvas holds on this device. */
+const maxPixels = maxCanvasPixels({
+  userAgent: navigator.userAgent,
+  platform: navigator.platform,
+  maxTouchPoints: navigator.maxTouchPoints,
+});
 /**
  * The pages this view has drawn, to free what pdf.js keeps of each
  * (`page.cleanup`) once it is freed: the tab keeps the PDF itself
@@ -237,6 +270,34 @@ function bumpToken(number: number): number {
   return token;
 }
 
+/** The width of a page's box in CSS pixels: the column's, times the zoom. */
+const boxWidth = () => width.value * zoomFactor.value;
+
+/**
+ * The pinch zoom a page is seen at: the visual viewport's scale when the
+ * page shows in it, else 1 (a page out of sight is never drawn sharper).
+ */
+function pinchFor(number: number): number {
+  const view = window.visualViewport;
+  const scale = view?.scale ?? 1;
+  if (!view || !(scale > 1.01)) return 1;
+  const element = pageElement(number);
+  if (!element) return 1;
+  return inVisualViewport(element.getBoundingClientRect(), view) ? scale : 1;
+}
+
+/** The scale a page is to be drawn at now (pageRenderScale). */
+function scaleFor(number: number, size: PageSize): number {
+  return pageRenderScale({
+    boxWidth: boxWidth(),
+    pageWidth: size.width,
+    pageHeight: size.height,
+    ratio: window.devicePixelRatio || 1,
+    pinch: pinchFor(number),
+    maxPixels,
+  });
+}
+
 async function draw(number: number): Promise<void> {
   if (!pdf || drawn.has(number) || width.value <= 0) return;
   const document = pdf;
@@ -248,25 +309,43 @@ async function draw(number: number): Promise<void> {
     previous.cancel();
     await previous.promise.catch(() => {});
   }
+  let canvas: HTMLCanvasElement | null = null;
+  let target: HTMLCanvasElement | null = null;
   try {
     const page = await document.getPage(number);
-    const canvas = pageElement(number)?.querySelector("canvas");
+    canvas = pageElement(number)?.querySelector("canvas") ?? null;
     if (!canvas || token !== pageTokens.get(number)) return;
     pdfPages.set(number, page);
     const base = page.getViewport({ scale: 1 });
-    const ratio = window.devicePixelRatio || 1;
-    const viewport = page.getViewport({
-      scale: (width.value * ratio) / base.width,
-    });
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    const context = canvas.getContext("2d");
+    const scale = scaleFor(number, base);
+    const viewport = page.getViewport({ scale });
+    const pixelWidth = Math.floor(viewport.width);
+    const pixelHeight = Math.floor(viewport.height);
+    // A page on show keeps its drawing while the new one is made apart,
+    // then copied over at once: drawing again (a new width, a zoom, a
+    // pinch) never blanks it.
+    target =
+      canvas.width > 0 && shown.value.has(number)
+        ? window.document.createElement("canvas")
+        : canvas;
+    target.width = pixelWidth;
+    target.height = pixelHeight;
+    const context = target.getContext("2d");
     if (!context) throw new Error("No 2D context for the page's canvas");
     const task = page.render({ canvasContext: context, viewport });
     renders.set(number, task);
     await task.promise;
     if (renders.get(number) === task) renders.delete(number);
-    if (token === pageTokens.get(number)) markShown(number, true);
+    if (token !== pageTokens.get(number)) return;
+    if (target !== canvas) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+      canvas.getContext("2d")?.drawImage(target, 0, 0);
+    }
+    renderedScales.set(number, scale);
+    markShown(number, true);
+    // Drawn for a pinch that may have moved on while it was drawn.
+    if (pinched) scheduleSharpness();
   } catch (error) {
     if (token !== pageTokens.get(number)) return;
     drawn.delete(number);
@@ -276,8 +355,65 @@ async function draw(number: number): Promise<void> {
       (error as { name?: unknown } | null)?.name ===
       "RenderingCancelledException";
     if (!cancelled) drawFailed.value = true;
+  } finally {
+    // The canvas drawn apart, copied or not, lets its pixels go.
+    if (target && target !== canvas) {
+      target.width = 0;
+      target.height = 0;
+    }
   }
 }
+
+/** The pinch zoom is on (or was, with pages drawn for it). */
+let pinched = false;
+let sharpTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Draws again the pages on show whose drawing no longer fits how they are
+ * seen: sharper once pinched into sight, back to their own scale once the
+ * pinch is undone or they leave the sight (a drawing at a pinch's scale
+ * weighs that scale squared).
+ */
+function refreshSharpness(): void {
+  if (!pdf || width.value <= 0) return;
+  for (const number of [...drawn]) {
+    const drawnAt = renderedScales.get(number);
+    // Still being drawn: its end looks again (`draw`).
+    if (drawnAt === undefined) continue;
+    const size = sizes.value[number - 1];
+    if (!size) continue;
+    if (needsRedraw(drawnAt, scaleFor(number, size))) {
+      drawn.delete(number);
+      void draw(number);
+    }
+  }
+  pinched = (window.visualViewport?.scale ?? 1) > 1.01;
+}
+
+function scheduleSharpness(): void {
+  clearTimeout(sharpTimer);
+  sharpTimer = setTimeout(refreshSharpness, 250);
+}
+
+/**
+ * A pinch, or a move while pinched (the visual viewport's or any box's
+ * scroll), looks again once it rests. Without a pinch, nothing to do.
+ */
+function onViewportChange(): void {
+  const scale = window.visualViewport?.scale ?? 1;
+  if (!(scale > 1.01) && !pinched) return;
+  pinched = true;
+  scheduleSharpness();
+}
+
+if (window.visualViewport) {
+  useEventListener(window.visualViewport, "resize", onViewportChange);
+  useEventListener(window.visualViewport, "scroll", onViewportChange);
+}
+useEventListener(window, "scroll", onViewportChange, {
+  capture: true,
+  passive: true,
+});
 
 /**
  * Frees a page's pixels and what pdf.js keeps to draw it (its operator list
@@ -293,6 +429,7 @@ function free(number: number): void {
   renders.get(number)?.cancel();
   pdfPages.get(number)?.cleanup();
   pdfPages.delete(number);
+  renderedScales.delete(number);
   const canvas = pageElement(number)?.querySelector("canvas");
   if (canvas && canvas.width > 0) {
     canvas.width = 0;
@@ -308,6 +445,7 @@ function freeAll(): void {
   // Pages drawn at an old width and not drawn again since.
   for (const page of pdfPages.values()) page.cleanup();
   pdfPages.clear();
+  renderedScales.clear();
 }
 
 function observePages(): void {
@@ -450,6 +588,58 @@ useResizeObserver(root, (entries) => {
   );
 });
 
+/** The box the pages scroll sideways in once zoomed past the column. */
+const strip = ref<HTMLElement | null>(null);
+
+/**
+ * A new zoom keeps the reader where they were: the page at the top of the
+ * view, as far into it (when the view is inside the PDF), and the middle of
+ * what shows sideways. The pages are then drawn again at their new width.
+ */
+watch(zoomFactor, async () => {
+  const element = root.value;
+  if (!element) return;
+  const box = scrollParentOf(element);
+  const viewTop = box ? box.getBoundingClientRect().top : 0;
+  // The first page not wholly above the view, whatever its top: one that
+  // starts in the gap below the page before, or right at the view's top,
+  // moves as much as the pages above it grow (its offset is then a little
+  // negative, or 0). Only the first page starting below the view needs no
+  // anchor: nothing of the PDF above it grows.
+  let anchor: { number: number; offset: number } | null = null;
+  for (const page of element.querySelectorAll<HTMLElement>("[data-page]")) {
+    const rect = page.getBoundingClientRect();
+    if (rect.bottom <= viewTop) continue;
+    const number = Number(page.dataset.page);
+    if (rect.height > 0 && (rect.top < viewTop || number > 1)) {
+      anchor = { number, offset: (viewTop - rect.top) / rect.height };
+    }
+    break;
+  }
+  const sideways = strip.value;
+  const middle =
+    sideways && sideways.scrollWidth > 0
+      ? (sideways.scrollLeft + sideways.clientWidth / 2) / sideways.scrollWidth
+      : 0.5;
+  await nextTick();
+  if (anchor) {
+    const rect = pageElement(anchor.number)?.getBoundingClientRect();
+    if (rect) {
+      const delta = rect.top + anchor.offset * rect.height - viewTop;
+      if (box) box.scrollTop += delta;
+      else window.scrollBy(0, delta);
+    }
+  }
+  if (sideways) {
+    sideways.scrollLeft = Math.max(
+      0,
+      middle * sideways.scrollWidth - sideways.clientWidth / 2,
+    );
+  }
+  drawn.clear();
+  observePages();
+});
+
 watch(
   () => props.url,
   (url) => void load(url),
@@ -460,6 +650,7 @@ onBeforeUnmount(() => {
   loadToken++;
   observer?.disconnect();
   clearTimeout(resizeTimer);
+  clearTimeout(sharpTimer);
   freeAll();
   // Kept for the next view of it (pdfDocuments), not destroyed.
   lease?.release();
@@ -508,26 +699,37 @@ onBeforeUnmount(() => {
       <span class="sr-only">{{ t("common.loading") }}</span>
       <USkeleton aria-hidden="true" class="aspect-[1/1.414] w-full" />
     </div>
+    <!-- Zoomed past the column, the pages scroll sideways here; never up
+         or down (`overflow-y-hidden`, not `auto`), so the box the page
+         scrolls in stays the one scrollParentOf finds. -->
     <div
-      v-for="(size, index) in sizes"
-      :key="`${url}#${index}`"
-      :data-page="index + 1"
-      class="pdf-page border-default relative overflow-hidden rounded-md border bg-white shadow-sm"
-      :style="{
-        aspectRatio: `${size.width} / ${size.height}`,
-        '--scale-factor': width / size.width,
-      }"
+      v-if="sizes.length > 0"
+      ref="strip"
+      class="space-y-[clamp(0.5rem,1vw,1rem)]"
+      :class="zoomFactor > 1 && 'overflow-x-auto overflow-y-hidden pb-1'"
     >
-      <canvas class="absolute inset-0 block size-full" aria-hidden="true" />
-      <USkeleton
-        v-if="!shown.has(index + 1)"
-        class="absolute inset-0 rounded-none"
-        aria-hidden="true"
-      />
-      <template v-if="textLayer">
-        <div class="textLayer" />
-        <div class="pdf-links" />
-      </template>
+      <div
+        v-for="(size, index) in sizes"
+        :key="`${url}#${index}`"
+        :data-page="index + 1"
+        class="pdf-page border-default relative overflow-hidden rounded-md border bg-white shadow-sm"
+        :style="{
+          aspectRatio: `${size.width} / ${size.height}`,
+          width: zoomFactor > 1 ? `${zoomFactor * 100}%` : undefined,
+          '--scale-factor': (width * zoomFactor) / size.width,
+        }"
+      >
+        <canvas class="absolute inset-0 block size-full" aria-hidden="true" />
+        <USkeleton
+          v-if="!shown.has(index + 1)"
+          class="absolute inset-0 rounded-none"
+          aria-hidden="true"
+        />
+        <template v-if="textLayer">
+          <div class="textLayer" />
+          <div class="pdf-links" />
+        </template>
+      </div>
     </div>
   </div>
 </template>

@@ -109,6 +109,7 @@ import {
   sortSessionAmendments,
   openRoomAlternatives,
   sessionRowAfterDecision,
+  sessionVoteMissedScreen,
 } from "./sessionModel";
 
 const b = (id: string, text: string): Block => ({
@@ -2173,7 +2174,7 @@ describe("session model", () => {
     expect(consoleConnectionState("live", false)).toBe("live");
     expect(consoleConnectionState("live", true)).toBe("stale");
     // Polling with a read that failed: the polls fail too, so it is not
-    // «Se actualiza cada pocos segundos» but «Sin conexión · …».
+    // «Se actualiza periódicamente» but «Sin conexión · …».
     expect(consoleConnectionState("polling", false)).toBe("polling");
     expect(consoleConnectionState("polling", true)).toBe("staleOffline");
     expect(isConsoleStale("staleOffline")).toBe(true);
@@ -3176,5 +3177,16 @@ describe("sessionItemGoneThrough", () => {
     // Presented while it waited for a vote: never marked, but projected.
     expect(sessionItemGoneThrough(row, new Set(), new Set(["d1"]))).toBe(true);
     expect(sessionItemGoneThrough(row, new Set(), new Set(["d2"]))).toBe(false);
+  });
+});
+
+describe("a vote that did not reach the screen (CON-7)", () => {
+  it("is a miss only when the console asked and the server said no", () => {
+    expect(sessionVoteMissedScreen(true, false)).toBe(true);
+    expect(sessionVoteMissedScreen(true, true)).toBe(false);
+    // Not asked for (no control, an outcome other than a vote).
+    expect(sessionVoteMissedScreen(false, false)).toBe(false);
+    // A server of an earlier release, which does not say.
+    expect(sessionVoteMissedScreen(true, undefined)).toBe(false);
   });
 });

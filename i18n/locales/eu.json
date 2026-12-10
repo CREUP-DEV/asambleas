@@ -120,6 +120,7 @@
       "formCorrectionStale": "Beste zuzenketa batek testua aldatu du proposamen hau egin zenetik. Egin aldaketa eskuz egungo testuan.",
       "formCorrectionPendingConciliation": "Lehenik, testu onartuaren zain dauden zuzenketak uztartu behar dira.",
       "formCorrectionNoChange": "Ez duzu ezer aldatu testuan.",
+      "formCorrectionEmpty": "Zuzendutako testua ezin da hutsik geratu.",
       "passageChanged": "Pasarte hori aldatu egin da: hura ukitzen duen zuzenketa bat onartu edo berriro ireki da, edo jada ez dago uztartzeko zain. Uneko bertsioa kargatuko da.",
       "wordingOutside": "Idazkerak pasartetik kanpoko testua aldatzen du, eta ez da gorde. Aldatu pasartearen testua bakarrik; huts egiten jarraitzen badu, kargatu berriro orria.",
       "presenterKind": "Sektorialek ezin dute barne-moziorik aurkeztu: kendu itzazu aurkezleen artetik.",
@@ -130,7 +131,15 @@
       "memberAcronymTaken": "Badago sigla horiek dituen kide bat.",
       "amendmentDecided": "Zuzenketa hau erabakita dago jada.",
       "amendmentNotValidated": "Idazkaritzak oraindik ez du zuzenketa hau balioztatu.",
+      "amendmentNotPublished": "Idazkaritzak zuzenketa hau argitaratu behar du erabaki aurretik.",
       "amendmentAdmissionPending": "Zuzenketa hau epez kanpo iritsi zen, eta batzarrak oraindik ez du erabaki aztertuko den ala ez.",
+      "amendmentsDecided": "Zuzenketa hauetako bat erabakita dago jada: ez da bozketa erregistratu.",
+      "amendmentsNotAdmitted": "Zuzenketa hauetako bat ez dago oraindik eztabaidan: Idazkaritzak balioztatu behar du, edo batzarrak aztertzea erabaki.",
+      "amendmentsNotPublished": "Idazkaritzak zuzenketa hauek guztiak argitaratu behar ditu erabaki aurretik.",
+      "amendmentAwaitsAuthors": "Transakzio-zuzenketa honek ordezten dituen zuzenketen egile nagusi guztiek ez dute oraindik onartu.",
+      "amendmentSourcesAdmission": "Transakzio-zuzenketa honek biltzen duen zuzenketaren bat epez kanpo iritsi zen, eta batzarrak oraindik ez du erabaki onartzen duen ala ez. Hori erabaki behar da lehenik.",
+      "amendmentsAwaitAuthors": "Transakzio-zuzenketa hauetako batek ordezten dituen zuzenketen egile nagusi guztiek ez dute oraindik onartu.",
+      "amendmentsSourcesAdmission": "Transakzio-zuzenketa hauetako batek epez kanpoko zuzenketa bat biltzen du, eta batzarrak oraindik ez du erabaki onartzen duen ala ez. Hori erabaki behar da lehenik.",
       "documentVoted": "Dokumentua bozkatuta dago jada: haren testua eta zuzenketak ez dira gehiago aldatzen.",
       "finalVoteAmendmentsOpen": "Zuzenketa batzuk argitaratu edo erabaki gabe daude: Idazkaritzak argitaratu behar ditu, edo Mahaiak erabaki, azken bozketaren aurretik.",
       "documentNotPublished": "Idazkaritzak dokumentua argitaratu behar du eztabaidatu aurretik.",
@@ -334,6 +343,13 @@
     "signIn": "Hasi saioa",
     "signInWithGoogle": "Hasi saioa Googlerekin",
     "signInAccountHint": "Sartu CREUPen Intranetean erabiltzen duzun Google kontu berarekin.",
+    "inAppBrowser": {
+      "title": "Ireki orri hau zure nabigatzailean",
+      "description": "Google-k ez du uzten beste aplikazio baten nabigatzailetik saioa hasten, Telegram edo Instagramenetik, adibidez. Kopiatu esteka eta ireki Chrome edo Safarin, edo erabili aplikazioaren menuko «Ireki nabigatzailean».",
+      "copy": "Kopiatu esteka",
+      "copied": "Esteka kopiatuta: itsatsi Chrome edo Safarin",
+      "copyFailed": "Ezin izan da esteka kopiatu"
+    },
     "signOut": "Itxi saioa",
     "unauthorized": "Ez duzu orri honetara sartzeko baimenik",
     "sessionExpired": "Zure saioa iraungi da. Hasi saioa berriro.",
@@ -891,7 +907,14 @@
     "pdfPages": {
       "failed": "Ezin izan da PDFa erakutsi.",
       "open": "Ireki fitxategia",
-      "retry": "Saiatu berriro"
+      "retry": "Saiatu berriro",
+      "zoom": {
+        "label": "Orrien tamaina",
+        "out": "Txikitu",
+        "in": "Handitu",
+        "percent": "% {percent}",
+        "fit": "Doitu zabalerara"
+      }
     },
     "title": "Dokumentuak",
     "create": "Sortu dokumentua",
@@ -1906,6 +1929,7 @@
         "mainAuthorOf": "egile nagusia ({list})"
       },
       "accept": "Ontzat eman",
+      "acceptReplace": "Ontzat eman eta ordeztu",
       "reject": "Baztertu",
       "recordAccept": "{member} kideak ontzat ematen du",
       "recordReject": "{member} kideak baztertzen du",
@@ -2109,7 +2133,7 @@
         "no_changes": "Oraindik ez duzu ezer aldatu.",
         "find_empty": "Idatzi ordeztu nahi duzun terminoa.",
         "same_term": "Termino berria egungoaren berdina da.",
-        "no_matches": "Terminoa ez da agertzen testuan (hitz osoak bilatzen dira, maiuskulak eta minuskulak bereizita).",
+        "no_matches": "Ez dago aldatzeko agerraldirik: terminoa ez da agertzen edo jada berria dio (hitz osoak bilatzen dira, maiuskulak eta minuskulak bereizi gabe).",
         "kind_missing": "Hautatu zer zuzenketa mota den."
       },
       "errorsTitle": "Zuzenketa ezin da horrela gorde",
@@ -2388,12 +2412,17 @@
       "memberFor": "{user} erabiltzaileak zein kideren izenean jarduten duen",
       "intranetInfo": "Intranetean: {initials} · {role}",
       "confirmMemberLink": "Berretsi lotura",
-      "confirmMemberLinkMessage": "{user} erabiltzailea {member} kidearekin lotu? Haren izenean aurkeztuko ditu dokumentuak eta zuzenketak.",
-      "confirmMemberUnlinkMessage": "{user} erabiltzailea deslotu? Aurrerantzean ez du inongo kideren izenean ez dokumenturik ez zuzenketarik aurkeztuko.",
+      "confirmMemberLinkMessage": "{user} erabiltzailea {member} kidearekin lotu? Haren izenean jardungo du dagoeneko dituen baimenekin: bere rolak edo baimen gehigarriek uzten badiote bakarrik aurkeztuko ditu dokumentuak edo zuzenketak.",
+      "confirmMemberUnlinkMessage": "{user} erabiltzailea deslotu? Aurrerantzean ez du inongo kideren izenean jardungo.",
+      "memberLinkGrant": {
+        "both": "Eman iezaiozu dokumentuak eta zuzenketak aurkezteko baimena ere",
+        "document": "Eman iezaiozu dokumentuak aurkezteko baimena ere",
+        "amendment": "Eman iezaiozu zuzenketak aurkezteko baimena ere"
+      },
       "memberLinked": "{user} erabiltzaileak {member} kidearen izenean jarduten du orain",
       "memberUnlinked": "{user} erabiltzailea ez dago jada inongo kiderekin lotuta",
       "memberLinkFailed": "Ezin izan da lotura aldatu",
-      "editingHelp": "Elkartua, Sektoriala, CEA eta Gonbidatua rolak Intranetetik irakurtzen dira berriro saio-hasiera bakoitzean; gainerako rolak zuk utzi bezala geratzen dira. Aldaketa bakoitza berretsi egiten da gorde aurretik.",
+      "editingHelp": "Bestelakoa, Elkartua, Sektoriala, CEA, CAS, CAI eta CdG rolek Intraneteko motari jarraitzen diote saio-hasiera bakoitzean, hemen eskuz ematen duzuna izan ezik: hori mantendu egiten da Intranetek mota hori aldatzen ez duen bitartean. Gonbidatua Intranetek ematen duen rolera bakarrik igotzen da, eta gainerako rolak zuk utzi bezala geratzen dira. Aldaketa bakoitza berretsi egiten da gorde aurretik.",
       "permissions": {
         "buttonFor": "{user} erabiltzailearen baimen gehigarriak",
         "extraCount": "{count} baimen gehigarri | {count} baimen gehigarri",
@@ -4326,7 +4355,7 @@
     },
     "toolbar": {
       "live": "Konektatuta",
-      "polling": "Segundo gutxitik behin eguneratzen da",
+      "polling": "Aldian-aldian eguneratzen da",
       "offline": "Konexiorik gabe",
       "now": "Eztabaidan:",
       "nothing": "ezer ez oraindik",
@@ -4375,7 +4404,11 @@
       "noDocument": "Ez dago dokumenturik hautatuta",
       "noDocumentHint": "Hautatu gai-zerrendako dokumentu bat edo jarri eztabaidan.",
       "error": "Ezin izan dira zuzenketak kargatu",
-      "counts": "{total} zuzenketa · {undecided} erabakitzeko · {approved} onartuta",
+      "amendmentCount": {
+        "total": "{count} zuzenketa",
+        "undecided": "{count} erabakitzeko",
+        "approved": "{count} onartuta"
+      },
       "hideDecided": "Ezkutatu erabakitakoak",
       "assentAccepted": "Onartu baiespenez ontzat emandakoak ({count})",
       "assentHint": "Dokumentua aurkezten duenak ontzat ematen dituen zuzenketak batera onartzen ditu, inor aurka ez badago.",
@@ -4491,6 +4524,7 @@
       "itemVoteRejected": "Puntua baztertuta",
       "electionRecorded": "Hauteskundea erregistratuta",
       "itemVoteNotProjected": "Bozketa erregistratu da, baina ez da proiektatu: puntua jada ez dago eztabaidan.",
+      "voteNotProjected": "Erregistratu da, baina ez da pantailan agertu: egiaztatu proiekzioa zuk kontrolatzen duzula.",
       "itemVoteVoided": "Puntuaren bozketa baliogabetuta",
       "itemVoteUnanimous": "Bozketa aho batekotzat jasota dago",
       "itemVoteNotUnanimous": "Bozketa jada ez dago aho batekotzat jasota"
@@ -5372,10 +5406,14 @@
     "amendmentHidden": "Eztabaidan dagoen zuzenketa oraindik ez da publikoa.",
     "transacts": "{codes} zuzenketa biltzen du | {codes} zuzenketak biltzen ditu",
     "amendments": "Dokumentuaren zuzenketak",
-    "amendmentsCompact": "{approved} onartuta · {undecided} erabakitzeko",
+    "amendmentCount": {
+      "approved": "{count} zuzenketa onartuta",
+      "approvedShort": "{count} onartuta",
+      "undecided": "{count} erabakitzeko",
+      "total": "{count} guztira"
+    },
     "resultCounts": "{inFavor} alde, {against} aurka, {third} abstentzio.",
     "resultCountsSecret": "{inFavor} alde, {against} aurka, {third} zuri.",
-    "amendmentStats": "{approved} zuzenketa onartuta · {undecided} erabakitzeko · {total} guztira",
     "finalApproved": "Azken testua onartuta",
     "finalApprovedPending": "Testua onartuta, uztartzeko zain",
     "finalRejected": "Azken testua baztertuta",
@@ -7005,6 +7043,7 @@
         "accepted": "{member} kideak ontzat eman du",
         "rejected": "{member} kideak baztertu du"
       },
+      "acceptConfirm": "Ontzat ematen baduzu, ezingo duzu zure erantzuna aldatu Mahaiaren bidez ez bada.",
       "rejectConfirm": "Baztertzen baduzu, guztientzat itxiko da eta zuzenketa honek aurrera jarraituko du. Ezin da desegin.",
       "notNeeded": {
         "source_replaced": "Jada ez da erantzun beharrik: beste transakzio-zuzenketa batek {source} zuzenketa ordezkatu du; beraz, hau itxi egin da.",

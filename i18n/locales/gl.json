@@ -120,6 +120,7 @@
       "formCorrectionStale": "Outra corrección cambiou o texto desde esta proposta. Aplica o cambio a man sobre o texto actual.",
       "formCorrectionPendingConciliation": "Primeiro hai que conciliar as emendas pendentes do texto aprobado.",
       "formCorrectionNoChange": "Non cambiaches nada no texto.",
+      "formCorrectionEmpty": "O texto corrixido non pode quedar baleiro.",
       "passageChanged": "Esa pasaxe cambiou: aprobouse ou reabriuse unha emenda que a toca, ou xa non está pendente de conciliar. Cargarase a versión actual.",
       "wordingOutside": "A redacción cambia texto fóra da pasaxe e non se gardou. Cambia só o texto da pasaxe; se segue fallando, recarga a páxina.",
       "presenterKind": "Unha sectorial non pode presentar unha moción interna: quítaa de quen a presenta.",
@@ -130,7 +131,15 @@
       "memberAcronymTaken": "Xa existe un membro con esas siglas.",
       "amendmentDecided": "Esta emenda xa está decidida.",
       "amendmentNotValidated": "A Secretaría aínda non validou esta emenda.",
+      "amendmentNotPublished": "A Secretaría ten que publicar esta emenda antes de decidila.",
       "amendmentAdmissionPending": "Esta emenda chegou fóra de prazo e a asemblea aínda non decidiu se se trata.",
+      "amendmentsDecided": "Algunha destas emendas xa está decidida: non se rexistrou a votación.",
+      "amendmentsNotAdmitted": "Algunha destas emendas aínda non está no debate: falta que a Secretaría a valide ou que a asemblea decida tratala.",
+      "amendmentsNotPublished": "A Secretaría ten que publicar todas estas emendas antes de decidilas.",
+      "amendmentAwaitsAuthors": "Os autores principais das emendas que substitúe esta transaccional aínda non a aceptaron todos.",
+      "amendmentSourcesAdmission": "Unha das emendas que agrupa esta transaccional chegou fóra de prazo e a asemblea aínda non decidiu se a admite. Hai que decidilo primeiro.",
+      "amendmentsAwaitAuthors": "Os autores principais das emendas que substitúe algunha destas transaccionais aínda non a aceptaron todos.",
+      "amendmentsSourcesAdmission": "Algunha destas transaccionais agrupa unha emenda fóra de prazo cuxa admisión a asemblea aínda non decidiu. Hai que decidilo primeiro.",
       "documentVoted": "O documento xa se votou: o seu texto e as súas emendas xa non cambian.",
       "finalVoteAmendmentsOpen": "Quedan emendas por publicar ou por decidir: a Secretaría ten que publicalas, ou a Mesa decidilas, antes da votación final.",
       "documentNotPublished": "A Secretaría ten que publicar o documento antes de debatelo.",
@@ -334,6 +343,13 @@
     "signIn": "Iniciar sesión",
     "signInWithGoogle": "Iniciar sesión con Google",
     "signInAccountHint": "Entra coa mesma conta de Google que usas na Intranet de CREUP.",
+    "inAppBrowser": {
+      "title": "Abre esta páxina no teu navegador",
+      "description": "Google non deixa iniciar sesión desde o navegador doutra app, como Telegram ou Instagram. Copia a ligazón e ábrea en Chrome ou Safari, ou usa «Abrir no navegador» do menú da app.",
+      "copy": "Copiar ligazón",
+      "copied": "Ligazón copiada: pégaa en Chrome ou Safari",
+      "copyFailed": "Non se puido copiar a ligazón"
+    },
     "signOut": "Pechar sesión",
     "unauthorized": "Non tes permisos para acceder a esta páxina",
     "sessionExpired": "A túa sesión caducou. Inicia sesión de novo.",
@@ -891,7 +907,14 @@
     "pdfPages": {
       "failed": "Non se puido amosar o PDF.",
       "open": "Abrir o ficheiro",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "zoom": {
+        "label": "Tamaño das páxinas",
+        "out": "Reducir",
+        "in": "Ampliar",
+        "percent": "{percent} %",
+        "fit": "Axustar ao ancho"
+      }
     },
     "title": "Documentos",
     "create": "Crear documento",
@@ -1906,6 +1929,7 @@
         "mainAuthorOf": "autor principal de {list}"
       },
       "accept": "Aceptar",
+      "acceptReplace": "Aceptar e substituír",
       "reject": "Rexeitar",
       "recordAccept": "Acepta {member}",
       "recordReject": "Rexeita {member}",
@@ -2109,7 +2133,7 @@
         "no_changes": "Aínda non cambiaches nada.",
         "find_empty": "Escribe o termo que queres substituír.",
         "same_term": "O novo termo é igual ao actual.",
-        "no_matches": "O termo non aparece no texto (búscanse palabras completas, distinguindo maiúsculas).",
+        "no_matches": "Non hai ningunha aparición que cambiar: o termo non aparece ou xa di o novo (búscanse palabras completas, sen distinguir maiúsculas).",
         "kind_missing": "Escolle que tipo de emenda é."
       },
       "errorsTitle": "A emenda non se pode gardar así",
@@ -2388,12 +2412,17 @@
       "memberFor": "Membro en cuxo nome actúa {user}",
       "intranetInfo": "Na Intranet: {initials} · {role}",
       "confirmMemberLink": "Confirmar vinculación",
-      "confirmMemberLinkMessage": "Vincular {user} con {member}? Presentará documentos e emendas no seu nome.",
-      "confirmMemberUnlinkMessage": "Desvincular {user}? Xa non presentará documentos nin emendas en nome de ningún membro.",
+      "confirmMemberLinkMessage": "Vincular {user} con {member}? Actuará no seu nome cos permisos que xa ten: só presentará documentos ou emendas se o seu rol ou os seus permisos extra llo permiten.",
+      "confirmMemberUnlinkMessage": "Desvincular {user}? Xa non actuará en nome de ningún membro.",
+      "memberLinkGrant": {
+        "both": "Darlle tamén permiso para presentar documentos e emendas",
+        "document": "Darlle tamén permiso para presentar documentos",
+        "amendment": "Darlle tamén permiso para presentar emendas"
+      },
       "memberLinked": "{user} actúa agora en nome de {member}",
       "memberUnlinked": "{user} xa non está vinculado a ningún membro",
       "memberLinkFailed": "Non se puido cambiar a vinculación",
-      "editingHelp": "Os roles Asociado, Sectorial, CEA e Convidado vólvense ler da Intranet en cada inicio de sesión; os demais roles quedan como os deixes. Cada cambio confírmase antes de gardarse.",
+      "editingHelp": "Os roles Outro, Asociado, Sectorial, CEA, CAS, CAI e CdG seguen o tipo da Intranet en cada inicio de sesión, agás o que deas aquí a man, que se mantén mentres a Intranet non cambie ese tipo. Convidado só sobe ao rol que dea a Intranet, e os demais roles quedan como os deixes. Cada cambio confírmase antes de gardarse.",
       "permissions": {
         "buttonFor": "Permisos extra de {user}",
         "extraCount": "{count} permiso extra | {count} permisos extra",
@@ -4326,7 +4355,7 @@
     },
     "toolbar": {
       "live": "Conectado",
-      "polling": "Actualízase cada poucos segundos",
+      "polling": "Actualízase periodicamente",
       "offline": "Sen conexión",
       "now": "En debate:",
       "nothing": "nada aínda",
@@ -4375,7 +4404,11 @@
       "noDocument": "Ningún documento seleccionado",
       "noDocumentHint": "Escolle un documento da orde do día ou pono en debate.",
       "error": "Non se puideron cargar as emendas",
-      "counts": "{total} emendas · {undecided} por decidir · {approved} aprobadas",
+      "amendmentCount": {
+        "total": "{count} emenda | {count} emendas",
+        "undecided": "{count} por decidir",
+        "approved": "{count} aprobada | {count} aprobadas"
+      },
       "hideDecided": "Agochar decididas",
       "assentAccepted": "Aprobar por asentimento as aceptadas ({count})",
       "assentHint": "Aproba dunha vez as emendas que acepta quen presenta o documento, se ninguén se opón.",
@@ -4491,6 +4524,7 @@
       "itemVoteRejected": "Punto rexeitado",
       "electionRecorded": "Elección rexistrada",
       "itemVoteNotProjected": "A votación rexistrouse, pero non se proxectou: o punto xa non está en debate.",
+      "voteNotProjected": "Rexistrouse, pero non saíu na pantalla: comproba que controlas a proxección.",
       "itemVoteVoided": "Votación do punto anulada",
       "itemVoteUnanimous": "A votación consta por unanimidade",
       "itemVoteNotUnanimous": "A votación xa non consta por unanimidade"
@@ -5372,10 +5406,14 @@
     "amendmentHidden": "A emenda en debate aínda non é pública.",
     "transacts": "Transacciona a emenda {codes} | Transacciona as emendas {codes}",
     "amendments": "Emendas do documento",
-    "amendmentsCompact": "{approved} aprobadas · {undecided} por decidir",
+    "amendmentCount": {
+      "approved": "{count} emenda aprobada | {count} emendas aprobadas",
+      "approvedShort": "{count} aprobada | {count} aprobadas",
+      "undecided": "{count} por decidir",
+      "total": "{count} en total"
+    },
     "resultCounts": "{inFavor} a favor, {against} en contra, {third} abstencións.",
     "resultCountsSecret": "{inFavor} a favor, {against} en contra, {third} en branco.",
-    "amendmentStats": "{approved} emendas aprobadas · {undecided} por decidir · {total} en total",
     "finalApproved": "Texto final aprobado",
     "finalApprovedPending": "Texto aprobado, pendente de conciliar",
     "finalRejected": "Texto final rexeitado",
@@ -7005,6 +7043,7 @@
         "accepted": "{member} aceptouna",
         "rejected": "{member} rexeitouna"
       },
+      "acceptConfirm": "Se a aceptas, xa non poderás cambiar a túa resposta sen a Mesa.",
       "rejectConfirm": "Se a rexeitas, péchase para todos e esta emenda segue adiante. Non se pode desfacer.",
       "notNeeded": {
         "source_replaced": "Xa non fai falta responder: outra transaccional substituíu {source}, así que esta pechouse.",

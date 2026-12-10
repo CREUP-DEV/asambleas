@@ -37,6 +37,8 @@ const tx = vi.hoisted(() => {
     query: {
       users: { findFirst: read },
       roles: { findFirst: async () => state.roleRow },
+      // No role given by hand: the account's role follows the intranet.
+      auditLog: { findFirst: async () => undefined },
     },
     update: () => ({
       set: (values: Record<string, unknown>) => ({

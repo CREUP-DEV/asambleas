@@ -280,9 +280,83 @@ export function positionKey(ops: AmendmentOp[], base: Block[]): number {
 /** A letter, a digit or `_` right before a global replacement's term. */
 const WORD_BEFORE = /[\p{L}\p{N}_]$/u;
 
+/** A letter: the first one of a text says whether it is capitalised. */
+const LETTER = /\p{L}/u;
+const LETTERS = /\p{L}/gu;
+/** A word of two letters or more, to read the case of the text around. */
+const LONG_WORDS = /\p{L}{2,}/gu;
+
+const isUpper = (text: string) =>
+  text === text.toUpperCase() && text !== text.toLowerCase();
+
+/** In capitals, with two letters or more: «ALUMNADO», «CREUP». */
+const inCapitals = (text: string) =>
+  (text.match(LETTERS)?.length ?? 0) >= 2 && isUpper(text);
+
+/** Whether the only capital of a text is its first letter: «Estudiantado». */
+function onlyFirstCapital(text: string): boolean {
+  const letters = text.match(LETTERS) ?? [];
+  return (
+    letters.length > 0 &&
+    isUpper(letters[0]!) &&
+    !letters.slice(1).some((letter) => isUpper(letter))
+  );
+}
+
+/**
+ * Whether the text around an occurrence is in capitals, as in a heading
+ * («TÍTULO II. DEL ALUMNADO»), and not running text holding an acronym
+ * («la CREUP»): the nearest word on either side, of two letters or more,
+ * is in capitals, or there is none and the block is not a table cell
+ * (a title alone in its block, not «PAS» alone in a cell).
+ */
+function capitalsAround(block: Block, from: number, to: number): boolean {
+  const words = block.text.slice(0, from).match(LONG_WORDS) ?? [];
+  const before = words[words.length - 1];
+  const after = block.text.slice(to).match(LONG_WORDS)?.[0];
+  if (before === undefined && after === undefined) return !block.cell;
+  return [before, after].some((word) => word !== undefined && isUpper(word));
+}
+
+/**
+ * The replacement written in the case of the occurrence it replaces
+ * (MOT-6), where that case carries information:
+ * - an occurrence in capitals among capitals (a heading) takes it in
+ *   capitals («DEL ALUMNADO» → «DEL ESTUDIANTADO»), even when the author
+ *   typed the term so; in capitals in running text, it is an acronym and
+ *   the replacement goes as typed («el PAS» → «el personal técnico...»);
+ * - one that starts with a capital, its first letter capitalised;
+ * - a lowercase one, its first letter in lowercase when the author only
+ *   capitalised the term and the replacement like a sentence («Alumnado» →
+ *   «Estudiantado» on «del alumnado»); else as typed, so a proper noun or
+ *   an acronym stays («consejo» → «Consejo», «junta» → «CEA»).
+ */
+export function replacementCase(
+  replacement: string,
+  matched: string,
+  find: string,
+  amongCapitals = true,
+): string {
+  if (inCapitals(matched)) {
+    return amongCapitals ? replacement.toUpperCase() : replacement;
+  }
+  const first = LETTER.exec(matched)?.[0];
+  if (first && isUpper(first)) {
+    return replacement.replace(LETTER, (letter) => letter.toUpperCase());
+  }
+  if (first && onlyFirstCapital(find) && onlyFirstCapital(replacement)) {
+    return replacement.replace(LETTER, (letter) => letter.toLowerCase());
+  }
+  return replacement;
+}
+
 /**
  * Builds the replace operations of a global term replacement ("y en lo
- * sucesivo"). Matches whole words, case-sensitively.
+ * sucesivo"). Matches whole words, ignoring case, and writes the
+ * replacement in the case of each occurrence (`replacementCase`). An
+ * occurrence where the replacement already reads is left alone: replacing
+ * «Comisión Ejecutiva» with «Comisión Ejecutiva Ampliada» does not touch
+ * a «Comisión Ejecutiva Ampliada» the text already has (MOT-6).
  */
 export function globalReplaceOps(
   base: Block[],
@@ -293,18 +367,47 @@ export function globalReplaceOps(
   const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // The word before is checked by matchesNotAfter, not a lookbehind, which
   // Safari before 16.4 cannot parse.
-  const pattern = new RegExp(`${escaped}(?![\\p{L}\\p{N}_])`, "gu");
+  const pattern = new RegExp(`${escaped}(?![\\p{L}\\p{N}_])`, "giu");
+  // Where the term sits inside a replacement that extends it: the text
+  // around an occurrence is compared with the whole replacement there.
+  const lowerFind = find.toLowerCase();
+  const lowerReplacement = replacement.toLowerCase();
+  const within: number[] = [];
+  if (lowerReplacement.length > lowerFind.length) {
+    let at = lowerReplacement.indexOf(lowerFind);
+    while (at !== -1) {
+      within.push(at);
+      at = lowerReplacement.indexOf(lowerFind, at + 1);
+    }
+  }
+  const alreadyReads = (text: string, from: number) =>
+    within.some(
+      (at) =>
+        from >= at &&
+        text.slice(from - at, from - at + replacement.length).toLowerCase() ===
+          lowerReplacement,
+    );
   const ops: ReplaceOp[] = [];
   for (const block of base) {
     for (const match of matchesNotAfter(block.text, pattern, WORD_BEFORE)) {
       const from = match.index;
+      const matched = match[0];
+      if (alreadyReads(block.text, from)) continue;
+      const text = replacementCase(
+        replacement,
+        matched,
+        find,
+        capitalsAround(block, from, from + matched.length),
+      );
+      // A replacement that only changes the case, already met.
+      if (text === matched) continue;
       ops.push({
         op: "replace",
         blockId: block.id,
         from,
-        to: from + find.length,
-        text: replacement,
-        baseText: find,
+        to: from + matched.length,
+        text,
+        baseText: matched,
       });
     }
   }

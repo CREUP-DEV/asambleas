@@ -10,7 +10,8 @@ import type { Actor } from "./actor";
  *     pnpm exec vitest run server/utils/domain/multiVote.db.test.ts
  *
  * IT WRITES: it records votes on open amendments of that document (an
- * assembly in session) and reopens them, leaving votes and events behind.
+ * assembly in session) and reopens them, leaving votes and events behind,
+ * and puts one of those votes on the assembly's projection.
  * Dump the development database first and restore it after. Skipped
  * otherwise, and nothing touching the database is imported then.
  */
@@ -85,15 +86,24 @@ describe.skipIf(!enabled)(
         );
         return dtos;
       };
-      return { ctx, domain, open, fresh };
+      // Whether the assembly has a projection a vote can go on.
+      const hasLiveState = async () =>
+        (
+          await db
+            .select({ id: schema.liveState.assemblyId })
+            .from(schema.liveState)
+            .where(eq(schema.liveState.assemblyId, assembly.id))
+        ).length > 0;
+      return { ctx, domain, open, fresh, hasLiveState };
     }
 
     it(
       "decides a bloc, reopens it whole, and records each delegation",
       { timeout: 120_000 },
       async () => {
-        const { ctx, domain, open, fresh } = await setup();
-        const candidates = (await fresh((await open()).map((row) => row.id)))
+        const { ctx, domain, open, fresh, hasLiveState } = await setup();
+        const all = await fresh((await open()).map((row) => row.id));
+        const candidates = all
           .filter(
             (row) =>
               row.status === "submitted" &&
@@ -108,6 +118,40 @@ describe.skipIf(!enabled)(
           updatedAt: row.updatedAt,
         }));
 
+        // One undecided but out of the debate (not admitted, or not
+        // published) refuses the whole bloc with its reason, if the
+        // document has one.
+        const outside = all.find(
+          (row) =>
+            row.status === "submitted" &&
+            (row.admission !== "admitted" || row.publishedAt === null),
+        );
+        if (outside) {
+          await expect(
+            domain.decideBlocVote(ctx, {
+              items: [
+                items[0]!,
+                { id: outside.id, updatedAt: outside.updatedAt },
+              ],
+              vote: {
+                method: "show_of_hands",
+                inFavor: 10,
+                against: 2,
+                abstentions: 1,
+              },
+              project: false,
+            }),
+          ).rejects.toMatchObject({
+            statusCode: 409,
+            data: {
+              reason:
+                outside.admission !== "admitted"
+                  ? "amendments_not_admitted"
+                  : "amendments_not_published",
+            },
+          });
+        }
+
         const carried = await domain.decideBlocVote(ctx, {
           items,
           vote: {
@@ -119,6 +163,8 @@ describe.skipIf(!enabled)(
           project: false,
         });
         expect(carried.decision.kind).toBe("bloc");
+        // Not asked to go on screen: the answer says it did not (CON-7).
+        expect(carried.projected).toBe(false);
         expect(carried.decision.vote?.blocAmendmentIds?.sort()).toEqual(
           items.map((item) => item.id).sort(),
         );
@@ -158,15 +204,25 @@ describe.skipIf(!enabled)(
             index % 3 === 0 ? ("against" as const) : ("in_favor" as const),
         }));
         const again = await fresh(items.map((item) => item.id));
-        const registered = await domain.decideBlocVote(ctx, {
-          items: again.map((row) => ({ id: row.id, updatedAt: row.updatedAt })),
-          vote: {
-            method: "roll_call",
-            ballots,
-            rollCallHeadcountId: voters.headcountId,
+        // Recorded from the console that controls the projection: it goes
+        // on screen, and the answer says so (CON-7) when there is one.
+        const registered = await domain.decideBlocVote(
+          ctx,
+          {
+            items: again.map((row) => ({
+              id: row.id,
+              updatedAt: row.updatedAt,
+            })),
+            vote: {
+              method: "roll_call",
+              ballots,
+              rollCallHeadcountId: voters.headcountId,
+            },
+            project: true,
           },
-          project: false,
-        });
+          { controlsProjection: true },
+        );
+        expect(registered.projected).toBe(await hasLiveState());
         const vote = registered.decision.vote!;
         expect(vote.ballots).toHaveLength(voters.ballots.length);
         expect(vote.inFavor + vote.against).toBe(voters.ballots.length);

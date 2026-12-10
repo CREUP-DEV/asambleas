@@ -16,13 +16,18 @@ import type {
   FormatChange,
 } from "../../types/content";
 import { consolidate, mapPosition, previewAmendment } from "./consolidate";
-import { diffPassage, diffText } from "./diff";
+import { diffPassage, diffText, withoutEmptied } from "./diff";
 import { amendmentOpsSchema, blocksSchema } from "../schemas/content";
 import { blocksToEditor, editorToBlocks } from "./editor";
 import { formatListNumber, orderedListNumbers } from "./lists";
 import { groupTables, tableGrid, type TableGroup } from "./tables";
 import { changeKinds, globalReplaceOps, positionKey, validateOps } from "./ops";
-import { findOverlaps, overlapBetween } from "./overlaps";
+import {
+  findOverlaps,
+  overlapBetween,
+  rangesCollide,
+  samePoint,
+} from "./overlaps";
 import {
   isShownFormatSegment,
   isTinyChange,
@@ -174,6 +179,124 @@ describe("diffPassage", () => {
       base[3]!.text,
     ]);
   });
+
+  describe("an emptied block", () => {
+    const item = (id: string, text: string, extra: Partial<Block> = {}) =>
+      ({
+        id,
+        type: "list_item",
+        level: 0,
+        list: "ordered",
+        marker: "a)",
+        text,
+        marks: [],
+        ...extra,
+      }) as Block;
+    const list: Block[] = [
+      item("e001", "Primero."),
+      item("e002", "Segundo."),
+      item("e003", "Tercero."),
+      p("e004", ""),
+      p("e005", "Cierre."),
+    ];
+
+    it("is deleted, so the list numbers on without an empty item", () => {
+      const ops = diffPassage(
+        list,
+        [list[0]!, { ...list[1]!, text: "  " }, ...list.slice(2)],
+        null,
+        newId,
+      );
+      expect(ops).toEqual([{ op: "delete", blockIds: ["e002"] }]);
+      expect(validateOps(list, ops)).toEqual([]);
+      const result = consolidate(list, [{ id: "A", ops }]);
+      expect(result.blocks.map((block) => block.id)).toEqual([
+        "e001",
+        "e003",
+        "e004",
+        "e005",
+      ]);
+      expect([...orderedListNumbers(result.blocks).values()]).toEqual([1, 2]);
+    });
+
+    it("drops its format change with it", () => {
+      const ops = diffPassage(
+        list,
+        [list[0]!, { ...list[1]!, text: "", level: 1 }, ...list.slice(2)],
+        null,
+        newId,
+      );
+      expect(ops).toEqual([{ op: "delete", blockIds: ["e002"] }]);
+    });
+
+    it("leaves a blank line of the base and a table cell as they are", () => {
+      const cell: Block = {
+        ...p("e006", "Dato"),
+        cell: { table: "t1", row: "r1", cell: "c1" },
+      };
+      const passage = [...list, cell];
+      const ops = diffPassage(
+        passage,
+        [...list, { ...cell, text: "" }],
+        null,
+        newId,
+      );
+      expect(ops).toEqual([
+        {
+          op: "replace",
+          blockId: "e006",
+          from: 0,
+          to: 4,
+          text: "",
+          baseText: "Dato",
+        },
+      ]);
+    });
+
+    it("leaves a stored text without it, as its diff reads (withoutEmptied)", () => {
+      const cell: Block = {
+        ...p("e006", "Dato"),
+        cell: { table: "t1", row: "r1", cell: "c1" },
+      };
+      const passage = [...list, cell];
+      const edited = [
+        list[0]!,
+        { ...list[1]!, text: " " },
+        ...list.slice(2),
+        { ...cell, text: "" },
+        p("new001", ""),
+      ];
+      const kept = withoutEmptied(passage, edited);
+      // The emptied item goes; the blank line of the base, the emptied
+      // cell and a new blank block stay.
+      expect(kept.map((block) => block.id)).toEqual([
+        "e001",
+        "e003",
+        "e004",
+        "e005",
+        "e006",
+        "new001",
+      ]);
+      expect([...orderedListNumbers(kept).values()]).toEqual([1, 2]);
+    });
+
+    it("makes a later copy of it a new block", () => {
+      const ops = diffPassage(
+        list.slice(0, 2),
+        [{ ...list[0]!, text: "" }, list[1]!, { ...list[0]! }],
+        null,
+        () => "copy01",
+      );
+      expect(ops).toEqual([
+        { op: "delete", blockIds: ["e001"] },
+        {
+          op: "insert",
+          afterBlockId: "e002",
+          blocks: [{ ...list[0]!, id: "copy01" }],
+        },
+      ]);
+    });
+  });
 });
 
 describe("validateOps", () => {
@@ -259,6 +382,23 @@ describe("overlaps", () => {
         [{ op: "insert", afterBlockId: "b002", blocks: [p("n2aa", "b")] }],
       ),
     ).toBe("same_position");
+  });
+
+  it("reads two insertions at one point as the same position, not the same text", () => {
+    const end = base[2]!.text.length;
+    expect(
+      overlapBetween(
+        [replace("b002", end, end, " Primero.")],
+        [replace("b002", end, end, " Segundo.")],
+      ),
+    ).toBe("same_position");
+    // An insertion inside a replaced range still collides.
+    expect(
+      overlapBetween([replace("b002", 4, 4, "dos ")], [replace("b002", 0, 10)]),
+    ).toBe("same_text");
+    expect(rangesCollide({ from: 3, to: 3 }, { from: 3, to: 3 })).toBe(false);
+    expect(samePoint({ from: 3, to: 3 }, { from: 3, to: 3 })).toBe(true);
+    expect(samePoint({ from: 3, to: 3 }, { from: 3, to: 4 })).toBe(false);
   });
 
   it("clusters chains of overlapping amendments", () => {
@@ -347,6 +487,62 @@ describe("consolidate", () => {
     ]);
   });
 
+  it("applies two insertions at one point in the order given", () => {
+    const text = base[3]!.text;
+    const at = (id: string, added: string) => ({
+      id,
+      ops: [
+        {
+          op: "replace",
+          blockId: "b003",
+          from: text.length,
+          to: text.length,
+          text: added,
+          baseText: "",
+        },
+      ] as AmendmentOp[],
+    });
+    const a = at("A", " Uno.");
+    const b = at("B", " Dos.");
+    const forward = consolidate(base, [a, b]);
+    expect(forward.conflicts).toEqual([]);
+    expect(forward.applied).toEqual(["A", "B"]);
+    expect(forward.blocks[3]!.text).toBe(`${text} Uno. Dos.`);
+    expect(
+      forward.annotated[3]!.segments.map((segment) => segment.source),
+    ).toEqual([null, "A", "B"]);
+    expect(consolidate(base, [b, a]).blocks[3]!.text).toBe(`${text} Dos. Uno.`);
+  });
+
+  it("keeps the marks of text two insertions at one point surround", () => {
+    const marked: Block[] = [
+      p("m002", "uno dos", [
+        { type: "bold", from: 0, to: 3 },
+        { type: "italic", from: 3, to: 7 },
+      ]),
+    ];
+    const at = (id: string, added: string) => ({
+      id,
+      ops: [
+        {
+          op: "replace",
+          blockId: "m002",
+          from: 3,
+          to: 3,
+          text: added,
+          baseText: "",
+        },
+      ] as AmendmentOp[],
+    });
+    const result = consolidate(marked, [at("A", " y"), at("B", " o")]);
+    const block = result.blocks[0]!;
+    expect(block.text).toBe("uno y o dos");
+    const bold = block.marks.find((mark) => mark.type === "bold")!;
+    const italic = block.marks.find((mark) => mark.type === "italic")!;
+    expect(block.text.slice(bold.from, bold.to)).toBe("uno");
+    expect(block.text.slice(italic.from, italic.to)).toBe(" dos");
+  });
+
   it("maps marks around replaced text", () => {
     const marked: Block[] = [
       p("m001", "uno dos tres", [{ type: "bold", from: 4, to: 7 }]),
@@ -371,6 +567,17 @@ describe("consolidate", () => {
     expect(mapPosition(10, ops, 1)).toBe(10);
   });
 
+  it("maps a position past every insertion made at it", () => {
+    const ops = [
+      { from: 2, to: 2, text: "XX" },
+      { from: 2, to: 2, text: "YYY" },
+      { from: 2, to: 4, text: "Z" },
+    ];
+    expect(mapPosition(2, ops, -1)).toBe(2);
+    expect(mapPosition(2, ops, 1)).toBe(7);
+    expect(mapPosition(5, ops, 1)).toBe(9);
+  });
+
   it("previews only the touched blocks", () => {
     const ops = diffText(
       base[2]!,
@@ -390,6 +597,110 @@ describe("globalReplaceOps", () => {
     const ops = globalReplaceOps(blocks, "centros", "centros públicos");
     expect(ops).toHaveLength(2);
     expect(validateOps(blocks, ops)).toEqual([]);
+  });
+
+  it("ignores case and writes the replacement in the occurrence's case", () => {
+    const blocks = [
+      p("g001", "TÍTULO II. DEL ALUMNADO"),
+      p("g002", "El alumnado elige. Alumnado y alumnados."),
+      p("g003", "Sin el término."),
+    ];
+    const ops = globalReplaceOps(blocks, "alumnado", "estudiantado");
+    expect(ops.map((op) => [op.blockId, op.baseText, op.text])).toEqual([
+      ["g001", "ALUMNADO", "ESTUDIANTADO"],
+      ["g002", "alumnado", "estudiantado"],
+      ["g002", "Alumnado", "Estudiantado"],
+    ]);
+    expect(validateOps(blocks, ops)).toEqual([]);
+  });
+
+  it("keeps the replacement as typed where the term reads as typed", () => {
+    const blocks = [p("g001", "La CREUP y la creup.")];
+    const ops = globalReplaceOps(blocks, "CREUP", "Coordinadora");
+    expect(ops.map((op) => [op.baseText, op.text])).toEqual([
+      ["CREUP", "Coordinadora"],
+      ["creup", "Coordinadora"],
+    ]);
+  });
+
+  it("leaves alone an occurrence where the replacement already reads", () => {
+    const blocks = [
+      p("g001", "La Comisión Ejecutiva Ampliada y la Comisión Ejecutiva."),
+      p("g002", "LA COMISIÓN EJECUTIVA AMPLIADA."),
+    ];
+    const ops = globalReplaceOps(
+      blocks,
+      "Comisión Ejecutiva",
+      "Comisión Ejecutiva Ampliada",
+    );
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({
+      blockId: "g001",
+      from: 36,
+      baseText: "Comisión Ejecutiva",
+      text: "Comisión Ejecutiva Ampliada",
+    });
+    expect(validateOps(blocks, ops)).toEqual([]);
+    // The extension may come before the term too.
+    const before = globalReplaceOps(
+      [p("g003", "La Comisión Ejecutiva y la Ejecutiva.")],
+      "Ejecutiva",
+      "Comisión Ejecutiva",
+    );
+    expect(before.map((op) => op.from)).toEqual([27]);
+  });
+
+  it("writes a sentence-case replacement in lowercase where the term is", () => {
+    const blocks = [p("g001", "Alumnado del centro y del alumnado.")];
+    const ops = globalReplaceOps(blocks, "Alumnado", "Estudiantado");
+    expect(ops.map((op) => [op.baseText, op.text])).toEqual([
+      ["Alumnado", "Estudiantado"],
+      ["alumnado", "estudiantado"],
+    ]);
+    // A replacement with more capitals than its first is a proper noun.
+    const named = globalReplaceOps(
+      [p("g002", "La junta decide.")],
+      "Junta",
+      "Comisión Ejecutiva",
+    );
+    expect(named.map((op) => op.text)).toEqual(["Comisión Ejecutiva"]);
+  });
+
+  it("writes capitals among capitals, even for the term as typed", () => {
+    const blocks = [
+      { ...p("g001", "TÍTULO II. DEL ALUMNADO"), type: "heading", level: 2 },
+      p("g002", "El alumnado elige."),
+      p("g003", "ALUMNADO"),
+    ] as Block[];
+    const ops = globalReplaceOps(blocks, "ALUMNADO", "estudiantado");
+    expect(ops.map((op) => [op.blockId, op.baseText, op.text])).toEqual([
+      ["g001", "ALUMNADO", "ESTUDIANTADO"],
+      ["g002", "alumnado", "estudiantado"],
+      ["g003", "ALUMNADO", "ESTUDIANTADO"],
+    ]);
+  });
+
+  it("keeps the replacement of an acronym in running text as typed", () => {
+    const cell: Block = {
+      ...p("g002", "PAS"),
+      cell: { table: "t1", row: "r1", cell: "c1" },
+    };
+    const blocks = [p("g001", "El PAS de la universidad."), cell];
+    const ops = globalReplaceOps(
+      blocks,
+      "PAS",
+      "personal técnico, de gestión y de administración y servicios",
+    );
+    expect(ops.map((op) => op.text)).toEqual([
+      "personal técnico, de gestión y de administración y servicios",
+      "personal técnico, de gestión y de administración y servicios",
+    ]);
+  });
+
+  it("changes only the case where it differs", () => {
+    const blocks = [p("g001", "El consejo y el Consejo.")];
+    const ops = globalReplaceOps(blocks, "consejo", "Consejo");
+    expect(ops.map((op) => [op.from, op.text])).toEqual([[3, "Consejo"]]);
   });
 });
 

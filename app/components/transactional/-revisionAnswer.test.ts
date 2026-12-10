@@ -39,10 +39,10 @@ describe("answers to an inclusion (M-147/E-156)", () => {
   });
 
   it("asks before a rejection, which closes it for every party", () => {
-    expect(revisionAnswerAsksFirst("rejected", true, false)).toBe(true);
-    expect(revisionAnswerAsksFirst("rejected", false, false)).toBe(true);
-    expect(revisionAnswerAsksFirst("accepted", true, false)).toBe(false);
-    expect(revisionAnswerAsksFirst("accepted", false, false)).toBe(false);
+    expect(revisionAnswerAsksFirst("rejected", false)).toBe(true);
+    expect(revisionAnswerAsksFirst("rejected", true)).toBe(true);
+    // An acceptance that does not complete it acts at once.
+    expect(revisionAnswerAsksFirst("accepted", false)).toBe(false);
     expect(revisionAnswerConfirm(true, "rejected", "CEUM")).toEqual({
       text: { key: "transactional.revision.rejectConfirm" },
       confirm: { key: "amendment.acceptances.reject" },
@@ -56,7 +56,7 @@ describe("answers to an inclusion (M-147/E-156)", () => {
     });
   });
 
-  it("asks before the Mesa's acceptance that applies it at once", () => {
+  it("asks before the acceptance that applies it at once (UXM-9)", () => {
     const acceptances = [party("ceum", "pending"), party("uam", "accepted")];
     // The last answer to one the Mesa or the Secretaría proposed applies it.
     expect(
@@ -76,9 +76,12 @@ describe("answers to an inclusion (M-147/E-156)", () => {
         "ceum",
       ),
     ).toBe(false);
-    // The Mesa recording it asks; the party's own «Aceptar» acts at once.
-    expect(revisionAnswerAsksFirst("accepted", false, true)).toBe(true);
-    expect(revisionAnswerAsksFirst("accepted", true, true)).toBe(false);
+    // The party's own acceptance asks as much as the one the Mesa records.
+    expect(revisionAnswerAsksFirst("accepted", true)).toBe(true);
+    expect(revisionAnswerConfirm(true, "accepted", "CEUM")).toEqual({
+      text: { key: "transactional.revision.completeConfirm" },
+      confirm: { key: "transactional.revision.acceptApply" },
+    });
     expect(revisionAnswerConfirm(false, "accepted", "CEUM")).toEqual({
       text: {
         key: "transactional.revision.recordCompleteConfirm",

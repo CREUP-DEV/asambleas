@@ -156,6 +156,17 @@ const entries = computed(() =>
 
 const counts = computed(() => session.queueCounts.value);
 
+/** «12 enmiendas · 3 por decidir · 1 aprobada»: each number with its own plural. */
+const countsLabel = computed(() => {
+  const piece = (key: "total" | "undecided" | "approved", count: number) =>
+    t(`session.queue.amendmentCount.${key}`, { count }, count);
+  return [
+    piece("total", counts.value.presented),
+    piece("undecided", counts.value.undecided),
+    piece("approved", counts.value.approved),
+  ].join(" · ");
+});
+
 const hideDecided = computed({
   get: () => session.hideDecided.value,
   set: (value: boolean) => {
@@ -335,13 +346,7 @@ useEventListener(scroller, "pointerdown", letGo);
         class="text-muted text-sm"
         aria-live="polite"
       >
-        {{
-          t("session.queue.counts", {
-            total: counts.presented,
-            undecided: counts.undecided,
-            approved: counts.approved,
-          })
-        }}
+        {{ countsLabel }}
       </p>
     </div>
 

@@ -10,6 +10,13 @@ import {
   type TransactionalClosureSource,
 } from "~/composables/amendment/transactional";
 import { amendmentMainAuthor } from "~/composables/amendment/workspace";
+import type { Block } from "~~/shared/types/content";
+import {
+  transactionalAcceptConfirm,
+  transactionalAcceptanceCompletes,
+  transactionalSourceCodes,
+  type TransactionalAnswer,
+} from "./-acceptance";
 
 /**
  * A transactional proposed over the amendment being read, from that
@@ -17,10 +24,17 @@ import { amendmentMainAuthor } from "~/composables/amendment/workspace";
  * amendment's main author answered (who, what, when), so its co-authors see
  * it too, also once the transactional was decided. The main author answers
  * it right here ("Aceptar" / "Rechazar", POST .../{transactional}/acceptance)
- * while it waits for them. A rejection closes it for everyone and cannot be
- * undone, so "Rechazar" asks first. Only one card on the screen gets the
- * primary button (`primary`). The Mesa records answers given in the room
- * from the transactional's own detail. When it closed before the main
+ * while it waits for them. Neither answer can be changed afterwards without
+ * the Mesa, and this card does not show the transactional's text, so both
+ * ask first (UXM-9, transactional/-acceptance.ts): a rejection closes it for
+ * everyone; an acceptance shows what the transactional changes (only the
+ * passage it touches, in a box that scrolls, when the document's text is
+ * given) and says that it cannot be changed afterwards, or, when it is the
+ * last answer a validated one waits for, what it replaces («Aceptar y
+ * sustituir»). Its code above opens the transactional whole. Only one card
+ * on the screen gets the primary button (`primary`). The Mesa records
+ * answers given in the room from the transactional's own detail. When it
+ * closed before the main
  * author answered (an amendment it groups was settled, another
  * transactional replaced one, or it was withdrawn), it says the answer is
  * no longer needed and why, so nobody keeps waiting for it.
@@ -43,8 +57,18 @@ const props = withDefaults(
     amendmentOf?: (id: string) => TransactionalClosureSource | undefined;
     /** "Aceptar" is the screen's primary action (the first card to answer). */
     primary?: boolean;
+    /**
+     * The document's text, to show what the transactional changes before
+     * accepting it; without it, the confirmation shows no text.
+     */
+    base?: Block[] | null;
   }>(),
-  { statusOf: undefined, amendmentOf: undefined, primary: false },
+  {
+    statusOf: undefined,
+    amendmentOf: undefined,
+    primary: false,
+    base: null,
+  },
 );
 
 const emit = defineEmits<{
@@ -60,14 +84,16 @@ const toast = useToast();
 const confirmId = useId();
 
 const busy = ref<AcceptanceBody["decision"] | null>(null);
-const confirming = ref(false);
+/** The answer being confirmed, if any. */
+const confirming = ref<TransactionalAnswer | null>(null);
+const acceptButton = useTemplateRef<{ $el?: HTMLElement }>("acceptButton");
 const rejectButton = useTemplateRef<{ $el?: HTMLElement }>("rejectButton");
 const confirmButton = useTemplateRef<{ $el?: HTMLElement }>("confirmButton");
 
 watch(
   () => props.transactional.id,
   () => {
-    confirming.value = false;
+    confirming.value = null;
   },
 );
 
@@ -130,16 +156,43 @@ const showOutcome = computed(
     !transactionalRejectedByAuthors(props.transactional),
 );
 
-async function askReject(): Promise<void> {
-  confirming.value = true;
+// Answered elsewhere meanwhile (another device, the Mesa): nothing to confirm.
+watch(canAnswer, (can) => {
+  if (!can) confirming.value = null;
+});
+
+/**
+ * What accepting it says first: what it replaces when it is the last answer
+ * a validated one waits for, else that the answer cannot be changed.
+ */
+const acceptConfirm = computed(() => {
+  const memberId = mainAuthor.value?.id ?? null;
+  const completes =
+    memberId !== null &&
+    transactionalAcceptanceCompletes(props.transactional, memberId);
+  const { text, confirm } = transactionalAcceptConfirm(
+    true,
+    completes,
+    label.value,
+    transactionalSourceCodes(props.transactional.sourceIds, props.labelOf),
+  );
+  return {
+    text: t(text.key, text.params ?? {}),
+    confirm: t(confirm.key, confirm.params ?? {}),
+  };
+});
+
+async function ask(decision: TransactionalAnswer): Promise<void> {
+  confirming.value = decision;
   await nextTick();
   confirmButton.value?.$el?.focus();
 }
 
-async function cancelReject(): Promise<void> {
-  confirming.value = false;
+async function cancelConfirm(): Promise<void> {
+  const asked = confirming.value;
+  confirming.value = null;
   await nextTick();
-  rejectButton.value?.$el?.focus();
+  (asked === "accepted" ? acceptButton : rejectButton).value?.$el?.focus();
 }
 
 async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
@@ -150,7 +203,7 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
       `${props.amendmentsUrl}/${props.transactional.id}/acceptance`,
       { body },
     );
-    confirming.value = false;
+    confirming.value = null;
     toast.add({
       title: t("amendment.acceptances.recorded"),
       description:
@@ -164,7 +217,7 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
   } catch (error) {
     api.notifyError(error, "amendment.acceptances.failed");
     if (api.isConflict(error)) {
-      confirming.value = false;
+      confirming.value = null;
       emit("conflict");
     }
   } finally {
@@ -203,26 +256,48 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
         <p class="text-highlighted text-sm font-medium">
           {{ t("transactional.answer.question", { label }) }}
         </p>
-        <!-- Rejecting closes it for everyone: confirm first. -->
+        <!-- Neither answer can be changed afterwards: confirm first.
+             Accepting shows what it changes, read before answering. -->
         <div
           v-if="confirming"
           class="flex flex-col gap-2"
           role="group"
           :aria-labelledby="confirmId"
         >
+          <div
+            v-if="confirming === 'accepted' && base"
+            class="border-default max-h-64 overflow-y-auto rounded-md border p-2 text-sm"
+          >
+            <ContentAmendmentDiff
+              :id="transactional.id"
+              :base="base"
+              :ops="transactional.ops"
+              :context="0"
+            />
+          </div>
           <p :id="confirmId" class="text-default text-sm">
-            {{ t("transactional.answer.rejectConfirm") }}
+            {{
+              confirming === "accepted"
+                ? acceptConfirm.text
+                : t("transactional.answer.rejectConfirm")
+            }}
           </p>
           <div class="flex flex-wrap gap-2">
             <UButton
               ref="confirmButton"
-              icon="i-lucide-x"
-              color="error"
+              :icon="
+                confirming === 'accepted' ? 'i-lucide-check' : 'i-lucide-x'
+              "
+              :color="confirming === 'accepted' ? 'primary' : 'error'"
               size="sm"
-              :loading="busy === 'rejected'"
+              :loading="busy === confirming"
               :disabled="busy !== null"
-              :label="t('amendment.acceptances.reject')"
-              @click="answer('rejected')"
+              :label="
+                confirming === 'accepted'
+                  ? acceptConfirm.confirm
+                  : t('amendment.acceptances.reject')
+              "
+              @click="confirming && answer(confirming)"
             />
             <UButton
               color="neutral"
@@ -230,7 +305,7 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
               size="sm"
               :disabled="busy !== null"
               :label="t('amendment.actions.cancel')"
-              @click="cancelReject"
+              @click="cancelConfirm"
             />
           </div>
         </div>
@@ -240,14 +315,14 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
           </p>
           <div class="flex flex-wrap gap-2">
             <UButton
+              ref="acceptButton"
               icon="i-lucide-check"
               size="sm"
               :color="primary ? 'primary' : 'neutral'"
               :variant="primary ? 'solid' : 'outline'"
-              :loading="busy === 'accepted'"
               :disabled="busy !== null"
               :label="t('amendment.acceptances.accept')"
-              @click="answer('accepted')"
+              @click="ask('accepted')"
             />
             <UButton
               ref="rejectButton"
@@ -257,7 +332,7 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
               size="sm"
               :disabled="busy !== null"
               :label="t('amendment.acceptances.reject')"
-              @click="askReject"
+              @click="ask('rejected')"
             />
           </div>
         </template>

@@ -69,7 +69,8 @@ import {
  *    main author, and the parties of a transactional when the viewer is
  *    one of them or the Mesa records their answers. The author's own
  *    actions (edit, send, withdraw, delete a draft) and "Proponer una
- *    transaccional" are buttons in the footer.
+ *    transaccional" are buttons in the footer; below sm, "Retirar" and the
+ *    transaction actions share one "Más" menu, so it keeps to one row.
  *
  * Everything else is folded under "Ver detalles": authors and dates (late,
  * admission, change typology), outcome and vote, overlaps, transactional
@@ -451,18 +452,33 @@ const includeTargets = computed(() =>
       )
     : [],
 );
+/**
+ * Each one says what it replaces, as far as the viewer sees it («Sustituye a
+ * 12 · UGR1, 14 · UM1.», E-161/M-151), so nobody has to remember each «T».
+ */
 const includeItems = computed(() =>
-  includeTargets.value.map((item) => ({
-    label: item.code ?? props.labelOf(item.id),
-    onSelect: () => emit("include", item.id, [props.amendment.id]),
-  })),
+  includeTargets.value.map((item) => {
+    const replaces = item.sourceIds
+      .filter((id) => byId.value.has(id))
+      .map((id) => props.labelOf(id));
+    return {
+      label: item.code ?? props.labelOf(item.id),
+      description:
+        replaces.length > 0
+          ? t("transactional.nextSteps.replaces", {
+              list: replaces.join(", "),
+            })
+          : undefined,
+      onSelect: () => emit("include", item.id, [props.amendment.id]),
+    };
+  }),
 );
 /**
  * «Proponer una transaccional», «Incluir otra enmienda» and the open
- * transactionals to include it in, as one footer menu when more than one
- * of them applies; null leaves the single one as a button.
+ * transactionals to include it in, as menu groups (none when nothing
+ * applies).
  */
-const transactMenu = computed<DropdownMenuItem[][] | null>(() => {
+const transactGroups = computed<DropdownMenuItem[][]>(() => {
   const own: DropdownMenuItem[] = [];
   if (transactable.value) {
     own.push({
@@ -479,16 +495,50 @@ const transactMenu = computed<DropdownMenuItem[][] | null>(() => {
     });
   }
   const into = includeItems.value;
-  if (own.length + (into.length > 0 ? 1 : 0) < 2) return null;
-  return into.length > 0
-    ? [
-        own,
-        [
-          { type: "label", label: t("transactional.revision.includeIn") },
-          ...into,
-        ],
-      ]
-    : [own];
+  const groups: DropdownMenuItem[][] = own.length > 0 ? [own] : [];
+  if (into.length > 0) {
+    groups.push([
+      { type: "label", label: t("transactional.revision.includeIn") },
+      ...into,
+    ]);
+  }
+  return groups;
+});
+/**
+ * The transaction actions as one footer menu when more than one of them
+ * applies; null leaves the single one as a button.
+ */
+const transactMenu = computed<DropdownMenuItem[][] | null>(() => {
+  const count = [
+    transactable.value,
+    includable.value,
+    includeItems.value.length > 0,
+  ].filter(Boolean).length;
+  return count < 2 ? null : transactGroups.value;
+});
+/** Wide enough for «Retirar» beside the transaction actions in one row. */
+const wideFooter = useMediaQuery("(min-width: 640px)");
+/**
+ * Below sm, «Retirar» and the transaction actions go in one «Más» menu, so
+ * the sticky footer keeps to one row (E-161/M-151): «Retirar» last, on its
+ * own, still asking first. Null where they fit or «Retirar» is not offered.
+ */
+const moreMenu = computed<DropdownMenuItem[][] | null>(() => {
+  if (wideFooter.value || !props.amendment.can.withdraw) return null;
+  const groups = transactGroups.value;
+  if (groups.length === 0) return null;
+  return [
+    ...groups,
+    [
+      {
+        label: t("amendment.actions.withdraw"),
+        icon: "i-lucide-undo-2",
+        onSelect: () => {
+          confirming.value = "withdraw";
+        },
+      },
+    ],
+  ];
 });
 /** This one and the amendments on the same passage that can be combined. */
 const overlapSources = computed(() => {
@@ -1085,6 +1135,7 @@ async function remove(): Promise<void> {
         :label-of="labelOf"
         :status-of="statusOf"
         :amendment-of="amendmentOf"
+        :base="base"
         @updated="emit('updated', $event)"
         @conflict="emit('changed')"
         @select="emit('select', $event)"
@@ -1391,6 +1442,7 @@ async function remove(): Promise<void> {
               :label-of="labelOf"
               :status-of="statusOf"
               :amendment-of="amendmentOf"
+              :base="base"
               @updated="emit('updated', $event)"
               @conflict="emit('changed')"
               @select="emit('select', $event)"
@@ -1498,8 +1550,21 @@ async function remove(): Promise<void> {
           :disabled="busy !== null"
           @click="emit('edit', amendment)"
         />
+        <!-- Below sm, «Retirar» and the transaction actions share one «Más»
+             menu, so the sticky footer keeps to one row. -->
+        <UDropdownMenu v-if="moreMenu" :items="moreMenu">
+          <UButton
+            icon="i-lucide-ellipsis"
+            trailing-icon="i-lucide-chevron-down"
+            color="neutral"
+            variant="outline"
+            size="sm"
+            :label="t('amendment.actions.more')"
+            :disabled="busy !== null"
+          />
+        </UDropdownMenu>
         <UButton
-          v-if="amendment.can.withdraw"
+          v-if="amendment.can.withdraw && !moreMenu"
           icon="i-lucide-undo-2"
           color="neutral"
           variant="outline"
@@ -1512,7 +1577,7 @@ async function remove(): Promise<void> {
              menu when both apply, so the footer keeps to one row. The open
              transactionals to include it in exist only for one it may
              transact, so they always go in the menu. -->
-        <UDropdownMenu v-if="transactMenu" :items="transactMenu">
+        <UDropdownMenu v-if="transactMenu && !moreMenu" :items="transactMenu">
           <UButton
             icon="i-lucide-git-merge"
             trailing-icon="i-lucide-chevron-down"
@@ -1524,7 +1589,7 @@ async function remove(): Promise<void> {
           />
         </UDropdownMenu>
         <UButton
-          v-else-if="transactable"
+          v-else-if="transactable && !moreMenu"
           icon="i-lucide-git-merge"
           color="neutral"
           variant="outline"
@@ -1534,7 +1599,7 @@ async function remove(): Promise<void> {
           @click="emit('transact', [amendment.id])"
         />
         <UButton
-          v-if="includable && !transactMenu"
+          v-if="includable && !transactMenu && !moreMenu"
           icon="i-lucide-git-pull-request-arrow"
           color="neutral"
           variant="outline"

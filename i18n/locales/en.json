@@ -120,6 +120,7 @@
       "formCorrectionStale": "Another correction has changed the text since this one was proposed. Make the change by hand on the current text.",
       "formCorrectionPendingConciliation": "The pending amendments of the approved text must be reconciled first.",
       "formCorrectionNoChange": "You haven't changed anything in the text.",
+      "formCorrectionEmpty": "The corrected text can't be left empty.",
       "passageChanged": "That passage has changed: an amendment that touches it was approved or reopened, or it is no longer pending reconciliation. The current version will load.",
       "wordingOutside": "The wording changes text outside the passage and was not saved. Change only the text of the passage; if it still fails, reload the page.",
       "presenterKind": "Sectorial associations cannot present internal motions: remove them from the presenters.",
@@ -130,7 +131,15 @@
       "memberAcronymTaken": "A member with that acronym already exists.",
       "amendmentDecided": "This amendment has already been decided.",
       "amendmentNotValidated": "The Secretariat has not validated this amendment yet.",
+      "amendmentNotPublished": "The Secretariat has to publish this amendment before it is decided.",
       "amendmentAdmissionPending": "This amendment arrived late and the assembly has not yet decided whether to consider it.",
+      "amendmentsDecided": "One of these amendments has already been decided: the vote was not recorded.",
+      "amendmentsNotAdmitted": "One of these amendments is not under debate yet: the Secretariat has to validate it, or the assembly has to decide to consider it.",
+      "amendmentsNotPublished": "The Secretariat has to publish all these amendments before they are decided.",
+      "amendmentAwaitsAuthors": "The main authors of the amendments this transactional replaces have not all accepted it yet.",
+      "amendmentSourcesAdmission": "One of the amendments this transactional groups arrived late and the assembly has not yet decided whether to admit it. That has to be decided first.",
+      "amendmentsAwaitAuthors": "The main authors of the amendments one of these transactionals replaces have not all accepted it yet.",
+      "amendmentsSourcesAdmission": "One of these transactionals groups a late amendment whose admission the assembly has not yet decided. That has to be decided first.",
       "documentVoted": "The document has already been voted on: its text and amendments no longer change.",
       "finalVoteAmendmentsOpen": "Some amendments are still unpublished or undecided: the Secretariat has to publish them, or the Mesa decide them, before the final vote.",
       "documentNotPublished": "The Secretariat has to publish the document before it is debated.",
@@ -334,6 +343,13 @@
     "signIn": "Sign in",
     "signInWithGoogle": "Sign in with Google",
     "signInAccountHint": "Sign in with the same Google account you use on the CREUP Intranet.",
+    "inAppBrowser": {
+      "title": "Open this page in your browser",
+      "description": "Google does not let you sign in from another app's built-in browser, such as Telegram's or Instagram's. Copy the link and open it in Chrome or Safari, or use “Open in browser” from the app's menu.",
+      "copy": "Copy link",
+      "copied": "Link copied: paste it into Chrome or Safari",
+      "copyFailed": "The link could not be copied"
+    },
     "signOut": "Sign out",
     "unauthorized": "You do not have permission to access this page",
     "sessionExpired": "Your session has expired. Please sign in again.",
@@ -891,7 +907,14 @@
     "pdfPages": {
       "failed": "The PDF could not be shown.",
       "open": "Open the file",
-      "retry": "Try again"
+      "retry": "Try again",
+      "zoom": {
+        "label": "Page size",
+        "out": "Zoom out",
+        "in": "Zoom in",
+        "percent": "{percent}%",
+        "fit": "Fit to width"
+      }
     },
     "title": "Documents",
     "create": "Create document",
@@ -1906,6 +1929,7 @@
         "mainAuthorOf": "main author of {list}"
       },
       "accept": "Accept",
+      "acceptReplace": "Accept and replace",
       "reject": "Reject",
       "recordAccept": "{member} accepts",
       "recordReject": "{member} rejects",
@@ -2109,7 +2133,7 @@
         "no_changes": "You have not changed anything yet.",
         "find_empty": "Type the term you want to replace.",
         "same_term": "The new term is the same as the current one.",
-        "no_matches": "The term does not appear in the text (whole words, case-sensitive).",
+        "no_matches": "There is no occurrence to change: the term does not appear or already reads as the new one (whole words, ignoring case).",
         "kind_missing": "Choose what kind of amendment it is."
       },
       "errorsTitle": "The amendment cannot be saved like this",
@@ -2388,12 +2412,17 @@
       "memberFor": "Member {user} acts for",
       "intranetInfo": "On the Intranet: {initials} · {role}",
       "confirmMemberLink": "Confirm link",
-      "confirmMemberLinkMessage": "Link {user} to {member}? They will submit documents and amendments on its behalf.",
-      "confirmMemberUnlinkMessage": "Unlink {user}? They will no longer submit documents or amendments on behalf of any member.",
+      "confirmMemberLinkMessage": "Link {user} to {member}? They will act on its behalf with the permissions they already have: they can submit documents or amendments only if their role or extra permissions allow it.",
+      "confirmMemberUnlinkMessage": "Unlink {user}? They will no longer act on behalf of any member.",
+      "memberLinkGrant": {
+        "both": "Also give them permission to submit documents and amendments",
+        "document": "Also give them permission to submit documents",
+        "amendment": "Also give them permission to submit amendments"
+      },
       "memberLinked": "{user} now acts for {member}",
       "memberUnlinked": "{user} is no longer linked to any member",
       "memberLinkFailed": "The link could not be changed",
-      "editingHelp": "The Associate, Sectorial, CEA and Guest roles are read again from the Intranet at every sign-in; other roles stay as you set them. Every change is confirmed before it is saved.",
+      "editingHelp": "The Other, Associate, Sectorial, CEA, CAS, CAI and CdG roles follow the Intranet type at every sign-in, except one you give here by hand, which stays while the Intranet keeps that type. Guest only rises to the role the Intranet gives, and other roles stay as you set them. Every change is confirmed before it is saved.",
       "permissions": {
         "buttonFor": "Extra permissions for {user}",
         "extraCount": "{count} extra permission | {count} extra permissions",
@@ -4326,7 +4355,7 @@
     },
     "toolbar": {
       "live": "Connected",
-      "polling": "Updating every few seconds",
+      "polling": "Updating periodically",
       "offline": "Offline",
       "now": "Under debate:",
       "nothing": "nothing yet",
@@ -4375,7 +4404,11 @@
       "noDocument": "No document selected",
       "noDocumentHint": "Pick a document from the agenda or put it under debate.",
       "error": "The amendments could not be loaded",
-      "counts": "{total} amendments · {undecided} undecided · {approved} approved",
+      "amendmentCount": {
+        "total": "{count} amendment | {count} amendments",
+        "undecided": "{count} undecided",
+        "approved": "{count} approved"
+      },
       "hideDecided": "Hide decided",
       "assentAccepted": "Approve presenter-accepted amendments by assent ({count})",
       "assentHint": "Approves in one go the amendments the document's presenter accepts, if nobody objects.",
@@ -4491,6 +4524,7 @@
       "itemVoteRejected": "Item rejected",
       "electionRecorded": "Election recorded",
       "itemVoteNotProjected": "The vote was recorded but not shown on screen: the item is no longer under debate.",
+      "voteNotProjected": "Recorded, but it did not reach the screen: check that you control the projection.",
       "itemVoteVoided": "Item vote annulled",
       "itemVoteUnanimous": "The vote is recorded as unanimous",
       "itemVoteNotUnanimous": "The vote is no longer recorded as unanimous"
@@ -5372,10 +5406,14 @@
     "amendmentHidden": "The amendment under debate is not public yet.",
     "transacts": "Merges amendment {codes} | Merges amendments {codes}",
     "amendments": "Amendments to the document",
-    "amendmentsCompact": "{approved} approved · {undecided} undecided",
+    "amendmentCount": {
+      "approved": "{count} amendment approved | {count} amendments approved",
+      "approvedShort": "{count} approved",
+      "undecided": "{count} undecided",
+      "total": "{count} in total"
+    },
     "resultCounts": "{inFavor} in favour, {against} against, {third} abstentions.",
     "resultCountsSecret": "{inFavor} in favour, {against} against, {third} blank.",
-    "amendmentStats": "{approved} amendments approved · {undecided} undecided · {total} in total",
     "finalApproved": "Final text approved",
     "finalApprovedPending": "Text approved, pending reconciliation",
     "finalRejected": "Final text rejected",
@@ -7005,6 +7043,7 @@
         "accepted": "{member} accepted it",
         "rejected": "{member} rejected it"
       },
+      "acceptConfirm": "If you accept it, you will not be able to change your answer without the Mesa.",
       "rejectConfirm": "If you reject it, it is closed for everyone and this amendment carries on. This cannot be undone.",
       "notNeeded": {
         "source_replaced": "No answer is needed any more: another compromise amendment replaced {source}, so this one was closed.",

@@ -344,6 +344,35 @@ describe.skipIf(!enabled)(
         ).corrections.at(-1)!;
         expect(ignored.incorporatesUnapplied).toBe(false);
 
+        // A paragraph whose text the corrector emptied is deleted, as the
+        // page's diff shows it: neither the stored text nor its hash keeps
+        // it as a blank block.
+        const beforeEmptied = await s.currentVersion();
+        const emptiedId = beforeEmptied.blocks.find(
+          (block) =>
+            block.type === "paragraph" && !block.cell && block.text.trim(),
+        )!.id;
+        const emptiedRow = (
+          await s.domain.createFormCorrection(await s.ctxOf(s.admin), {
+            fromVersionId: beforeEmptied.id,
+            blocks: beforeEmptied.blocks.map((block) =>
+              block.id === emptiedId
+                ? { ...block, text: " ", marks: [] }
+                : block,
+            ),
+            reason: "Vaciado",
+          })
+        ).corrections.at(-1)!;
+        const kept = beforeEmptied.blocks
+          .filter((block) => block.id !== emptiedId)
+          .map((block) => block.id);
+        expect(emptiedRow.blocks.map((block) => block.id)).toEqual(kept);
+        const afterEmptied = await s.currentVersion();
+        expect(afterEmptied.blocks.map((block) => block.id)).toEqual(kept);
+        expect(afterEmptied.contentHash).toBe(
+          await s.documents.hashBlocks(afterEmptied.blocks),
+        );
+
         // Annulling the final vote voids the ones still waiting.
         const latest = await s.currentVersion();
         const fourth = (

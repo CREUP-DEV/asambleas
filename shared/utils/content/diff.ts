@@ -420,11 +420,44 @@ function handedOverStarts(
 }
 
 /**
+ * Whether the author emptied a base block that had text: not a table cell,
+ * which holds its place in its row however blank, nor an image, which has
+ * no text. A block already blank in the base (a blank line the Word import
+ * keeps) is not emptied by staying so.
+ */
+export function isEmptied(original: Block, edited: Block): boolean {
+  return (
+    original.text.trim() !== "" &&
+    edited.text.trim() === "" &&
+    !original.cell &&
+    !edited.cell &&
+    original.type !== "image" &&
+    edited.type !== "image"
+  );
+}
+
+/**
+ * The edited blocks without those whose text of `base` was emptied
+ * (isEmptied): diffPassage reads them as deleted, so a text stored as
+ * edited (a correction of form) reads as its diff says only without them.
+ * A blank block that was already blank, a new one, a cell or an image
+ * stays.
+ */
+export function withoutEmptied(base: Block[], edited: Block[]): Block[] {
+  const byId = new Map(base.map((block) => [block.id, block]));
+  return edited.filter((block) => {
+    const original = byId.get(block.id);
+    return !original || !isEmptied(original, block);
+  });
+}
+
+/**
  * Turns an edited passage into amendment operations.
  *
  * `basePassage` is a run of consecutive base blocks; `edited` is what the
  * author left after editing it. Blocks keep their ids when edited in place,
- * new blocks carry fresh ids, and missing ones are deleted. `anchorBefore` is
+ * new blocks carry fresh ids, and missing ones are deleted, as are the ones
+ * with text the author emptied (isEmptied). `anchorBefore` is
  * the base block right before the passage (null at the start of the document).
  * A block moved out of order is treated as deleted and re-inserted, because
  * operations do not express moves.
@@ -481,6 +514,9 @@ export function diffPassage(
     }
   };
 
+  /** Base blocks with text the author emptied: deleted, not kept blank. */
+  const emptied = new Set<string>();
+
   for (const block of edited) {
     const previousEdited = previous;
     previous = block;
@@ -490,8 +526,17 @@ export function diffPassage(
       original &&
       order !== undefined &&
       order > lastIndex &&
-      !kept.has(block.id)
+      !kept.has(block.id) &&
+      !emptied.has(block.id)
     ) {
+      if (isEmptied(original, block)) {
+        // An item or paragraph emptied in the editor (triple click and
+        // Delete, as in Word) is deleted, its format change with it, so the
+        // consolidated text neither keeps a blank line nor numbers an empty
+        // item (MOT-2). A later copy of it is a new block.
+        emptied.add(block.id);
+        continue;
+      }
       flush();
       kept.add(block.id);
       lastIndex = order;

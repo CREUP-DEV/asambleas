@@ -120,6 +120,7 @@
       "formCorrectionStale": "Una altra correcció ha canviat el text des d'esta proposta. Aplica el canvi a mà sobre el text actual.",
       "formCorrectionPendingConciliation": "Primer cal conciliar les esmenes pendents del text aprovat.",
       "formCorrectionNoChange": "No has canviat res del text.",
+      "formCorrectionEmpty": "El text corregit no pot quedar buit.",
       "passageChanged": "Este passatge ha canviat: s'ha aprovat o reobert una esmena que el toca, o ja no està pendent de conciliar. Es carregarà la versió actual.",
       "wordingOutside": "La redacció canvia text fora del passatge i no s'ha guardat. Canvia només el text del passatge; si continua fallant, torna a carregar la pàgina.",
       "presenterKind": "Una sectorial no pot presentar una moció interna: lleva-la de qui la presenta.",
@@ -130,7 +131,15 @@
       "memberAcronymTaken": "Ja existix un membre amb estes sigles.",
       "amendmentDecided": "Esta esmena ja està decidida.",
       "amendmentNotValidated": "La Secretaria encara no ha validat esta esmena.",
+      "amendmentNotPublished": "La Secretaria ha de publicar esta esmena abans de decidir-la.",
       "amendmentAdmissionPending": "Esta esmena va arribar fora de termini i l'assemblea encara no ha decidit si la tracta.",
+      "amendmentsDecided": "Alguna d'estes esmenes ja està decidida: no s'ha registrat la votació.",
+      "amendmentsNotAdmitted": "Alguna d'estes esmenes encara no està en el debat: falta que la Secretaria la valide o que l'assemblea decidisca tractar-la.",
+      "amendmentsNotPublished": "La Secretaria ha de publicar totes estes esmenes abans de decidir-les.",
+      "amendmentAwaitsAuthors": "Els autors principals de les esmenes que substituïx esta transaccional encara no l'han acceptada tots.",
+      "amendmentSourcesAdmission": "Una de les esmenes que agrupa esta transaccional va arribar fora de termini i l'assemblea encara no ha decidit si l'admet. Cal decidir-ho primer.",
+      "amendmentsAwaitAuthors": "Els autors principals de les esmenes que substituïx alguna d'estes transaccionals encara no l'han acceptada tots.",
+      "amendmentsSourcesAdmission": "Alguna d'estes transaccionals agrupa una esmena fora de termini l'admissió de la qual l'assemblea encara no ha decidit. Cal decidir-ho primer.",
       "documentVoted": "El document ja s'ha votat: el text i les esmenes ja no canvien.",
       "finalVoteAmendmentsOpen": "Queden esmenes per publicar o per decidir: la Secretaria les ha de publicar, o la Mesa decidir-les, abans de la votació final.",
       "documentNotPublished": "La Secretaria ha de publicar el document abans de debatre'l.",
@@ -334,6 +343,13 @@
     "signIn": "Inicia la sessió",
     "signInWithGoogle": "Inicia la sessió amb Google",
     "signInAccountHint": "Entra amb el mateix compte de Google que fas servir en la Intranet de la CREUP.",
+    "inAppBrowser": {
+      "title": "Obri esta pàgina en el teu navegador",
+      "description": "Google no deixa iniciar la sessió des del navegador d'una altra app, com Telegram o Instagram. Copia l'enllaç i obri'l en Chrome o Safari, o fes servir «Obri en el navegador» del menú de l'app.",
+      "copy": "Copia l'enllaç",
+      "copied": "Enllaç copiat: apega'l en Chrome o Safari",
+      "copyFailed": "No s'ha pogut copiar l'enllaç"
+    },
     "signOut": "Tanca la sessió",
     "unauthorized": "No tens permisos per a accedir a esta pàgina",
     "sessionExpired": "La teua sessió ha caducat. Torna a iniciar la sessió.",
@@ -891,7 +907,14 @@
     "pdfPages": {
       "failed": "No s'ha pogut mostrar el PDF.",
       "open": "Obri el fitxer",
-      "retry": "Torna-ho a provar"
+      "retry": "Torna-ho a provar",
+      "zoom": {
+        "label": "Grandària de les pàgines",
+        "out": "Reduïx",
+        "in": "Amplia",
+        "percent": "{percent} %",
+        "fit": "Ajusta a l'amplària"
+      }
     },
     "title": "Documents",
     "create": "Crea un document",
@@ -1906,6 +1929,7 @@
         "mainAuthorOf": "autor principal de {list}"
       },
       "accept": "Accepta",
+      "acceptReplace": "Accepta i substituïx",
       "reject": "Rebutja",
       "recordAccept": "Accepta {member}",
       "recordReject": "Rebutja {member}",
@@ -2109,7 +2133,7 @@
         "no_changes": "Encara no has canviat res.",
         "find_empty": "Escriu el terme que vols substituir.",
         "same_term": "El terme nou és igual que l'actual.",
-        "no_matches": "El terme no apareix en el text (es busquen paraules completes, distingint majúscules).",
+        "no_matches": "No hi ha cap aparició que canviar: el terme no apareix o ja diu el nou (es busquen paraules completes, sense distingir majúscules).",
         "kind_missing": "Tria quin tipus d'esmena és."
       },
       "errorsTitle": "L'esmena no es pot guardar així",
@@ -2388,12 +2412,17 @@
       "memberFor": "Membre en nom del qual actua {user}",
       "intranetInfo": "En la Intranet: {initials} · {role}",
       "confirmMemberLink": "Confirma la vinculació",
-      "confirmMemberLinkMessage": "Vincular {user} amb {member}? Presentarà documents i esmenes en nom seu.",
-      "confirmMemberUnlinkMessage": "Desvincular {user}? Ja no presentarà documents ni esmenes en nom de cap membre.",
+      "confirmMemberLinkMessage": "Vincular {user} amb {member}? Actuarà en nom seu amb els permisos que ja té: només presentarà documents o esmenes si el seu rol o els seus permisos extra li ho permeten.",
+      "confirmMemberUnlinkMessage": "Desvincular {user}? Ja no actuarà en nom de cap membre.",
+      "memberLinkGrant": {
+        "both": "Donar-li també permís per a presentar documents i esmenes",
+        "document": "Donar-li també permís per a presentar documents",
+        "amendment": "Donar-li també permís per a presentar esmenes"
+      },
       "memberLinked": "{user} ara actua en nom de {member}",
       "memberUnlinked": "{user} ja no està vinculat a cap membre",
       "memberLinkFailed": "No s'ha pogut canviar la vinculació",
-      "editingHelp": "Els rols Associat, Sectorial, CEA i Convidat es tornen a llegir de la Intranet cada vegada que s'inicia la sessió; els altres rols es queden com els deixes. Cada canvi es confirma abans de guardar-se.",
+      "editingHelp": "Els rols Altre, Associat, Sectorial, CEA, CAS, CAI i CdG segueixen el tipus de la Intranet cada vegada que s'inicia la sessió, excepte el que dones ací a mà, que es manté mentre la Intranet no canvie eixe tipus. Convidat només puja al rol que done la Intranet, i els altres rols es queden com els deixes. Cada canvi es confirma abans de guardar-se.",
       "permissions": {
         "buttonFor": "Permisos extra de {user}",
         "extraCount": "{count} permís extra | {count} permisos extra",
@@ -4326,7 +4355,7 @@
     },
     "toolbar": {
       "live": "Connectat",
-      "polling": "S'actualitza cada pocs segons",
+      "polling": "S'actualitza periòdicament",
       "offline": "Sense connexió",
       "now": "En debat:",
       "nothing": "res encara",
@@ -4375,7 +4404,11 @@
       "noDocument": "Cap document seleccionat",
       "noDocumentHint": "Tria un document de l'orde del dia o posa'l a debat.",
       "error": "No s'han pogut carregar les esmenes",
-      "counts": "{total} esmenes · {undecided} per decidir · {approved} aprovades",
+      "amendmentCount": {
+        "total": "{count} esmena | {count} esmenes",
+        "undecided": "{count} per decidir",
+        "approved": "{count} aprovada | {count} aprovades"
+      },
       "hideDecided": "Amaga les decidides",
       "assentAccepted": "Aprova per assentiment les acceptades ({count})",
       "assentHint": "Aprova d'una vegada les esmenes que accepta qui presenta el document, si ningú s'hi oposa.",
@@ -4491,6 +4524,7 @@
       "itemVoteRejected": "Punt rebutjat",
       "electionRecorded": "Elecció registrada",
       "itemVoteNotProjected": "La votació s'ha registrat, però no s'ha projectat: el punt ja no està en debat.",
+      "voteNotProjected": "S'ha registrat, però no ha eixit en la pantalla: comprova que controles la projecció.",
       "itemVoteVoided": "Votació del punt anul·lada",
       "itemVoteUnanimous": "La votació consta per unanimitat",
       "itemVoteNotUnanimous": "La votació ja no consta per unanimitat"
@@ -5372,10 +5406,14 @@
     "amendmentHidden": "L'esmena en debat encara no és pública.",
     "transacts": "Transacciona l'esmena {codes} | Transacciona les esmenes {codes}",
     "amendments": "Esmenes del document",
-    "amendmentsCompact": "{approved} aprovades · {undecided} per decidir",
+    "amendmentCount": {
+      "approved": "{count} esmena aprovada | {count} esmenes aprovades",
+      "approvedShort": "{count} aprovada | {count} aprovades",
+      "undecided": "{count} per decidir",
+      "total": "{count} en total"
+    },
     "resultCounts": "{inFavor} a favor, {against} en contra, {third} abstencions.",
     "resultCountsSecret": "{inFavor} a favor, {against} en contra, {third} en blanc.",
-    "amendmentStats": "{approved} esmenes aprovades · {undecided} per decidir · {total} en total",
     "finalApproved": "Text final aprovat",
     "finalApprovedPending": "Text aprovat, pendent de conciliar",
     "finalRejected": "Text final rebutjat",
@@ -7005,6 +7043,7 @@
         "accepted": "{member} l'ha acceptada",
         "rejected": "{member} l'ha rebutjada"
       },
+      "acceptConfirm": "Si l'acceptes, ja no podràs canviar la resposta sense la Mesa.",
       "rejectConfirm": "Si la rebutges, es tanca per a tothom i esta esmena continua endavant. No es pot desfer.",
       "notNeeded": {
         "source_replaced": "Ja no cal respondre: una altra transaccional va substituir {source}, així que esta s'ha tancat.",

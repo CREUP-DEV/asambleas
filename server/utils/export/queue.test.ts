@@ -200,6 +200,7 @@ describe("exportWorkersStalled", () => {
     worker("user-avatars", now - 2000),
     worker("document-images-cleanup", now - 2000),
     worker("seating-photo-retention", now - 2000),
+    worker("data-retention", now - 2000),
   ];
 
   it("is fine while every worker fetches", () => {
@@ -209,7 +210,8 @@ describe("exportWorkersStalled", () => {
   it("notices a required queue without a worker", () => {
     expect(exportWorkersStalled([], now)).toBe(true);
     // Each one missing: the export, the package, the room's images, the
-    // accounts' photos, the images' clean-up and the room's photo retention.
+    // accounts' photos, the images' clean-up, the room's photo retention
+    // and the retention of personal data.
     for (const missing of fresh) {
       expect(
         exportWorkersStalled(

@@ -120,6 +120,7 @@
       "formCorrectionStale": "Otra corrección ha cambiado el texto desde esta propuesta. Aplica el cambio a mano sobre el texto actual.",
       "formCorrectionPendingConciliation": "Primero hay que conciliar las enmiendas pendientes del texto aprobado.",
       "formCorrectionNoChange": "No has cambiado nada en el texto.",
+      "formCorrectionEmpty": "El texto corregido no puede quedar vacío.",
       "passageChanged": "Ese pasaje ha cambiado: se ha aprobado o reabierto una enmienda que lo toca, o ya no está pendiente de conciliar. Se cargará la versión actual.",
       "wordingOutside": "La redacción cambia texto fuera del pasaje y no se ha guardado. Cambia solo el texto del pasaje; si sigue fallando, recarga la página.",
       "presenterKind": "Una sectorial no puede presentar una moción interna: quítala de quienes la presentan.",
@@ -130,7 +131,15 @@
       "memberAcronymTaken": "Ya existe un miembro con esas siglas.",
       "amendmentDecided": "Esta enmienda ya está decidida.",
       "amendmentNotValidated": "La Secretaría aún no ha validado esta enmienda.",
+      "amendmentNotPublished": "La Secretaría tiene que publicar esta enmienda antes de decidirla.",
       "amendmentAdmissionPending": "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata.",
+      "amendmentsDecided": "Alguna de estas enmiendas ya está decidida: no se ha registrado la votación.",
+      "amendmentsNotAdmitted": "Alguna de estas enmiendas aún no está en el debate: falta que la Secretaría la valide o que la asamblea decida tratarla.",
+      "amendmentsNotPublished": "La Secretaría tiene que publicar todas estas enmiendas antes de decidirlas.",
+      "amendmentAwaitsAuthors": "Los autores principales de las enmiendas que sustituye esta transaccional todavía no la han aceptado todos.",
+      "amendmentSourcesAdmission": "Una de las enmiendas que agrupa esta transaccional llegó fuera de plazo y la asamblea todavía no ha decidido si la admite. Hay que decidirlo primero.",
+      "amendmentsAwaitAuthors": "Los autores principales de las enmiendas que sustituye alguna de estas transaccionales todavía no la han aceptado todos.",
+      "amendmentsSourcesAdmission": "Alguna de estas transaccionales agrupa una enmienda fuera de plazo cuya admisión la asamblea todavía no ha decidido. Hay que decidirlo primero.",
       "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian.",
       "finalVoteAmendmentsOpen": "Quedan enmiendas por publicar o por decidir: la Secretaría tiene que publicarlas, o la Mesa decidirlas, antes de la votación final.",
       "documentNotPublished": "La Secretaría tiene que publicar el documento antes de debatirlo.",
@@ -334,6 +343,13 @@
     "signIn": "Iniciar sesión",
     "signInWithGoogle": "Iniciar sesión con Google",
     "signInAccountHint": "Entra con la misma cuenta de Google que usas en la Intranet de CREUP.",
+    "inAppBrowser": {
+      "title": "Abre esta página en tu navegador",
+      "description": "Google no deja iniciar sesión desde el navegador de otra app, como Telegram o Instagram. Copia el enlace y ábrelo en Chrome o Safari, o usa «Abrir en el navegador» del menú de la app.",
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado: pégalo en Chrome o Safari",
+      "copyFailed": "No se ha podido copiar el enlace"
+    },
     "signOut": "Cerrar sesión",
     "unauthorized": "No tienes permisos para acceder a esta página",
     "sessionExpired": "Tu sesión ha expirado. Inicia sesión de nuevo.",
@@ -891,7 +907,14 @@
     "pdfPages": {
       "failed": "No se ha podido mostrar el PDF.",
       "open": "Abrir el archivo",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "zoom": {
+        "label": "Tamaño de las páginas",
+        "out": "Reducir",
+        "in": "Ampliar",
+        "percent": "{percent} %",
+        "fit": "Ajustar al ancho"
+      }
     },
     "title": "Documentos",
     "create": "Crear documento",
@@ -1906,6 +1929,7 @@
         "mainAuthorOf": "autor principal de {list}"
       },
       "accept": "Aceptar",
+      "acceptReplace": "Aceptar y sustituir",
       "reject": "Rechazar",
       "recordAccept": "Acepta {member}",
       "recordReject": "Rechaza {member}",
@@ -2109,7 +2133,7 @@
         "no_changes": "Todavía no has cambiado nada.",
         "find_empty": "Escribe el término que quieres reemplazar.",
         "same_term": "El nuevo término es igual al actual.",
-        "no_matches": "El término no aparece en el texto (se buscan palabras completas, distinguiendo mayúsculas).",
+        "no_matches": "No hay ninguna aparición que cambiar: el término no aparece o ya dice el nuevo (se buscan palabras completas, sin distinguir mayúsculas).",
         "kind_missing": "Elige qué tipo de enmienda es."
       },
       "errorsTitle": "La enmienda no se puede guardar así",
@@ -2388,12 +2412,17 @@
       "memberFor": "Miembro en cuyo nombre actúa {user}",
       "intranetInfo": "En la Intranet: {initials} · {role}",
       "confirmMemberLink": "Confirmar vinculación",
-      "confirmMemberLinkMessage": "¿Vincular a {user} con {member}? Presentará documentos y enmiendas en su nombre.",
-      "confirmMemberUnlinkMessage": "¿Desvincular a {user}? Dejará de presentar documentos y enmiendas en nombre de ningún miembro.",
+      "confirmMemberLinkMessage": "¿Vincular a {user} con {member}? Actuará en su nombre con los permisos que ya tiene: solo presentará documentos o enmiendas si su rol o sus permisos extra se lo permiten.",
+      "confirmMemberUnlinkMessage": "¿Desvincular a {user}? Dejará de actuar en nombre de ningún miembro.",
+      "memberLinkGrant": {
+        "both": "Darle también permiso para presentar documentos y enmiendas",
+        "document": "Darle también permiso para presentar documentos",
+        "amendment": "Darle también permiso para presentar enmiendas"
+      },
       "memberLinked": "{user} actúa ahora en nombre de {member}",
       "memberUnlinked": "{user} ya no está vinculado a ningún miembro",
       "memberLinkFailed": "No se ha podido cambiar la vinculación",
-      "editingHelp": "Los roles Asociado, Sectorial, CEA e Invitado se vuelven a leer de la Intranet en cada inicio de sesión; los demás roles se quedan como los dejes. Cada cambio se confirma antes de guardarse.",
+      "editingHelp": "Los roles Otro, Asociado, Sectorial, CEA, CAS, CAI y CdG siguen el tipo de la Intranet en cada inicio de sesión, salvo el que des aquí a mano, que se mantiene mientras la Intranet no cambie ese tipo. Invitado solo sube al rol que dé la Intranet, y los demás roles se quedan como los dejes. Cada cambio se confirma antes de guardarse.",
       "permissions": {
         "buttonFor": "Permisos extra de {user}",
         "extraCount": "{count} permiso extra | {count} permisos extra",
@@ -4326,7 +4355,7 @@
     },
     "toolbar": {
       "live": "Conectado",
-      "polling": "Se actualiza cada pocos segundos",
+      "polling": "Se actualiza periódicamente",
       "offline": "Sin conexión",
       "now": "En debate:",
       "nothing": "nada todavía",
@@ -4375,7 +4404,11 @@
       "noDocument": "Ningún documento seleccionado",
       "noDocumentHint": "Elige un documento del orden del día o ponlo en debate.",
       "error": "No se han podido cargar las enmiendas",
-      "counts": "{total} enmiendas · {undecided} por decidir · {approved} aprobadas",
+      "amendmentCount": {
+        "total": "{count} enmienda | {count} enmiendas",
+        "undecided": "{count} por decidir",
+        "approved": "{count} aprobada | {count} aprobadas"
+      },
       "hideDecided": "Ocultar decididas",
       "assentAccepted": "Aprobar por asentimiento las aceptadas ({count})",
       "assentHint": "Aprueba de una vez las enmiendas que acepta quien presenta el documento, si nadie se opone.",
@@ -4491,6 +4524,7 @@
       "itemVoteRejected": "Punto rechazado",
       "electionRecorded": "Elección registrada",
       "itemVoteNotProjected": "La votación se ha registrado, pero no se ha proyectado: el punto ya no está en debate.",
+      "voteNotProjected": "Se ha registrado, pero no ha salido en pantalla: comprueba que controlas la proyección.",
       "itemVoteVoided": "Votación del punto anulada",
       "itemVoteUnanimous": "La votación consta por unanimidad",
       "itemVoteNotUnanimous": "La votación ya no consta por unanimidad"
@@ -5372,10 +5406,14 @@
     "amendmentHidden": "La enmienda en debate todavía no es pública.",
     "transacts": "Transacciona la enmienda {codes} | Transacciona las enmiendas {codes}",
     "amendments": "Enmiendas del documento",
-    "amendmentsCompact": "{approved} aprobadas · {undecided} por decidir",
+    "amendmentCount": {
+      "approved": "{count} enmienda aprobada | {count} enmiendas aprobadas",
+      "approvedShort": "{count} aprobada | {count} aprobadas",
+      "undecided": "{count} por decidir",
+      "total": "{count} en total"
+    },
     "resultCounts": "{inFavor} a favor, {against} en contra, {third} abstenciones.",
     "resultCountsSecret": "{inFavor} a favor, {against} en contra, {third} en blanco.",
-    "amendmentStats": "{approved} enmiendas aprobadas · {undecided} por decidir · {total} en total",
     "finalApproved": "Texto final aprobado",
     "finalApprovedPending": "Texto aprobado, pendiente de conciliar",
     "finalRejected": "Texto final rechazado",
@@ -7005,6 +7043,7 @@
         "accepted": "{member} la ha aceptado",
         "rejected": "{member} la ha rechazado"
       },
+      "acceptConfirm": "Si la aceptas, ya no podrás cambiar tu respuesta sin la Mesa.",
       "rejectConfirm": "Si la rechazas, se cierra para todos y esta enmienda sigue adelante. No se puede deshacer.",
       "notNeeded": {
         "source_replaced": "Ya no hace falta responder: otra transaccional sustituyó a {source}, así que esta se ha cerrado.",

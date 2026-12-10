@@ -200,6 +200,12 @@ export const FORM_CORRECTION_PENDING_CONCILIATION_REASON =
 /** A correction of form that changes nothing. */
 export const FORM_CORRECTION_NO_CHANGE_REASON = "form_correction_no_change";
 
+/**
+ * A correction of form that empties every block of the text: emptied
+ * blocks are deleted (withoutEmptied), and an approved text keeps some.
+ */
+export const FORM_CORRECTION_EMPTY_REASON = "form_correction_empty";
+
 /** The passage is no longer pending (or no longer the same). */
 export const PASSAGE_CHANGED_REASON = "passage_changed";
 
@@ -240,6 +246,57 @@ export const AMENDMENT_NOT_VALIDATED_REASON = "amendment_not_validated";
  * not decided yet.
  */
 export const AMENDMENT_ADMISSION_PENDING_REASON = "amendment_admission_pending";
+
+/**
+ * The 409 of approving or voting an amendment the Secretaría validated but
+ * has not published: nothing is decided that delegates cannot read.
+ */
+export const AMENDMENT_NOT_PUBLISHED_REASON = "amendment_not_published";
+
+/**
+ * The 409 of a vote on several amendments (a bloc, alternatives) when one
+ * of them was decided meanwhile: the whole vote is refused.
+ */
+export const AMENDMENTS_DECIDED_REASON = "amendments_decided";
+
+/**
+ * The 409 of a vote on several amendments when one of them is not in the
+ * debate (not validated, or late and not admitted by the assembly).
+ */
+export const AMENDMENTS_NOT_ADMITTED_REASON = "amendments_not_admitted";
+
+/**
+ * The 409 of a vote on several amendments when the Secretaría has not
+ * published one of them.
+ */
+export const AMENDMENTS_NOT_PUBLISHED_REASON = "amendments_not_published";
+
+/**
+ * The 409 of approving or voting a transactional the main authors of what
+ * it replaces have not all accepted yet (an acceptance withdrawn while the
+ * form was open).
+ */
+export const AMENDMENT_AWAITS_AUTHORS_REASON = "amendment_awaits_authors";
+
+/**
+ * The 409 of approving or voting a transactional one of whose grouped
+ * amendments is late and still waits for the assembly's admission: the
+ * Mesa decides that first.
+ */
+export const AMENDMENT_SOURCES_ADMISSION_REASON = "amendment_sources_admission";
+
+/**
+ * AMENDMENT_AWAITS_AUTHORS_REASON in a vote on several amendments (a bloc,
+ * alternatives): the whole vote is refused.
+ */
+export const AMENDMENTS_AWAIT_AUTHORS_REASON = "amendments_await_authors";
+
+/**
+ * AMENDMENT_SOURCES_ADMISSION_REASON in a vote on several amendments: the
+ * whole vote is refused.
+ */
+export const AMENDMENTS_SOURCES_ADMISSION_REASON =
+  "amendments_sources_admission";
 
 /**
  * The 409 of a change to a document's amendments once its final vote is
@@ -430,6 +487,7 @@ export const ERROR_REASONS = {
   [FORM_CORRECTION_PENDING_CONCILIATION_REASON]:
     "common.errors.formCorrectionPendingConciliation",
   [FORM_CORRECTION_NO_CHANGE_REASON]: "common.errors.formCorrectionNoChange",
+  [FORM_CORRECTION_EMPTY_REASON]: "common.errors.formCorrectionEmpty",
   [PASSAGE_CHANGED_REASON]: "common.errors.passageChanged",
   [WORDING_OUTSIDE_REASON]: "common.errors.wordingOutside",
   [PRESENTER_KIND_REASON]: "common.errors.presenterKind",
@@ -440,6 +498,16 @@ export const ERROR_REASONS = {
   [AMENDMENT_NOT_VALIDATED_REASON]: "common.errors.amendmentNotValidated",
   [AMENDMENT_ADMISSION_PENDING_REASON]:
     "common.errors.amendmentAdmissionPending",
+  [AMENDMENT_NOT_PUBLISHED_REASON]: "common.errors.amendmentNotPublished",
+  [AMENDMENTS_DECIDED_REASON]: "common.errors.amendmentsDecided",
+  [AMENDMENTS_NOT_ADMITTED_REASON]: "common.errors.amendmentsNotAdmitted",
+  [AMENDMENTS_NOT_PUBLISHED_REASON]: "common.errors.amendmentsNotPublished",
+  [AMENDMENT_AWAITS_AUTHORS_REASON]: "common.errors.amendmentAwaitsAuthors",
+  [AMENDMENT_SOURCES_ADMISSION_REASON]:
+    "common.errors.amendmentSourcesAdmission",
+  [AMENDMENTS_AWAIT_AUTHORS_REASON]: "common.errors.amendmentsAwaitAuthors",
+  [AMENDMENTS_SOURCES_ADMISSION_REASON]:
+    "common.errors.amendmentsSourcesAdmission",
   [DOCUMENT_VOTED_REASON]: "common.errors.documentVoted",
   [FINAL_VOTE_AMENDMENTS_OPEN_REASON]: "common.errors.finalVoteAmendmentsOpen",
   [LARGE_DEACTIVATION_REASON]: null,

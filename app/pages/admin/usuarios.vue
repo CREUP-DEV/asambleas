@@ -573,10 +573,53 @@ const pendingLink = ref<{
   userName: string;
   memberId: string | null;
   memberName: string;
+  /** The account as listed, to read its role and extra permissions. */
+  user: UserRow;
 } | null>(null);
 const memberSelectKey = ref(0);
+/** «Darle también permiso…», ticked each time the dialog opens. */
+const grantOnLink = ref(true);
 watch(pendingLink, (value) => {
   if (value === null) memberSelectKey.value += 1;
+  grantOnLink.value = true;
+});
+
+/** Acting for a member, it presents only with these (SEG-8). */
+const LINK_PERMISSIONS: readonly PermissionKey[] = [
+  PERMISSION_KEYS.DOCUMENT_CREATE,
+  PERMISSION_KEYS.AMENDMENT_CREATE,
+];
+
+/**
+ * The permissions to present that the account being linked lacks (neither
+ * its role nor its extras give them) and that whoever links may grant:
+ * offered with a ticked box in the link dialog. Empty while its role's
+ * permissions load, when its extras are unknown (saving would guess them),
+ * for an account whose permissions only an Admin changes, and on unlinking.
+ */
+const linkMissingPermissions = computed<PermissionKey[]>(() => {
+  const link = pendingLink.value;
+  if (!link?.memberId) return [];
+  const user = link.user;
+  if (user.extraPermissions === undefined || roleLocked(user)) return [];
+  const fromRole = permissionsOfRole(user.role);
+  if (fromRole === null) return [];
+  const extras = user.extraPermissions;
+  return LINK_PERMISSIONS.filter(
+    (key) =>
+      !fromRole.includes(key) &&
+      !extras.includes(key) &&
+      (isAdmin.value || can(key)),
+  );
+});
+
+/** The box's label, naming what it adds. */
+const linkGrantLabel = computed(() => {
+  const missing = linkMissingPermissions.value;
+  if (missing.length > 1) return t("admin.users.memberLinkGrant.both");
+  return missing[0] === PERMISSION_KEYS.DOCUMENT_CREATE
+    ? t("admin.users.memberLinkGrant.document")
+    : t("admin.users.memberLinkGrant.amendment");
 });
 
 const linkConfirmOpen = computed({
@@ -597,12 +640,19 @@ function selectMember(user: UserRow, value: unknown): void {
     userName: displayName(user),
     memberId,
     memberName: member ? memberLabel(member) : "",
+    user,
   };
+  const role = user.role;
+  if (memberId && role && role.name !== SYSTEM_ROLES.ADMIN) {
+    void loadRolePermissions(role.id);
+  }
 }
 
 async function confirmMemberLink(): Promise<void> {
   const change = pendingLink.value;
   if (!change) return;
+  // Read before the dialog closes: it computes from pendingLink.
+  const grant = grantOnLink.value ? [...linkMissingPermissions.value] : [];
   pendingLink.value = null;
   linkingUserId.value = change.userId;
   try {
@@ -617,9 +667,28 @@ async function confirmMemberLink(): Promise<void> {
         })
       : t("admin.users.memberUnlinked", { user: change.userName });
     toast.add({ title: message, color: "success", icon: "i-lucide-check" });
-    await refreshUsers();
   } catch (error) {
     api.notifyError(error, "admin.users.memberLinkFailed");
+    linkingUserId.value = null;
+    return;
+  }
+  if (grant.length > 0) {
+    // The PUT sets the whole set: the extras it had stay.
+    const stored = change.user.extraPermissions ?? [];
+    const permissions = ALL_PERMISSION_KEYS.filter(
+      (key) => stored.includes(key) || grant.includes(key),
+    );
+    try {
+      await api.send(
+        `/api/admin/users/${encodeURIComponent(change.userId)}/permissions`,
+        { method: "PUT", body: { permissions } },
+      );
+    } catch (error) {
+      api.notifyError(error, "admin.users.permissions.saveFailed");
+    }
+  }
+  try {
+    await refreshUsers();
   } finally {
     linkingUserId.value = null;
   }
@@ -1957,18 +2026,25 @@ function goToPage(next: number): void {
         :title="t('admin.users.confirmMemberLink')"
       >
         <template #body>
-          <p v-if="pendingLink" class="text-sm">
-            {{
-              pendingLink.memberId
-                ? t("admin.users.confirmMemberLinkMessage", {
-                    user: pendingLink.userName,
-                    member: pendingLink.memberName,
-                  })
-                : t("admin.users.confirmMemberUnlinkMessage", {
-                    user: pendingLink.userName,
-                  })
-            }}
-          </p>
+          <div v-if="pendingLink" class="space-y-3">
+            <p class="text-sm">
+              {{
+                pendingLink.memberId
+                  ? t("admin.users.confirmMemberLinkMessage", {
+                      user: pendingLink.userName,
+                      member: pendingLink.memberName,
+                    })
+                  : t("admin.users.confirmMemberUnlinkMessage", {
+                      user: pendingLink.userName,
+                    })
+              }}
+            </p>
+            <UCheckbox
+              v-if="linkMissingPermissions.length > 0"
+              v-model="grantOnLink"
+              :label="linkGrantLabel"
+            />
+          </div>
         </template>
         <template #footer>
           <div class="flex w-full justify-end gap-2">

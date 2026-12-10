@@ -23,6 +23,14 @@ const tx = {
   query: {
     users: { findFirst: vi.fn(async () => freshUser) },
     roles: { findFirst: vi.fn(async () => ({ id: "role-new" })) },
+    // The account's last role change: none recorded unless a test says so.
+    auditLog: {
+      findFirst: vi.fn(
+        async (): Promise<
+          { action: string; before?: unknown; after: unknown } | undefined
+        > => undefined,
+      ),
+    },
   },
   update: () => ({
     set: (values: Record<string, unknown>) => ({
@@ -212,6 +220,86 @@ describe("syncUserRole traceability", () => {
       expect.objectContaining({ role: "Sectorial", initials: "AEEE" }),
       { previousInitials: "AEEE" },
     );
+  });
+
+  it("keeps a role given by hand while the intranet type stays, without relinking", async () => {
+    vi.stubEnv("NUXT_ROLE_API_URL", "https://intranet.test/user/role");
+    answer({ id: 77, role: "Otros", name: "Representante", initials: null });
+    // The Secretaría gave Asociado by hand and linked the council.
+    tx.query.auditLog.findFirst.mockResolvedValueOnce({
+      action: AUDIT_ACTIONS.ROLE_ASSIGN,
+      before: { roleId: "role-otro", roleName: SYSTEM_ROLES.OTRO },
+      after: { roleId: "role-asociado", roleName: SYSTEM_ROLES.ASOCIADO },
+    });
+    freshUser = {
+      id: "u4",
+      email: "representante@creup.example",
+      roleId: "role-asociado",
+      memberId: "m-ceum",
+      externalRole: "Otros",
+      externalName: "Representante",
+      externalInitials: null,
+      university: null,
+      role: { name: SYSTEM_ROLES.ASOCIADO },
+    };
+    linkUserToIntranetMember.mockClear();
+
+    expect(await syncUserRole("u4")).toBe("ok");
+    expect(updates[0]).not.toHaveProperty("roleId");
+    expect(updates[0]).not.toHaveProperty("memberId");
+    const sync = auditCall(AUDIT_ACTIONS.USER_ROLE_SYNC);
+    expect(sync?.after).toMatchObject({
+      roleName: SYSTEM_ROLES.ASOCIADO,
+      memberId: "m-ceum",
+    });
+    expect(linkUserToIntranetMember).not.toHaveBeenCalled();
+  });
+
+  it("does not ask the audit log when the intranet type changed", async () => {
+    vi.stubEnv("NUXT_ROLE_API_URL", "https://intranet.test/user/role");
+    answer({ id: 77, role: "Otros", name: "Representante", initials: null });
+    tx.query.auditLog.findFirst.mockClear();
+    freshUser = {
+      id: "u6",
+      email: "saliente@creup.example",
+      roleId: "role-asociado",
+      memberId: "m-ceum",
+      externalRole: "Asociado",
+      externalName: "Representante",
+      externalInitials: null,
+      university: null,
+      role: { name: SYSTEM_ROLES.ASOCIADO },
+    };
+
+    expect(await syncUserRole("u6")).toBe("ok");
+    expect(tx.query.auditLog.findFirst).not.toHaveBeenCalled();
+    expect(updates[0]).toMatchObject({ roleId: "role-new" });
+  });
+
+  it("moves a role the sync gave, as before", async () => {
+    vi.stubEnv("NUXT_ROLE_API_URL", "https://intranet.test/user/role");
+    answer({ id: 77, role: "Otros", name: "Representante", initials: null });
+    tx.query.auditLog.findFirst.mockResolvedValueOnce({
+      action: AUDIT_ACTIONS.USER_ROLE_SYNC,
+      after: { roleName: SYSTEM_ROLES.ASOCIADO },
+    });
+    freshUser = {
+      id: "u5",
+      email: "antiguo@creup.example",
+      roleId: "role-asociado",
+      memberId: "m-ceum",
+      externalRole: "Otros",
+      externalName: "Representante",
+      externalInitials: null,
+      university: null,
+      role: { name: SYSTEM_ROLES.ASOCIADO },
+    };
+
+    expect(await syncUserRole("u5")).toBe("ok");
+    expect(updates[0]).toMatchObject({ roleId: "role-new" });
+    expect(auditCall(AUDIT_ACTIONS.USER_ROLE_SYNC)).toMatchObject({
+      after: { roleName: SYSTEM_ROLES.OTRO },
+    });
   });
 
   it("reports a failed call and leaves the account as it was", async () => {

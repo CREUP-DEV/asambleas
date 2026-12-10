@@ -159,7 +159,9 @@ describe.skipIf(!enabled)(
           return;
         }
 
-        await documents.recordFinalVote(await ctx(), body);
+        const recorded = await documents.recordFinalVote(await ctx(), body);
+        // `project: false`: recorded, and said not to be on screen (CON-7).
+        expect(recorded.projected).toBe(false);
         const voted = await ctx();
         const voteId = voted.document.finalVoteId;
         expect(voteId).not.toBeNull();

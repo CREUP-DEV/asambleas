@@ -9,6 +9,12 @@ import {
   proposerAcceptanceShown,
   transactionalPartySources,
 } from "~/composables/amendment/transactional";
+import {
+  transactionalAcceptConfirm,
+  transactionalAcceptanceCompletes,
+  transactionalAnswerAsksFirst,
+  transactionalSourceCodes,
+} from "~/components/transactional/-acceptance";
 
 /**
  * Who has to accept a transactional: the main author of each amendment it
@@ -23,11 +29,14 @@ import {
  * repeat it.
  *
  * The Mesa's buttons say what they do ("Registrar que CEUM la acepta").
- * Two answers cannot be taken back, so they ask first: a rejection closes
- * it for everyone ("Rechazar", "Registrar que CEUM la rechaza"), and the
- * acceptance the Mesa records that completes a validated one replaces the
- * amendments it groups (as in the session console). Only the viewer's own
- * answer is a primary button; recording someone else's answer is secondary.
+ * Two answers cannot be taken back, so they ask first
+ * (transactional/-acceptance.ts, UXM-9): a rejection closes it for everyone
+ * ("Rechazar", "Registrar que CEUM la rechaza"), and an acceptance that
+ * completes a validated one, the party's own («Aceptar y sustituir») as
+ * much as the one the Mesa records, replaces the amendments it groups (as
+ * in the session console). Any other own «Aceptar» acts at once: the
+ * transactional's text is right above. Only the viewer's own answer is a
+ * primary button; recording someone else's answer is secondary.
  */
 const props = withDefaults(
   defineProps<{
@@ -168,23 +177,42 @@ function isOwn(party: AcceptanceDto): boolean {
  * for: recording it replaces the amendments it groups.
  */
 function completes(party: AcceptanceDto): boolean {
-  return (
-    props.amendment.validatedAt !== null &&
-    props.amendment.acceptances.every(
-      (other) =>
-        other.member.id === party.member.id || other.decision === "accepted",
-    )
-  );
+  return transactionalAcceptanceCompletes(props.amendment, party.member.id);
 }
 
 /**
  * Asks first for an answer that cannot be taken back: any rejection, and
- * the Mesa's acceptance that completes it. A party's own "Aceptar" acts at
- * once.
+ * the acceptance that completes it, own or the Mesa's (UXM-9). Any other
+ * "Aceptar" acts at once.
  */
 function asksFirst(party: AcceptanceDto, decision: Answer): boolean {
-  return decision === "rejected" || (!isOwn(party) && completes(party));
+  return transactionalAnswerAsksFirst(decision, completes(party));
 }
+
+/**
+ * The confirmation stays only while its party may still be answered here
+ * and the answer still asks first: if the Secretaría takes the validation
+ * back or a refetch changes who is missing, an open «Registrar la
+ * aceptación» would otherwise turn into the party's own «Aceptar» wording
+ * while keeping the other buttons disabled.
+ */
+watch(
+  () => {
+    const asked = confirming.value;
+    if (!asked) return true;
+    const party = props.amendment.acceptances.find(
+      (entry) => entry.member.id === asked.memberId,
+    );
+    return (
+      party !== undefined &&
+      canAnswer(party) &&
+      asksFirst(party, asked.decision)
+    );
+  },
+  (holds) => {
+    if (!holds) confirming.value = null;
+  },
+);
 
 async function choose(party: AcceptanceDto, decision: Answer): Promise<void> {
   if (!asksFirst(party, decision)) {
@@ -207,24 +235,28 @@ const ownCode = computed(
   () => props.amendment.code ?? props.labelOf?.(props.amendment.id) ?? "",
 );
 const sourceCodes = computed(() =>
-  props.amendment.sourceIds
-    .map(
-      (id) =>
-        props.labelOf?.(id) ??
-        props.sources.find((source) => source.id === id)?.code ??
-        null,
-    )
-    .filter((code): code is string => Boolean(code))
-    .join(", "),
+  transactionalSourceCodes(
+    props.amendment.sourceIds,
+    props.labelOf,
+    props.sources,
+  ),
 );
+
+/** The confirmation of an acceptance (only one that completes it asks). */
+function acceptConfirm(party: AcceptanceDto) {
+  return transactionalAcceptConfirm(
+    isOwn(party),
+    completes(party),
+    ownCode.value,
+    sourceCodes.value,
+  );
+}
 
 /** What the confirmation says before the answer is recorded. */
 function confirmText(party: AcceptanceDto, decision: Answer): string {
   if (decision === "accepted") {
-    return t("session.acceptance.confirmComplete.description", {
-      code: ownCode.value,
-      codes: sourceCodes.value,
-    });
+    const { text } = acceptConfirm(party);
+    return t(text.key, text.params ?? {});
   }
   return isOwn(party)
     ? t("amendment.acceptances.rejectConfirm")
@@ -235,7 +267,8 @@ function confirmText(party: AcceptanceDto, decision: Answer): string {
 
 function confirmLabel(party: AcceptanceDto, decision: Answer): string {
   if (decision === "accepted") {
-    return t("session.acceptance.confirmComplete.confirm");
+    const { confirm } = acceptConfirm(party);
+    return t(confirm.key, confirm.params ?? {});
   }
   return isOwn(party)
     ? t("amendment.acceptances.reject")

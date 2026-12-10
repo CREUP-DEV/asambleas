@@ -3,6 +3,7 @@ import { amendmentVoteMajority } from "~~/shared/constants/domain";
 import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import type { VoteInput } from "~~/shared/types/api";
 import {
+  isSessionDecidable,
   isSessionVoteReady,
   sessionCleanVote,
   sessionEmptyVote,
@@ -12,6 +13,7 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
+import { useSessionStageLabel } from "~/composables/session/useSessionStageLabel";
 import { statusLabelKey } from "~/utils/statusColors";
 
 /**
@@ -87,13 +89,16 @@ watch(open, (isOpen) => {
 /**
  * Decided meanwhile from elsewhere (another console, the control sheet):
  * the form goes, which ends its count on the projection
- * (SessionVoteFields), and only the amendment's status is left.
+ * (SessionVoteFields), and only the amendment's status is left. A draft is
+ * not decided: one sent back to its authors for a correction is not
+ * votable now (notVotable), and may come back.
  */
 const decided = computed(
   () =>
     !recording.value &&
     amendment.value !== null &&
-    amendment.value.status !== "submitted",
+    amendment.value.status !== "submitted" &&
+    amendment.value.status !== "draft",
 );
 /** Its code and status, as the queue names them. */
 const decidedLine = computed(() =>
@@ -101,6 +106,33 @@ const decidedLine = computed(() =>
     ? `${session.label(amendment.value.id)} · ${t(statusLabelKey("amendment", amendment.value.status))}`
     : "",
 );
+/**
+ * Still undecided, but no longer votable now (SES-15): it went back to the
+ * Secretaría or to the assembly's admission, lost its publication, or a
+ * transactional waits for its authors or its sources' admission, as the
+ * server checks it (isSessionDecidable). The form and its count stay, in
+ * case it comes back; «Registrar» waits, and one line says why.
+ */
+const notVotable = computed(
+  () =>
+    !recording.value &&
+    !decided.value &&
+    amendment.value !== null &&
+    !isSessionDecidable(amendment.value, session.byId.value),
+);
+const stageText = useSessionStageLabel();
+/** Why it cannot be voted now, as the queue words its stage. */
+const notVotableLine = computed(() => {
+  const current = amendment.value;
+  if (!current || !notVotable.value) return "";
+  const stage = session.stageOf(current);
+  // Validated and admitted but private reads «Por decidir» in the queue.
+  const why =
+    stage === "open" && current.publishedAt === null
+      ? t("session.card.publishFirst")
+      : stageText(stage, current);
+  return `${session.label(current.id)} · ${why}`;
+});
 
 // An empty "present" counts on the latest headcount, as on the server.
 const outcome = computed(() =>
@@ -138,7 +170,9 @@ const { onDismiss, onOpenUpdate } = useDirtyDialog({
 });
 
 async function submit(): Promise<void> {
-  if (!amendment.value || blocked.value || decided.value) return;
+  if (!amendment.value || blocked.value || decided.value || notVotable.value) {
+    return;
+  }
   const id = amendment.value.id;
   recording.value = true;
   let recorded = false;
@@ -187,6 +221,14 @@ async function submit(): Promise<void> {
         class="space-y-4"
         @submit.prevent="submit"
       >
+        <UAlert
+          v-if="notVotable"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-pause"
+          role="status"
+          :title="notVotableLine"
+        />
         <p
           v-if="transactionalsLine"
           class="text-default flex items-start gap-1.5 text-sm"
@@ -221,7 +263,7 @@ async function submit(): Promise<void> {
           icon="i-lucide-gavel"
           :label="t('session.vote.submit')"
           :loading="saving"
-          :disabled="blocked || !amendment || decided"
+          :disabled="blocked || !amendment || decided || notVotable"
         />
       </div>
     </template>

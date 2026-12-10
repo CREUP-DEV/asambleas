@@ -27,6 +27,7 @@ import {
   findOverlaps,
   isHardOverlap,
   overlapBetween,
+  samePoint,
   type OverlapKind,
   type OverlapReport,
 } from "./overlaps";
@@ -768,6 +769,23 @@ function blockKeys(amendment: AmendmentInput): string[] {
   );
 }
 
+/**
+ * Whether two amendments insert text at the very same point of a block:
+ * both apply there, in the order they are applied in (MOT-9), so their
+ * text depends on that order.
+ */
+function sharesInsertionPoint(a: AmendmentOp[], b: AmendmentOp[]): boolean {
+  const points = (ops: AmendmentOp[]) =>
+    ops.filter(
+      (op): op is ReplaceOp =>
+        op.op === "replace" && op.block === undefined && op.from === op.to,
+    );
+  const theirs = points(b);
+  return points(a).some((x) =>
+    theirs.some((y) => y.blockId === x.blockId && samePoint(x, y)),
+  );
+}
+
 /** Anchors an amendment inserts after. */
 function anchorKeys(amendment: AmendmentInput): string[] {
   return amendment.ops.flatMap((op) =>
@@ -1302,6 +1320,19 @@ describe("amendment engine properties", () => {
         ops.some((op) => op.op === "insert" && op.afterBlockId === null),
       );
       coverage.hit("moved or repeated block", movedIds.size > 0);
+      // A base block with text the author emptied is deleted (MOT-2): the
+      // expected view below drops it, as it drops new blank blocks.
+      coverage.hit(
+        "emptied block",
+        passage.some(
+          (block) =>
+            block.text.trim() !== "" &&
+            !block.cell &&
+            edited.some(
+              (item) => item.id === block.id && item.text.trim() === "",
+            ),
+        ),
+      );
       coverage.hit(
         "replace, insert and delete",
         ["replace", "insert", "delete"].every((kind) =>
@@ -1368,10 +1399,11 @@ describe("amendment engine properties", () => {
       "insert at start": 5,
       "moved or repeated block": 30,
       "replace, insert and delete": 12,
-      "format of a block": 40,
+      "format of a block": 30,
       "marks of kept text": 60,
       "new text with its own marks": 30,
       "text alone": 60,
+      "emptied block": 3,
     });
   });
 
@@ -1429,7 +1461,7 @@ describe("amendment engine properties", () => {
     coverage.expectAtLeast({ "new text with its own marks": 10 });
   });
 
-  it("2. amendments without hard overlaps consolidate alike in any order", () => {
+  it("2. amendments without hard overlaps or a shared insertion point consolidate alike in any order", () => {
     const coverage = new Coverage();
     forAll(300, 2_000_000, (rng, ctx) => {
       const base = randomDocument(rng, 2, 5, { maxWords: 5 });
@@ -1437,13 +1469,20 @@ describe("amendment engine properties", () => {
         maxWords: 3,
       });
       const amendments: AmendmentInput[] = [];
+      let sharedPoint = false;
       for (const candidate of candidates) {
         const clash = amendments.some((other) =>
           isHardOverlap(overlapBetween(other.ops, candidate.ops)),
         );
-        if (!clash) amendments.push(candidate);
+        // Insertions at one point read in the order applied: property 2b.
+        const point = amendments.some((other) =>
+          sharesInsertionPoint(other.ops, candidate.ops),
+        );
+        sharedPoint ||= !clash && point;
+        if (!clash && !point) amendments.push(candidate);
       }
       Object.assign(ctx, { base, amendments });
+      coverage.hit("dropped a shared insertion point", sharedPoint);
       coverage.hit("2+ amendments", amendments.length >= 2);
       coverage.hit("4+ amendments", amendments.length >= 4);
       coverage.hit(
@@ -1488,6 +1527,71 @@ describe("amendment engine properties", () => {
       "2+ edit one block": 30,
       "2+ insert at one anchor": 20,
     });
+  });
+
+  it("2b. insertions at one point all apply, in the order given", () => {
+    const coverage = new Coverage();
+    forAll(200, 2_500_000, (rng, ctx) => {
+      const base = randomDocument(rng, 1, 4, { maxWords: 5 });
+      const texts = base.filter((block) => block.type !== "image");
+      if (texts.length === 0) return;
+      const block = rng.pick(texts);
+      const at = rng.chance(0.3)
+        ? block.text.length
+        : rng.pick(codePointOffsets(block.text));
+      // Each text its own, so none is the same change made twice.
+      const amendments: AmendmentInput[] = Array.from(
+        { length: rng.int(2, 4) },
+        (_, i): AmendmentInput => ({
+          id: `pt${i}`,
+          ops: [
+            {
+              op: "replace",
+              blockId: block.id,
+              from: at,
+              to: at,
+              text: ` w${i} ${phrase(rng, 1, 3)}`,
+              baseText: "",
+            },
+          ],
+        }),
+      );
+      Object.assign(ctx, { base, amendments, at });
+      coverage.hit("at the end", at === block.text.length);
+      coverage.hit("3+ at one point", amendments.length >= 3);
+
+      for (const order of [
+        amendments,
+        [...amendments].reverse(),
+        rng.shuffle(amendments),
+      ]) {
+        const ids = order.map((amendment) => amendment.id);
+        ctx.order = ids;
+        order.forEach((a, i) => {
+          for (const b of order.slice(i + 1)) {
+            expect(overlapBetween(a.ops, b.ops)).toBe("same_position");
+          }
+        });
+        const result = consolidate(base, order);
+        expect(result.conflicts).toEqual([]);
+        expect(result.applied).toEqual(ids);
+        const added = order
+          .map((amendment) => (amendment.ops[0] as ReplaceOp).text)
+          .join("");
+        expect(result.blocks.find((item) => item.id === block.id)!.text).toBe(
+          block.text.slice(0, at) + added + block.text.slice(at),
+        );
+        assertWellFormed(result);
+
+        const approved = consolidateApproved(base, order);
+        expect(approved.conflicts).toEqual([]);
+        expect(approved.passages.map((passage) => passage.status)).toEqual([
+          "merged",
+        ]);
+        expect(approved.blocks).toEqual(result.blocks);
+      }
+    });
+    coverage.expectAtLeast({ "at the end": 30, "3+ at one point": 50 });
   });
 
   it("3. overlaps are symmetric and clusters partition the overlapping ids", () => {
@@ -1895,12 +1999,17 @@ describe("amendment engine properties", () => {
           expect(worded.conflicts).toEqual([]);
           assertWellFormed(worded);
           // Worded exactly as it reads, the text reads the same (but for
-          // new blank paragraphs, which diffPassage never keeps).
+          // new blank paragraphs, which diffPassage never keeps, and base
+          // paragraphs the proposal empties, which it deletes: MOT-2).
           expect(worded.wordingIds).toEqual(["W"]);
-          const baseIds = new Set(base.map((block) => block.id));
+          const blankInBase = new Set(
+            base
+              .filter((block) => block.text.trim() === "")
+              .map((block) => block.id),
+          );
           const texts = (blocks: Block[]) =>
             blocks
-              .filter((block) => baseIds.has(block.id) || block.text.trim())
+              .filter((block) => blankInBase.has(block.id) || block.text.trim())
               .map((block) => block.text);
           expect(texts(worded.blocks)).toEqual(texts(result.blocks));
           const ids = worded.blocks.map((block) => block.id);

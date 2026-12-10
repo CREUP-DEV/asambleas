@@ -34,7 +34,10 @@ type SourcedReplace = ReplaceOp & { source: string };
 /**
  * Maps a position of the base text to the consolidated text. `assoc` decides
  * which side of an insertion (or of a replaced range) the position lands on:
- * -1 keeps it before, 1 moves it after.
+ * -1 keeps it before, 1 moves it after. `ops` come in text order
+ * (compareReplaceOps); several insertions at the position (two amendments
+ * adding at one point, MOT-9) count as one: -1 keeps it before all of
+ * them, 1 moves it after all of them.
  */
 export function mapPosition(
   position: number,
@@ -49,7 +52,9 @@ export function mapPosition(
       continue;
     }
     if (pureInsertHere) {
-      return assoc > 0 ? position + delta + op.text.length : position + delta;
+      if (assoc < 0) return position + delta;
+      delta += op.text.length;
+      continue;
     }
     if (op.from < position) {
       return assoc < 0 ? op.from + delta : op.from + delta + op.text.length;
@@ -160,7 +165,8 @@ function cleanText(segments: Segment[]): string {
  * An amendment that is invalid against the base, or that collides with one
  * already applied (same text, or a block another removed), is skipped and
  * reported as a conflict: nothing is ever applied fuzzily. Insertions after
- * the same anchor follow the given order.
+ * the same anchor follow the given order, and so do insertions of text at
+ * the same point of a block (the sort of its replacements is stable).
  *
  * Returns the clean blocks to store as the consolidated version and an
  * annotated copy where every segment names the amendment that produced it.

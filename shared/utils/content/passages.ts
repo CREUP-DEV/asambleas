@@ -11,7 +11,7 @@ import type {
 import { annotatedFragment, consolidate } from "./consolidate";
 import { diffText, wordEdits } from "./diff";
 import { validateOps } from "./ops";
-import { rangesCollide } from "./overlaps";
+import { rangesCollide, samePoint } from "./overlaps";
 
 /**
  * The text approved amendments leave (user's decisions of 2026-11-19):
@@ -111,7 +111,10 @@ function isFormat(op: ReplaceOp): boolean {
   return op.block !== undefined;
 }
 
-/** Two changes of one block's text that touch without intersecting. */
+/**
+ * Two changes of one block's text that touch without intersecting: one
+ * ends where the other starts, or both insert at the same point (MOT-9).
+ */
 export function rangesTouch(a: Range, b: Range): boolean {
   if (rangesCollide(a, b)) return false;
   return a.to === b.from || b.to === a.from;
@@ -279,6 +282,12 @@ function wrapsItsText(op: ReplaceOp): boolean {
  * "de PDI " right after it: "de PDI" was about the deleted words).
  */
 function stepOn(a: ReplaceOp, b: ReplaceOp): boolean {
+  // Two insertions at the same point both apply, the first approved first
+  // (MOT-9): two councils adding a sentence each at the end of the same
+  // paragraph. Not when one is punctuation alone: "." and " y se publica."
+  // at the end of "Se aprueba el acta" read wrong in either order, so the
+  // pair is the Mesa's (unless the other starts with that sign: echoOf).
+  if (samePoint(a, b)) return punctuationOnly(a) || punctuationOnly(b);
   if (rangesCollide(a, b)) return true;
   const meet = a.to === b.from || b.to === a.from;
   return meet && !wrapsItsText(a) && !wrapsItsText(b);
@@ -380,6 +389,29 @@ interface BlockMerge {
   overruled: { op: ReplaceOp; owner: number; by: number }[];
 }
 
+/**
+ * A space or a sign added right where another change ends or starts, that
+ * the other change already puts there (US3 adds the space missing after
+ * "49 %." and UM2's rewrite, ending there, ends with it; or another
+ * insertion at the same point starts with it): the same change again.
+ */
+function echoOf(x: MergeUnit, y: MergeUnit): MergeUnit | undefined {
+  return [x, y].find((unit) => {
+    const other = unit === x ? y : x;
+    const { op } = unit;
+    if (op !== unit.source || op.from !== op.to || !punctuationOnly(op)) {
+      return false;
+    }
+    // At the same point, only what the other starts with: both apply there,
+    // so a sign the other only ends with is still missing before it.
+    if (samePoint(op, other.op)) return other.op.text.startsWith(op.text);
+    return (
+      (op.from === other.op.to && other.op.text.endsWith(op.text)) ||
+      (op.from === other.op.from && other.op.text.startsWith(op.text))
+    );
+  });
+}
+
 function mergeBlock(
   members: { owner: number; replaces: ReplaceOp[] }[],
 ): BlockMerge | null {
@@ -435,21 +467,7 @@ function mergeBlock(
     const [wide, narrow] =
       x.op.to - x.op.from >= y.op.to - y.op.from ? [x, y] : [y, x];
     if (resolve(wide, narrow) || resolve(narrow, wide)) continue;
-    // A space or a sign added right where another change ends or starts,
-    // that the other change already puts there (US3 adds the space missing
-    // after "49 %." and UM2's rewrite, ending there, ends with it): the
-    // same change again.
-    const echo = [x, y].find((unit) => {
-      const other = unit === x ? y : x;
-      const { op } = unit;
-      if (op !== unit.source || op.from !== op.to || !punctuationOnly(op)) {
-        return false;
-      }
-      return (
-        (op.from === other.op.to && other.op.text.endsWith(op.text)) ||
-        (op.from === other.op.from && other.op.text.startsWith(op.text))
-      );
-    });
+    const echo = echoOf(x, y);
     if (echo) {
       repeated.push(echo.source);
       units.splice(units.indexOf(echo), 1);
@@ -463,9 +481,13 @@ function mergeBlock(
     // happens to keep does not count as the touch-up's place.
     const small = touchUp(x, y) ? x : touchUp(y, x) ? y : null;
     const rewrite = small === x ? y : x;
+    // A rewrite that inserts right at the touch-up's point takes that place
+    // too: the rule from before two insertions at one point merged (MOT-9).
     if (
       !small ||
-      !rewrittenParts(rewrite.op).some((part) => rangesCollide(part, small.op))
+      !rewrittenParts(rewrite.op).some(
+        (part) => rangesCollide(part, small.op) || samePoint(part, small.op),
+      )
     ) {
       return null;
     }

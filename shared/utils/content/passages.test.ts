@@ -76,6 +76,8 @@ describe("rangesTouch", () => {
     expect(rangesTouch({ from: 0, to: 5 }, { from: 6, to: 9 })).toBe(false);
     // Intersecting is colliding, not touching.
     expect(rangesTouch({ from: 0, to: 6 }, { from: 5, to: 9 })).toBe(false);
+    // Two insertions at one point touch (MOT-9).
+    expect(rangesTouch({ from: 4, to: 4 }, { from: 4, to: 4 })).toBe(true);
   });
 });
 
@@ -519,6 +521,111 @@ describe("consolidateApproved merges word by word", () => {
     expect(text(result.blocks, "m")).toBe(
       "Un uso del 49,2 %. El hecho es claro.",
     );
+  });
+
+  // MOT-9: two councils add a sentence each at the end of the same
+  // paragraph, neither rewriting its full stop.
+  it("applies two insertions at one point, the first approved first", () => {
+    const m = block("m", "El Pleno se reúne cada mes.");
+    const end = m.text.length;
+    const add = (id: string, added: string) => ({
+      id,
+      ops: [
+        {
+          op: "replace",
+          blockId: "m",
+          from: end,
+          to: end,
+          text: added,
+          baseText: "",
+        } satisfies ReplaceOp,
+      ],
+    });
+    const a = add("A", " Lo convoca la Mesa.");
+    const b = add("B", " Puede reunirse a distancia.");
+    const ab = consolidateApproved([m], [a, b]);
+    expect(ab.conflicts).toEqual([]);
+    expect(ab.passages).toEqual([
+      {
+        key: "A,B|m",
+        amendmentIds: ["A", "B"],
+        blockIds: ["m"],
+        status: "merged",
+        wordingId: null,
+        dropped: [],
+      },
+    ]);
+    expect(text(ab.blocks, "m")).toBe(
+      "El Pleno se reúne cada mes. Lo convoca la Mesa. Puede reunirse a distancia.",
+    );
+    const ba = consolidateApproved([m], [b, a]);
+    expect(ba.passages[0]).toMatchObject({ status: "merged", dropped: [] });
+    expect(text(ba.blocks, "m")).toBe(
+      "El Pleno se reúne cada mes. Puede reunirse a distancia. Lo convoca la Mesa.",
+    );
+  });
+
+  it("counts a sign another insertion at the same point starts with once", () => {
+    const m = block("m", "Se aprueba el acta");
+    const end = m.text.length;
+    const add = (id: string, added: string) => ({
+      id,
+      ops: [
+        {
+          op: "replace",
+          blockId: "m",
+          from: end,
+          to: end,
+          text: added,
+          baseText: "",
+        } satisfies ReplaceOp,
+      ],
+    });
+    const result = consolidateApproved(
+      [m],
+      [add("A", "."), add("B", ". Se publica.")],
+    );
+    expect(result.passages[0]).toMatchObject({ status: "merged" });
+    expect(text(result.blocks, "m")).toBe("Se aprueba el acta. Se publica.");
+  });
+
+  // A sign alone and words at one point read wrong in either order ("acta.
+  // y se publica." or "acta y se publica.."): the Mesa words them.
+  it("leaves to the Mesa a sign alone and words inserted at one point", () => {
+    const m = block("m", "Se aprueba el acta");
+    const end = m.text.length;
+    const add = (id: string, added: string) => ({
+      id,
+      ops: [
+        {
+          op: "replace",
+          blockId: "m",
+          from: end,
+          to: end,
+          text: added,
+          baseText: "",
+        } satisfies ReplaceOp,
+      ],
+    });
+    for (const [first, second] of [
+      [".", " y se publica."],
+      [",", " y la Mesa"],
+    ] as const) {
+      const a = add("A", first);
+      const b = add("B", second);
+      for (const order of [
+        [a, b],
+        [b, a],
+      ]) {
+        const result = consolidateApproved([m], order);
+        expect(result.conflicts).toEqual([]);
+        expect(result.passages).toHaveLength(1);
+        expect(result.passages[0]).toMatchObject({
+          status: "pending",
+          blockIds: ["m"],
+        });
+      }
+    }
   });
 
   it("leaves to the Mesa an expansion of words a rewrite takes away", () => {

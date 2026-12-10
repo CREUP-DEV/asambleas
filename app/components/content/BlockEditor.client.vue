@@ -43,6 +43,11 @@ import {
   type BlockImageAttrs,
 } from "~/utils/editor/blockImageExtension";
 import { NodeSelection } from "@tiptap/pm/state";
+import {
+  coarsePointerOnly,
+  isTouchGesture,
+  type PointerRecord,
+} from "~/utils/editor/touchGesture";
 import { IMAGE_ALT_MAX_LENGTH } from "~~/shared/constants/content";
 import { headingAtReadingLine, scrollParent } from "~/utils/outline";
 import type { ContentPages, OutlineEntry } from "./ContentView.vue";
@@ -245,9 +250,20 @@ const cellFill = ref<CellFill | "mixed" | null>(null);
 const pageBreak = ref<boolean | null>(null);
 /** Whether the block at the cursor is an annex's heading; null where none may. */
 const annex = ref<boolean | null>(null);
+/**
+ * Whether an image is chosen: the toolbar then offers its description and
+ * removing it, which a touch screen reaches nowhere else (its long press
+ * is the system's, not the right-click menu).
+ */
+const imageSelected = ref(false);
+/** Whether text is selected: «Borrar formato» acts only then. */
+const textSelected = ref(false);
 
 function updateInTable(): void {
   inTable.value = editor.value?.isActive("table") ?? false;
+  imageSelected.value = editor.value?.isActive("blockImage") ?? false;
+  textSelected.value =
+    !imageSelected.value && !(editor.value?.state.selection.empty ?? true);
   pageBreak.value = pageBreakAtCursor(editor.value);
   annex.value = annexAtCursor(editor.value);
   cellFill.value = cellFillOf(editor.value);
@@ -868,6 +884,15 @@ const toolbarItems = computed<EditorToolbarItem[][]>(() => {
       "common.editor.strike",
       ["meta", "shift", "s"],
     ),
+    // As in the right-click menu, which a touch screen never opens: every
+    // mark of the selected text, the link included, goes at once.
+    {
+      icon: "i-lucide-remove-formatting",
+      "aria-label": t("common.editor.contextMenu.clearFormatting"),
+      tooltip: { text: t("common.editor.contextMenu.clearFormatting") },
+      disabled: !textSelected.value,
+      onClick: () => run((chain) => chain.unsetAllMarks()),
+    } as EditorToolbarItem,
   ];
   const link = [{ slot: "link" } as EditorToolbarItem];
   // Formulas, written in LaTeX with the formula drawn below while editing
@@ -905,6 +930,28 @@ const toolbarItems = computed<EditorToolbarItem[][]>(() => {
       "aria-label": t("common.editor.image.insert"),
       onClick: pickImage,
     } as EditorToolbarItem);
+  }
+  // The chosen image's own actions, as in the right-click menu: only while
+  // one is chosen, the one way to them on a touch screen.
+  if (imageSelected.value && editor.value?.isEditable) {
+    tables.push(
+      {
+        icon: "i-lucide-text-quote",
+        color: "neutral",
+        variant: "ghost",
+        tooltip: { text: t("common.editor.image.editAlt") },
+        "aria-label": t("common.editor.image.editAlt"),
+        onClick: openAltDialog,
+      } as EditorToolbarItem,
+      {
+        icon: "i-lucide-trash-2",
+        color: "neutral",
+        variant: "ghost",
+        tooltip: { text: t("common.editor.image.remove") },
+        "aria-label": t("common.editor.image.remove"),
+        onClick: () => run((c) => c.deleteSelection()),
+      } as EditorToolbarItem,
+    );
   }
   // Shows the icon of the current alignment.
   const alignment = {
@@ -1048,7 +1095,8 @@ function setListMarker(marker: ListMarker): void {
  * is: cut, copy and the marks with text selected; what the block is, its
  * alignment and, in a numbered list, its numbering; table rows, columns and
  * cells inside a table, or inserting one outside. Shift + right-click, and
- * right-click outside the text, leave the browser's own menu (spelling).
+ * right-click outside the text, leave the browser's own menu (spelling), as
+ * a long press with a finger or a pen does (onMenuOpenChange).
  */
 const contextItems = ref<ContextMenuItem[][]>([]);
 
@@ -1350,12 +1398,71 @@ function buildContextItems(): void {
 }
 
 /**
+ * The menu is a mouse's (and a trackpad's or the keyboard's): a long press
+ * with a finger or a pen is the system's own selection, «Pegar» and its
+ * callout, so the menu never opens from one, whether from the long press's
+ * `contextmenu` or from the menu's own timer (Reka opens it after 700 ms of
+ * a touch, and iOS sends no `contextmenu` at all). Everything it offers is
+ * also in the toolbar (the table menu, and the chosen image's actions).
+ * The gesture is told by the last `pointerdown` on the editor, which comes
+ * before both (`isTouchGesture`); a key forgets it, so the keyboard's menu
+ * key still opens the menu.
+ */
+const menuOpen = ref(false);
+let lastPointer: PointerRecord | null = null;
+
+function onFramePointerDown(event: PointerEvent): void {
+  lastPointer = { type: event.pointerType, at: Date.now() };
+}
+
+function onFrameKeyDown(): void {
+  lastPointer = null;
+}
+
+function touchGesture(event?: MouseEvent): boolean {
+  return isTouchGesture({
+    recorded: lastPointer,
+    now: Date.now(),
+    eventPointerType: (event as PointerEvent | undefined)?.pointerType,
+    coarseOnly: () =>
+      coarsePointerOnly(
+        typeof window.matchMedia === "function"
+          ? (query) => window.matchMedia(query)
+          : undefined,
+      ),
+  });
+}
+
+/** Opens the menu (built then), unless a finger or a pen asked. */
+function onMenuOpenChange(open: boolean): void {
+  if (open && touchGesture()) return;
+  if (open) buildContextItems();
+  menuOpen.value = open;
+}
+
+/**
+ * A long press's `contextmenu` stops once the text has had it, before the
+ * menu's trigger, which would cancel it (the system's menu) to open its
+ * own. Never `preventDefault`.
+ */
+function onTextContextMenu(event: MouseEvent): void {
+  if (touchGesture(event)) event.stopPropagation();
+}
+useEventListener(
+  computed(() => editor.value?.view.dom ?? null),
+  "contextmenu",
+  onTextContextMenu,
+);
+
+/**
  * Runs before the context menu opens. Shift + right-click, or right-click
  * off the text (the toolbar), keeps the browser's menu: the event stops
- * before the context menu sees it. Otherwise the cursor goes where the click
- * was, unless it falls inside the selection: the browser moves its caret
- * there, but the editor would not read it before the menu takes the focus,
- * and the menu would offer what fits the old position.
+ * before the context menu sees it. So does a long press with a finger or a
+ * pen, which leaves the selection where the system put it. Otherwise the
+ * cursor goes where the click was, unless it falls inside the selection:
+ * the browser moves its caret there, but the editor would not read it
+ * before the menu takes the focus, and the menu would offer what fits the
+ * old position.
  */
 function onContextMenu(event: MouseEvent): void {
   const target = event.target as HTMLElement | null;
@@ -1363,6 +1470,9 @@ function onContextMenu(event: MouseEvent): void {
     event.stopPropagation();
     return;
   }
+  // A finger's or a pen's: on to the text (ProseMirror ends a composition
+  // on it), stopped past it (onTextContextMenu), the cursor left alone.
+  if (touchGesture(event)) return;
   const instance = editor.value;
   if (!instance) return;
   // An image is chosen whole, so the menu offers what fits it.
@@ -1680,12 +1790,15 @@ defineExpose({
   <div
     ref="frame"
     class="border-default bg-default focus-within:ring-primary/60 rounded-md border focus-within:ring-2"
+    @pointerdown.capture="onFramePointerDown"
+    @keydown.capture="onFrameKeyDown"
     @contextmenu.capture="onContextMenu"
   >
     <UContextMenu
       :items="contextItems"
       :modal="false"
-      @update:open="(open: boolean) => open && buildContextItems()"
+      :open="menuOpen"
+      @update:open="onMenuOpenChange"
     >
       <template #fill-leading="{ item }">
         <span
@@ -1694,8 +1807,10 @@ defineExpose({
           :style="swatchStyle((item as { fill: CellFill }).fill)"
         />
       </template>
-      <!-- The menu's trigger: UEditor would not pass its listener on -->
-      <div :class="pages ? 'cx-has-pages relative' : undefined">
+      <!-- The menu's trigger: UEditor would not pass its listener on.
+           `cx-editor-trigger` gives the text back the system's callout,
+           which the trigger turns off (the style below). -->
+      <div :class="['cx-editor-trigger', pages && 'cx-has-pages relative']">
         <ContentPageGutter
           v-if="pages"
           :pages="pages"
@@ -2000,3 +2115,13 @@ defineExpose({
     </UModal>
   </div>
 </template>
+
+<style>
+/* The context menu's trigger sets `-webkit-touch-callout: none` on itself
+   (Reka), which the text inherits: on iOS a long press over the text then
+   loses the system's callout (select, «Pegar»). The text takes it back;
+   on a desktop the property does nothing. */
+.cx-editor-trigger .ProseMirror {
+  -webkit-touch-callout: default;
+}
+</style>

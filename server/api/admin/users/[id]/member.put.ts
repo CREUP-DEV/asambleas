@@ -22,7 +22,11 @@ import { userMemberLinkBodySchema } from "~~/shared/utils/schemas/member";
  * whose initials are the person's rather than the area's. A CEA account
  * keeps a manual link until its intranet initials change; an Asociado or
  * Sectorial account with initials is linked by them again at its next
- * sign-in (docs/api.md, "Linking accounts to members"). Needs
+ * sign-in (docs/api.md, "Linking accounts to members"), except while a
+ * synced role an administrator gave by hand in place of another synced
+ * role is kept because its intranet type has not changed since the
+ * previous sync (keepsHandRole in server/utils/auth/roleSync.ts): its link
+ * then stays as set here. Needs
  * user:manage_roles; only an Admin changes the member of its own account
  * (403 otherwise), since acting for a member is acting with its rights.
  * Writes `user.member_link` when the link changes. Returns the row as the

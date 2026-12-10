@@ -296,6 +296,15 @@ open after it or a side; the right-click menu, built once when it opens,
 closes instead, so nothing acts on the cells it read before (right-click
 again inside the selection to go on).
 
+The right-click menu is the mouse's: a long press with a finger or a pen
+never opens it, neither from the long press's `contextmenu` nor from the
+menu's own touch timer, so the system's selection, «Pegar» and callout stay
+(`BlockEditor`, told by the last `pointerdown` on the editor,
+`app/utils/editor/touchGesture.ts`). Cut and copy are in the system's menu
+and the rest of what it offers in the toolbar: «Borrar formato» with the
+marks (enabled while text is selected), the table menu, and, while an
+image is chosen, «Descripción de la imagen…» and «Quitar imagen».
+
 The editor writes Spanish quotes as one types (`SpanishQuotesExtension`):
 a straight `"` becomes « or », and “ ” inside an open «…»; typed over a
 selection within a paragraph it wraps it. Backspace right after brings the
@@ -417,7 +426,17 @@ type AmendmentOp =
 
 `replace` covers suppression (`text: ""`), addition (`from === to`) and
 modification. A global term replacement is stored as a group of `replace`
-operations with the search term recorded for display: in the amendment
+operations with the search term recorded for display. The composer builds
+them (`globalReplaceOps`) matching whole words in any case, writing the
+replacement in the case of each occurrence (`replacementCase`: in capitals
+where it reads in capitals among capitals, as in a heading, but as typed for
+an acronym in running text or alone in a table cell; capitalised where it
+starts with a capital; in lowercase where it is lowercase and both the term
+and the replacement were typed with only a first capital, else as typed, so
+a proper noun or an acronym stays) and leaving out an occurrence where the
+replacement already reads («Comisión Ejecutiva» → «Comisión Ejecutiva
+Ampliada» does not touch an existing «Comisión Ejecutiva Ampliada»); the
+operations of amendments already saved stay as they were built. In the amendment
 detail, the review card, the projection, the live view and the console its
 diff opens with one line that says it («Sustituye «X» por «Y» en todo el
 texto · N apariciones», `AmendmentGlobalReplace`), and the room views
@@ -536,7 +555,9 @@ Pure, unit-tested functions shared by server and client:
   (word-level diff via `diff-match-patch`).
 - `findOverlaps(amendments)`: clusters amendments whose operations intersect
   in the base: intersecting ranges in a block, a deletion of a block another
-  edits, or insertions at the same anchor. Clusters drive the "same passage"
+  edits, or insertions at the same anchor or at the same point of a block's
+  text (`same_position`: both apply, in the order given, MOT-9). Clusters
+  drive the "same passage"
   grouping in every view; a global replacement is left out of it (it would
   chain amendments far apart in the text) and only its pairwise overlaps
   show.
@@ -965,6 +986,12 @@ or more of them:
    flow: the document's presenters answer it and the assembly votes it
    (or it is incorporated, per the document's rule).
 
+A main author's answer cannot be changed afterwards without the Mesa, so
+what cannot be taken back asks first: any rejection, and the acceptance that
+completes a validated one («Aceptar y sustituir»). On the card of the
+amendment it would replace, which does not show the transactional's text,
+accepting always asks first and shows what the transactional changes then.
+
 The Mesa can still draft one live in the console: it is validated and
 published at once, and it replaces the originals as soon as their main
 authors accept it in the room. Transactionals build only on published,
@@ -986,7 +1013,7 @@ reopened) and no main author rejected it.
 Secretaría records results), all live. It leads with what is being debated
 now, in large type, with the actions that fit it; the queue, the agenda and
 the consolidated text are secondary and foldable. Its connection badge says
-the live stream's state («Conectado», «Se actualiza cada pocos segundos»,
+the live stream's state («Conectado», «Se actualiza periódicamente»,
 «Sin conexión», «Conectando…»); while the stream is up but a read of the
 console failed (the state, the assembly, the agenda, the document, its
 amendments, the turns, the headcounts, the item votes, the progress), it
@@ -996,7 +1023,7 @@ arrived, as Directo says it), with «Reintentar» beside it; while the stream
 is down and the console polls, a read that failed means the polls fail too,
 so it reads «Sin conexión · Mostrando los últimos datos recibidos» (or «Sin
 conexión · No se han podido cargar los datos» when what failed never
-arrived; red, with «Reintentar») rather than «Se actualiza cada pocos segundos». It goes back by
+arrived; red, with «Reintentar») rather than «Se actualiza periódicamente». It goes back by
 itself once every read recovered (they are retried with backoff from 3 to 30 s). That is the
 console's only notice of it: the floating «No se han podido actualizar los
 datos» of the other pages stays away from it, and screen readers hear the
@@ -1198,7 +1225,8 @@ from data the platform keeps anyway.
   for a document that is not published, nor while an Admin acts as the
   account. It is time open, not time read: inside a PDF nothing tells. A
   member's opening adds up all its accounts; per account, the detail lists
-  each document's views, time and first opening.
+  each document's views, time and first opening. The rows are kept with
+  no period ("Data retention").
 - **Reading.** As the hub counts it (`readStateOf`): what the account's
   member presents never counts, `changed` counts apart from `read`.
 
@@ -1505,9 +1533,31 @@ through per-action allowlists (`EVENT_PAYLOAD_KEYS`, `AUDIT_PAYLOAD_KEYS`, and
   text) and the list of impersonations.
 
 **Personal data.** IP addresses and user agents in `audit_log` and
-`impersonations` are personal data (GDPR, LOPDGDD). There is no retention
-policy yet: plan a job that clears them after a period, and include both
-tables in access and erasure requests and in backups.
+`impersonations` are personal data (GDPR, LOPDGDD): include both tables in
+access and erasure requests and in backups.
+
+**Data retention.** A daily pg-boss job, `data-retention` (04:15
+Europe/Madrid, on the export queue's instance;
+`server/utils/domain/dataRetention.ts`, periods in `RETENTION_PERIODS`, keep
+both in step), applies these periods (GDPR art. 5.1.e):
+
+| Data                                                     | Kept for                                              | Then                                    |
+| -------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------- |
+| IP and user agent of `audit_log` and `impersonations`    | 12 months from the row                                | cleared; the row stays                  |
+| `sessions`                                               | 7 days after they expire                              | deleted                                 |
+| `verifications`                                          | until they expire                                     | deleted                                 |
+| Exports (`<jobId>.pdf`, `.json` in `EXPORT_STORAGE_DIR`) | 7 days after done or failed; a lone PDF, by its mtime | deleted; queued or processing ones stay |
+| The room's attendee photos (`docs/seating-plan.md`)      | 30 days after the assembly closed                     | deleted by `seating-photo-retention`    |
+
+Each statement touches at most 5 000 rows, its own short transaction, so the
+job never holds a long lock. It records no audit row nor event;
+`data.retention` logs the counts only, a failed step those of the batches
+it committed. The reading time (`document_views`), the email log
+(`email_deliveries`) and the notification outbox are kept with no period:
+the accounts are the councils' institutional ones, not personal, and the
+association keeps that history (decision of 2026-12-10). `events`,
+the assembly's history, is never touched. Backups keep what they copied
+until they are pruned.
 
 ## Impersonation
 
@@ -1683,8 +1733,11 @@ themselves stay per browser (the locale cookie, the colour mode and
     - the author edits it like any text. Nobody says whether a change
       modifies, adds or suppresses: `diffPassage` over the whole document
       derives the operations, formatting included, a moment after the author
-      stops typing. Everything changed in one go is one amendment with one
-      justification;
+      stops typing. A paragraph or item with text that the author empties
+      (triple click and Delete, as in Word) is deleted, never kept blank
+      (MOT-2); a table cell stays blank in its row, and a line already blank
+      in the base stays. Everything changed in one go is one amendment with
+      one justification;
     - the editor offers what an amendment can express: text, marks, links,
       headings, lists and their numbering, quotes, alignment, new blocks and
       tables, and rows and columns of a table. It leaves out what the engine

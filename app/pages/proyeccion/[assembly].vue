@@ -1149,6 +1149,27 @@ const amendmentStats = computed(() =>
   liveAmendmentStats(liveAmendmentRows(amendments.value, null)),
 );
 
+// Each number with its own plural («1 aprobada · 3 por decidir»), joined.
+const amendmentCount = (
+  piece: "approved" | "approvedShort" | "undecided" | "total",
+  count: number,
+) => t(`projection.amendmentCount.${piece}`, { count }, count);
+/** Above the list: «2 aprobadas · 3 por decidir». */
+const amendmentCountsCompact = computed(() =>
+  [
+    amendmentCount("approvedShort", amendmentStats.value.approved),
+    amendmentCount("undecided", amendmentStats.value.undecided),
+  ].join(" · "),
+);
+/** Under the document's title: «1 enmienda aprobada · 3 por decidir · 4 en total». */
+const amendmentCountsFull = computed(() =>
+  [
+    amendmentCount("approved", amendmentStats.value.approved),
+    amendmentCount("undecided", amendmentStats.value.undecided),
+    amendmentCount("total", amendmentStats.value.total),
+  ].join(" · "),
+);
+
 // The amendment on screen ------------------------------------------------------
 
 /**
@@ -2120,12 +2141,7 @@ useHead(() => ({
               v-if="amendmentStats.total > 0"
               class="text-default text-[clamp(1rem,1.3vw,1.5rem)] tabular-nums"
             >
-              {{
-                t("projection.amendmentsCompact", {
-                  approved: amendmentStats.approved,
-                  undecided: amendmentStats.undecided,
-                })
-              }}
+              {{ amendmentCountsCompact }}
             </p>
           </div>
           <nav
@@ -2190,13 +2206,7 @@ useHead(() => ({
               v-if="document.amendable && amendmentStats.total > 0"
               class="text-default text-[clamp(1.125rem,1.6vw,1.75rem)] tabular-nums"
             >
-              {{
-                t("projection.amendmentStats", {
-                  approved: amendmentStats.approved,
-                  undecided: amendmentStats.undecided,
-                  total: amendmentStats.total,
-                })
-              }}
+              {{ amendmentCountsFull }}
             </p>
             <p
               v-if="document.finalVote"

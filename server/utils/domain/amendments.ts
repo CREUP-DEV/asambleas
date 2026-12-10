@@ -57,8 +57,16 @@ import {
 import { PERMISSION_KEYS } from "../../../shared/constants/permissions";
 import {
   AMENDMENT_ADMISSION_PENDING_REASON,
+  AMENDMENT_AWAITS_AUTHORS_REASON,
   AMENDMENT_DECIDED_REASON,
+  AMENDMENT_NOT_PUBLISHED_REASON,
   AMENDMENT_NOT_VALIDATED_REASON,
+  AMENDMENT_SOURCES_ADMISSION_REASON,
+  AMENDMENTS_AWAIT_AUTHORS_REASON,
+  AMENDMENTS_DECIDED_REASON,
+  AMENDMENTS_NOT_ADMITTED_REASON,
+  AMENDMENTS_NOT_PUBLISHED_REASON,
+  AMENDMENTS_SOURCES_ADMISSION_REASON,
   DOCUMENT_VOTED_REASON,
   isErrorReason,
   VOTE_TIE_REASON,
@@ -6222,6 +6230,26 @@ export async function applyAmendmentOutcome(
 }
 
 /**
+ * The 409 of settling an undecided amendment that is not in the debate yet
+ * (`admission` other than "admitted"), with the reason that says who acts
+ * first: the Secretaría, which has not validated it
+ * (AMENDMENT_NOT_VALIDATED_REASON), or the assembly, which has not decided
+ * whether a late one is treated (AMENDMENT_ADMISSION_PENDING_REASON).
+ */
+function failNotAdmitted(amendment: { validatedAt: Date | null }): never {
+  if (amendment.validatedAt === null) {
+    fail(409, "La Secretaría aún no ha validado esta enmienda", {
+      reason: AMENDMENT_NOT_VALIDATED_REASON,
+    });
+  }
+  fail(
+    409,
+    "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata",
+    { reason: AMENDMENT_ADMISSION_PENDING_REASON },
+  );
+}
+
+/**
  * The outcome itself (applyAmendmentOutcome without the amendment's DTO):
  * its checks and its transaction, and nothing after the commit, so a
  * failure means nothing of it committed (applyBulkOutcome relies on it).
@@ -6266,18 +6294,24 @@ async function recordAmendmentOutcome(
   };
 
   if (body.action === "approve" || body.action === "vote") {
+    // Sent back to its authors for a correction, it is a draft again: not
+    // decided, and the Secretaría acts first (it validates it again).
+    if (amendment.status === "draft") failNotAdmitted(amendment);
     if (amendment.status !== "submitted")
       fail(409, "La enmienda ya está decidida", {
         reason: AMENDMENT_DECIDED_REASON,
       });
-    if (amendment.admission !== "admitted")
-      fail(409, "La enmienda no está admitida");
+    // Not in the debate yet: as for a withdrawal or a lapse, the reason
+    // says who has to act first (the Secretaría, or the assembly on a late
+    // one).
+    if (amendment.admission !== "admitted") failNotAdmitted(amendment);
     // Delegates cannot debate what they cannot read. Publication is never
     // undone, so this check holds without re-reading the row.
     if (!amendment.publishedAt) {
       fail(
         409,
         "La Secretaría tiene que publicar la enmienda antes de decidirla",
+        { reason: AMENDMENT_NOT_PUBLISHED_REASON },
       );
     }
     if (body.action === "approve") {
@@ -6326,14 +6360,18 @@ async function recordAmendmentOutcome(
           authorsApproval({ kind: "transactional", acceptances: parties }) !==
           "accepted"
         ) {
-          fail(409, AWAITS_AUTHORS_MESSAGE);
+          fail(409, AWAITS_AUTHORS_MESSAGE, {
+            reason: AMENDMENT_AWAITS_AUTHORS_REASON,
+          });
         }
         if (
           sourcesAwaitAdmission(
             locked.filter((row) => sourceIds.includes(row.id)),
           )
         ) {
-          fail(409, AWAITS_ADMISSION_MESSAGE);
+          fail(409, AWAITS_ADMISSION_MESSAGE, {
+            reason: AMENDMENT_SOURCES_ADMISSION_REASON,
+          });
         }
       }
 
@@ -6452,8 +6490,10 @@ async function recordAmendmentOutcome(
       const warnings = approved
         ? await approvalWarnings(tx, document.id, amendment)
         : null;
-      if (voteRow && projectVote) {
-        await pointLiveVote(tx, {
+      const projected =
+        voteRow !== undefined &&
+        projectVote &&
+        (await pointLiveVote(tx, {
           assemblyId: ctx.assembly.id,
           voteId: voteRow.id,
           actor,
@@ -6462,18 +6502,19 @@ async function recordAmendmentOutcome(
             agendaItemId,
             amendmentId: amendment.id,
           },
-        });
-      }
-      return { voteRow, warnings };
+        }));
+      return { voteRow, warnings, projected };
     });
 
     return {
       vote: result.voteRow ? toVoteDto(result.voteRow) : null,
       warnings: result.warnings,
+      projected: result.projected,
     };
   }
 
   if (body.action === "withdraw" || body.action === "lapse") {
+    if (amendment.status === "draft") failNotAdmitted(amendment);
     if (amendment.status !== "submitted")
       fail(409, "La enmienda ya está decidida", {
         reason: AMENDMENT_DECIDED_REASON,
@@ -6481,18 +6522,7 @@ async function recordAmendmentOutcome(
     // The Mesa settles only what is in the debate: validated by the
     // Secretaría and, if late, admitted by the assembly. An author can still
     // withdraw their own amendment through POST .../withdraw.
-    if (amendment.admission !== "admitted") {
-      if (amendment.validatedAt === null) {
-        fail(409, "La Secretaría aún no ha validado esta enmienda", {
-          reason: AMENDMENT_NOT_VALIDATED_REASON,
-        });
-      }
-      fail(
-        409,
-        "Esta enmienda llegó fuera de plazo y la asamblea todavía no ha decidido si se trata",
-        { reason: AMENDMENT_ADMISSION_PENDING_REASON },
-      );
-    }
+    if (amendment.admission !== "admitted") failNotAdmitted(amendment);
     const status = body.action === "withdraw" ? "withdrawn" : "lapsed";
     await db.transaction(async (tx) => {
       // The session is still open: assembly before document ("Row locks").
@@ -6560,7 +6590,7 @@ async function recordAmendmentOutcome(
         { id: amendment.id, code: amendment.code, status },
       ]);
     });
-    return { vote: null, warnings: null };
+    return { vote: null, warnings: null, projected: false };
   }
 
   // reopen
@@ -6759,7 +6789,7 @@ async function recordAmendmentOutcome(
       actor,
     });
   });
-  return { vote: null, warnings: null };
+  return { vote: null, warnings: null, projected: false };
 }
 
 /**
@@ -7297,16 +7327,28 @@ async function recordMultiAmendmentVote(
     const lockedById = new Map(locked.map((row) => [row.id, row]));
     for (const id of allIds) {
       const row = lockedById.get(id);
+      // Sent back for a correction (a draft again): not in the debate, not
+      // decided.
+      if (row?.status === "draft") {
+        fail(409, "Alguna enmienda no está admitida", {
+          reason: AMENDMENTS_NOT_ADMITTED_REASON,
+        });
+      }
       if (!row || row.status !== "submitted") {
-        fail(409, "Alguna enmienda ya está decidida. Recarga la página");
+        fail(409, "Alguna enmienda ya está decidida. Recarga la página", {
+          reason: AMENDMENTS_DECIDED_REASON,
+        });
       }
       if (row.admission !== "admitted") {
-        fail(409, "Alguna enmienda no está admitida");
+        fail(409, "Alguna enmienda no está admitida", {
+          reason: AMENDMENTS_NOT_ADMITTED_REASON,
+        });
       }
       if (!row.publishedAt) {
         fail(
           409,
           "La Secretaría tiene que publicar cada enmienda antes de decidirla",
+          { reason: AMENDMENTS_NOT_PUBLISHED_REASON },
         );
       }
     }
@@ -7322,7 +7364,9 @@ async function recordMultiAmendmentVote(
             acceptances: parties.filter((party) => party.amendmentId === id),
           }) !== "accepted"
         ) {
-          fail(409, AWAITS_AUTHORS_MESSAGE);
+          fail(409, AWAITS_AUTHORS_MESSAGE, {
+            reason: AMENDMENTS_AWAIT_AUTHORS_REASON,
+          });
         }
         const sources = sourcesOf(id);
         if (
@@ -7330,7 +7374,9 @@ async function recordMultiAmendmentVote(
             locked.filter((row) => sources.includes(row.id)),
           )
         ) {
-          fail(409, AWAITS_ADMISSION_MESSAGE);
+          fail(409, AWAITS_ADMISSION_MESSAGE, {
+            reason: AMENDMENTS_SOURCES_ADMISSION_REASON,
+          });
         }
       }
     }
@@ -7468,15 +7514,15 @@ async function recordMultiAmendmentVote(
       targets: approvedIds.map((id) => byId.get(id)!),
       voted: allSet,
     });
-    if (input.project) {
-      await pointLiveVote(tx, {
+    const projected =
+      input.project &&
+      (await pointLiveVote(tx, {
         assemblyId: ctx.assembly.id,
         voteId: voteRow!.id,
         actor,
         subject: { documentId: document.id, agendaItemId, amendmentId: null },
-      });
-    }
-    return { voteRow: voteRow!, decision: decision!, warnings };
+      }));
+    return { voteRow: voteRow!, decision: decision!, warnings, projected };
   });
 
   // In one pass (amendmentDtos), not one amendmentDto per id at once: a bloc
@@ -7495,6 +7541,7 @@ async function recordMultiAmendmentVote(
     },
     amendments: allIds.flatMap((id) => dtos.get(id) ?? []),
     warnings: result.warnings,
+    projected: result.projected,
   };
 }
 
