@@ -16,6 +16,7 @@ import {
 } from "~~/shared/constants/activity";
 import { IMPERSONATION_TTL_MINUTES } from "~~/shared/constants/security";
 import { roleLabelKey } from "~/components/shell/RoleBadge.vue";
+import { handRoleOutlook } from "~~/shared/utils/roleSyncRules";
 
 /**
  * People who have signed in: their role, the member they act for and the
@@ -479,13 +480,67 @@ const pendingChange = ref<{
   roleName: string;
   /** An Admin changing their own role: they give up the Admin role. */
   self: boolean;
+  /** The account as listed: its intranet type, role and member. */
+  user: UserRow;
+  /** The chosen role's stored name (roleName is its label). */
+  roleKey: string;
 } | null>(null);
+/** «Desvincular también…», ticked each time the dialog opens (SEG-8). */
+const unlinkOnDemote = ref(true);
 
 // Re-mounts the role selects when a change is cancelled, so they show the
 // stored role again instead of the one picked.
 const selectResetKey = ref(0);
 watch(pendingChange, (value) => {
   if (value === null) selectResetKey.value += 1;
+  unlinkOnDemote.value = true;
+});
+
+/**
+ * What the next sign-in makes of the role being given, while the Intranet
+ * keeps the account's type (handRoleOutlook): it moves to another role, or
+ * it stays as a hand fix until the Intranet changes the type. Null when
+ * there is nothing to say.
+ */
+const roleChangeForecast = computed(() => {
+  const change = pendingChange.value;
+  if (!change) return null;
+  return handRoleOutlook({
+    externalRole: change.user.externalRole,
+    currentRoleName: change.user.role?.name ?? null,
+    newRoleName: change.roleKey,
+  });
+});
+const roleChangeOutlook = computed(() => {
+  const change = pendingChange.value;
+  const outlook = roleChangeForecast.value;
+  if (!change || !outlook) return null;
+  const params = {
+    type: change.user.externalRole ?? "",
+    role: roleName(outlook.role),
+  };
+  return outlook.kind === "moves"
+    ? t("admin.users.roleOutlook.moves", params)
+    : t("admin.users.roleOutlook.kept", params);
+});
+
+/**
+ * The member an account given Otro by hand still acts for: the role change
+ * never clears the link, and the sync no longer does while that role is
+ * kept, so the dialog offers to unlink it (ticked). Not on one's own account
+ * (an Admin giving themself Otro could no longer unlink it), nor when the
+ * next sign-in moves the role anyway, which relinks it by its type.
+ */
+const demotedMember = computed(() => {
+  const change = pendingChange.value;
+  if (!change || change.self || change.roleKey !== SYSTEM_ROLES.OTRO) {
+    return null;
+  }
+  if (roleChangeForecast.value?.kind === "moves") return null;
+  const memberId = change.user.memberId;
+  if (!memberId) return null;
+  const member = membersById.value.get(memberId);
+  return member ? memberLabel(member) : null;
 });
 
 const confirmOpen = computed({
@@ -515,6 +570,10 @@ function selectRole(user: UserRow, roleId: unknown): void {
     roleId,
     roleName: option.label,
     self: isSelf(user),
+    user,
+    roleKey:
+      rolesData.value?.data.find((role) => role.id === roleId)?.name ??
+      option.label,
   };
 }
 
@@ -534,6 +593,8 @@ async function afterOwnRoleChange(): Promise<void> {
 async function confirmRoleChange(): Promise<void> {
   const change = pendingChange.value;
   if (!change) return;
+  // Read before the dialog closes: it computes from pendingChange.
+  const unlink = demotedMember.value !== null && unlinkOnDemote.value;
   pendingChange.value = null;
   changingUserId.value = change.userId;
   try {
@@ -546,6 +607,21 @@ async function confirmRoleChange(): Promise<void> {
       role: change.roleName,
     });
     toast.add({ title: message, color: "success", icon: "i-lucide-check" });
+    if (unlink) {
+      try {
+        await api.send(`/api/admin/users/${change.userId}/member`, {
+          method: "PUT",
+          body: { memberId: null },
+        });
+        toast.add({
+          title: t("admin.users.memberUnlinked", { user: change.userName }),
+          color: "success",
+          icon: "i-lucide-check",
+        });
+      } catch (error) {
+        api.notifyError(error, "admin.users.memberLinkFailed");
+      }
+    }
     if (change.self) await afterOwnRoleChange();
     else await refreshUsers();
   } catch (error) {
@@ -1659,6 +1735,20 @@ function goToPage(next: number): void {
                 t('admin.users.ownAdminRoleWarning', {
                   role: pendingChange.roleName,
                 })
+              "
+            />
+            <p
+              v-if="roleChangeOutlook"
+              class="text-muted text-sm"
+              data-testid="role-outlook"
+            >
+              {{ roleChangeOutlook }}
+            </p>
+            <UCheckbox
+              v-if="demotedMember"
+              v-model="unlinkOnDemote"
+              :label="
+                t('admin.users.unlinkOnDemote', { member: demotedMember })
               "
             />
           </div>

@@ -168,6 +168,8 @@ Role assignment rules:
 | Account without access + authenticated lookup that returns it                            | Access restored (`user.access_restored`), then the rows above                     | As in the rows above                                                                               |
 | Account without access + any other answer                                                | Sign-in refused, nothing changes                                                  | Unchanged (none)                                                                                   |
 
+The pure rules of this table (`resolveTargetRole`, `keepsHandRole`, the synced and raised-only roles, the role each intranet type gives) live in `shared/utils/roleSyncRules.ts`, which `roleSync.ts` imports. The Usuarios page reads them too (`handRoleOutlook`): before a role change is confirmed, one muted line says whether the next sign-in moves the role (to the type's, or an Invitado raised) or keeps it as a hand fix until the Intranet changes the type. Giving `Otro` by hand to an account linked to a member offers, ticked, to unlink it in the same confirmation (PUT `/member` after the role; not on one's own account, nor when the next sign-in moves the role anyway), since neither the role change nor a kept hand role clears the link (SEG-8).
+
 ## RBAC
 
 System roles:

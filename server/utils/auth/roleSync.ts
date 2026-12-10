@@ -20,6 +20,13 @@ import {
   INTRANET_MEMBER_TYPES,
   linkUserToIntranetMember,
 } from "../members/link";
+import {
+  handRoleReplaces,
+  intranetTypeChanged,
+  keepsHandRole,
+  resolveTargetRole,
+  SYNCED_ROLES,
+} from "~~/shared/utils/roleSyncRules";
 import { endImpersonations } from "./impersonation";
 import { removeAvatarFiles } from "./avatarFiles";
 
@@ -88,110 +95,9 @@ function logLookup(
   }
 }
 
-/**
- * Intranet types (`users.type`) that grant a platform role; any other gives
- * Otro. "CAS" is no Intranet type: the role lookup answers it for the
- * Coordinación del CAS, a CEA account there.
- */
-const EXTERNAL_ROLES: ReadonlyMap<string, string> = new Map<string, string>([
-  ["Asociado", SYSTEM_ROLES.ASOCIADO],
-  ["Sectorial", SYSTEM_ROLES.SECTORIAL],
-  ["CEA", SYSTEM_ROLES.CEA],
-  ["CAS", SYSTEM_ROLES.CAS],
-  ["CAI", SYSTEM_ROLES.CAI],
-  ["CdG", SYSTEM_ROLES.CDG],
-]);
-
-/**
- * Platform roles that follow the intranet type on every sign-in, unless an
- * administrator gave the current one by hand (keepsHandRole). Admin,
- * Secretaría, Presidencia, Moderador and custom roles are assigned here and
- * kept (PROTECTED_ROLES).
- */
-const SYNCED_ROLES: ReadonlySet<string> = new Set([
-  SYSTEM_ROLES.OTRO,
-  SYSTEM_ROLES.ASOCIADO,
-  SYSTEM_ROLES.SECTORIAL,
-  SYSTEM_ROLES.CEA,
-  SYSTEM_ROLES.CAS,
-  SYSTEM_ROLES.CAI,
-  SYSTEM_ROLES.CDG,
-]);
-
-/**
- * Roles given here by hand that role sync only raises: a guest (Invitado)
- * whose intranet type becomes one with a role (Asociado, Sectorial, CEA,
- * CAS, CAI, CdG) takes that role, and keeps Invitado otherwise. Sync never
- * gives one.
- */
-const RAISED_ONLY_ROLES: ReadonlySet<string> = new Set([SYSTEM_ROLES.INVITADO]);
-
-/**
- * Whether the intranet type is news since the previous sync stored one
- * (`users.external_role`). An account the intranet never typed (null: its
- * lookups failed until now) changes only with a type that gives a role:
- * Otro is what it had already.
- */
-export function intranetTypeChanged(
-  previousExternalRole: string | null,
-  externalRole: string,
-): boolean {
-  if (previousExternalRole === null) return EXTERNAL_ROLES.has(externalRole);
-  return previousExternalRole !== externalRole;
-}
-
-/**
- * Whether a synced role an administrator gave by hand in place of another
- * synced role (PUT /api/admin/users/[id]/role, its `role.assign` being the
- * account's last role change: currentRoleGivenByHand, roleGivenByHand)
- * stays although the intranet type
- * points elsewhere: it does while that type is the one the previous sync
- * stored, so the fix of a relevo (a council's new representative whose
- * Gmail the Intranet has as Invitado or Otros, given Asociado; the former
- * one, still Asociado there, given Otro) is not undone at the next sign-in.
- * Once the Intranet changes the type, the role follows it again, and an
- * account the Intranet deletes still loses access (applyIntranetNotFound).
- */
-export function keepsHandRole(input: {
-  roleGivenByHand: boolean;
-  previousExternalRole: string | null;
-  externalRole: string;
-}): boolean {
-  return (
-    input.roleGivenByHand &&
-    !intranetTypeChanged(input.previousExternalRole, input.externalRole)
-  );
-}
-
-/**
- * Role to assign after a successful sync, or null to keep the current one:
- * a new user gets the role of their intranet type (EXTERNAL_ROLES) or Otro;
- * a user with a synced role (SYNCED_ROLES) follows their type, unless an
- * administrator gave that role by hand and the type is unchanged
- * (keepsHandRole: `hand`); an Invitado takes the role of a type with one
- * and keeps Invitado otherwise (RAISED_ONLY_ROLES); everyone else keeps
- * their role.
- */
-export function resolveTargetRole(
-  externalRole: string,
-  currentRoleName: string | null,
-  isNewUser: boolean,
-  hand: { roleGivenByHand: boolean; previousExternalRole: string | null } = {
-    roleGivenByHand: false,
-    previousExternalRole: null,
-  },
-): string | null {
-  const memberRole = EXTERNAL_ROLES.get(externalRole) ?? null;
-  const target = memberRole ?? SYSTEM_ROLES.OTRO;
-  if (isNewUser) return target;
-  if (currentRoleName && RAISED_ONLY_ROLES.has(currentRoleName)) {
-    return memberRole;
-  }
-  if (!currentRoleName || !SYNCED_ROLES.has(currentRoleName)) return null;
-  if (currentRoleName === target) return null;
-  if (keepsHandRole({ ...hand, externalRole })) return null;
-  return target;
-}
+// The pure rules live in shared/utils/roleSyncRules.ts, which the Usuarios
+// page reads too; re-exported for the callers and tests of this module.
+export { intranetTypeChanged, keepsHandRole, resolveTargetRole };
 
 /**
  * Whether the sync would move a synced role, so whether it is worth asking
@@ -244,8 +150,7 @@ export function roleGivenByHand(
   if (!row || row.action !== AUDIT_ACTIONS.ROLE_ASSIGN) return false;
   if (currentRoleName === null) return false;
   if (auditRoleName(row.after) !== currentRoleName) return false;
-  const replaced = auditRoleName(row.before);
-  return replaced === null || SYNCED_ROLES.has(replaced);
+  return handRoleReplaces(auditRoleName(row.before));
 }
 
 /**

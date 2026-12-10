@@ -2399,6 +2399,11 @@
       "noRole": "Rolik gabe",
       "confirmRoleChange": "Berretsi rol-aldaketa",
       "confirmRoleChangeMessage": "{user} erabiltzailearen rola {role} rolera aldatu?",
+      "roleOutlook": {
+        "moves": "Intranetak kontu hau {type} gisa du: hurrengo saio-hasieran {role} izango da.",
+        "kept": "Intranetak kontu hau {type} gisa du, eta horrek {role} rola ematen du. Hemen ematen diozuna mantenduko da Intranetak mota hori aldatzen ez duen bitartean."
+      },
+      "unlinkOnDemote": "{member} kidetik ere deslotu, haren izenean jarduteari utz diezaion",
       "page": "{page}. orrialdea",
       "you": "Zu",
       "roleFor": "{user} erabiltzailearen rola",

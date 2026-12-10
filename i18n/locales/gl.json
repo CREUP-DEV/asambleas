@@ -2399,6 +2399,11 @@
       "noRole": "Sen rol",
       "confirmRoleChange": "Confirmar cambio de rol",
       "confirmRoleChangeMessage": "Cambiar o rol de {user} a {role}?",
+      "roleOutlook": {
+        "moves": "A Intranet ten esta conta como {type}: no seu próximo inicio de sesión pasará a {role}.",
+        "kept": "A Intranet ten esta conta como {type}, que dá o rol {role}. O que lle das aquí manterase mentres a Intranet non cambie ese tipo."
+      },
+      "unlinkOnDemote": "Desvinculala tamén de {member}, para que deixe de actuar no seu nome",
       "page": "Páxina {page}",
       "you": "Ti",
       "roleFor": "Rol de {user}",
