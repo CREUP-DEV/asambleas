@@ -254,7 +254,10 @@ const applyMarked = ref(false);
  * recomputes them.
  */
 function asksIncorporation(correction: FormCorrectionDto): boolean {
-  return !correction.passage && correction.unappliedAmendmentIds.length > 0;
+  // A server of the previous release does not send the list.
+  return (
+    !correction.passage && (correction.unappliedAmendmentIds ?? []).length > 0
+  );
 }
 /** Its text differs from the one it was made on. */
 function changesText(correction: FormCorrectionDto): boolean {

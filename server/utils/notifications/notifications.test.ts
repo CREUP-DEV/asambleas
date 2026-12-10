@@ -833,3 +833,67 @@ describe("mailer configuration", () => {
     ).toBe("550 <[address]>: mailbox unavailable");
   });
 });
+
+describe("notification settings across releases", () => {
+  it("keeps what is stored for a kind a previous page does not send", async () => {
+    const { mergeNotificationKinds, notificationSettingsBodySchema } =
+      await import("~~/shared/utils/schemas/notifications");
+    const { DEFAULT_NOTIFICATION_SETTINGS } =
+      await import("~~/shared/constants/notifications");
+    const stored = {
+      ...DEFAULT_NOTIFICATION_SETTINGS,
+      kinds: {
+        ...DEFAULT_NOTIFICATION_SETTINGS.kinds,
+        presenter_deadline_reminder: {
+          enabled: false,
+          roles: [],
+          frequency: "daily" as const,
+        },
+      },
+    };
+    const older = Object.fromEntries(
+      Object.entries(DEFAULT_NOTIFICATION_SETTINGS.kinds).filter(
+        ([kind]) => kind !== "presenter_deadline_reminder",
+      ),
+    ) as Partial<typeof DEFAULT_NOTIFICATION_SETTINGS.kinds>;
+    const body = notificationSettingsBodySchema.parse({
+      settings: { enabled: true, kinds: older },
+      updatedAt: null,
+    });
+    const merged = mergeNotificationKinds(body.settings, stored);
+    expect(merged.kinds.presenter_deadline_reminder.enabled).toBe(false);
+    expect(merged.kinds.document_submitted).toEqual(
+      DEFAULT_NOTIFICATION_SETTINGS.kinds.document_submitted,
+    );
+    // An unknown kind is still refused.
+    expect(
+      notificationSettingsBodySchema.safeParse({
+        settings: {
+          enabled: true,
+          kinds: { ...older, unknown_kind: older.document_submitted },
+        },
+        updatedAt: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("completes the kinds a previous server does not send with the defaults", async () => {
+    const { completeNotificationSettings } =
+      await import("~~/shared/utils/schemas/notifications");
+    const { DEFAULT_NOTIFICATION_SETTINGS } =
+      await import("~~/shared/constants/notifications");
+    const older = Object.fromEntries(
+      Object.entries(DEFAULT_NOTIFICATION_SETTINGS.kinds).filter(
+        ([kind]) => kind !== "presenter_deadline_reminder",
+      ),
+    ) as Partial<typeof DEFAULT_NOTIFICATION_SETTINGS.kinds>;
+    const complete = completeNotificationSettings({
+      enabled: false,
+      kinds: older,
+    });
+    expect(complete.enabled).toBe(false);
+    expect(complete.kinds.presenter_deadline_reminder).toEqual(
+      DEFAULT_NOTIFICATION_SETTINGS.kinds.presenter_deadline_reminder,
+    );
+  });
+});

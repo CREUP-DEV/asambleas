@@ -15,6 +15,7 @@ import type {
   NotificationSettingsDto,
 } from "~~/shared/types/api";
 import { formatDateTime } from "~/utils/format";
+import { completeNotificationSettings } from "~~/shared/utils/schemas/notifications";
 
 /**
  * Email notifications (notification:manage): the general switch, one row
@@ -68,8 +69,12 @@ async function reloadLog() {
   }
 }
 
+// Every kind this release knows, one a server of the previous release does
+// not send taking its default, so the page never reads a missing one.
 function copy(settings: NotificationSettings): NotificationSettings {
-  return JSON.parse(JSON.stringify(settings)) as NotificationSettings;
+  return completeNotificationSettings(
+    JSON.parse(JSON.stringify(settings)) as NotificationSettings,
+  );
 }
 
 const form = ref<NotificationSettings | null>(null);
@@ -86,7 +91,7 @@ const dirty = computed(
     form.value !== null &&
     data.value !== null &&
     data.value !== undefined &&
-    JSON.stringify(form.value) !== JSON.stringify(data.value.settings),
+    JSON.stringify(form.value) !== JSON.stringify(copy(data.value.settings)),
 );
 
 const readOnly = computed(() => impersonation.value !== null);
@@ -122,8 +127,16 @@ const saving = ref(false);
 
 async function save() {
   if (!form.value || !data.value || !dirty.value || readOnly.value) return;
+  // Only the kinds the server sent: one of the previous release refuses a
+  // kind it does not know.
+  const known = data.value.settings.kinds;
   const body: NotificationSettingsBody = {
-    settings: form.value,
+    settings: {
+      enabled: form.value.enabled,
+      kinds: Object.fromEntries(
+        Object.entries(form.value.kinds).filter(([kind]) => kind in known),
+      ) as NotificationSettings["kinds"],
+    },
     updatedAt: data.value.updatedAt,
   };
   saving.value = true;

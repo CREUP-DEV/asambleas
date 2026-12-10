@@ -35,8 +35,65 @@ export const notificationSettingsSchema = z.strictObject({
   ),
 });
 
+/**
+ * What PUT accepts: a page of the previous release lists the kinds it
+ * knows, so a kind it does not send keeps what is stored
+ * (mergeNotificationKinds); an unknown one is still refused.
+ */
+export const notificationSettingsInputSchema = z.strictObject({
+  enabled: z.boolean(),
+  kinds: z.strictObject(
+    Object.fromEntries(
+      NOTIFICATION_KINDS.map((kind) => [
+        kind,
+        notificationKindSettingsSchema.optional(),
+      ]),
+    ) as Record<
+      NotificationKind,
+      z.ZodOptional<typeof notificationKindSettingsSchema>
+    >,
+  ),
+});
+
+export type NotificationSettingsInput = z.output<
+  typeof notificationSettingsInputSchema
+>;
+
+/** The settings sent, each kind left out keeping `current`'s. */
+export function mergeNotificationKinds(
+  input: NotificationSettingsInput,
+  current: NotificationSettings,
+): NotificationSettings {
+  const kinds = {} as Record<NotificationKind, NotificationKindSettings>;
+  for (const kind of NOTIFICATION_KINDS) {
+    kinds[kind] = input.kinds[kind] ?? current.kinds[kind];
+  }
+  return { enabled: input.enabled, kinds };
+}
+
+/**
+ * The settings as the page edits them: every kind this release knows, one
+ * the server did not send (a server of the previous release) taking the
+ * default.
+ */
+export function completeNotificationSettings(settings: {
+  enabled?: boolean;
+  kinds?: Partial<NotificationSettings["kinds"]>;
+}): NotificationSettings {
+  const kinds = {} as Record<NotificationKind, NotificationKindSettings>;
+  for (const kind of NOTIFICATION_KINDS) {
+    const value =
+      settings.kinds?.[kind] ?? DEFAULT_NOTIFICATION_SETTINGS.kinds[kind];
+    kinds[kind] = { ...value, roles: [...value.roles] };
+  }
+  return {
+    enabled: settings.enabled ?? DEFAULT_NOTIFICATION_SETTINGS.enabled,
+    kinds,
+  };
+}
+
 export const notificationSettingsBodySchema = z.strictObject({
-  settings: notificationSettingsSchema,
+  settings: notificationSettingsInputSchema,
   /** The `updatedAt` the client read; null while nothing was stored. */
   updatedAt: updatedAtSchema.nullable(),
 });

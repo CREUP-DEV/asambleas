@@ -8,8 +8,10 @@ import type { Actor } from "../domain/actor";
 import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
 import type { NotificationSettings } from "~~/shared/constants/notifications";
 import {
+  mergeNotificationKinds,
   normalizeNotificationSettings,
   readNotificationSettings,
+  type NotificationSettingsInput,
 } from "~~/shared/utils/schemas/notifications";
 import {
   assertOptimisticLock,
@@ -53,10 +55,9 @@ const CONFLICT =
 export async function updateNotificationSettings(input: {
   event: H3Event;
   actor: Actor;
-  settings: NotificationSettings;
+  settings: NotificationSettingsInput;
   updatedAt: string | null;
 }): Promise<StoredNotificationSettings> {
-  const next = normalizeNotificationSettings(input.settings);
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -65,6 +66,11 @@ export async function updateNotificationSettings(input: {
       .for("update");
 
     const before = readNotificationSettings(current?.settings);
+    // A page of the previous release leaves out the kinds it does not
+    // know: they keep what is stored.
+    const next = normalizeNotificationSettings(
+      mergeNotificationKinds(input.settings, before),
+    );
     let saved: typeof notificationSettings.$inferSelect | undefined;
     if (!current) {
       if (input.updatedAt !== null) {
