@@ -3099,7 +3099,9 @@ the pieces not on disk, one after another (a document's amendments in
 batches of 20 in one render process, `renderPdfBatch`), and writes the ZIP
 stored, not compressed, and streamed (`writeZip`). Everything lives under
 `EXPORT_STORAGE_DIR/packages/<assemblyId>/` and is swept after each build
-(`sweepPackageDir`); it can always be built again, so it needs no backup.
+and once at boot, before the worker builds (`sweepPackageDir`): what no
+state of the current layout names goes, so a ZIP of an earlier layout,
+never handed out, and the pieces only it held do not stay; it can always be built again, so it needs no backup.
 A committed change of a convened assembly builds its Spanish packages two
 minutes after the last one, and so does a session's close, once (`prebuildsIn`,
 `server/plugins/assembly-packages.ts`); nothing is built ahead during a

@@ -226,6 +226,8 @@ async function processPackageJob(job: Job<unknown>) {
   }
 }
 
+let packagesSwept = false;
+
 export default defineNitroPlugin(async (nitroApp) => {
   if (!process.env.DATABASE_URL) {
     logWarn("export-worker.init", {
@@ -257,6 +259,15 @@ export default defineNitroPlugin(async (nitroApp) => {
         }
       },
     );
+
+    // Before the first package build of this process: what a release of
+    // another layout left (a ZIP never handed out, pieces only it holds).
+    if (!packagesSwept) {
+      packagesSwept = true;
+      const { sweepAllPackageDirs } =
+        await import("../utils/export/package/storage");
+      await sweepAllPackageDirs();
+    }
 
     // One package build at a time, whichever assembly: each piece also
     // waits for the render slot like any other export.

@@ -38,6 +38,19 @@ export interface PackageFormat {
   justified: boolean;
 }
 
+/**
+ * Bumped whenever the ZIP's paths would come out different from the same
+ * data (how folders and files are named): every ZIP is zipped again from
+ * the pieces it has, and a ZIP of another layout is never handed out while
+ * the new one builds (servableState). 2: the shared drive's names, as the
+ * copy in Drive (layout.ts), and one file per format for a text no
+ * approved amendment changed (user's decisions of 2026-12-09). 3: the root
+ * carries the host university's acronym, «20261119 80 AGO ULE», as the
+ * assembly's folder in Drive is first named (user's decision of
+ * 2026-12-09).
+ */
+export const PACKAGE_LAYOUT_VERSION = 3;
+
 export const PACKAGE_VARIANTS = [
   "pdf",
   "editable",
@@ -192,8 +205,15 @@ export async function ensurePackageDirs(assemblyId: string): Promise<void> {
 
 /**
  * Removes what no state names any more: the older ZIPs and the pieces that
- * no last ZIP holds, and leftovers of builds that stopped half way. A file
- * a download still reads may refuse to go (Windows); it goes next time.
+ * no last ZIP holds, and leftovers of builds that stopped half way. A state
+ * of another layout names nothing: its ZIP is never handed out
+ * (olderPackageServable), so it and the pieces only it holds go too; its
+ * small .json stays, read as missing once its ZIP is gone. A file a
+ * download still reads may refuse to go (Windows); it goes next time.
+ *
+ * Runs only where no package build can write meanwhile: after a build, in
+ * the one worker that builds them one at a time, and once at boot before
+ * that worker starts (sweepAllPackageDirs).
  */
 export async function sweepPackageDir(assemblyId: string): Promise<void> {
   const dir = assemblyPackageDir(assemblyId);
@@ -204,10 +224,11 @@ export async function sweepPackageDir(assemblyId: string): Promise<void> {
       ),
     ),
   );
-  const zips = new Set(
-    states.flatMap((state) => (state ? [state.zipFile] : [])),
+  const kept = states.filter(
+    (state): state is PackageState => state?.layout === PACKAGE_LAYOUT_VERSION,
   );
-  const pieces = new Set(states.flatMap((state) => state?.pieces ?? []));
+  const zips = new Set(kept.map((state) => state.zipFile));
+  const pieces = new Set(kept.flatMap((state) => state.pieces));
   const remove = async (path: string) => {
     try {
       await unlink(path);
@@ -229,6 +250,18 @@ export async function sweepPackageDir(assemblyId: string): Promise<void> {
     const key = name.replace(/\.(pdf|docx|tmp)$/, "").replace(/\..*$/, "");
     if (name.endsWith(".tmp") || !pieces.has(key)) {
       await remove(join(piecesPath, name));
+    }
+  }
+}
+
+/** sweepPackageDir over every assembly that has packages. */
+export async function sweepAllPackageDirs(): Promise<void> {
+  for (const name of await readdir(packagesDir()).catch(() => [] as string[])) {
+    if (!ENTITY_ID_PATTERN.test(name)) continue;
+    try {
+      await sweepPackageDir(name);
+    } catch (error) {
+      logError("package.sweep", error);
     }
   }
 }

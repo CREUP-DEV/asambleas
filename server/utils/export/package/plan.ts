@@ -25,6 +25,7 @@ import {
   type DocumentationLayout,
 } from "./layout";
 import { NameRegistry, safeName } from "./names";
+import { PACKAGE_LAYOUT_VERSION } from "./storage";
 import { driveAssemblyFolderName } from "../../../../shared/utils/driveFolderName";
 import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 
@@ -63,18 +64,8 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // left `export.pdf`, whose labels every key fingerprints (2026-12-10).
 export const PACKAGE_RENDERER_VERSION = 13;
 
-/**
- * Bumped whenever the ZIP's paths would come out different from the same
- * data (how folders and files are named): every ZIP is zipped again from
- * the pieces it has, and a ZIP of another layout is never handed out while
- * the new one builds (servableState). 2: the shared drive's names, as the
- * copy in Drive (layout.ts), and one file per format for a text no
- * approved amendment changed (user's decisions of 2026-12-09). 3: the root
- * carries the host university's acronym, «20261119 80 AGO ULE», as the
- * assembly's folder in Drive is first named (user's decision of
- * 2026-12-09).
- */
-export const PACKAGE_LAYOUT_VERSION = 3;
+// PACKAGE_LAYOUT_VERSION lives with the states that record it (storage.ts).
+export { PACKAGE_LAYOUT_VERSION };
 
 /**
  * Longest name of a folder in the ZIP, cut at a word: the copy in Drive
