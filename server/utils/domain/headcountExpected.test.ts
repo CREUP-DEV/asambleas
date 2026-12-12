@@ -12,7 +12,7 @@ const { logWarn } = await import("../core/logger");
 const { resetIntranetConfigLogForTests } = await import("../members/intranet");
 const {
   EXPECTED_TTL_MS,
-  clearExpectedCache,
+  clearExpectedCacheForTests,
   fetchRegisteredAccounts,
   loadExpectedAttendance,
   registeredPath,
@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.stubEnv("NUXT_INTRANET_API_TOKEN", "test-token");
   resetIntranetConfigLogForTests();
   vi.mocked(logWarn).mockClear();
-  clearExpectedCache();
+  clearExpectedCacheForTests();
 });
 
 afterEach(() => {

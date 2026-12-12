@@ -415,10 +415,9 @@ export default defineNuxtConfig({
       },
     },
   },
-  alias: {
-    "@/composables": "./app/composables",
-  },
   imports: {
+    // Every module under composables/ is global, `use*` or not; a pure one
+    // is still imported by path (ARQ-6, AGENTS.md "Repository Map").
     dirs: ["composables/**"],
   },
   modules: [
@@ -508,8 +507,8 @@ export default defineNuxtConfig({
   // acronym (`CommonMemberBadge`; palette and steps in main.css). Every font
   // that is loaded is self-hosted (fonts.css and main.css), so Nuxt UI does
   // not install @nuxt/fonts, which would fetch from Google at build time.
-  // Red Rose and Fira Code are named in the theme but never loaded: they
-  // fall back to the system serif and monospace.
+  // `font-mono` is the system monospace (main.css); no other family is
+  // named without being loaded.
   ui: {
     fonts: false,
     theme: {
@@ -554,21 +553,11 @@ export default defineNuxtConfig({
     customCollections: [{ prefix: "local", dir: "./app/assets/icons" }],
   },
 
-  runtimeConfig: {
-    siteUrl: siteUrl,
-    // Not read by the server: the role lookup reads process.env through
-    // getRoleApiUrl (server/utils/members/intranet.ts), which defaults to
-    // `${NUXT_INTRANET_API_URL}/user/role`. Empty by default: the old public
-    // Intranet route (/api/user/role) no longer exists.
-    roleApiUrl: process.env.NUXT_ROLE_API_URL || "",
-    initialAdminEmail: process.env.INITIAL_ADMIN_EMAIL || "",
-    appSecret: process.env.APP_SECRET || "",
-    googleClientId: process.env.GOOGLE_CLIENT_ID || "",
-    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-    public: {
-      siteUrl: siteUrl,
-    },
-  },
+  // No `runtimeConfig` (ARQ-44): nothing read it, and it copied APP_SECRET
+  // and GOOGLE_CLIENT_SECRET from the build's environment into `.output`.
+  // The server reads its settings from process.env when it needs them (the
+  // NUXT_ prefix of some variables is historical, not runtimeConfig's);
+  // DEPLOYMENT.md lists them.
 
   nitro: {
     // The server's own utils are imported by path, never auto-imported. As
@@ -596,7 +585,15 @@ export default defineNuxtConfig({
     ],
   },
 
-  css: ["~/assets/css/fonts.css", "~/assets/css/main.css"],
+  // Temml's own stylesheet for the MathML of formulas (M-139): the layout
+  // fixes Chromium needs, a font stack of system math fonts and Temml.woff2
+  // (10 KB, \mathscr), bundled so the CSP's `font-src 'self'` serves it.
+  // Before main.css, so the app's own rules for `math` win.
+  css: [
+    "~/assets/css/fonts.css",
+    "temml/dist/Temml-Local.css",
+    "~/assets/css/main.css",
+  ],
 
   routeRules,
 

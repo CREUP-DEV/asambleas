@@ -25,6 +25,7 @@ import {
   APPROVAL_METHODS,
   PROPONENT_POSITIONS,
   RELATION_KINDS,
+  TRANSACTIONAL_REVISION_STATUSES,
   type AmendmentKind,
 } from "../../../shared/constants/domain";
 
@@ -245,7 +246,7 @@ export const amendmentAcceptances = pgTable(
  */
 export const transactionalRevisionStatusEnum = pgEnum(
   "transactional_revision_status",
-  ["pending_parties", "pending_validation", "applied", "rejected", "cancelled"],
+  TRANSACTIONAL_REVISION_STATUSES,
 );
 
 /**
@@ -291,6 +292,8 @@ export const transactionalRevisions = pgTable(
     index("idx_transactional_revisions_transactional").on(
       table.transactionalId,
     ),
+    // The statuses of OPEN_REVISION_STATUSES (shared/constants/domain.ts),
+    // written out: the SQL is the migration's.
     uniqueIndex("transactional_revisions_open_unique")
       .on(table.transactionalId)
       .where(sql`status in ('pending_parties', 'pending_validation')`),

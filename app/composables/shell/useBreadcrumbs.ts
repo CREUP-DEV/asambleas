@@ -1,6 +1,7 @@
 import type { MaybeRefOrGetter } from "vue";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { ASSEMBLY_SECTION_SEGMENTS } from "../assembly/-sections";
+import { CURRENT_ASSEMBLY_STATE_KEY } from "../assembly/-stateKeys";
 import {
   breadcrumbTrail,
   documentItemCrumbs,
@@ -309,7 +310,7 @@ export function useBreadcrumbs() {
   const agendaChains = useAgendaItemChains();
   const documentChains = useDocumentItemChains();
   const currentAssembly = useState<AssemblyDto | null>(
-    "current-assembly",
+    CURRENT_ASSEMBLY_STATE_KEY,
     () => null,
   );
 

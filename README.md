@@ -12,10 +12,10 @@ Este repositorio está separado de la web pública `creup/web`, pero comparte id
 - Asambleas con estados `draft`, `convened`, `in_session` y `closed`, y un orden del día que pasa a definitivo con su fecha del calendario.
 - Orden del día recursivo con rutas por slug legibles.
 - Documentos de plataforma con editor TipTap y documentos PDF subidos.
-- Enmiendas por patches `diff-match-patch`, incluidas transaccionales.
+- Enmiendas como operaciones ancladas a la versión base del documento (diff por palabras con `diff-match-patch`), incluidas transaccionales; el motor está en `shared/utils/content/` ([docs/design.md](docs/design.md), «Engine»).
 - Diff accesible con modo por color, modo por marcas y vista lado a lado.
 - Exportación PDF asíncrona con `pg-boss` y almacenamiento persistente.
-- UI en español e inglés mediante i18n.
+- UI en seis idiomas mediante i18n: español, inglés, catalán, euskera, gallego y valenciano. Los textos oficiales de los documentos están en español.
 - Preferencias de accesibilidad para contenido: Raleway, Atkinson Hyperlegible y OpenDyslexic.
 
 ## Stack
@@ -59,6 +59,8 @@ Servicios locales por defecto:
 | Mailpit    | `http://localhost:8225` |
 | PostgreSQL | `localhost:5432`        |
 
+`pnpm dev` escucha en el 3000, el puerto de `NUXT_SITE_URL` en `.env.example`. La vista previa de `.claude/launch.json` arranca en el 3001: si usas otro puerto, `NUXT_SITE_URL` y la URL de redirección del cliente OAuth de Google tienen que llevar ese mismo puerto, o el inicio de sesión falla con `INVALID_ORIGIN`.
+
 ## Variables De Entorno
 
 La referencia completa está en `.env.example`. Las variables que casi siempre hay que revisar son:
@@ -78,7 +80,7 @@ La referencia completa está en `.env.example`. Las variables que casi siempre h
 | `UPLOAD_STORAGE_DIR`                                      | Directorio persistente de los ficheros subidos (PDF, imágenes, fotos), el único directorio que hay que copiar sin falta. Por defecto, `private/uploads/documents`                                                                                                                             |
 | `NUXT_PUBLIC_UMAMI_HOST` / `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | Analítica Umami opcional                                                                                                                                                                                                                                                                      |
 
-En local, las variables de la Intranet pueden quedar vacías: todas las cuentas entran como `Invitado` y no hay sincronización del listado. El contrato con la Intranet está en [docs/intranet.md](docs/intranet.md).
+En local, las variables de la Intranet pueden quedar vacías: las cuentas nuevas entran como `Otro` y no hay sincronización del listado. La URL sin token tampoco sirve: la Intranet responde 401 a cada consulta, así que se rellenan las dos o ninguna. El contrato con la Intranet está en [docs/intranet.md](docs/intranet.md).
 
 ## Scripts
 
@@ -90,7 +92,7 @@ La lista completa de `pnpm <script>`, con lo que hace cada uno, está en [AGENTS
 app/              Frontend Nuxt: páginas, layouts, componentes y composables
 server/           API Nitro, auth, workers, DB y utilidades de servidor
 shared/           Constantes, schemas Zod y utilidades compartidas
-i18n/locales/     Traducciones ES/EN
+i18n/locales/     Traducciones (es, en, ca, eu, gl, val)
 drizzle/          Migraciones, seed y recálculos de una vez
 ops/              Script de migraciones de la imagen
 scripts/          verify, despliegue, rollback, clone-prod-db, build-ops y checks de i18n

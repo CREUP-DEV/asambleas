@@ -15,6 +15,7 @@ import {
   subscribeToLiveTally,
 } from "../../../utils/live/scroll";
 import { markSeen } from "../../../utils/live/online";
+import { trackLiveStream } from "../../../utils/live/streams";
 import { subscribeToLiveState } from "../../../utils/live/statePush";
 import { subscribeToAmendmentPushes } from "../../../utils/live/amendmentsPush";
 import {
@@ -36,7 +37,8 @@ const RETRY_MS = 5_000;
 
 /**
  * Live updates of one assembly as server-sent events:
- * - `ready` once connected;
+ * - `ready` once connected, with the server's time (`serverNow`, epoch ms),
+ *   which with the pings' sets the clients' turn timers (SAL-9);
  * - `change` with a LiveEventDto for every recorded event (ids only: clients
  *   refetch through the permission-checked endpoints), but an amendment
  *   event whose audience leaves this actor out (a draft or an unpublished
@@ -155,10 +157,14 @@ export default defineEventHandler(async (event) => {
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
+    untrack();
     clearInterval(heartbeat);
     for (const unsubscribe of unsubscribes) unsubscribe();
     stream.close().catch(() => undefined);
   };
+  // A shutdown closes it (closeAllLiveStreams on SIGTERM, OPS-5), so the
+  // server stops in order instead of waiting for it.
+  const untrack = trackLiveStream(cleanup);
   stream.onClosed(cleanup);
   // onClosed only fires when the writer closes cleanly; also watch the socket.
   event.node.req.on("close", cleanup);
@@ -166,7 +172,8 @@ export default defineEventHandler(async (event) => {
   push({
     event: "ready",
     retry: RETRY_MS,
-    data: JSON.stringify({ assemblyId: assembly.id }),
+    // serverNow: the server's clock, which the turn timers follow (SAL-9).
+    data: JSON.stringify({ assemblyId: assembly.id, serverNow: Date.now() }),
   });
   return stream.send();
 });

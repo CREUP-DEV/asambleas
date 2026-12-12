@@ -73,7 +73,11 @@ const title = computed(() => {
 const tools = session.pointerTools;
 
 function backUp(): void {
-  props.target?.scrollIntoView({ block: "start", behavior: "smooth" });
+  // Glides only for someone who did not ask for less motion (ARQ-36).
+  props.target?.scrollIntoView({
+    block: "start",
+    behavior: motionScrollBehavior(),
+  });
 }
 </script>
 

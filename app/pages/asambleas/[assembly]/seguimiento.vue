@@ -124,7 +124,9 @@ async function onDeadlineSaved() {
 </script>
 
 <template>
-  <div v-if="assembly" class="space-y-6">
+  <div v-if="assembly" class="mx-auto w-full max-w-5xl space-y-6">
+    <!-- A list: a measure of its own, so a row's badges stay near its title
+         (E-028) -->
     <CommonEmptyState
       v-if="!allowed"
       icon="i-lucide-shield-x"

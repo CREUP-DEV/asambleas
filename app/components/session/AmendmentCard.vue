@@ -6,7 +6,6 @@ import { GLOBAL_REPLACE_ROOM_BLOCKS } from "~~/shared/utils/content/globalReplac
 import {
   isSessionAwaitingAuthors,
   isSessionAwaitingValidation,
-  isSessionDebatable,
   isSessionIncorporated,
   isSessionOpen,
   isSessionPendingAdmission,
@@ -27,6 +26,7 @@ import {
 } from "~/composables/session/sessionModel";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import { useSessionPosition } from "~/composables/session/useSessionPosition";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * One amendment of the console queue: who presents it, its kind, the
@@ -50,7 +50,7 @@ import { useSessionPosition } from "~/composables/session/useSessionPosition";
  * parties' answers come first (shown with its changes). A transactional
  * says which amendments it already replaced, and a replaced amendment
  * names the transactional debated in its place. A validated one that is not public
- * yet says who can read it, and nobody decides it until it is. A late one
+ * yet (its row says so) is not decided until it is. A late one
  * waiting for the assembly's decision to treat it offers only that
  * decision (and its withdrawal): it cannot be debated or decided before.
  * One the main presenter accepted in a document that incorporates
@@ -61,14 +61,12 @@ import { useSessionPosition } from "~/composables/session/useSessionPosition";
  * a private one the Mesa could otherwise answer says on the card that the
  * answer waits for the Secretaría to publish it.
  *
- * In the queue it opens under its compact row (`embedded`): the row
- * already shows the code and who presents it, and carries the anchor the
- * shortcuts and the consolidated text focus.
+ * It only opens under its compact row in the queue (SessionQueueRow), which
+ * already shows the code, who presents it and its stage, offers «Debatir»
+ * and carries the anchor the shortcuts and the consolidated text focus: the
+ * card shows its changes and actions, not those again (SES-19).
  */
-const props = withDefaults(
-  defineProps<{ amendment: AmendmentDto; embedded?: boolean }>(),
-  { embedded: false },
-);
+const props = defineProps<{ amendment: AmendmentDto }>();
 
 const session = useSessionConsoleContext();
 const answer = useSessionPosition(session);
@@ -82,7 +80,6 @@ function kbdsOf(key: string): string[] | undefined {
 
 const id = computed(() => props.amendment.id);
 const code = computed(() => session.label(id.value));
-const focused = computed(() => session.focusedId.value === id.value);
 const debated = computed(() => session.debate.value?.amendmentId === id.value);
 const busy = computed(() => Boolean(session.busy.value[id.value]));
 /** This amendment, or a bulk validation that includes it, is being sent. */
@@ -142,8 +139,6 @@ const validatable = computed(() => isSessionValidatable(props.amendment));
 const unpublished = computed(() => isSessionUnpublished(props.amendment));
 const publishable = computed(() => isSessionPublishable(props.amendment));
 const open = computed(() => isSessionOpen(props.amendment));
-/** This actor can put it on the projection (public, or they can publish it). */
-const debatable = computed(() => isSessionDebatable(props.amendment));
 const projectable = computed(() => isSessionProjectable(props.amendment));
 const pendingAdmission = computed(() =>
   isSessionPendingAdmission(props.amendment),
@@ -152,11 +147,6 @@ const missing = computed(() => sessionMissingAcceptances(props.amendment));
 const transactable = computed(() => isSessionTransactable(props.amendment));
 const inadmissible = computed(() => props.amendment.status === "inadmissible");
 const decided = computed(() => props.amendment.status !== "submitted");
-
-const expandedByUser = ref<boolean | null>(null);
-const expanded = computed(
-  () => expandedByUser.value ?? (props.embedded || debated.value),
-);
 
 const codes = (ids: string[]) => ids.map(session.label).join(", ");
 /**
@@ -280,7 +270,14 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
       ? [[withdrawSubmissionItem.value]]
       : [];
   }
-  if (awaiting.value) return [];
+  // Not validated yet: when whoever presented it withdraws it in the room,
+  // the Mesa records it without validating (and so publishing) it first
+  // (SES-16). Only the Mesa: the withdrawal is logged as its act.
+  if (awaiting.value) {
+    return withdrawable.value && props.amendment.can.moderate
+      ? [[withdrawSubmissionItem.value]]
+      : [];
+  }
   if (open.value && missing.value > 0) {
     // Drafted in the room, some main author has not answered: nothing is
     // decided or transacted before they all accept it.
@@ -375,131 +372,29 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
 </script>
 
 <template>
+  <!-- Under its row, which carries the anchor, the code, who presents it,
+       its stage (in debate, private, awaiting someone, decided) and «En
+       debate»: the card says none of that again (SES-19). -->
   <article
-    :id="embedded ? undefined : `session-amendment-${amendment.id}`"
-    :tabindex="embedded ? undefined : -1"
     :aria-label="t('session.card.label', { code })"
-    :aria-current="debated && !embedded ? 'true' : undefined"
     class="outline-none"
-    :class="
-      embedded
-        ? ''
-        : [
-            'bg-default focus-visible:ring-primary rounded-lg border p-3 focus-visible:ring-2',
-            debated ? 'border-primary bg-primary/5' : 'border-default',
-            focused ? 'ring-primary/70 ring-2' : '',
-            decided ? 'opacity-80' : '',
-          ]
-    "
     :data-status="amendment.status"
     @click="focusCard"
     @focusin="focusCard"
   >
     <header class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-      <h3
-        v-if="!embedded"
-        class="text-highlighted text-base font-bold tabular-nums"
-      >
-        {{ code }}
-      </h3>
       <span class="text-muted text-xs">
         {{ t(`session.enums.amendmentKind.${amendment.kind}`) }}
       </span>
-      <span v-if="!embedded" class="inline-flex flex-wrap items-center gap-1">
-        <CommonMemberBadge
-          v-for="author in amendment.authors"
-          :key="author.id"
-          :member="author"
-        />
-      </span>
-      <span class="ms-auto inline-flex flex-wrap items-center gap-1">
-        <UBadge
-          v-if="awaiting"
-          color="warning"
-          variant="subtle"
-          size="md"
-          :icon="
-            supersededCodes
-              ? 'i-lucide-git-pull-request-closed'
-              : correctionRequested
-                ? 'i-lucide-pencil-line'
-                : rejectors
-                  ? 'i-lucide-user-round-x'
-                  : awaitingAuthors
-                    ? 'i-lucide-user-round-check'
-                    : 'i-lucide-hourglass'
-          "
-          :label="
-            supersededCodes
-              ? t('session.stage.superseded')
-              : correctionRequested
-                ? t('session.card.correctionBadge')
-                : rejectors
-                  ? t('session.stage.turned_down', { members: rejectors })
-                  : awaitingAuthors
-                    ? t('session.card.authorsBadge')
-                    : t('session.card.awaitingBadge')
-          "
-        />
-        <template v-else>
-          <UBadge
-            v-if="debated"
-            color="primary"
-            variant="solid"
-            size="md"
-            icon="i-lucide-radio"
-            :label="t('session.card.inDebate')"
-          />
-          <UTooltip v-if="unpublished" :text="t('session.card.notPublicHint')">
-            <UBadge
-              color="neutral"
-              variant="outline"
-              size="md"
-              icon="i-lucide-eye-off"
-            >
-              {{ t("session.card.notPublic") }}
-              <span class="sr-only">{{ t("session.card.notPublicHint") }}</span>
-            </UBadge>
-          </UTooltip>
-          <UBadge
-            v-if="amendment.late"
-            color="warning"
-            variant="outline"
-            size="md"
-            :label="t('session.queue.late')"
-          />
-          <CommonStatusBadge
-            v-if="amendment.admission !== 'admitted'"
-            kind="admission"
-            :value="amendment.admission"
-          />
-          <!-- Closed by a main author or by the server, or left behind by
-               another transactional: say that, not the status it carries. -->
-          <UBadge
-            v-if="rejectors || closedCodes || supersededCodes"
-            :color="rejectors || closedCodes ? 'neutral' : 'warning'"
-            variant="subtle"
-            size="md"
-            :icon="
-              rejectors
-                ? 'i-lucide-user-round-x'
-                : 'i-lucide-git-pull-request-closed'
-            "
-            :label="
-              rejectors
-                ? t('session.stage.turned_down', { members: rejectors })
-                : closedCodes
-                  ? t('session.stage.closed')
-                  : t('session.stage.superseded')
-            "
-          />
-          <CommonStatusBadge
-            v-else
-            kind="amendment"
-            :value="amendment.status"
-          />
-        </template>
-      </span>
+      <!-- Late but admitted: the row's stage no longer says it. -->
+      <UBadge
+        v-if="amendment.late && amendment.admission === 'admitted'"
+        color="warning"
+        variant="outline"
+        size="md"
+        class="ms-auto"
+        :label="t('session.queue.late')"
+      />
     </header>
 
     <!-- What happens next with an amendment outside the debate. -->
@@ -696,16 +591,12 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
       <template v-else-if="open">
         <!-- Under its row, which already offers "Debatir": only the way out. -->
         <UButton
-          v-if="debated || (debatable && !embedded)"
+          v-if="debated"
           size="sm"
-          :color="debated ? 'primary' : 'neutral'"
-          :variant="debated ? 'solid' : 'outline'"
-          :icon="debated ? 'i-lucide-radio-tower' : 'i-lucide-radio'"
-          :label="
-            debated
-              ? t('session.actions.undebate')
-              : t('session.actions.debate')
-          "
+          color="primary"
+          variant="solid"
+          icon="i-lucide-radio-tower"
+          :label="t('session.actions.undebate')"
           :loading="Boolean(session.busy.value.live) && !busy"
           :disabled="busy"
           @click="toggleDebate"
@@ -804,26 +695,13 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
           :disabled="busy"
         />
       </UDropdownMenu>
-
-      <UButton
-        v-if="
-          !embedded && (amendment.ops.length > 0 || amendment.justification)
-        "
-        size="sm"
-        color="neutral"
-        variant="link"
-        class="ms-auto"
-        :icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
-        :label="expanded ? t('session.card.hide') : t('session.card.show')"
-        :aria-expanded="expanded"
-        @click="expandedByUser = !expanded"
-      />
     </footer>
 
-    <div v-if="expanded" class="mt-3 space-y-3">
+    <div class="mt-3 space-y-3">
       <p
         v-if="amendment.justification"
         class="content-font text-default line-clamp-6 text-sm whitespace-pre-line"
+        :lang="CONTENT_LANG"
       >
         {{ amendment.justification }}
       </p>

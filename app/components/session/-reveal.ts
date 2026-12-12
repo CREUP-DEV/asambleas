@@ -1,3 +1,5 @@
+import { motionScrollBehavior } from "~/utils/motion";
+
 /**
  * Where a scrolling box must stand so an element inside it is in view, as
  * `scrollIntoView({ block: "nearest" })` would place it, but moving only
@@ -58,8 +60,5 @@ export function revealIn(
           { top: rect.top, height: rect.height },
         );
   if (top === null) return;
-  const reduceMotion = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
-  box.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+  box.scrollTo({ top, behavior: motionScrollBehavior() });
 }

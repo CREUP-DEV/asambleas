@@ -360,6 +360,18 @@ export function isPastDeadline(
   return atMs >= Math.floor(closeMs / MINUTE) * MINUTE + MINUTE;
 }
 
+/**
+ * isPastDeadline as a bound for SQL: a deadline `close` is past at `at`
+ * exactly when `close < deadlineCutoff(at)`, the start of the minute of
+ * `at` (the deadline's own minute counts as on time), or `at` itself
+ * before DEADLINE_MINUTE_COUNTS_SINCE.
+ */
+export function deadlineCutoff(at: Date | string | number = Date.now()): Date {
+  const atMs = new Date(at).getTime();
+  if (atMs < DEADLINE_MINUTE_COUNTS_SINCE.getTime()) return new Date(atMs);
+  return new Date(Math.floor(atMs / MINUTE) * MINUTE);
+}
+
 export function isWindowOpen(
   window: AmendmentWindow,
   now = new Date(),

@@ -17,6 +17,8 @@ import {
   SELECT_TOUCH_UI,
   type ReviewAmendmentAction,
 } from "./-queue";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
+import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
 
 /**
  * One amendment in the validation inbox: who presents it, a sentence saying
@@ -42,7 +44,8 @@ import {
  * list has several amendments to act on; it is disabled, with the reason
  * under it, while another selected transactional groups some of the same
  * amendments (`selectBlockedBy`). Its code is an h5, or an h6 inside a
- * subgroup with its own h5 heading (`headingLevel`). Every action names the
+ * subgroup with its own h5 heading (`headingLevel`), and a link to the
+ * amendment on its document page, in a new tab (`documentPath`, UXS-18). Every action names the
  * amendment it acts on through `aria-describedby`, so a list of buttons does
  * not read several identical "Publicar".
  */
@@ -72,9 +75,16 @@ const props = withDefaults(
     headingLevel?: 5 | 6;
     /** The document had its final vote: its amendments keep their kind. */
     documentVoted?: boolean;
+    /**
+     * Localized path of the document page: the code opens the amendment
+     * there, in a new tab so the queue stays as it is (UXS-18). Null: the
+     * code is plain text.
+     */
+    documentPath?: string | null;
   }>(),
   {
     documentVoted: false,
+    documentPath: null,
     baseLoading: false,
     busy: null,
     disabled: false,
@@ -361,7 +371,15 @@ const moreBusy = computed(
             :id="titleId"
             class="text-highlighted font-semibold tabular-nums"
           >
-            {{ label }}
+            <NuxtLink
+              v-if="documentPath"
+              :to="{ path: documentPath, query: { enmienda: amendment.id } }"
+              target="_blank"
+              rel="noopener"
+              class="focus-visible:outline-primary rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+              >{{ label }}</NuxtLink
+            >
+            <template v-else>{{ label }}</template>
           </component>
           <UBadge
             v-if="kindLabel"
@@ -563,6 +581,7 @@ const moreBusy = computed(
           ref="justificationEl"
           class="content-font text-default text-sm break-words whitespace-pre-line"
           :class="justificationOpen ? '' : 'line-clamp-4'"
+          :lang="CONTENT_LANG"
         >
           {{ amendment.justification }}
         </p>

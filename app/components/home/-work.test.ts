@@ -80,6 +80,7 @@ const doc = (
     publishedAt: null,
     submittedAt: null,
     dueAt: null,
+    late: false,
     hasContent: true,
     correctionNote: null,
     correctionRequestedAt: null,
@@ -319,6 +320,49 @@ describe("home work", () => {
     expect(homeWorkAmendmentQuery(byKey.get("acceptance-t2")!.amendment)).toBe(
       "?enmienda=t2",
     );
+  });
+
+  it("says when the amendment window of a draft closes (UXM-11)", () => {
+    const closesAt = "2026-12-01T22:59:00Z";
+    const work = empty({
+      amendments: [
+        amend("open", {
+          status: "draft",
+          reviewState: null,
+          amendmentsCloseAt: closesAt,
+        }),
+        amend("nowindow", { status: "draft", reviewState: null }),
+      ],
+    });
+    const at = (now: string) =>
+      new Map(
+        homeWorkTasks(work, new Date(now).getTime()).map((task) => [
+          task.key,
+          task,
+        ]),
+      );
+    const before = at("2026-12-01T22:59:30Z");
+    expect(before.get("amendment-open")).toMatchObject({
+      kind: "amendment_draft",
+      amendmentsClose: { at: closesAt, past: false },
+      // A neutral line, never overdue.
+      overdue: false,
+      dueAt: null,
+    });
+    expect(before.get("amendment-nowindow")?.amendmentsClose).toBeUndefined();
+    expect(
+      at("2026-12-01T23:00:00Z").get("amendment-open")?.amendmentsClose,
+    ).toEqual({ at: closesAt, past: true });
+  });
+
+  it("keeps the deadline's own minute on time (MAN-6)", () => {
+    const work = empty({
+      documents: [doc("edge", { dueAt: "2026-12-01T22:59:00Z" })],
+    });
+    const overdueAt = (at: string) =>
+      homeWorkTasks(work, new Date(at).getTime())[0]?.overdue;
+    expect(overdueAt("2026-12-01T22:59:45Z")).toBe(false);
+    expect(overdueAt("2026-12-01T23:00:00Z")).toBe(true);
   });
 
   it("counts what waits for the presenter", () => {
@@ -630,6 +674,21 @@ describe("home work", () => {
       ).toMatchObject({
         sentence: "home.news.position.reject",
         phrase: ["home.news.phrase.amendment", { code: "CEUM 2" }],
+        tone: "error",
+      });
+      // A formal one is rejected at once, with no debate (UXM-10).
+      expect(
+        words(
+          homeWorkNewsItem(
+            news("n", {
+              ...mine,
+              value: "reject",
+              amendment: { id: "e2", code: "CEUM 2", kind: "formal" },
+            }),
+          ),
+        ),
+      ).toMatchObject({
+        sentence: "home.news.position.rejectFormal",
         tone: "error",
       });
       // Recorded by the Mesa before answers named the main presenter, or an
@@ -1575,6 +1634,33 @@ describe("an acta to sign again", () => {
     const item = voided({ agreementsRecord: true });
     expect(homeWorkNewsPath(item)).toBe(
       `/asambleas/${ago.slug}/acta-de-acuerdos`,
+    );
+  });
+
+  it("tells the authors of its amendments a withdrawn document, on the agenda", () => {
+    const item = homeWorkNewsItem(
+      news("n", {
+        type: "document_status_changed",
+        amendment: null,
+        value: "withdrawn",
+        amendedDocument: true,
+        byOffice: "mesa",
+      }),
+    );
+    expect(item.sentence.key).toBe("home.news.document.withdrawnAmended");
+    expect(item.office).toBe("mesa");
+    expect(homeWorkNewsPath(item)).toBe(`/asambleas/${ago.slug}/orden-del-dia`);
+    // Its presenters keep the plain sentence, on the document.
+    const presenter = homeWorkNewsItem(
+      news("n", {
+        type: "document_status_changed",
+        amendment: null,
+        value: "withdrawn",
+      }),
+    );
+    expect(presenter.sentence.key).toBe("home.work.updates.document_withdrawn");
+    expect(homeWorkNewsPath(presenter)).toBe(
+      `/asambleas/${ago.slug}/documentos/d1`,
     );
   });
 

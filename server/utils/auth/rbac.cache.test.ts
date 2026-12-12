@@ -26,7 +26,7 @@ vi.mock("./requireAuth", () => ({
 }));
 
 const {
-  clearPermissionCache,
+  clearPermissionCacheForTests,
   getUserExtraPermissions,
   getUserPermissions,
   invalidatePermissionCache,
@@ -43,7 +43,7 @@ function answer(keys: string[]) {
 
 describe("permission caches", () => {
   beforeEach(() => {
-    clearPermissionCache();
+    clearPermissionCacheForTests();
     reads.queue.length = 0;
     reads.count = 0;
   });

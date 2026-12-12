@@ -24,3 +24,12 @@ export function getUploadDir(): string {
       join(process.cwd(), "private/uploads/documents"),
   );
 }
+
+/**
+ * The random name a stored PDF has at the root of getUploadDir (a v4 UUID
+ * and `.pdf`): documents', convocatorias' and actas' PDFs alike. Here, and
+ * not in domain/documents.ts (which re-exports it), so that the acta's
+ * signed file does not import documents.ts back (ARQ-39).
+ */
+export const STORED_PDF_NAME =
+  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.pdf$/;

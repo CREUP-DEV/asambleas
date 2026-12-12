@@ -1,9 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import type { VoteInput } from "~~/shared/types/api";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
 import { computeAlternativesOutcome } from "~~/shared/utils/alternativesVote";
-import { fillPresent } from "~~/server/utils/domain/headcounts";
+import { withHeadcountPresent } from "~~/shared/utils/headcount";
 import {
   sessionAlternativesBase,
   sessionFillPresent,
@@ -11,10 +13,46 @@ import {
   sessionVoteOutcome,
 } from "./sessionModel";
 
-// The server module touches the database: only its pure part is used.
-vi.mock("~~/server/db", () => ({ db: {} }));
-vi.mock("~~/server/utils/domain/events", () => ({ recordEvent: vi.fn() }));
-vi.mock("~~/server/utils/domain/actor", () => ({ canModerate: vi.fn() }));
+/**
+ * The server's rule, as fillPresent applies it after its CON-3 check
+ * (server/utils/domain/headcounts.ts; its own tests cover the check): the
+ * shared rule, so this suite needs no server module (ARQ-29).
+ */
+function fillPresent(
+  vote: VoteInput,
+  latest: { present: number } | null,
+  settings: Parameters<typeof withHeadcountPresent>[2],
+): { vote: VoteInput } {
+  return { vote: withHeadcountPresent(vote, latest, settings) };
+}
+
+/**
+ * The wrapper above stands for the server only while the server's
+ * fillPresent really returns the shared rule and fills `present` nowhere
+ * else: read without importing the module, which touches the database.
+ */
+describe("the server's fillPresent uses the shared rule", () => {
+  const source = readFileSync(
+    fileURLToPath(
+      new URL("../../../server/utils/domain/headcounts.ts", import.meta.url),
+    ),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const start = source.indexOf("export function fillPresent(");
+  const body = source.slice(start, source.indexOf("\n}\n", start));
+
+  it("returns withHeadcountPresent on the latest count", () => {
+    expect(start).toBeGreaterThan(-1);
+    expect(body).toContain(
+      "vote: withHeadcountPresent(input, latest, settings)",
+    );
+  });
+
+  it("writes `present` only through the shared rule", () => {
+    expect(body).not.toMatch(/\bpresent\s*:/);
+    expect(body).not.toMatch(/\.present\s*=[^=]/);
+  });
+});
 
 /**
  * The console's preview and confirmation must give the result the server

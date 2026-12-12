@@ -129,7 +129,7 @@ const when = computed<RowDate | null>(() => {
               ? 'i-lucide-file-text'
               : 'i-lucide-file-pen-line'
           "
-          class="text-muted me-1 inline size-4 align-middle"
+          class="text-muted me-1 inline-block size-4 align-middle"
           aria-hidden="true"
         />
         <span>{{ document.title }}</span>
@@ -201,7 +201,7 @@ const when = computed<RowDate | null>(() => {
 
       <div v-if="showSentence" class="space-y-0.5">
         <p
-          class="flex items-start gap-1.5 text-sm"
+          class="flex max-w-prose items-start gap-1.5 text-sm"
           :class="SENTENCE_COLORS[progress.color]"
         >
           <UIcon

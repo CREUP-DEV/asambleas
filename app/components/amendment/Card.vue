@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AmendmentStatus } from "~~/shared/constants/domain";
 import type { AmendmentDto } from "~~/shared/types/api";
+import { ownAnswerKey } from "./-answer";
 import {
   transactionalProgressMessage,
   transactionalProgressOf,
@@ -30,7 +31,9 @@ import {
  *
  * Only what asks the viewer to act stays besides that: the Secretaría's
  * note when it asked for a correction, that a late amendment waits for the
- * assembly's decision, and that it came in late. Kind, change typology,
+ * assembly's decision, and that it came in late; in «Mías» (`mine`), a
+ * main presenter's rejection or transactional, and where a draft acts
+ * (`where`). Kind, change typology,
  * admission, the main presenter's answer, relations and transactional links
  * are in the detail. The content kind and the transactional one (its code
  * is "T n") show no kind.
@@ -51,10 +54,23 @@ const props = withDefaults(
      * a transactional can tell whether it replaced the ones it combines.
      */
     statusOf?: (id: string) => AmendmentStatus | undefined;
+    /**
+     * In «Mías»: the main presenter's answer that changes the author's next
+     * step (it rejects it, or proposes a transactional) shows as one line,
+     * without opening «Ver detalles» (UXM-5).
+     */
+    mine?: boolean;
+    /**
+     * Where a draft acts («Artículo 3 · Párrafo 2»), as the detail says it,
+     * so drafts tell each other apart (UXM-11). Shown only on a draft.
+     */
+    where?: string | null;
   }>(),
   {
     selected: false,
     statusOf: undefined,
+    mine: false,
+    where: null,
   },
 );
 
@@ -116,6 +132,17 @@ const correctionNote = computed(() =>
   props.amendment.reviewState === "correction_requested"
     ? props.amendment.correctionNote
     : null,
+);
+/**
+ * The main presenter's answer to one of the reader's own amendments, while
+ * it is undecided and the answer is readable (`position` is null when it
+ * is hidden): only a rejection or a transactional, which ask the author
+ * what to do next. Never names who presents the document (UXM-5).
+ */
+const answerKey = computed(() => ownAnswerKey(props.amendment, props.mine));
+/** Where a draft acts (UXM-11). */
+const draftWhere = computed(() =>
+  props.amendment.status === "draft" ? props.where : null,
 );
 
 /**
@@ -188,6 +215,21 @@ const readMark = computed(() => {
       :show-badge="!hasProgress"
       class="mt-2"
     />
+
+    <!-- Where a draft acts: drafts are all «Borrador» otherwise. -->
+    <span v-if="draftWhere" class="text-muted mt-2 block truncate text-sm">
+      {{ draftWhere }}
+    </span>
+
+    <!-- The main presenter's answer that asks the author to act. -->
+    <span v-if="answerKey" class="mt-2 flex items-start gap-1.5 text-sm">
+      <UIcon
+        name="i-lucide-reply"
+        class="text-muted mt-0.5 size-4 shrink-0"
+        aria-hidden="true"
+      />
+      <span class="text-default">{{ t(answerKey) }}</span>
+    </span>
 
     <!-- Late: waiting for the assembly's decision, or just out of time. -->
     <span v-if="lateState" class="mt-2 flex items-start gap-1.5 text-sm">

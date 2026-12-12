@@ -1,5 +1,9 @@
 import type { Block, BlockAlign, ListMarker } from "../../types/content";
-import { BLOCK_ALIGNMENTS, LIST_MARKERS } from "../../types/content";
+import {
+  BLOCK_ALIGNMENTS,
+  LIST_MARKERS,
+  clampListLevel,
+} from "../../types/content";
 
 /**
  * Ordered lists: their markers ("a)", "IV.") and the shape a list item
@@ -177,7 +181,7 @@ function walkLists<T extends ListBlock>(
       open.length = 0;
       return;
     }
-    const level = Math.max(0, Math.min(6, block.level ?? 0));
+    const level = clampListLevel(block.level);
     open.length = Math.min(open.length, level + 1);
     const list = block.list ?? "bullet";
     const marker = markerOf(block);

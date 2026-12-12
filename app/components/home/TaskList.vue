@@ -4,7 +4,7 @@ import {
   type HomeWorkTask,
   type HomeWorkTaskKind,
 } from "~/components/home/-work";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 
 /**
  * Unlocalized path where a task is done: the document editor, the
@@ -144,6 +144,15 @@ function dueText(task: HomeWorkTask): string {
     : t("home.work.due", { date });
 }
 
+/** «Cierre de enmiendas: …», or that sending it now makes it late. */
+function closeText(close: { at: string; past: boolean }): string {
+  // With the hour: a window may close at any time of the day.
+  const date = formatDateTime(close.at, { locale: locale.value });
+  return close.past
+    ? t("home.work.tasks.amendment_draft.closed", { date })
+    : t("home.work.tasks.amendment_draft.closes", { date });
+}
+
 const isCorrection = (task: HomeWorkTask) =>
   task.kind === "document_correction" || task.kind === "amendment_correction";
 </script>
@@ -211,6 +220,19 @@ const isCorrection = (task: HomeWorkTask) =>
               <span>{{ dueText(task) }}</span>
               <CommonCountdown :to="task.dueAt" :urgent-hours="72" />
             </template>
+          </p>
+          <!-- An amendment draft: when its window closes, neutral even
+               once it has (UXM-11). -->
+          <p
+            v-if="task.amendmentsClose"
+            class="text-muted flex flex-wrap items-center gap-x-1.5 text-sm"
+          >
+            <UIcon
+              name="i-lucide-calendar-clock"
+              class="size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span>{{ closeText(task.amendmentsClose) }}</span>
           </p>
         </div>
       </div>

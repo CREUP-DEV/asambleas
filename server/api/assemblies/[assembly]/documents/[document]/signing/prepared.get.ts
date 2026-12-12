@@ -14,7 +14,10 @@ import {
 } from "../../../../../../utils/export/labels";
 import { resolveDocumentRoute } from "../../../../../../utils/domain/documents";
 import { preparedDocumentFile } from "../../../../../../utils/domain/documentSigning";
-import { attachmentDisposition } from "../../../../../../utils/export/package/http";
+import {
+  attachmentDisposition,
+  FILE_CACHE,
+} from "../../../../../../utils/core/fileResponse";
 
 /**
  * A document prepared to sign (whoever signs it only): downloaded to sign
@@ -46,7 +49,7 @@ export default defineEventHandler(async (event) => {
     "Content-Type": "application/pdf",
     "Content-Disposition": attachmentDisposition(file.filename),
     "Content-Length": String(fileStat.size),
-    "Cache-Control": "private, no-store",
+    "Cache-Control": FILE_CACHE.noStore,
     "X-Content-Type-Options": "nosniff",
   });
   return sendReadStream(event, createReadStream(file.path));

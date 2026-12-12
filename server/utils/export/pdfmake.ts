@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import * as pdfmakeModule from "pdfmake";
 import type { TFontDictionary } from "pdfmake/interfaces";
-import { RALEWAY_EXT_FAMILY, SYMBOLS_FAMILY } from "./pdfSerial";
+import { MATH_FAMILY, RALEWAY_EXT_FAMILY, SYMBOLS_FAMILY } from "./pdfSerial";
 import { installWordJustify, wordJustifyShifts } from "./pdfJustify";
 import { installPlainTocText } from "./pdfToc";
 
@@ -59,21 +59,43 @@ export const SYMBOLS_FILES = {
   bolditalics: "LiberationSans-BoldItalic.ttf",
 } as const;
 
+/**
+ * MathJax's Main font (SIL OFL 1.1, LICENSE-MathJax.txt; copied unmodified
+ * from mathjax-full), bundled next to Raleway: the signs neither Raleway
+ * cut nor Liberation Sans draws (⇒, ⇐, ⇔, ∀, ∃, ∈, ⊂, ∧, ∨...), which the
+ * serializer puts in this family (pdfSerial.ts, MATH_FAMILY). It has no
+ * italic cut with them: arrows and operators stand upright, so the italics
+ * read the regular file and the bold italics the bold one.
+ */
+export const MATH_FILES = {
+  normal: "MathJax_Main-Regular.woff",
+  bold: "MathJax_Main-Bold.woff",
+  italics: "MathJax_Main-Regular.woff",
+  bolditalics: "MathJax_Main-Bold.woff",
+} as const;
+
 /** The font families every PDF is laid out with. */
 export const PDF_FONT_FAMILIES = {
   Raleway: RALEWAY_FILES,
   [RALEWAY_EXT_FAMILY]: RALEWAY_EXT_FILES,
   [SYMBOLS_FAMILY]: SYMBOLS_FILES,
+  [MATH_FAMILY]: MATH_FILES,
 } as const;
 
-/** Every font file the PDF families use. */
+/** Every font file the PDF families use, each once. */
 export const PDF_FONT_FILES = [
-  ...Object.values(RALEWAY_FILES),
-  ...Object.values(RALEWAY_EXT_FILES),
-  ...Object.values(SYMBOLS_FILES),
-] as const;
+  ...new Set([
+    ...Object.values(RALEWAY_FILES),
+    ...Object.values(RALEWAY_EXT_FILES),
+    ...Object.values(SYMBOLS_FILES),
+    ...Object.values(MATH_FILES),
+  ]),
+];
 
-/** One of the bundled font files (Raleway, its latin-ext cut, Liberation Sans). */
+/**
+ * One of the bundled font files (Raleway, its latin-ext cut, Liberation
+ * Sans, MathJax_Main).
+ */
 export type PdfFontFile = (typeof PDF_FONT_FILES)[number];
 
 /** PDF_FONT_FAMILIES as pdfmake's `setFonts` takes it (fresh copies). */

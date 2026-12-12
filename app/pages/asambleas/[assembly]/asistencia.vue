@@ -58,9 +58,13 @@ const { data, pending, error, refresh } = await useReadFetch<AttendanceDto>(
   },
 );
 
-// A new or corrected headcount changes who attended.
+// A new or corrected headcount changes who attended. Never joining a read
+// already on its way, which may have left before the count (REC-8).
 const stopLive = onLive((events) => {
-  if (allowed.value && affectsHeadcounts(events)) void refresh();
+  if (!allowed.value || !affectsHeadcounts(events)) return;
+  void current.liveRefresh(`attendance-${assembly.value?.id ?? "none"}`, () =>
+    refresh({ dedupe: "cancel" }),
+  );
 });
 onScopeDispose(stopLive);
 

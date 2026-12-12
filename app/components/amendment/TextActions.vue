@@ -6,9 +6,15 @@ import {
   selectionBarPlacement,
   type BarPlacement,
 } from "./-selectionBar";
+import { nextTouchSelection } from "./-touchSelection";
+import {
+  coarsePointerOnly,
+  isTouchGesture,
+  type PointerRecord,
+} from "~/utils/touchGesture";
 
 /**
- * Acting from the text itself: a right click (or a long press) on the
+ * Acting from the text itself: a right click on the
  * published text it wraps opens a menu, like the editor's; selecting some
  * of it with a mouse or the keyboard shows a small bar over the selection
  * with the same two actions, so nobody has to know about the right click.
@@ -27,7 +33,14 @@ import {
  * button). It shows once the selection is made, never while dragging; it
  * never takes the focus, and Escape, a press elsewhere or losing the
  * selection hide it. Not on a touch screen: the system's own selection
- * menu sits there, and the long press already opens the menu.
+ * menu sits there.
+ *
+ * On a touch screen (M-051) a long press is the system's own: it selects
+ * text and shows the system's menu, never this one (as in the editor,
+ * UXM-2; `isTouchGesture`). The text selected with a finger is kept
+ * (`touchSelection`, `-touchSelection.ts`) for the page to offer «Hacer
+ * enmienda sobre la selección» in «Más» and «Añadir nota sobre la
+ * selección» in the notes' panel (`amendSelection`, `noteSelection`).
  *
  * With neither action it is just its content.
  */
@@ -116,6 +129,14 @@ function selectedSpan(): { span: TextSpan; text: string } | null {
  */
 function onContextMenu(event: MouseEvent): void {
   hideBar();
+  // A finger's or a pen's long press: the system's selection and menu,
+  // which the menu's trigger would cancel to open its own. Never
+  // `preventDefault`.
+  if (touchGesture(event)) {
+    target.value = null;
+    event.stopPropagation();
+    return;
+  }
   const selected = selectedSpan();
   const block = blockOf(event.target as Node | null);
   if (event.shiftKey || (!block && !selected)) {
@@ -128,6 +149,82 @@ function onContextMenu(event: MouseEvent): void {
     span: selected?.span ?? null,
     text: selected?.text ?? "",
   };
+}
+
+/* A finger or a mouse */
+
+/**
+ * The last `pointerdown` anywhere, which comes before a long press's
+ * `contextmenu`, Reka's own long press (700 ms) and the selection it makes;
+ * a key forgets it, so the keyboard's menu key still opens the menu.
+ */
+let lastPointer: PointerRecord | null = null;
+
+function touchGesture(event?: MouseEvent): boolean {
+  return isTouchGesture({
+    recorded: lastPointer,
+    now: Date.now(),
+    eventPointerType: (event as PointerEvent | undefined)?.pointerType,
+    coarseOnly: () =>
+      coarsePointerOnly(
+        typeof window.matchMedia === "function"
+          ? (query) => window.matchMedia(query)
+          : undefined,
+      ),
+  });
+}
+
+/** The menu opens for a mouse or the keyboard, never from a long press. */
+const menuOpen = ref(false);
+function onMenuOpenChange(open: boolean): void {
+  if (open && touchGesture()) return;
+  menuOpen.value = open;
+}
+
+/* The text selected with a finger (M-051) */
+
+interface KeptSelection {
+  blockId: string;
+  span: TextSpan;
+  text: string;
+}
+const kept = shallowRef<KeptSelection | null>(null);
+
+/** Whether its paragraph is still in this text (another document drops it). */
+function keptStillShown(at: KeptSelection): boolean {
+  return Boolean(
+    box.value?.querySelector(`[data-block-id="${CSS.escape(at.blockId)}"]`),
+  );
+}
+
+function takeKept(): KeptSelection | null {
+  const at = kept.value;
+  kept.value = nextTouchSelection(at, { kind: "forget" });
+  return at && keptStillShown(at) ? at : null;
+}
+
+/** The kept selection's text, for the page's entries; null without one. */
+const touchSelection = computed(() =>
+  kept.value ? { text: kept.value.text } : null,
+);
+
+/** The editor at the kept selection, as «Hacer enmienda aquí» does. */
+function amendSelection(): void {
+  const at = takeKept();
+  if (!at || !props.amend) return;
+  window.getSelection()?.removeAllRanges();
+  emit("amend", at.blockId, at.span);
+}
+
+/** A note on the kept selection, as «Añadir nota aquí» does. */
+function noteSelection(): void {
+  const at = takeKept();
+  if (!at || !props.note) return;
+  emit("note", at.blockId, at.span);
+}
+
+function forgetSelection(): void {
+  kept.value = nextTouchSelection(kept.value, { kind: "forget" });
 }
 
 /* The bar over the selection */
@@ -199,8 +296,18 @@ const doc = document;
 const win = window;
 
 // Pressing anywhere but on the bar starts over: no bar while dragging.
-useEventListener(doc, "pointerdown", (event: PointerEvent) => {
-  if (!inBar(event.target)) hideBar();
+useEventListener(
+  doc,
+  "pointerdown",
+  (event: PointerEvent) => {
+    lastPointer = { type: event.pointerType, at: Date.now() };
+    if (!inBar(event.target)) hideBar();
+  },
+  { capture: true, passive: true },
+);
+// A tap on the text drops the kept selection; a scroll fires no click.
+useEventListener(box, "click", () => {
+  kept.value = nextTouchSelection(kept.value, { kind: "tap-inside" });
 });
 useEventListener(doc, "pointerup", (event: PointerEvent) => {
   if (inBar(event.target)) return;
@@ -215,6 +322,7 @@ useEventListener(doc, "keyup", (event: KeyboardEvent) => {
   if (keyMayShowSelectionBar(event.key)) showBar();
 });
 useEventListener(doc, "keydown", (event: KeyboardEvent) => {
+  lastPointer = null;
   if (event.key !== "Escape") return;
   // Also before the bar shows: a quick Escape after selecting keeps it away.
   const span = barTarget.value?.span ?? selectedSpan()?.span;
@@ -223,7 +331,20 @@ useEventListener(doc, "keydown", (event: KeyboardEvent) => {
   hideBar();
 });
 useEventListener(doc, "selectionchange", () => {
-  if (selectedSpan()) return;
+  const selected = selectedSpan();
+  if (selected) {
+    kept.value = nextTouchSelection(kept.value, {
+      kind: "selection",
+      selected: {
+        blockId: selected.span.start.blockId,
+        span: selected.span,
+        text: selected.text,
+      },
+      touch: touchGesture(),
+    });
+    return;
+  }
+  // Collapsed: the kept selection stays (tapping «Más» collapses it on iOS).
   // A selection made again from nothing is a new one, even of the same text.
   dismissed = null;
   hideBar();
@@ -290,6 +411,13 @@ const items = computed<ContextMenuItem[][]>(() => [
     },
   ],
 ]);
+
+defineExpose({
+  touchSelection,
+  amendSelection,
+  noteSelection,
+  forgetSelection,
+});
 </script>
 
 <template>
@@ -299,9 +427,14 @@ const items = computed<ContextMenuItem[][]>(() => [
     data-testid="amend-from-text"
     @contextmenu.capture="onContextMenu"
   >
-    <UContextMenu :items="items" :modal="false">
+    <UContextMenu
+      :items="items"
+      :modal="false"
+      :open="menuOpen"
+      @update:open="onMenuOpenChange"
+    >
       <!-- The menu's trigger -->
-      <div>
+      <div class="cx-text-actions-trigger">
         <slot />
       </div>
     </UContextMenu>
@@ -341,3 +474,13 @@ const items = computed<ContextMenuItem[][]>(() => [
   </div>
   <slot v-else />
 </template>
+
+<style>
+/* The context menu's trigger sets `-webkit-touch-callout: none` on itself
+   (Reka), which the text inherits: on iOS a long press over the text then
+   loses the system's callout (select, copy). The text takes it back
+   (M-051, as the editor does); on a desktop the property does nothing. */
+.cx-text-actions-trigger > * {
+  -webkit-touch-callout: default;
+}
+</style>

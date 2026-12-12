@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  GLOBAL_REPLACE_MAX_LENGTH,
+  JUSTIFICATION_MAX_LENGTH,
+} from "~~/shared/constants/amendment";
 import { isPastDeadline } from "~~/shared/utils/calendar";
 import { createId } from "@paralleldrive/cuid2";
 import type { Editor } from "@tiptap/core";
@@ -8,10 +12,10 @@ import type {
   AmendmentDraftBody,
   AmendmentDto,
   DocumentDto,
-  MemberDto,
   MemberRef,
 } from "~~/shared/types/api";
 import type { AmendmentOp, Block } from "~~/shared/types/content";
+import { useAmendmentAuthorMembers } from "~/composables/members/useAmendmentAuthorMembers";
 import type { TextPoint, TextSpan } from "~/composables/document/documentLinks";
 import { blocksToEditor, editorToBlocks } from "~~/shared/utils/content/editor";
 import { orderMembers } from "~~/shared/utils/memberOrder";
@@ -25,6 +29,7 @@ import {
   amendmentErrorReasons,
   amendmentLateOnSend,
   amendmentSentNotice,
+  amendmentsOnBlocks,
   changedBlockCount,
   composerAuthorMemberIds,
   composerAuthorSeed,
@@ -362,6 +367,26 @@ watch(syncState, (state) => {
   if (state !== "remote_newer") confirmingOverwrite.value = false;
 });
 
+// «Seguir con la mía» asks first: the question names its group, its
+// confirm button takes the focus, and cancelling gives it back (ACC-ENM-9).
+const overwriteQuestionId = useId();
+const overwriteButton = useTemplateRef<{ $el?: HTMLElement }>(
+  "overwriteButton",
+);
+const keepMineButton = useTemplateRef<{ $el?: HTMLElement }>("keepMineButton");
+
+async function askOverwrite(): Promise<void> {
+  confirmingOverwrite.value = true;
+  await nextTick();
+  overwriteButton.value?.$el?.focus();
+}
+
+async function cancelOverwrite(): Promise<void> {
+  confirmingOverwrite.value = false;
+  await nextTick();
+  keepMineButton.value?.$el?.focus();
+}
+
 function loadRemote(): void {
   reloading.value = true;
   // The author chose the stored version over theirs: nothing to ask.
@@ -496,15 +521,7 @@ const mainAuthorBox = useTemplateRef<HTMLElement>("mainAuthorBox");
 // The composer's own list: with the draft's real authors (`draftAuthors`),
 // the one place where an account that does not see the executive offices
 // reads them, to name them as authors.
-const { data: members, status: membersStatus } = useLazyReadFetch<MemberDto[]>(
-  "/api/members",
-  {
-    key: "amendment-composer-members",
-    query: AMENDMENT_AUTHORS_QUERY,
-    server: false,
-    default: () => [],
-  },
-);
+const { data: members, status: membersStatus } = useAmendmentAuthorMembers();
 
 /**
  * Never the generic "CEA": it is not a member anyone can add. The draft's
@@ -1201,11 +1218,13 @@ const questionClass = "text-highlighted text-sm font-semibold";
           v-if="confirmingOverwrite"
           class="flex flex-wrap items-center gap-2"
           role="group"
+          :aria-labelledby="overwriteQuestionId"
         >
-          <span class="text-sm">
+          <span :id="overwriteQuestionId" class="text-sm">
             {{ t("amendment.composer.sync.overwriteConfirm") }}
           </span>
           <UButton
+            ref="overwriteButton"
             color="error"
             size="sm"
             :loading="busy === 'save'"
@@ -1219,7 +1238,7 @@ const questionClass = "text-highlighted text-sm font-semibold";
             size="sm"
             :disabled="busy !== null"
             :label="t('common.cancel')"
-            @click="confirmingOverwrite = false"
+            @click="cancelOverwrite"
           />
         </div>
         <div v-else class="flex flex-wrap items-center gap-2">
@@ -1243,12 +1262,13 @@ const questionClass = "text-highlighted text-sm font-semibold";
             />
             <UButton
               v-if="syncState === 'remote_newer'"
+              ref="keepMineButton"
               color="neutral"
               variant="outline"
               size="sm"
               :disabled="busy !== null || reloading"
               :label="t('amendment.composer.sync.keepMine')"
-              @click="confirmingOverwrite = true"
+              @click="askOverwrite"
             />
           </template>
         </div>
@@ -1297,7 +1317,7 @@ const questionClass = "text-highlighted text-sm font-semibold";
               <UInput
                 v-model="find"
                 class="w-full"
-                :maxlength="500"
+                :maxlength="GLOBAL_REPLACE_MAX_LENGTH"
                 autocomplete="off"
                 :placeholder="t('amendment.composer.findPlaceholder')"
               />
@@ -1306,7 +1326,7 @@ const questionClass = "text-highlighted text-sm font-semibold";
               <UInput
                 v-model="replacement"
                 class="w-full"
-                :maxlength="500"
+                :maxlength="GLOBAL_REPLACE_MAX_LENGTH"
                 autocomplete="off"
                 :placeholder="t('amendment.composer.replacePlaceholder')"
               />
@@ -1693,8 +1713,8 @@ const questionClass = "text-highlighted text-sm font-semibold";
               :rows="4"
               autoresize
               :maxrows="12"
-              class="w-full"
-              :maxlength="20000"
+              class="content-font w-full"
+              :maxlength="JUSTIFICATION_MAX_LENGTH"
               :placeholder="t('amendment.composer.justificationPlaceholder')"
             />
           </UFormField>

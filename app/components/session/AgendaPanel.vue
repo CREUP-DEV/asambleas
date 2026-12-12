@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentSummaryDto } from "~~/shared/types/api";
+import { lateNeedsAssembly } from "~~/shared/utils/documentDeadline";
 import { finalVoteBadge } from "~/composables/document/finalVoteBadge";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import {
@@ -21,7 +22,9 @@ import { revealIn } from "./-reveal";
  * the circle of one neither treated nor waiting for a vote marks it (user's
  * decision of 2026-11-19). A mark left on an item now waiting for a vote
  * counts for nothing: a faint check, which undoes it too. A document the
- * Secretaría has not published says «Sin publicar». Only a public document
+ * Secretaría has not published says «Sin publicar», and one that came in
+ * late «Fuera de plazo» until its final vote, unless it is a report
+ * (DocumentSummaryDto.late, lateNeedsAssembly, UXS-5). Only a public document
  * is debated (UXS-8, user's decision of 2026-12-08): on the console in
  * control, «Debatir» on one that is not (not published yet, or withdrawn)
  * stays focusable but inert (aria-disabled), its tooltip and description
@@ -232,7 +235,7 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                 color="neutral"
                 variant="ghost"
                 square
-                class="-mx-1 -my-0.5 shrink-0 p-0.5"
+                class="shrink-0 p-0.5 max-lg:min-h-8 max-lg:min-w-8 max-lg:justify-center lg:-mx-1 lg:-my-0.5"
                 :aria-label="
                   staleMark(row, itemTreated(row))
                     ? t('session.progress.unmarkStaleItem', {
@@ -291,13 +294,14 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
             <!-- Its own tooltip and icon: it must not pass for the button
                  of a document with the same title. -->
             <UTooltip :text="t('session.agenda.debateItemShort')">
-              <!-- 24 px on a 20 px first line: centred on it. -->
+              <!-- 24 px on a 20 px first line: centred on it. Below lg a
+                   32 px target, since a stray touch projects (M-077). -->
               <UButton
                 size="xs"
                 color="neutral"
                 variant="ghost"
                 icon="i-lucide-list-tree"
-                class="-my-0.5 shrink-0"
+                class="shrink-0 max-lg:min-h-8 max-lg:min-w-8 max-lg:justify-center lg:-my-0.5"
                 :aria-label="
                   t('session.agenda.debateItem', { title: row.item.title })
                 "
@@ -358,6 +362,23 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                     >
                       {{ t("agenda.item.unpublished") }}
                     </span>
+                    <!-- Came in late (UXS-5): unless it is a report, the
+                         assembly agrees first to treat it. Until its final
+                         vote. -->
+                    <span
+                      v-if="
+                        document.late &&
+                        lateNeedsAssembly(document.kind) &&
+                        document.finalVoteResult == null
+                      "
+                      class="text-warning"
+                      :title="t('session.agenda.lateHint')"
+                    >
+                      {{ t("session.agenda.late") }}
+                      <span class="sr-only">
+                        · {{ t("session.agenda.lateHint") }}
+                      </span>
+                    </span>
                     <span v-if="document.amendable">
                       {{
                         t(
@@ -413,7 +434,7 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                 >
                   <UButton
                     size="xs"
-                    class="-my-0.5 shrink-0"
+                    class="shrink-0 max-lg:min-h-8 max-lg:min-w-8 max-lg:justify-center lg:-my-0.5"
                     :class="
                       debateRefusal(document) !== null
                         ? 'cursor-not-allowed opacity-50'

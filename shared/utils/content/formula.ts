@@ -1,4 +1,5 @@
 import type { renderToString } from "temml";
+import { escapeHtml } from "./escapeHtml";
 
 /**
  * Formulas (user's decision of 2026-11-20): a formula block or a formula
@@ -134,15 +135,6 @@ export function isSafeMathMl(markup: string): boolean {
   rest += markup.slice(last);
   // Text between tags comes escaped: a bracket left is a tag not allowed.
   return !/[<>]/.test(rest);
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 /** A source that cannot be drawn, shown as it is written. */

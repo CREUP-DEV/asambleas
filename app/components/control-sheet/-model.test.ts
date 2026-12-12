@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { voteDto } from "~~/shared/testing/dtos";
 import type {
   AgendaItemDto,
   AmendmentDto,
@@ -30,7 +31,10 @@ import {
   sheetTurnsFromNotes,
   staleSheetRow,
   type AmendmentSheetRow,
+  type SheetRowDocument,
   itemVoteNeedsLabel,
+  listedSheetDocuments,
+  ownSheetDocument,
 } from "./-model";
 
 const item = (over: Partial<AgendaItemDto>): AgendaItemDto =>
@@ -61,35 +65,7 @@ const document = (over: Partial<DocumentSummaryDto>): DocumentSummaryDto =>
     ...over,
   }) as DocumentSummaryDto;
 
-const vote = (over: Partial<VoteDto> = {}): VoteDto => ({
-  id: "v",
-  subjectType: "document",
-  subjectId: "d",
-  method: "show_of_hands",
-  inFavor: 20,
-  against: 2,
-  abstentions: 1,
-  blank: 0,
-  invalid: 0,
-  notCast: 0,
-  present: null,
-  majority: "simple",
-  result: "approved",
-  note: null,
-  question: null,
-  unanimous: false,
-  options: null,
-  winningOption: null,
-  tieResolution: null,
-  winnerOutcome: null,
-  ballots: null,
-  blocAmendmentIds: null,
-  election: null,
-  recordedAt: "2026-11-20T10:00:00.000Z",
-  updatedAt: "2026-11-20T10:00:00.000Z",
-  voidedAt: null,
-  ...over,
-});
+const vote = voteDto;
 
 const sheet = (over: Partial<ControlSheetDto> = {}): ControlSheetDto => ({
   projectedAmendmentIds: [],
@@ -137,6 +113,35 @@ describe("buildGeneralRows", () => {
       treated: true,
       byVote: true,
     });
+  });
+
+  it("carries the reader's own amendments of each document (UXM-13)", () => {
+    const rows = buildGeneralRows(
+      items,
+      [
+        document({ id: "d1", agendaItemId: "2a" }),
+        document({ id: "d2", agendaItemId: "2b" }),
+      ],
+      sheet({
+        documents: [
+          {
+            id: "d1",
+            finalVote: null,
+            amendments: 5,
+            undecided: 5,
+            ownAmendments: 2,
+          },
+          // An older server's sheet, without the count: none.
+          { id: "d2", finalVote: null, amendments: 3, undecided: 3 },
+        ],
+      }),
+      null,
+    );
+    const own = (id: string) =>
+      rows.flatMap((row) => row.documents).find((entry) => entry.id === id)
+        ?.ownAmendments;
+    expect(own("d1")).toBe(2);
+    expect(own("d2")).toBe(0);
   });
 
   it("leaves drafts out and groups the speakers of each item", () => {
@@ -853,27 +858,144 @@ describe("live filters", () => {
     ).toBe(true);
   });
 
-  it("fetches an open preview again only for what may change its document", () => {
+  it("never refetches for the queue of turns not yet given (HOJ-3)", () => {
+    for (const type of [
+      "speaking_turn_added",
+      "speaking_turn_moved",
+      "speakers_visibility_changed",
+    ]) {
+      expect(affectsControlSheet([{ type, entityType: "speakers" }])).toBe(
+        false,
+      );
+    }
     expect(
-      affectsSheetPreview([
-        { type: "speaker_added", entityType: "speakers" },
-        { type: "control_sheet_treated_changed", entityType: "control_sheet" },
-        { type: "seating_changed", entityType: "seating" },
-        { type: "headcount_taken", entityType: "headcount" },
-        { type: "live_changed", entityType: "live" },
+      affectsControlSheet([
+        { type: "speaking_turn_finished", entityType: "speakers" },
       ]),
+    ).toBe(true);
+  });
+
+  it("refetches a reader without the key only for what it reads (HOJ-3)", () => {
+    const publicReader = (type: string, entityType: string) =>
+      affectsControlSheet([{ type, entityType }], false);
+    expect(publicReader("speaking_turn_finished", "speakers")).toBe(false);
+    expect(publicReader("speaking_turn_noted", "speakers")).toBe(false);
+    expect(publicReader("seating_changed", "seating")).toBe(false);
+    expect(publicReader("projection_control_changed", "projection")).toBe(
+      false,
+    );
+    expect(
+      publicReader("control_sheet_observations_updated", "control_sheet"),
     ).toBe(false);
-    expect(
-      affectsSheetPreview([
-        { type: "amendment_updated", entityType: "amendment" },
-      ]),
-    ).toBe(true);
-    expect(
-      affectsSheetPreview([{ type: "vote_recorded", entityType: "vote" }]),
-    ).toBe(true);
-    expect(affectsSheetPreview([{ type: "poll", entityType: "live" }])).toBe(
+    expect(publicReader("control_sheet_listed_changed", "control_sheet")).toBe(
+      false,
+    );
+    expect(publicReader("control_sheet_treated_changed", "control_sheet")).toBe(
       true,
     );
+    expect(publicReader("control_sheet_result_changed", "control_sheet")).toBe(
+      true,
+    );
+    expect(publicReader("vote_recorded", "vote")).toBe(true);
+    expect(publicReader("amendment_updated", "amendment")).toBe(true);
+    expect(publicReader("poll", "live")).toBe(true);
+    // With the key, the speakers and the notes still do.
+    expect(
+      affectsControlSheet(
+        [
+          {
+            type: "control_sheet_observations_updated",
+            entityType: "control_sheet",
+          },
+        ],
+        true,
+      ),
+    ).toBe(true);
+  });
+
+  it("fetches an open preview again only for what may change its document", () => {
+    const doc = "doc-1";
+    expect(
+      affectsSheetPreview(
+        [
+          { type: "speaker_added", entityType: "speakers", entityId: "s" },
+          {
+            type: "control_sheet_treated_changed",
+            entityType: "control_sheet",
+            entityId: "r",
+            documentId: doc,
+          },
+          { type: "seating_changed", entityType: "seating", entityId: "s" },
+          { type: "headcount_taken", entityType: "headcount", entityId: "h" },
+          { type: "live_changed", entityType: "live", entityId: "l" },
+        ],
+        doc,
+      ),
+    ).toBe(false);
+    expect(
+      affectsSheetPreview(
+        [
+          {
+            type: "amendment_updated",
+            entityType: "amendment",
+            entityId: "a",
+            documentId: doc,
+          },
+        ],
+        doc,
+      ),
+    ).toBe(true);
+    expect(
+      affectsSheetPreview(
+        [
+          {
+            type: "vote_recorded",
+            entityType: "vote",
+            entityId: "v",
+            documentId: doc,
+          },
+        ],
+        doc,
+      ),
+    ).toBe(true);
+    // Another document's vote, or a vote on an item without one (HOJ-8).
+    expect(
+      affectsSheetPreview(
+        [
+          {
+            type: "vote_recorded",
+            entityType: "vote",
+            entityId: "v",
+            documentId: "doc-2",
+          },
+          { type: "vote_recorded", entityType: "vote", entityId: "w" },
+          {
+            type: "agenda_item_updated",
+            entityType: "agenda_item",
+            entityId: "i",
+          },
+        ],
+        doc,
+      ),
+    ).toBe(false);
+    expect(
+      affectsSheetPreview(
+        [{ type: "document_updated", entityType: "document", entityId: doc }],
+        doc,
+      ),
+    ).toBe(true);
+    expect(
+      affectsSheetPreview(
+        [{ type: "assembly_updated", entityType: "assembly", entityId: "x" }],
+        doc,
+      ),
+    ).toBe(true);
+    expect(
+      affectsSheetPreview(
+        [{ type: "poll", entityType: "live", entityId: "" }],
+        doc,
+      ),
+    ).toBe(true);
   });
 
   it("follows the debate on screen moves", () => {
@@ -1305,5 +1427,31 @@ describe("previewAmendmentRows", () => {
     ]);
     // The row's own amendment is left untouched.
     expect(rows[0]!.amendment.position).toBeNull();
+  });
+});
+
+describe("the documents of a row's title (ARQ-26)", () => {
+  const document = (id: string, title: string) =>
+    ({ id, title }) as unknown as SheetRowDocument;
+
+  it("links the title to the item's own document", () => {
+    const own = document("d1", "Reglamento");
+    const row = { title: "Reglamento", documents: [own] };
+    expect(ownSheetDocument(row)).toBe(own);
+    expect(listedSheetDocuments(row)).toEqual([]);
+  });
+
+  it("lists the documents of an item that is not just one of them", () => {
+    const first = document("d1", "Informe");
+    const second = document("d2", "Anexo");
+    expect(ownSheetDocument({ title: "Informes", documents: [first] })).toBe(
+      null,
+    );
+    const row = { title: "Informe", documents: [first, second] };
+    expect(ownSheetDocument(row)).toBe(null);
+    expect(listedSheetDocuments(row)).toEqual([first, second]);
+    expect(listedSheetDocuments({ title: "Ruegos", documents: [] })).toEqual(
+      [],
+    );
   });
 });

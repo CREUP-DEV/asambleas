@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { anchorAt, scrollTopFor } from "./scrollAnchor";
+import { anchorAt, applyScrollAnchor, scrollTopFor } from "./scrollAnchor";
 
 const TARGETS = [
   { key: "a", top: 0, height: 100 },
@@ -71,5 +71,97 @@ describe("anchors over a text drawn again", () => {
       "app/components/live-view/DocumentWindow.vue",
       "app/pages/proyeccion/[assembly].vue",
     ]);
+  });
+});
+
+/**
+ * Just enough of the DOM for applyScrollAnchor: elements with a parent, the
+ * two data attributes it reads, a box and a scroll (the tests run in Node).
+ */
+interface FakeElement {
+  dataset: { blockId?: string; page?: string };
+  parentElement: FakeElement | null;
+  top: number;
+  height: number;
+  measured: number;
+  matches: (selector: string) => boolean;
+  getBoundingClientRect: () => { top: number; height: number };
+}
+
+function fakeElement(
+  dataset: FakeElement["dataset"],
+  parent: FakeElement | null,
+  top = 0,
+  height = 0,
+): FakeElement {
+  const element: FakeElement = {
+    dataset,
+    parentElement: parent,
+    top,
+    height,
+    measured: 0,
+    matches: (selector) =>
+      selector === "[data-block-id]"
+        ? element.dataset.blockId !== undefined
+        : element.dataset.page !== undefined,
+    getBoundingClientRect: () => {
+      element.measured += 1;
+      return { top: element.top, height: element.height };
+    },
+  };
+  return element;
+}
+
+describe("applyScrollAnchor", () => {
+  const box = fakeElement({}, null);
+  const outer = fakeElement({ blockId: "a" }, box, 100, 200);
+  const nested = fakeElement({ blockId: "b" }, outer, 150, 20);
+  const other = fakeElement({ blockId: "c" }, box, 300, 100);
+  const all = [outer, nested, other];
+  let scrolledTo: number | null = null;
+  const scope = Object.assign(box, {
+    scrollTop: 40,
+    querySelectorAll: (selector: string) => {
+      const id = /data-block-id="([^"]*)"/.exec(selector)?.[1];
+      return id === undefined
+        ? all
+        : all.filter((element) => element.dataset.blockId === id);
+    },
+    scrollTo: ({ top }: { top: number }) => {
+      scrolledTo = top;
+    },
+  });
+  (globalThis as { CSS?: unknown }).CSS ??= {
+    escape: (value: string) => value,
+  };
+
+  it("measures only the block it goes to", () => {
+    scrolledTo = null;
+    const ok = applyScrollAnchor(scope as unknown as HTMLElement, {
+      block: "c",
+      offset: 0.5,
+    });
+    expect(ok).toBe(true);
+    // 300 below the box's top (0), 40 already scrolled, half of 100 in.
+    expect(scrolledTo).toBe(390);
+    expect(other.measured).toBe(1);
+    expect(outer.measured).toBe(0);
+  });
+
+  it("never goes to a block inside another, as reading never gives one", () => {
+    scrolledTo = null;
+    expect(
+      applyScrollAnchor(scope as unknown as HTMLElement, {
+        block: "b",
+        offset: 0,
+      }),
+    ).toBe(false);
+    expect(
+      applyScrollAnchor(scope as unknown as HTMLElement, {
+        block: "x",
+        offset: 0,
+      }),
+    ).toBe(false);
+    expect(scrolledTo).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  affectsAgreementsRecord,
   affectsDocumentAmendments,
   affectsDocumentDto,
   AGENDA_UNCHANGED_DOCUMENT_TYPES,
@@ -728,5 +729,42 @@ describe("keepsAgendaTitles", () => {
     expect(
       keepsAgendaTitles(event("assembly", "agreements_record_corrected")),
     ).toBe(false);
+  });
+});
+
+describe("affectsAgreementsRecord", () => {
+  it("follows what the server's writer follows, its own writing and a poll", () => {
+    for (const entityType of [
+      "assembly",
+      "agenda_item",
+      "document",
+      "vote",
+      "decision",
+    ]) {
+      expect(affectsAgreementsRecord([event(entityType)]), entityType).toBe(
+        true,
+      );
+    }
+    expect(
+      affectsAgreementsRecord([event("document", AGREEMENTS_RECORD_UPDATED)]),
+    ).toBe(true);
+    expect(affectsAgreementsRecord([event("assembly", "poll")])).toBe(true);
+  });
+
+  it("ignores what changes no agreement", () => {
+    for (const entityType of [
+      "speakers",
+      "headcount",
+      "live",
+      "control_sheet",
+      "seating",
+      "projection",
+      "amendment",
+    ]) {
+      expect(affectsAgreementsRecord([event(entityType)]), entityType).toBe(
+        false,
+      );
+    }
+    expect(affectsAgreementsRecord([])).toBe(false);
   });
 });

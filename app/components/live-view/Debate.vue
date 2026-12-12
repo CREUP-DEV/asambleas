@@ -2,6 +2,7 @@
 import type { AmendmentDto, DocumentDto } from "~~/shared/types/api";
 import type { SessionAgendaRow } from "~/composables/session/sessionModel";
 import type { LiveAmendmentState } from "~/components/live-view/-model";
+import { openAmendmentPath } from "~/composables/document/documentLinks";
 
 /**
  * What the Mesa has in debate, for the live view: the agenda item, the
@@ -56,7 +57,7 @@ const { t } = useI18n();
 
 const amendmentLink = computed(() =>
   props.amendment && props.documentPath
-    ? `${props.documentPath}?enmienda=${encodeURIComponent(props.amendment.id)}`
+    ? openAmendmentPath(props.documentPath, props.amendment.id)
     : null,
 );
 </script>
@@ -154,9 +155,13 @@ const amendmentLink = computed(() =>
           :label="t('liveView.document.view')"
           @click="emit('viewDocument')"
         />
+        <!-- Prefetched only when touched or focused: shown on every phone
+             of the room at once, it would download the document page's
+             chunks on all of them as an amendment goes to debate (NAV-4). -->
         <UButton
           v-if="amendmentLink"
           :to="amendmentLink"
+          prefetch-on="interaction"
           color="neutral"
           variant="outline"
           size="lg"

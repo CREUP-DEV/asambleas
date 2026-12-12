@@ -2,7 +2,7 @@
 import type { AmendmentDto } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
 import { firstTouchedBlockId } from "~~/shared/utils/content/ops";
-import { blockLabels } from "~~/shared/utils/content/render";
+import { useBlockLabels } from "~/composables/document/useBlockLabels";
 import { AMENDMENT_CHANGE_SELECTOR } from "~/utils/amendmentChange";
 
 /**
@@ -42,28 +42,20 @@ async function toggleContext(): Promise<void> {
     box.value?.querySelector<HTMLElement>(AMENDMENT_CHANGE_SELECTOR) ??
     box.value?.querySelector<HTMLElement>("[data-amendment-id]");
   if (!mark) return;
-  const reduceMotion = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   mark.scrollIntoView({
     block: "center",
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior: motionScrollBehavior(),
   });
 }
 
 const hasText = computed(() => props.amendment.ops.length > 0);
 
+const blockLabelsOf = useBlockLabels();
 /** "3. Devolución · párrafo 2", from the first paragraph it touches. */
 const place = computed(() => {
   const first = firstTouchedBlockId(props.amendment.ops, props.base);
   if (!first) return null;
-  const label = blockLabels(props.base).get(first);
-  if (!label) return null;
-  const paragraph =
-    label.paragraph > 0
-      ? t("amendment.detail.paragraph", { n: label.paragraph })
-      : null;
-  return [label.heading, paragraph].filter(Boolean).join(" · ") || null;
+  return blockLabelsOf.text(blockLabelsOf.labelsOf(props.base).get(first));
 });
 </script>
 

@@ -1098,14 +1098,27 @@ export interface ReviewCounts {
   documentsOverdue: number;
 }
 
-/** An expected document past its internal deadline that was not presented. */
+/**
+ * An expected document past its internal deadline that was not presented,
+ * as the home count reads it (documentsOverdue, its SQL twin in review.ts):
+ * the deadline's own minute is on time (isPastDeadline), and one sent back
+ * for a correction is not overdue, since the tracking counts it under
+ * «Corrección» (trackingBucket, MAN-6).
+ */
 export function isDocumentOverdue(
-  document: { status: string; dueAt: Date | null },
+  document: {
+    status: string;
+    dueAt: Date | null;
+    correctionNote?: string | null;
+    correctionRequestedAt?: Date | null;
+  },
   now = new Date(),
 ): boolean {
   return (
     document.status === "draft" &&
     document.dueAt !== null &&
+    !document.correctionNote &&
+    !document.correctionRequestedAt &&
     isPastDeadline(document.dueAt, now)
   );
 }

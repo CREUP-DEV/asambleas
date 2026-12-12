@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AmendmentDto, VoteDto } from "~~/shared/types/api";
+import { voteDto } from "~~/shared/testing/dtos";
+import type { AmendmentDto } from "~~/shared/types/api";
 import {
   DEFAULT_AMENDMENT_SORT,
   DEFAULT_GENERAL_SORT,
@@ -22,35 +23,7 @@ import {
 } from "./-filters";
 import type { AmendmentSheetRow, GeneralSheetRow } from "./-model";
 
-const vote = (over: Partial<VoteDto> = {}): VoteDto => ({
-  id: "v",
-  subjectType: "document",
-  subjectId: "d",
-  method: "show_of_hands",
-  inFavor: 20,
-  against: 2,
-  abstentions: 1,
-  blank: 0,
-  invalid: 0,
-  notCast: 0,
-  present: null,
-  majority: "simple",
-  result: "approved",
-  note: null,
-  question: null,
-  unanimous: false,
-  options: null,
-  winningOption: null,
-  tieResolution: null,
-  winnerOutcome: null,
-  ballots: null,
-  blocAmendmentIds: null,
-  election: null,
-  recordedAt: "2026-11-20T10:00:00.000Z",
-  updatedAt: "2026-11-20T10:00:00.000Z",
-  voidedAt: null,
-  ...over,
-});
+const vote = voteDto;
 
 const row = (over: Partial<GeneralSheetRow>): GeneralSheetRow => ({
   id: "i",
@@ -120,6 +93,7 @@ const rows: GeneralSheetRow[] = [
         finalVoteLapsing: [],
         presenting: false,
         awaitingAnswer: 0,
+        ownAmendments: 0,
         updatedAt: "2026-11-19T10:00:00.000Z",
         proponent: {
           id: "m1",
@@ -568,7 +542,7 @@ describe("shownAmendmentRows", () => {
     ).toEqual(["a1", "a2", "a3"]);
   });
 
-  it("puts no answer last either way", () => {
+  it("puts no answer last either way, a pending one with them (E-095)", () => {
     for (const dir of ["asc", "desc"] as const) {
       expect(
         amendmentIds(
@@ -577,8 +551,8 @@ describe("shownAmendmentRows", () => {
             { key: "position", dir },
             EMPTY_AMENDMENT_FILTERS,
           ),
-        ).at(-1),
-      ).toBe("a2");
+        ).slice(-2),
+      ).toEqual(["a2", "a3"]);
     }
   });
 
@@ -652,7 +626,7 @@ describe("shownAmendmentRows", () => {
           EMPTY_AMENDMENT_FILTERS,
         ),
       ),
-    ).toEqual(["a3", "a1", "a2"]);
+    ).toEqual(["a1", "a2", "a3"]);
   });
 
   it("filters by code, presenter, treated and state", () => {
@@ -708,6 +682,37 @@ describe("shownAmendmentRows", () => {
     expect(activeFilterCount(amendmentFilters({ mine: true }))).toBe(1);
   });
 
+  it("«Mis enmiendas» keeps only the reader's member's ones (UXM-13)", () => {
+    const marked = amendments.map((row) =>
+      row.amendment.id === "a3" ? { ...row, own: true } : row,
+    );
+    expect(
+      amendmentIds(
+        shownAmendmentRows(
+          marked,
+          DEFAULT_AMENDMENT_SORT,
+          amendmentFilters({ own: true }),
+        ),
+      ),
+    ).toEqual(["a3"]);
+    const query = amendmentSheetQuery({
+      sort: DEFAULT_AMENDMENT_SORT,
+      filters: amendmentFilters({ own: true }),
+    });
+    expect(query).toMatchObject({ propias: "si" });
+    expect(
+      parseAmendmentSheetQuery(query as Record<string, string>).filters.own,
+    ).toBe(true);
+    expect(activeFilterCount(amendmentFilters({ own: true }))).toBe(1);
+    // «General» never writes it.
+    expect(
+      generalSheetQuery({
+        sort: DEFAULT_GENERAL_SORT,
+        filters: EMPTY_GENERAL_FILTERS,
+      }),
+    ).toMatchObject({ propias: undefined });
+  });
+
   it("filters by type, who presents, the answer and the vote", () => {
     const find = (filters: Partial<AmendmentSheetFilters>) =>
       amendmentIds(
@@ -719,8 +724,11 @@ describe("shownAmendmentRows", () => {
       );
     // a2 is ANEM's (m2), the others m1's.
     expect(find({ members: ["m2"] })).toEqual(["a2"]);
-    // a1 accepts, a2 has no answer, a3 is pending.
-    expect(find({ positions: ["none", "accept"] })).toEqual(["a1", "a2"]);
+    // a1 accepts, a2 has no answer, a3 is pending: both «Sin responder»
+    // (E-095).
+    expect(find({ positions: ["none", "accept"] })).toEqual(["a1", "a2", "a3"]);
+    expect(find({ positions: ["none"] })).toEqual(["a2", "a3"]);
+    expect(find({ positions: ["accept"] })).toEqual(["a1"]);
     // a1 and a3 have their vote.
     expect(find({ votes: ["voted"] })).toEqual(["a1", "a3"]);
     expect(find({ votes: ["unvoted"] })).toEqual(["a2"]);
@@ -805,9 +813,10 @@ describe("shownAmendmentRows", () => {
     // a1 approved, a2 pending, a3 rejected.
     expect(states("result", "rejected")).toEqual(["a3", "a2", "a1"]);
     expect(states("result", "approved")).toEqual(["a1", "a2", "a3"]);
-    // a1 accepts, a2 has no answer, a3 is pending: no answer may lead.
+    // a1 accepts, a2 has no answer, a3 is pending: one «Sin responder»,
+    // which may lead (E-095), and sorts as one.
     expect(states("position", "none")).toEqual(["a2", "a3", "a1"]);
-    expect(states("position", "accept")).toEqual(["a1", "a3", "a2"]);
+    expect(states("position", "accept")).toEqual(["a1", "a2", "a3"]);
   });
 });
 

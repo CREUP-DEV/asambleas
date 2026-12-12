@@ -100,14 +100,22 @@ const leadLabel = computed(() =>
       null)
     : null,
 );
-/** «Orden: Resultado · Rechazada primero», the button's own name. */
+/**
+ * «Resultado · primero: Rechazada» on the button, beside its arrows: the
+ * order in use alone, since several of their names start with «Orden» and
+ * «Orden: Orden del día» was cut at 320 (M-131). Its name for screen
+ * readers keeps «Orden: …», which still holds what shows.
+ */
+const leadPart = computed(() =>
+  leadLabel.value
+    ? t("controlSheet.sort.leadStatus", { state: leadLabel.value })
+    : null,
+);
+const sortButtonText = computed(() =>
+  [sortLabel.value, leadPart.value].filter(Boolean).join(" · "),
+);
 const sortButtonLabel = computed(() =>
-  [
-    t("controlSheet.sort.button", { column: sortLabel.value }),
-    leadLabel.value
-      ? t("controlSheet.sort.leadStatus", { state: leadLabel.value })
-      : null,
-  ]
+  [t("controlSheet.sort.button", { column: sortLabel.value }), leadPart.value]
     .filter(Boolean)
     .join(" · "),
 );
@@ -255,7 +263,9 @@ const TOUCH = "max-lg:min-h-10 max-lg:text-sm";
             variant="outline"
             size="sm"
             :class="['max-w-full', TOUCH]"
-            :label="sortButtonLabel"
+            :ui="{ label: 'whitespace-normal text-start' }"
+            :label="sortButtonText"
+            :aria-label="sortButtonLabel"
           />
           <template #content>
             <div class="flex w-72 max-w-[90vw] flex-col gap-3 p-3">

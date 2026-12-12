@@ -21,7 +21,18 @@ import {
   hubScrollTarget,
   rememberOffset,
 } from "~/composables/assembly/-hubScroll";
-import { useStaleDataInPage } from "~/composables/fetch/lastGoodData";
+import {
+  keepLastGoodData,
+  useStaleDataInPage,
+} from "~/composables/fetch/lastGoodData";
+import {
+  foldOnScroll,
+  settleFold,
+  UNFOLDED,
+  type FoldState,
+} from "~/components/document/-fold";
+import { centeredScrollLeft } from "~/composables/shell/-scrollFade";
+import { useScrollFade } from "~/composables/shell/useScrollFade";
 
 /**
  * Assembly hub: loads the assembly by slug (or id), shares it with the
@@ -244,17 +255,110 @@ const { items: sectionItems } = useAssemblySections(assembly);
  * is on the toolbar, since the menu has several root nodes and so no $el.
  */
 const sectionToolbar = useTemplateRef<{ $el?: unknown }>("sectionToolbar");
+const sectionRow = computed<HTMLElement | null>(() => {
+  const root = sectionToolbar.value?.$el;
+  return root instanceof HTMLElement ? root : null;
+});
+/**
+ * The open section goes to the middle of the bar (M-014): on mount, on
+ * another route, when the bar changes width and when its badges arrive.
+ * Only the bar scrolls (its `scrollLeft`), never the page; the menu's
+ * hidden copies (no size) are passed over.
+ */
 function revealActiveSection() {
   void nextTick(() => {
-    const root = sectionToolbar.value?.$el;
-    if (!(root instanceof Element)) return;
-    root
-      .querySelector('[aria-current="page"]')
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const row = sectionRow.value;
+    if (!row) return;
+    const active = [
+      ...row.querySelectorAll<HTMLElement>('[aria-current="page"]'),
+    ].find((element) => element.offsetWidth > 0 && element.offsetHeight > 0);
+    if (!active) return;
+    const box = row.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    row.scrollLeft = centeredScrollLeft({
+      scrollLeft: row.scrollLeft,
+      scrollWidth: row.scrollWidth,
+      clientWidth: row.clientWidth,
+      row: { left: box.left, width: box.width },
+      child: { left: tab.left, width: tab.width },
+    });
   });
 }
 onMounted(revealActiveSection);
 watch(() => route.path, revealActiveSection);
+watch(sectionItems, revealActiveSection, { flush: "post", deep: true });
+useResizeObserver(sectionRow, revealActiveSection);
+/** The bar fades at the side with more sections past it. */
+const sectionFade = useScrollFade(sectionRow, "always");
+
+// Folding the header on a phone -----------------------------------------------
+
+/**
+ * Below lg the navbar and the section bar take some 113 px over every page
+ * of the assembly (M-013): going down the page folds them away, starting
+ * back up (or the top) brings them back (`foldOnScroll`, as the document's
+ * header does on a wide screen). Never while the navbar says something is
+ * wrong (the session expired, stale data, no live updates), nor on another
+ * page, which opens unfolded.
+ */
+const wideHub = useMediaQuery("(min-width: 1024px)");
+/** Roughly what folding gives the page: it folds only with room past it. */
+const HUB_HEADER_ROOM = 120;
+/** How long the fold animates (CommonCollapse), and a little more. */
+const HUB_FOLD_SETTLE_MS = 350;
+const hubFold = ref<FoldState>(UNFOLDED);
+let hubFoldSettlesAt = 0;
+const headerWarning = computed(
+  () =>
+    live.expired.value ||
+    (stale.value && !staleInPage.value) ||
+    live.polling.value,
+);
+const hubHeaderFolded = computed(
+  () =>
+    hubFold.value.folded &&
+    !wideHub.value &&
+    !headerWarning.value &&
+    !isPrintView.value,
+);
+useEventListener(
+  "scroll",
+  (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || wideHub.value) return;
+    // The hub's own body only, never a nested panel's or a card's.
+    if (
+      target.dataset.slot !== "body" ||
+      target.closest('[id^="dashboard-panel-"]')?.id !==
+        "dashboard-panel-assembly-hub"
+    ) {
+      return;
+    }
+    const scrollTop = target.scrollTop;
+    if (performance.now() < hubFoldSettlesAt) {
+      hubFold.value = settleFold(hubFold.value, scrollTop);
+      return;
+    }
+    // Unfolded, the room it would have once folded: a page that barely
+    // overflows never folds, so it cannot bounce between the two.
+    const room =
+      target.scrollHeight -
+      target.clientHeight -
+      (hubFold.value.folded ? 0 : HUB_HEADER_ROOM);
+    const next = foldOnScroll(hubFold.value, scrollTop, room);
+    if (next.folded !== hubFold.value.folded) {
+      hubFoldSettlesAt = performance.now() + HUB_FOLD_SETTLE_MS;
+    }
+    hubFold.value = next;
+  },
+  { capture: true, passive: true },
+);
+watch(
+  () => route.path,
+  () => {
+    hubFold.value = UNFOLDED;
+  },
+);
 
 // Scroll between pages ------------------------------------------------------
 // A new page opens at the top, Back or Forward where its entry was left, a
@@ -387,118 +491,130 @@ if (import.meta.client) {
            and takes the whole width; the label stays the page's heading for
            screen readers. On phones the label stays, followed by the link
            to the level above. -->
-      <UDashboardNavbar
-        :ui="{
-          left: 'min-w-0 flex-1',
-          title: assembly ? 'shrink-0 md:sr-only' : 'shrink-0',
-        }"
-      >
-        <template #toggle>
-          <ShellNavbarToggle />
-        </template>
-        <template #leading>
-          <UDashboardSidebarCollapse />
-        </template>
-        <template #title>
-          {{ assembly ? assemblyLabel(assembly) : t("assembly.hub.loading") }}
-        </template>
-        <template #trailing>
-          <div v-if="assembly" class="hidden min-w-0 flex-1 md:flex">
-            <ShellBreadcrumbs placement="inline" />
-          </div>
-          <div v-if="assembly" class="flex min-w-0 flex-1 md:hidden">
-            <ShellBreadcrumbs placement="back" />
-          </div>
-          <template v-if="assembly">
-            <!-- Only a draft says so (user's decision of 2026-11-20): the
-                 session's own state shows in the live badge beside it, and
-                 the others say nothing new here. -->
-            <CommonStatusBadge
-              v-if="assembly.status === 'draft'"
-              kind="assembly"
-              :value="assembly.status"
-            />
-            <!-- The session is gone: nothing updates until signing in
-                 again, so it says so before anything else. -->
-            <UButton
-              v-if="live.expired.value"
-              color="warning"
-              variant="soft"
-              size="xs"
-              icon="i-lucide-log-in"
-              :to="signInAgainPath"
-              external
-              :aria-label="t('assembly.hub.sessionExpiredDescription')"
-            >
-              <span class="hidden sm:inline">{{
-                t("assembly.hub.sessionExpired")
-              }}</span>
-            </UButton>
-            <UTooltip
-              v-else-if="stale && !staleInPage"
-              :text="t('assembly.hub.staleDescription')"
-            >
+      <!-- Below lg, folded while going down a page (hubHeaderFolded, M-013);
+           starting back up brings it back. -->
+      <CommonCollapse :open="!hubHeaderFolded" class="shrink-0">
+        <UDashboardNavbar
+          :ui="{
+            left: 'min-w-0 flex-1',
+            title: assembly ? 'shrink-0 md:sr-only' : 'shrink-0',
+          }"
+        >
+          <template #toggle>
+            <ShellNavbarToggle />
+          </template>
+          <template #leading>
+            <UDashboardSidebarCollapse />
+          </template>
+          <template #title>
+            {{ assembly ? assemblyLabel(assembly) : t("assembly.hub.loading") }}
+          </template>
+          <template #trailing>
+            <div v-if="assembly" class="hidden min-w-0 flex-1 md:flex">
+              <ShellBreadcrumbs placement="inline" />
+            </div>
+            <div v-if="assembly" class="flex min-w-0 flex-1 md:hidden">
+              <ShellBreadcrumbs placement="back" />
+            </div>
+            <template v-if="assembly">
+              <!-- Only a draft says so (user's decision of 2026-11-20): the
+                   session's own state shows in the live badge beside it, and
+                   the others say nothing new here. -->
+              <CommonStatusBadge
+                v-if="assembly.status === 'draft'"
+                kind="assembly"
+                :value="assembly.status"
+              />
+              <!-- The session is gone: nothing updates until signing in
+                   again, so it says so before anything else. -->
               <UButton
+                v-if="live.expired.value"
                 color="warning"
                 variant="soft"
                 size="xs"
-                icon="i-lucide-refresh-ccw"
-                :loading="retrying"
-                :aria-label="t('assembly.hub.staleDescription')"
-                @click="retryRefresh"
+                icon="i-lucide-log-in"
+                :to="signInAgainPath"
+                external
+                :aria-label="t('assembly.hub.sessionExpiredDescription')"
               >
                 <span class="hidden sm:inline">{{
-                  t("assembly.hub.stale")
+                  t("assembly.hub.sessionExpired")
                 }}</span>
               </UButton>
-            </UTooltip>
-            <UTooltip
-              v-else-if="live.polling.value"
-              :text="t('assembly.hub.livePolling')"
-            >
+              <UTooltip
+                v-else-if="stale && !staleInPage"
+                :text="t('assembly.hub.staleDescription')"
+              >
+                <UButton
+                  color="warning"
+                  variant="soft"
+                  size="xs"
+                  icon="i-lucide-refresh-ccw"
+                  :loading="retrying"
+                  :aria-label="`${t('assembly.hub.stale')}. ${t('assembly.hub.staleDescription')}`"
+                  @click="retryRefresh"
+                >
+                  <span class="hidden sm:inline">{{
+                    t("assembly.hub.stale")
+                  }}</span>
+                </UButton>
+              </UTooltip>
+              <UTooltip
+                v-else-if="live.polling.value"
+                :text="t('assembly.hub.livePolling')"
+              >
+                <UBadge
+                  color="warning"
+                  variant="soft"
+                  size="md"
+                  icon="i-lucide-wifi-off"
+                >
+                  <span class="hidden sm:inline">{{
+                    t("assembly.hub.liveOffline")
+                  }}</span>
+                  <span class="sr-only sm:hidden">{{
+                    t("assembly.hub.livePolling")
+                  }}</span>
+                </UBadge>
+              </UTooltip>
               <UBadge
-                color="warning"
+                v-else-if="
+                  live.connected.value && assembly.status === 'in_session'
+                "
+                color="success"
                 variant="soft"
                 size="md"
-                icon="i-lucide-wifi-off"
-              >
-                <span class="hidden sm:inline">{{
-                  t("assembly.hub.liveOffline")
-                }}</span>
-                <span class="sr-only sm:hidden">{{
-                  t("assembly.hub.livePolling")
-                }}</span>
-              </UBadge>
-            </UTooltip>
-            <UBadge
-              v-else-if="
-                live.connected.value && assembly.status === 'in_session'
-              "
-              color="success"
-              variant="soft"
-              size="md"
-              icon="i-lucide-radio"
-              class="hidden sm:inline-flex"
-              :label="t('assembly.hub.liveOn')"
-            />
+                icon="i-lucide-radio"
+                class="hidden sm:inline-flex"
+                :label="t('assembly.hub.liveOn')"
+              />
+            </template>
           </template>
-        </template>
-      </UDashboardNavbar>
+        </UDashboardNavbar>
 
-      <!-- On large screens the sidebar lists these same sections; repeating
-           them here only crowded the header. Phones keep them, since the
-           sidebar is a drawer there. Child pages that size themselves to the
-           viewport (session console, document workspace) assume this; the
-           hub has no breadcrumb row (`--shell-breadcrumb-height` is 0). -->
-      <UDashboardToolbar v-if="assembly" ref="sectionToolbar" class="lg:hidden">
-        <UNavigationMenu
-          :items="sectionItems"
-          orientation="horizontal"
-          highlight
-          class="-mx-1 w-max min-w-full shrink-0"
-          :aria-label="t('assembly.sections.label')"
-        />
-      </UDashboardToolbar>
+        <!-- On large screens the sidebar lists these same sections; repeating
+             them here only crowded the header. Phones keep them, since the
+             sidebar is a drawer there. Child pages that size themselves to the
+             viewport (session console, document workspace) assume this; the
+             hub has no breadcrumb row (`--shell-breadcrumb-height` is 0). -->
+        <!-- No scroll bar (its thumb read as a second underline): the fade
+             says the bar goes on (M-014). Links of 44 px for a finger. -->
+        <UDashboardToolbar
+          v-if="assembly"
+          ref="sectionToolbar"
+          class="[scrollbar-width:none] lg:hidden [&::-webkit-scrollbar]:hidden"
+          :class="sectionFade"
+        >
+          <UNavigationMenu
+            :items="sectionItems"
+            orientation="horizontal"
+            highlight
+            class="-mx-1 w-max min-w-full shrink-0"
+            :ui="{ link: 'min-h-11' }"
+            :aria-label="t('assembly.sections.label')"
+          />
+        </UDashboardToolbar>
+      </CommonCollapse>
     </template>
 
     <template #body>

@@ -1,3 +1,4 @@
+import { DOCUMENT_TITLE_MAX_LENGTH } from "~~/shared/constants/document";
 import type { DocumentKind } from "~~/shared/constants/domain";
 
 /**
@@ -85,8 +86,6 @@ const KIND_RULES: KindRule[] = [
 const APPROVAL_FORMULA =
   /^(lectura y )?aprobaci[oó]n,?\s*(si procede,?\s*)?(de la |de las |de los |del |de )?/i;
 
-const TITLE_MAX = 300;
-
 function normalize(value: string): string {
   return value
     .normalize("NFD")
@@ -101,7 +100,7 @@ export function titleFromItemTitle(itemTitle: string): string | null {
     .replace(/\.+$/, "")
     .replace(APPROVAL_FORMULA, "")
     .trim();
-  if (!stripped || stripped.length > TITLE_MAX) return null;
+  if (!stripped || stripped.length > DOCUMENT_TITLE_MAX_LENGTH) return null;
   return stripped.charAt(0).toLocaleUpperCase("es") + stripped.slice(1);
 }
 

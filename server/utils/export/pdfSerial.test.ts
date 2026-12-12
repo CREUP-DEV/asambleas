@@ -8,6 +8,7 @@ import type {
 } from "pdfmake/interfaces";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
+  MATH_FILES,
   PDF_FONT_FILES,
   RALEWAY_EXT_FILES,
   RALEWAY_FILES,
@@ -18,6 +19,9 @@ import {
 } from "./pdfmake";
 import {
   LATIN_EXT,
+  MATH_FAMILY,
+  MATH_LINE_HEIGHT,
+  MATH_SIGNS,
   PDF_FUNCTIONS_SCRIPT,
   RALEWAY_EXT_FAMILY,
   SYMBOLS,
@@ -251,8 +255,101 @@ describe("the sign font", () => {
       }
       expect(SYMBOLS.test(sign)).toBe(false);
     }
-    // No bundled font draws ⇒: it is left out and stays a box.
+    // Liberation Sans has no ⇒: it goes to the mathematical sign font.
     expect(SYMBOLS.test("⇒")).toBe(false);
+    expect(MATH_SIGNS.test("⇒")).toBe(true);
+  });
+
+  it("sends the mathematical sign font exactly the signs only it draws", () => {
+    const mathRouted = (codePoint: number) =>
+      MATH_SIGNS.test(String.fromCodePoint(codePoint));
+    const regular = characterSet(MATH_FILES.normal);
+    const bold = characterSet(MATH_FILES.bold);
+    const others = PDF_FONT_FILES.filter(
+      (file) => !Object.values(MATH_FILES).includes(file as never),
+    ).map(characterSet);
+    for (let codePoint = 0x2000; codePoint <= 0x2bff; codePoint += 1) {
+      const onlyMath =
+        regular.has(codePoint) &&
+        bold.has(codePoint) &&
+        others.every((set) => !set.has(codePoint));
+      // Not the spaces (U+2003-200A) nor the combining arrow (U+20D7).
+      const expected =
+        onlyMath &&
+        !(codePoint >= 0x2003 && codePoint <= 0x200a) &&
+        codePoint !== 0x20d7;
+      expect([codePoint.toString(16), mathRouted(codePoint)]).toEqual([
+        codePoint.toString(16),
+        expected,
+      ]);
+      // Never in two families.
+      if (mathRouted(codePoint)) {
+        expect(SYMBOLS.test(String.fromCodePoint(codePoint))).toBe(false);
+      }
+    }
+    for (const sign of "⇒⇐⇔∀∃∈∧∨⊂") {
+      expect(MATH_SIGNS.test(sign)).toBe(true);
+    }
+  });
+
+  it("puts ⇒ in the mathematical sign font with a line it can stand in", () => {
+    const definition = JSON.parse(
+      serializePdfDefinition({
+        content: [
+          { text: "a ≥ b ⇒ c", style: "p" },
+          { text: ["Si ", { text: "p⇒q", italics: true, id: "m" }] },
+          "≥⇒",
+        ],
+      }),
+    ) as { content: unknown[] };
+    const math = (text: string) => ({
+      text,
+      font: MATH_FAMILY,
+      lineHeight: MATH_LINE_HEIGHT,
+      lineHeightMode: "css",
+    });
+    const sign = (text: string) => ({ text, font: SYMBOLS_FAMILY });
+    expect(definition.content).toEqual([
+      { text: ["a ", sign("≥"), " b ", math("⇒"), " c"], style: "p" },
+      {
+        text: [
+          "Si ",
+          { id: "m", italics: true, text: "p" },
+          { italics: true, ...math("⇒") },
+          { italics: true, text: "q" },
+        ],
+      },
+      // Two families side by side: two runs.
+      { text: [sign("≥"), math("⇒")] },
+    ]);
+  });
+
+  it("keeps a line of ⇒ alone as high as one of text", async () => {
+    registerPdfFonts(readFonts());
+    const alone: ContentText = { text: "⇒" };
+    const mixed: ContentText = { text: "Sí ⇒ no", lineHeight: 1.15 };
+    const plain: ContentText = { text: "Sí y no", lineHeight: 1.15 };
+    const after: ContentText = { text: "Después" };
+    const definition = JSON.parse(
+      serializePdfDefinition({
+        defaultStyle: { font: "Raleway", fontSize: 11 },
+        content: [alone, mixed, plain, after],
+      }),
+    ) as TDocumentDefinitions & { content: ContentText[] };
+    await pdfmake.createPdf(definition).getBuffer();
+    const top = (node: ContentText) =>
+      (node as unknown as { positions: { top: number }[] }).positions[0]!.top;
+    const [aloneNode, mixedNode, plainNode, afterNode] = definition.content;
+    // MathJax_Main's own metrics would give it 0.06 em (0.66 pt).
+    expect(top(mixedNode!) - top(aloneNode!)).toBeCloseTo(
+      11 * MATH_LINE_HEIGHT,
+      1,
+    );
+    // Mixed with Raleway, the line keeps Raleway's height.
+    expect(top(plainNode!) - top(mixedNode!)).toBeCloseTo(
+      top(afterNode!) - top(plainNode!),
+      3,
+    );
   });
 
   it("puts the signs in LiberationSans, next to the latin-ext letters", () => {
@@ -297,7 +394,7 @@ describe("the sign font", () => {
     };
     const sample =
       "Quórum ≥ 2/3 y ≤ 50 %: a → b, x ≠ y, ← ↔, 1 ‰, № 3, √2, ∞, " +
-      "±5 × 2 ÷ 4, 10 €, 1.º y 2.ª, «Gwosć»";
+      "±5 × 2 ÷ 4, 10 €, 1.º y 2.ª, «Gwosć», p ⇒ q ⇔ r, ∀x ∈ A";
     const definition = JSON.parse(
       serializePdfDefinition({
         defaultStyle: { font: "Raleway" },
@@ -315,6 +412,7 @@ describe("the sign font", () => {
       Raleway: RALEWAY_FILES,
       [RALEWAY_EXT_FAMILY]: RALEWAY_EXT_FILES,
       [SYMBOLS_FAMILY]: SYMBOLS_FILES,
+      [MATH_FAMILY]: MATH_FILES,
     };
     const layouts = new Map<PdfFontFile, (text: string) => number[]>();
     const glyphIds = (file: PdfFontFile, text: string): number[] => {
@@ -331,6 +429,7 @@ describe("the sign font", () => {
       return layout(text);
     };
     let signRuns = 0;
+    let mathRuns = 0;
     for (const node of definition.content) {
       const runs = typeof node.text === "string" ? [node.text] : node.text;
       for (const item of runs) {
@@ -346,6 +445,7 @@ describe("the sign font", () => {
             : "normal";
         const file = families[run.font ?? "Raleway"]![style]!;
         if (run.font === SYMBOLS_FAMILY) signRuns += 1;
+        if (run.font === MATH_FAMILY) mathRuns += 1;
         // Glyph 0 is .notdef, the box.
         expect([run.text, glyphIds(file, run.text).includes(0)]).toEqual([
           run.text,
@@ -354,6 +454,8 @@ describe("the sign font", () => {
       }
     }
     expect(signRuns).toBeGreaterThan(4 * 5);
+    // ⇒, ⇔, ∀ and ∈ in each of the four styles.
+    expect(mathRuns).toBe(4 * 4);
 
     registerPdfFonts(readFonts());
     const pdf = await pdfmake.createPdf(definition).getBuffer();

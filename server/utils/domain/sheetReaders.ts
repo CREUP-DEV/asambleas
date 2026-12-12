@@ -103,6 +103,29 @@ export function awaitingAnswerCounts(
 }
 
 /**
+ * How many of `rows` the member signs (main author or co-author), by
+ * document: «Mis enmiendas» in «General» (UXM-13,
+ * ControlSheetDocumentDto.ownAmendments), the same rows the page's `own`
+ * filter keeps. Empty with no member. `rows` are those the reader sees
+ * (visibleSheetAmendments).
+ */
+export function ownAmendmentCounts(
+  rows: readonly {
+    documentId: string;
+    authors: readonly { memberId: string }[];
+  }[],
+  memberId: string | null,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  if (!memberId) return counts;
+  for (const row of rows) {
+    if (!row.authors.some((author) => author.memberId === memberId)) continue;
+    counts.set(row.documentId, (counts.get(row.documentId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
  * The documents the actor presents among `documents`, with what
  * awaitingAnswerCounts needs of each (one read per document for whether
  * its main presenter answers on validation, only for those).

@@ -416,7 +416,7 @@ describe("startSeatingImages", () => {
     expect(work).toHaveBeenCalledWith(
       "seating-images",
       expect.objectContaining({
-        localConcurrency: 4,
+        localConcurrency: 2,
         notifyPollingIntervalSeconds: 2,
       }),
       expect.any(Function),

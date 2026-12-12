@@ -4,7 +4,11 @@ import type {
   SeatingSourceResultDto,
   SeatingSyncResultDto,
 } from "~~/shared/types/api";
-import { affectsSeating, syncDue } from "~/components/seating/-model";
+import {
+  affectsSeating,
+  keepSeatingLayout,
+  syncDue,
+} from "~/components/seating/-model";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { useCurrentAssembly } from "../assembly/useCurrentAssembly";
 
@@ -44,6 +48,9 @@ export function useSeatingPlan(options: {
       key: planKey,
       immediate: options.allowed.value,
       dedupe: "defer",
+      // Runs once the read lands, never during this call.
+      transform: (next: SeatingPlanDto): SeatingPlanDto =>
+        keepSeatingLayout(planFetch.data.value, next),
     },
   );
   const { data: kept, stale } = keepLastGoodData(planFetch, {

@@ -23,6 +23,7 @@ import {
   documentPagesTarget,
   useDocumentPages,
 } from "~/composables/document/useDocumentPages";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * Consolidated text of a document (inside the assembly hub): the base with
@@ -778,6 +779,7 @@ watch(popoverOpen, (open) => {
               :blocks="shownFinalText!"
               :pending="pendingMarks"
               :pages="textPages"
+              :bubble="false"
               @page="textPage = $event"
             />
           </template>
@@ -799,6 +801,7 @@ watch(popoverOpen, (open) => {
                 :focus="popoverOpen ? popoverAmendmentId : null"
                 :pending="pendingMarks"
                 :pages="textPages"
+                :bubble="false"
                 interactive
                 @amendment-click="onFragmentClick"
                 @page="textPage = $event"
@@ -817,6 +820,7 @@ watch(popoverOpen, (open) => {
               :blocks="shownFinalText!"
               :pending="pendingMarks"
               :pages="textPages"
+              :bubble="false"
               @page="textPage = $event"
             />
           </template>
@@ -999,6 +1003,7 @@ watch(popoverOpen, (open) => {
                       <p
                         v-if="amendment.justification"
                         class="content-font text-muted text-sm whitespace-pre-line"
+                        :lang="CONTENT_LANG"
                       >
                         {{ amendment.justification }}
                       </p>

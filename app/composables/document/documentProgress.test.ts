@@ -55,6 +55,19 @@ describe("documentProgress", () => {
     expect(progress.action).toBeNull();
   });
 
+  it("keeps the deadline's own minute on time (MAN-6)", () => {
+    const dueAt = "2026-12-01T22:59:00Z";
+    const at = (now: string) =>
+      documentProgress(
+        doc({ hasContent: false, dueAt }),
+        "manager",
+        Date.parse(now),
+      ).overdue;
+    expect(at("2026-12-01T22:59:00Z")).toBe(false);
+    expect(at("2026-12-01T22:59:59Z")).toBe(false);
+    expect(at("2026-12-01T23:00:00Z")).toBe(true);
+  });
+
   it("waits for the PDF of a file document, not for a text", () => {
     const presenter = documentProgress(
       doc({ hasContent: false, format: "file" }),

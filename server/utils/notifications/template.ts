@@ -11,6 +11,8 @@
  */
 
 import type { LocaleCode } from "~~/shared/constants/locales";
+import { escapeHtml } from "~~/shared/utils/content/escapeHtml";
+import { BRAND_RED } from "../export/brand";
 import {
   emailHtmlLang,
   emailTranslator,
@@ -33,8 +35,8 @@ export const EMAIL_COLORS = {
   text: "#334155",
   /** `--ui-text-muted`. */
   muted: "#64748b",
-  /** `--ui-primary`, creup-red-900. */
-  primary: "#792225",
+  /** `--ui-primary`, creup-red-900: the template's BRAND_RED (ARQ-35). */
+  primary: BRAND_RED,
   /** creup-red-50 and 200: the primary's subtle badge and note. */
   primaryTint: "#fdf3f3",
   primaryBorder: "#fbcdcf",
@@ -50,14 +52,8 @@ export const EMAIL_LOGO_PATH = "/marca/correo-cabecera.png";
 const LOGO_WIDTH = 160;
 const LOGO_HEIGHT = 59;
 
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+/** The platform's one escaping (ARQ-33), re-exported for the emails. */
+export { escapeHtml };
 
 /** Line breaks of a plain text kept in HTML. */
 function multiline(value: string): string {

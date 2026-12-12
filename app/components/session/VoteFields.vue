@@ -10,6 +10,7 @@ import {
   type AssemblySettings,
   type VoteMethod,
 } from "~~/shared/constants/domain";
+import { VOTE_NOTE_MAX_LENGTH } from "~~/shared/constants/vote";
 import {
   sessionFillPresent,
   sessionRollCallHeadcount,
@@ -788,7 +789,7 @@ const denominatorText = computed(() =>
         :model-value="vote.note ?? ''"
         :rows="2"
         autoresize
-        :maxlength="2000"
+        :maxlength="VOTE_NOTE_MAX_LENGTH"
         class="w-full"
         @update:model-value="(value) => setField('note', String(value ?? ''))"
       />

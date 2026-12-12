@@ -19,6 +19,12 @@ import {
   FINAL_VOTE_ANNULLED_REASON,
   FINAL_VOTE_LAPSE_REASON,
 } from "~~/shared/utils/finalVoteGate";
+import {
+  annulledVoteIds,
+  voteCountsById,
+  voteCountsOf,
+  type VoteCounts,
+} from "./-history";
 
 /**
  * Immutable history of one amendment (GET .../amendments/{id}/history) as a
@@ -469,6 +475,50 @@ function blocDetail(payload: Record<string, unknown>): string {
   });
 }
 
+/**
+ * The votes on record (SEG-10): a decision by vote says its counts, a vote
+ * a later reopening annulled says so, and the reopening says the status it
+ * left and the vote it annulled, with its counts.
+ */
+const annulledVotes = computed(() => annulledVoteIds(events.value));
+const countsByVote = computed(() => voteCountsById(events.value));
+
+function countsText(counts: VoteCounts): string {
+  return t("amendment.vote.inline", { ...counts });
+}
+
+/** The counts of a decision by vote, marked when it was annulled later. */
+function voteDetail(payload: Record<string, unknown>): string | null {
+  const counts = voteCountsOf(payload);
+  if (!counts) return null;
+  const voteId = text(payload.voteId);
+  return voteId && annulledVotes.value.has(voteId)
+    ? `${countsText(counts)} · ${t("amendment.history.voteAnnulled")}`
+    : countsText(counts);
+}
+
+/** What a reopening left behind: the status it had and the vote annulled. */
+function reopenedDetail(payload: Record<string, unknown>): string | null {
+  const previous = text(payload.previousStatus);
+  const status =
+    previous && te(`common.status.amendment.${previous}`)
+      ? t("amendment.history.previousStatus", {
+          status: t(`common.status.amendment.${previous}`),
+        })
+      : null;
+  const voided = text(payload.voidedVoteId);
+  const counts = voided ? countsByVote.value.get(voided) : undefined;
+  const vote = voided
+    ? counts
+      ? t("amendment.history.voteAnnulledCounts", {
+          counts: countsText(counts),
+        })
+      : t("amendment.history.voteAnnulled")
+    : null;
+  const lines = [status, vote].filter((line): line is string => line !== null);
+  return lines.length > 0 ? lines.join(" · ") : null;
+}
+
 function detailOf(event: EventDto): string | null {
   const payload = event.payload ?? {};
   switch (event.type) {
@@ -510,14 +560,14 @@ function detailOf(event: EventDto): string | null {
       if (payload.reason === FINAL_VOTE_ANNULLED_REASON) {
         return t("amendment.history.restoredByFinalVoteAnnulment");
       }
-      if (!restoredBySources(event)) return null;
+      if (!restoredBySources(event)) return reopenedDetail(payload);
       const source = amendmentName(
         text(payload.sourceId),
         text(payload.sourceCode),
       );
       return source
         ? t("amendment.history.restoredBySourcesDetail", { source })
-        : null;
+        : reopenedDetail(payload);
     }
     case "amendment_lapsed": {
       // Never validated when the document's final vote was recorded (user's
@@ -613,7 +663,10 @@ function detailOf(event: EventDto): string | null {
           ? t("amendment.history.byFormalRule")
           : t("amendment.history.byPresenter");
       }
-      return method ? t(`amendment.approvalMethods.${method}`) : null;
+      return (
+        voteDetail(payload) ??
+        (method ? t(`amendment.approvalMethods.${method}`) : null)
+      );
     }
     case "amendment_rejected":
       if (payload.alternatives === true) return alternativesDetail(payload);
@@ -621,7 +674,7 @@ function detailOf(event: EventDto): string | null {
       // A formal one its main presenter rejected: not debated by default.
       return payload.reason === "formal_rejected"
         ? t("amendment.history.rejectedFormalByPresenter")
-        : null;
+        : voteDetail(payload);
     case "amendment_submitted":
       return payload.late === true ? t("amendment.late") : null;
     case "amendment_late_cleared":

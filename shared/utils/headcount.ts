@@ -1,4 +1,4 @@
-import type { MemberKind } from "../constants/domain";
+import type { AssemblySettings, MemberKind } from "../constants/domain";
 
 /**
  * Headcounts the Mesa takes during the session (docs/design.md,
@@ -90,6 +90,28 @@ export function rollCallOrder<T extends RollCallMember>(
   members: readonly T[],
 ): T[] {
   return [...members].sort(compareRollCall);
+}
+
+/**
+ * The vote counted on the latest headcount (ARQ-29): with majorities on the
+ * members present and no figure typed (null or left out), the count's
+ * `present`; a typed figure, zero included, stays. Assent carries no
+ * counts, and without a count (none yet, or not loaded) nothing is filled.
+ * The one rule of the server (fillPresent in server/utils/domain/
+ * headcounts.ts, which adds the CON-3 check) and of the console's preview
+ * (sessionFillPresent).
+ */
+export function withHeadcountPresent<
+  V extends { method: string; present?: number | null },
+>(
+  vote: V,
+  headcount: { present: number } | null | undefined,
+  settings: Pick<AssemblySettings, "denominator">,
+): V {
+  if (vote.method === "assent" || !headcount) return vote;
+  return settings.denominator === "present" && vote.present == null
+    ? { ...vote, present: headcount.present }
+    : vote;
 }
 
 /** Guests in the roll call, after the members: reverse alphabetical by name. */

@@ -346,11 +346,56 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
     return update(turn, { status: "waiting", position: 0 });
   }
 
-  /** Moves a waiting turn one place up (-1) or down (1). */
+  /**
+   * Where each turn being moved goes, and the move under way (SAL-2):
+   * clicks made while its PUT goes add up to one target instead of being
+   * dropped, and the next PUT takes the turn there in one go.
+   */
+  const moveTargets = new Map<string, number>();
+  const moveRuns = new Map<string, Promise<boolean>>();
+
+  /**
+   * Moves a waiting turn one place up (-1) or down (1), from where a move
+   * under way already takes it. One PUT at a time per turn, each with the
+   * latest target; resolves when the turn is there or a PUT failed.
+   */
   function move(turn: SpeakingTurnDto, step: 1 | -1): Promise<boolean> {
-    const position = sessionTurnMoveIndex(view.value.waiting, turn.id, step);
-    if (position === null) return Promise.resolve(false);
-    return update(turn, { position });
+    const position = sessionTurnMoveIndex(
+      view.value.waiting,
+      turn.id,
+      step,
+      moveTargets.get(turn.id),
+    );
+    if (position === null) {
+      return moveRuns.get(turn.id) ?? Promise.resolve(false);
+    }
+    moveTargets.set(turn.id, position);
+    const running = moveRuns.get(turn.id);
+    if (running) return running;
+    const run = (async () => {
+      let sent: number | null = null;
+      let ok = true;
+      try {
+        for (;;) {
+          const target = moveTargets.get(turn.id);
+          if (target === undefined || target === sent) break;
+          sent = target;
+          ok = await update(turn, { position: target });
+          if (!ok) break;
+        }
+      } finally {
+        moveTargets.delete(turn.id);
+        moveRuns.delete(turn.id);
+      }
+      return ok;
+    })();
+    moveRuns.set(turn.id, run);
+    return run;
+  }
+
+  /** Takes a waiting turn to the head of the queue in one PUT (SAL-2). */
+  function moveToTop(turn: SpeakingTurnDto): Promise<boolean> {
+    return update(turn, { position: 0 });
   }
 
   /**
@@ -398,6 +443,7 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
     bringBack,
     returnToQueue,
     move,
+    moveToTop,
     next,
     onLive,
   };

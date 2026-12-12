@@ -4,7 +4,7 @@ import {
   type HomeWorkUpdate,
   type HomeWorkUpdateKind,
 } from "~/components/home/-work";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 import { statusLabelKey } from "~/utils/statusColors";
 
 /**

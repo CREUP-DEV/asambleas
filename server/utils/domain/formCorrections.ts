@@ -9,6 +9,7 @@ import {
 } from "~~/shared/constants/errorReasons";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
+import type { Executor } from "../../db/types";
 import {
   documentFormCorrections,
   documents,
@@ -87,7 +88,6 @@ import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
  * recomputed from its rebuild.
  */
 
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 type CorrectionRow = typeof documentFormCorrections.$inferSelect;
 
 const STALE_MESSAGE =

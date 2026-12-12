@@ -18,6 +18,7 @@ import {
   errorStatus,
   isConflict,
   isIdentityChanged,
+  readRequestOptions,
 } from "./useApi";
 import es from "../../../i18n/locales/es.json";
 import en from "../../../i18n/locales/en.json";
@@ -69,6 +70,25 @@ function fetchError(statusCode: number, data?: Record<string, unknown>) {
     data: { error: true, statusCode, message: "x", data },
   });
 }
+
+describe("readRequestOptions", () => {
+  it("reads with one retry and the shared delay, and no signal by default", () => {
+    const options = readRequestOptions({ ids: "a" });
+    expect(options.query).toEqual({ ids: "a" });
+    expect(options.retry).toBe(1);
+    expect(typeof options.retryDelay).toBe("function");
+    expect("signal" in options).toBe(false);
+  });
+
+  it("hands the caller's abort signal to the request (REC-9)", () => {
+    const controller = new AbortController();
+    const options = readRequestOptions(undefined, {
+      signal: controller.signal,
+    });
+    expect(options.signal).toBe(controller.signal);
+    expect(options.retry).toBe(1);
+  });
+});
 
 describe("errorMessageKey", () => {
   it("reads the key from a fetch error body and from an H3Error", () => {

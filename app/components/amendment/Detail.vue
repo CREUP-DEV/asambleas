@@ -8,13 +8,14 @@ import type {
   DocumentDto,
 } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
-import { blockLabels } from "~~/shared/utils/content/render";
+import { useBlockLabels } from "~/composables/document/useBlockLabels";
 import { canChangeAmendmentAuthors } from "~~/shared/utils/amendmentAuthors";
 import { canReclassifyAmendment } from "~~/shared/utils/amendmentReclassify";
 import { firstTouchedBlockId } from "~~/shared/utils/content/ops";
 import { isSessionReplacing } from "~/composables/session/sessionModel";
 import { AMENDMENT_CHANGE_SELECTOR } from "~/utils/amendmentChange";
 import { scrollParentOf } from "~/utils/scrollAnchor";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 import {
   transactionalAuthorTurn,
   transactionalClosure,
@@ -65,7 +66,10 @@ import {
  *    ask for a correction, record the assembly's decision on a late one,
  *    and for an author "Corregir y volver a enviar"), moving it between
  *    "de forma" and "de contenido" (those who review amendments, while it
- *    is presented and undecided), the main presenter's answer (or the
+ *    is presented and undecided; with undoing the validation and changing
+ *    who presents it, folded under "Ver detalles" once it is validated and
+ *    the review waits for nothing, `correctionsInFront`), the main
+ *    presenter's answer (or the
  *    Mesa's for it), a transactional over it waiting for the viewer as its
  *    main author, and the parties of a transactional when the viewer is
  *    one of them or the Mesa records their answers. The author's own
@@ -189,6 +193,46 @@ const detailsOpen = ref(false);
 const confirming = ref<"withdraw" | "delete" | null>(null);
 const reasons = ref<string[]>([]);
 
+// Confirming «Retirar» or «Eliminar» (ACC-ENM-9): the question names its
+// group, its confirm button takes the focus, and cancelling gives the focus
+// back to what asked (the button, or «Más» on a phone).
+type ConfirmOpener = "withdraw" | "delete" | "more";
+let confirmOpener: ConfirmOpener = "withdraw";
+const confirmQuestionId = useId();
+const confirmButton = useTemplateRef<{ $el?: HTMLElement }>("confirmButton");
+const withdrawButton = useTemplateRef<{ $el?: HTMLElement }>("withdrawButton");
+const deleteButton = useTemplateRef<{ $el?: HTMLElement }>("deleteButton");
+const moreButton = useTemplateRef<{ $el?: HTMLElement }>("moreButton");
+
+function askConfirm(kind: "withdraw" | "delete", from: ConfirmOpener): void {
+  confirmOpener = from;
+  confirming.value = kind;
+}
+
+// A frame later: the «Más» menu gives the focus back to its trigger as it
+// closes, and that trigger is gone by then.
+watch(
+  confirming,
+  (kind, previous) => {
+    if (!kind || previous || !import.meta.client) return;
+    requestAnimationFrame(() => confirmButton.value?.$el?.focus());
+  },
+  { flush: "post" },
+);
+
+async function cancelConfirm(): Promise<void> {
+  const from = confirmOpener;
+  confirming.value = null;
+  await nextTick();
+  const opener =
+    from === "delete"
+      ? deleteButton
+      : from === "more"
+        ? moreButton
+        : withdrawButton;
+  (opener.value?.$el ?? heading.value)?.focus();
+}
+
 watch(
   () => props.amendment.id,
   () => {
@@ -269,12 +313,9 @@ function revealFirstChange(): void {
   const limit = bottom - (footer.value?.offsetHeight ?? 0) - line * 3;
   const by = mark.getBoundingClientRect().top - limit;
   if (by <= 0) return;
-  const reduceMotion = globalThis.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   const options: ScrollToOptions = {
     top: by,
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior: motionScrollBehavior(),
   };
   if (scroller) scroller.scrollBy(options);
   else globalThis.scrollBy(options);
@@ -535,7 +576,7 @@ const moreMenu = computed<DropdownMenuItem[][] | null>(() => {
         label: t("amendment.actions.withdraw"),
         icon: "i-lucide-undo-2",
         onSelect: () => {
-          confirming.value = "withdraw";
+          askConfirm("withdraw", "more");
         },
       },
     ],
@@ -556,17 +597,24 @@ const awaitingDecision = computed(
   () => amendmentLateState(props.amendment) === "awaiting_decision",
 );
 
+const blockLabelsOf = useBlockLabels();
+/**
+ * Where the first change sits, as a heading and «párrafo N» (or «apartado
+ * k)», «tabla · fila N») kept apart: the heading wraps to two lines at
+ * most, never wider than a phone (ACC-ENM-18), and the paragraph never does, since it is what tells two amendments of one
+ * section apart (E-061). `full` is the whole line, for the title.
+ */
 const where = computed(() => {
   // The first change in the order of the text, as the list sorts it.
   const id = firstTouchedBlockId(props.amendment.ops, props.base);
   if (id === null) return null;
-  const first = blockLabels(props.base).get(id);
+  const first = blockLabelsOf.labelsOf(props.base).get(id);
   if (!first) return null;
-  const paragraph =
-    first.paragraph > 0
-      ? t("amendment.detail.paragraph", { n: first.paragraph })
-      : null;
-  return [first.heading, paragraph].filter(Boolean).join(" · ") || null;
+  const heading = first.heading || null;
+  const paragraph = blockLabelsOf.place(first);
+  if (!heading && !paragraph) return null;
+  const full = [heading, paragraph].filter(Boolean).join(" · ");
+  return { heading, paragraph, full };
 });
 
 /** Main author first; marked only when there are several. */
@@ -625,6 +673,20 @@ const canChangeAuthors = computed(
       props.amendment,
       Boolean(props.document.finalVote),
     ),
+);
+/**
+ * The exceptional corrections (undo the validation, move it between «de
+ * forma» and «de contenido», change who presents it) go beside the review
+ * while the review still waits for the viewer: validating, publishing or
+ * recording the assembly's decision on a late one. Once it is validated and
+ * nothing waits, they are nobody's turn and go under «Ver detalles», so the
+ * presenter's answer and the notes come first (E-065).
+ */
+const correctionsInFront = computed(
+  () =>
+    props.amendment.can.validate ||
+    props.amendment.can.publish ||
+    awaitingDecision.value,
 );
 /**
  * The viewer answers it (the main presenter, or the Mesa for it) while it
@@ -838,6 +900,9 @@ async function withdraw(): Promise<void> {
       icon: "i-lucide-undo-2",
     });
     emit("updated", updated);
+    // The question and its buttons are gone: the focus stays in the detail.
+    await nextTick();
+    heading.value?.focus();
   } catch (error) {
     handleError(error, "amendment.detail.withdrawFailed");
   } finally {
@@ -950,7 +1015,19 @@ async function remove(): Promise<void> {
         >
           {{ label }}
         </h2>
-        <p v-if="where" class="text-muted truncate text-sm">{{ where }}</p>
+        <p
+          v-if="where"
+          class="text-muted flex min-w-0 items-baseline gap-1 text-sm"
+          :title="where.full"
+        >
+          <span v-if="where.heading" class="line-clamp-2 min-w-0 break-words">{{
+            where.heading
+          }}</span>
+          <span v-if="where.paragraph" class="shrink-0"
+            ><template v-if="where.heading">· </template
+            >{{ where.paragraph }}</span
+          >
+        </p>
       </div>
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <CommonMemberBadge
@@ -1059,6 +1136,7 @@ async function remove(): Promise<void> {
       <p
         v-if="amendment.justification"
         class="content-font text-default text-sm whitespace-pre-line"
+        :lang="CONTENT_LANG"
       >
         {{ amendment.justification }}
       </p>
@@ -1085,31 +1163,35 @@ async function remove(): Promise<void> {
       @settled="onReviewSettled"
     />
 
-    <AmendmentValidationUndo
-      v-if="amendment.can.unvalidate"
-      :amendment="amendment"
-      :url="url"
-      @updated="emit('updated', $event)"
-      @corrected="onCorrected"
-      @conflict="emit('changed')"
-      @settled="onReviewSettled"
-    />
+    <!-- The exceptional corrections, beside the review while it waits for
+         the viewer; under «Ver detalles» once nothing does (E-065). -->
+    <template v-if="correctionsInFront">
+      <AmendmentValidationUndo
+        v-if="amendment.can.unvalidate"
+        :amendment="amendment"
+        :url="url"
+        @updated="emit('updated', $event)"
+        @corrected="onCorrected"
+        @conflict="emit('changed')"
+        @settled="onReviewSettled"
+      />
 
-    <AmendmentReclassify
-      v-if="canReclassify"
-      :amendment="amendment"
-      :url="url"
-      @updated="emit('updated', $event)"
-      @conflict="emit('changed')"
-    />
+      <AmendmentReclassify
+        v-if="canReclassify"
+        :amendment="amendment"
+        :url="url"
+        @updated="emit('updated', $event)"
+        @conflict="emit('changed')"
+      />
 
-    <AmendmentAuthorsChange
-      v-if="canChangeAuthors"
-      :amendment="amendment"
-      :url="url"
-      @updated="emit('updated', $event)"
-      @conflict="emit('changed')"
-    />
+      <AmendmentAuthorsChange
+        v-if="canChangeAuthors"
+        :amendment="amendment"
+        :url="url"
+        @updated="emit('updated', $event)"
+        @conflict="emit('changed')"
+      />
+    </template>
 
     <AmendmentPositionPanel
       v-if="positionTurn"
@@ -1195,6 +1277,35 @@ async function remove(): Promise<void> {
         @click="detailsOpen = !detailsOpen"
       />
       <div v-if="detailsOpen" :id="detailsId" class="flex flex-col gap-5">
+        <!-- Validated, nothing waiting: the corrections, folded (E-065). -->
+        <template v-if="!correctionsInFront">
+          <AmendmentValidationUndo
+            v-if="amendment.can.unvalidate"
+            :amendment="amendment"
+            :url="url"
+            @updated="emit('updated', $event)"
+            @corrected="onCorrected"
+            @conflict="emit('changed')"
+            @settled="onReviewSettled"
+          />
+
+          <AmendmentReclassify
+            v-if="canReclassify"
+            :amendment="amendment"
+            :url="url"
+            @updated="emit('updated', $event)"
+            @conflict="emit('changed')"
+          />
+
+          <AmendmentAuthorsChange
+            v-if="canChangeAuthors"
+            :amendment="amendment"
+            :url="url"
+            @updated="emit('updated', $event)"
+            @conflict="emit('changed')"
+          />
+        </template>
+
         <section class="flex flex-col gap-2">
           <h3 class="text-highlighted text-sm font-semibold">
             {{ t("amendment.detail.authors") }}
@@ -1495,18 +1606,14 @@ async function remove(): Promise<void> {
           @select="emit('select', $event)"
         />
 
-        <section class="flex flex-col gap-2">
-          <h3 class="text-highlighted text-sm font-semibold">
-            {{ t("amendment.detail.history") }}
-          </h3>
-          <AmendmentHistory
-            :url="url"
-            :version="historyVersion"
-            :decisions-url="decisionsUrl"
-            :members="historyMembers"
-            :label-of="historyLabelOf"
-          />
-        </section>
+        <!-- AmendmentHistory carries its own «Historial» heading (M-061). -->
+        <AmendmentHistory
+          :url="url"
+          :version="historyVersion"
+          :decisions-url="decisionsUrl"
+          :members="historyMembers"
+          :label-of="historyLabelOf"
+        />
       </div>
     </div>
 
@@ -1528,8 +1635,9 @@ async function remove(): Promise<void> {
         v-if="confirming"
         class="flex flex-wrap items-center gap-2"
         role="group"
+        :aria-labelledby="confirmQuestionId"
       >
-        <span class="text-sm">
+        <span :id="confirmQuestionId" class="text-sm">
           {{
             confirming === "delete"
               ? t("amendment.detail.deleteConfirm")
@@ -1537,6 +1645,7 @@ async function remove(): Promise<void> {
           }}
         </span>
         <UButton
+          ref="confirmButton"
           color="error"
           size="sm"
           :loading="busy === confirming"
@@ -1553,7 +1662,7 @@ async function remove(): Promise<void> {
           size="sm"
           :disabled="busy !== null"
           :label="t('amendment.actions.cancel')"
-          @click="confirming = null"
+          @click="cancelConfirm"
         />
       </div>
 
@@ -1572,6 +1681,7 @@ async function remove(): Promise<void> {
              menu, so the sticky footer keeps to one row. -->
         <UDropdownMenu v-if="moreMenu" :items="moreMenu">
           <UButton
+            ref="moreButton"
             icon="i-lucide-ellipsis"
             trailing-icon="i-lucide-chevron-down"
             color="neutral"
@@ -1583,13 +1693,14 @@ async function remove(): Promise<void> {
         </UDropdownMenu>
         <UButton
           v-if="amendment.can.withdraw && !moreMenu"
+          ref="withdrawButton"
           icon="i-lucide-undo-2"
           color="neutral"
           variant="outline"
           size="sm"
           :label="t('amendment.actions.withdraw')"
           :disabled="busy !== null"
-          @click="confirming = 'withdraw'"
+          @click="askConfirm('withdraw', 'withdraw')"
         />
         <!-- Proposing a transactional and including it in an open one: one
              menu when both apply, so the footer keeps to one row. The open
@@ -1628,13 +1739,14 @@ async function remove(): Promise<void> {
         />
         <UButton
           v-if="amendment.can.edit"
+          ref="deleteButton"
           icon="i-lucide-trash-2"
           color="error"
           variant="ghost"
           size="sm"
           :label="t('amendment.actions.delete')"
           :disabled="busy !== null"
-          @click="confirming = 'delete'"
+          @click="askConfirm('delete', 'delete')"
         />
         <UButton
           v-if="showSubmit"

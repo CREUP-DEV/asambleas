@@ -505,6 +505,7 @@ describe("toDocumentSummaryDto", () => {
     hasAmendments: null,
     window: { opensAt: null, closesAt: null, open: false },
     hasContent: false,
+    late: false,
   };
 
   it("shows the correction only to presenters and managers", () => {

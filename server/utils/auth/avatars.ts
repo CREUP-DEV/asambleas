@@ -15,7 +15,7 @@ import {
 } from "../export/queue";
 import { errorSummary } from "../errors";
 import { renderSeatingImage } from "../seating/images";
-import { isTooLarge, readCapped } from "../seating/intranet";
+import { isTooLarge, readCapped } from "../core/cappedRead";
 import {
   avatarDir,
   avatarFetchUrl,

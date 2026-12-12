@@ -1,12 +1,16 @@
 import { EventEmitter } from "node:events";
 import pg from "pg";
 import { logError, logInfo, logWarn } from "../core/logger";
-import { LIVE_CHANNEL, type LiveMessage } from "../domain/events";
+import { LIVE_CHANNEL, type LiveMessage } from "./notify";
 
 /**
- * Fans Postgres notifications out to the SSE streams of this process. Works
- * across several app instances because every instance LISTENs on its own
- * connection. No Redis involved.
+ * Fans Postgres notifications out to the SSE streams of this process; the
+ * sending half is ./notify. Each process LISTENs on its own connection, so
+ * the notices would reach the streams of several app instances, but the live
+ * layer assumes one Nitro process: presence (presence.ts), the pointer and
+ * the scroll (scroll.ts), the online count (online.ts) and the projection's
+ * control (projectionControl.ts) live in this process's memory and would
+ * only reach its own streams. No Redis involved.
  */
 const emitter = new EventEmitter();
 emitter.setMaxListeners(0);

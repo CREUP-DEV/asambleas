@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { FormError, FormSubmitEvent, TableColumn } from "@nuxt/ui";
+import type {
+  DropdownMenuItem,
+  FormError,
+  FormSubmitEvent,
+  TableColumn,
+} from "@nuxt/ui";
 import { MEMBER_KINDS } from "~~/shared/constants/domain";
 import {
   LARGE_DEACTIVATION_REASON,
@@ -126,16 +131,38 @@ const resultSummary = computed(() =>
 
 // Table ------------------------------------------------------------------
 
+/**
+ * Shown from a width on (M-107): a phone keeps the acronym (with the edit
+ * button) and the name (with the kind and «Inactivo» under it); sm adds the
+ * actions, md the kind, lg the university, the source and the status.
+ */
 const columns = computed<TableColumn<MemberRow>[]>(() => [
   { accessorKey: "acronym", header: t("admin.members.acronym") },
   { accessorKey: "name", header: t("admin.members.name") },
-  { accessorKey: "kind", header: t("admin.members.kind") },
-  { accessorKey: "university", header: t("admin.members.university") },
-  { accessorKey: "source", header: t("admin.members.source") },
-  { accessorKey: "active", header: t("admin.members.status") },
+  {
+    accessorKey: "kind",
+    header: t("admin.members.kind"),
+    meta: shownFromWidth("md"),
+  },
+  {
+    accessorKey: "university",
+    header: t("admin.members.university"),
+    meta: shownFromWidth("lg"),
+  },
+  {
+    accessorKey: "source",
+    header: t("admin.members.source"),
+    meta: shownFromWidth("lg"),
+  },
+  {
+    accessorKey: "active",
+    header: t("admin.members.status"),
+    meta: shownFromWidth("lg"),
+  },
   {
     id: "actions",
     header: () => h("span", { class: "sr-only" }, t("admin.members.actions")),
+    meta: shownFromWidth("sm"),
   },
 ]);
 
@@ -210,6 +237,16 @@ function deactivationLine(entry: MemberSyncDeactivationKind): string {
 function sync(): Promise<void> {
   return runSync(null);
 }
+
+/** «Más» on a phone: the sync, named, since it writes at the first tap. */
+const moreItems = computed<DropdownMenuItem[]>(() => [
+  {
+    label: t("admin.members.sync"),
+    icon: "i-lucide-refresh-cw",
+    disabled: syncing.value,
+    onSelect: () => void sync(),
+  },
+]);
 
 /**
  * Sends the sync again with the counts the dialog showed: the server applies
@@ -305,8 +342,10 @@ const formOpen = ref(false);
 const saving = ref(false);
 const editing = ref<MemberRow | null>(null);
 
+// A member added by hand starts as «Otro»: a cargo or an asociado normally
+// comes from the Intranet (UXS-19).
 const emptyState = (): MemberFormState => ({
-  kind: "executive",
+  kind: "other",
   acronym: "",
   name: "",
   university: "",
@@ -465,31 +504,41 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
+          <!-- On a phone the sync, which writes at the first tap, goes into
+               «Más» with its words, never as a bare icon like Usuarios'
+               «Recargar» (M-108); «Nuevo miembro» stays visible. -->
           <UButton
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="outline"
+            class="max-sm:hidden"
             :loading="syncing"
+            :label="t('admin.members.sync')"
             @click="sync"
-          >
-            <span class="hidden sm:inline">{{ t("admin.members.sync") }}</span>
-            <span class="sr-only sm:hidden">{{ t("admin.members.sync") }}</span>
-          </UButton>
-          <UButton icon="i-lucide-plus" @click="openCreate">
-            <span class="hidden sm:inline">{{
-              t("admin.members.create")
-            }}</span>
-            <span class="sr-only sm:hidden">{{
-              t("admin.members.create")
-            }}</span>
-          </UButton>
+          />
+          <UDropdownMenu :items="moreItems" class="sm:hidden">
+            <UButton
+              icon="i-lucide-ellipsis"
+              color="neutral"
+              variant="outline"
+              :loading="syncing"
+              :aria-label="t('admin.members.more')"
+            />
+          </UDropdownMenu>
+          <UButton
+            icon="i-lucide-plus"
+            :label="t('admin.members.create')"
+            @click="openCreate"
+          />
         </template>
       </UDashboardNavbar>
       <ShellBreadcrumbs />
 
-      <UDashboardToolbar>
+      <!-- On a phone: the search on its own row, both selects sharing the
+           next one (M-104). -->
+      <UDashboardToolbar :ui="{ left: 'max-sm:w-full' }">
         <template #left>
-          <div class="flex flex-wrap items-center gap-2 py-2">
+          <div class="flex flex-wrap items-center gap-2 py-2 max-sm:w-full">
             <UInput
               v-model="search"
               icon="i-lucide-search"
@@ -498,18 +547,20 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
               :aria-label="t('admin.members.search')"
               class="w-full sm:w-64"
             />
-            <USelect
-              v-model="kindFilter"
-              :items="kindFilterItems"
-              :aria-label="t('admin.members.kind')"
-              class="w-44"
-            />
-            <USelect
-              v-model="activeFilter"
-              :items="activeFilterItems"
-              :aria-label="t('admin.members.status')"
-              class="w-40"
-            />
+            <div class="flex w-full gap-2 sm:contents">
+              <USelect
+                v-model="kindFilter"
+                :items="kindFilterItems"
+                :aria-label="t('admin.members.kind')"
+                class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+              />
+              <USelect
+                v-model="activeFilter"
+                :items="activeFilterItems"
+                :aria-label="t('admin.members.status')"
+                class="min-w-0 flex-1 sm:w-40 sm:flex-none"
+              />
+            </div>
           </div>
         </template>
         <template #right>
@@ -562,14 +613,41 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
           <span class="text-highlighted font-semibold tracking-wide">
             {{ row.original.acronym }}
           </span>
+          <!-- Below sm the actions column hides: edit from here. -->
+          <UButton
+            icon="i-lucide-pencil"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="mt-1 flex sm:hidden"
+            :aria-label="
+              t('admin.members.editMember', { acronym: row.original.acronym })
+            "
+            @click="openEdit(row.original)"
+          />
         </template>
 
         <template #name-cell="{ row }">
-          <span class="block max-w-xs min-w-48">
+          <span class="block max-w-xs min-w-40 sm:min-w-48">
             {{ row.original.name }}
           </span>
           <span v-if="row.original.region" class="text-muted text-xs">
             {{ row.original.region }}
+          </span>
+          <!-- What the hidden columns would say, below their width. -->
+          <span class="mt-1 flex flex-wrap gap-1 lg:hidden">
+            <UBadge
+              :label="kindLabel(row.original.kind)"
+              color="neutral"
+              variant="subtle"
+              class="md:hidden"
+            />
+            <UBadge
+              v-if="!row.original.active"
+              :label="t('admin.members.inactive')"
+              color="neutral"
+              variant="subtle"
+            />
           </span>
         </template>
 
@@ -700,6 +778,7 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
             :validate-on="['blur']"
             class="space-y-4"
             @submit="submit"
+            @error="focusFirstFormError"
           >
             <UFormField :label="t('admin.members.kind')" name="kind" required>
               <USelect v-model="state.kind" :items="kindItems" class="w-full" />
@@ -763,7 +842,7 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
         </template>
 
         <template #footer>
-          <div class="flex w-full justify-end gap-2">
+          <div class="flex w-full flex-wrap justify-end gap-2">
             <UButton
               color="neutral"
               variant="ghost"
@@ -802,7 +881,7 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
           </div>
         </template>
         <template #footer>
-          <div class="flex w-full justify-end gap-2">
+          <div class="flex w-full flex-wrap justify-end gap-2">
             <UButton
               color="neutral"
               variant="ghost"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DocumentDto } from "~~/shared/types/api";
+import { openAmendmentPath } from "~/composables/document/documentLinks";
 import {
   liveAmendmentCode,
   liveAmendmentNote,
@@ -69,7 +70,7 @@ const note = computed(() => {
 
 const link = computed(() =>
   row.value && props.documentPath
-    ? `${props.documentPath}?enmienda=${encodeURIComponent(row.value.amendment.id)}`
+    ? openAmendmentPath(props.documentPath, row.value.amendment.id)
     : null,
 );
 

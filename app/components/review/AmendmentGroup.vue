@@ -10,7 +10,10 @@ import type {
   ValidateAmendmentsBody,
   UndoValidationBody,
 } from "~~/shared/types/api";
-import { amendmentInadmissibleOnReview } from "~/composables/amendment/workspace";
+import {
+  amendmentDisplayLabel,
+  amendmentInadmissibleOnReview,
+} from "~/composables/amendment/workspace";
 import {
   blockedBySelection,
   canSelectSeveral,
@@ -619,6 +622,7 @@ const summary = computed(() =>
           :base="base"
           :base-loading="documentPending"
           :document-voted="documentVoted"
+          :document-path="documentPath"
           :source-labels="sourceLabelsOf(amendment)"
           :busy="busyFor(amendment.id)"
           :disabled="busy !== null"
@@ -649,6 +653,7 @@ const summary = computed(() =>
             :base="base"
             :base-loading="documentPending"
             :document-voted="documentVoted"
+            :document-path="documentPath"
             :source-labels="sourceLabelsOf(amendment)"
             :heading-level="6"
           />
@@ -664,6 +669,7 @@ const summary = computed(() =>
           :base="base"
           :base-loading="documentPending"
           :document-voted="documentVoted"
+          :document-path="documentPath"
           :busy="busyFor(amendment.id)"
           :disabled="busy !== null"
           :multi-select="multiSelect"

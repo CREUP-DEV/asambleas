@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { voteDto } from "~~/shared/testing/dtos";
 import type {
   AmendmentDto,
   LiveEventDto,
@@ -119,35 +120,17 @@ const amendment = (
   ...over,
 });
 
-const vote = (over: Partial<VoteDto> = {}): VoteDto => ({
-  id: "v1",
-  subjectType: "amendment",
-  subjectId: "a",
-  method: "show_of_hands",
-  inFavor: 20,
-  against: 5,
-  abstentions: 2,
-  blank: 0,
-  invalid: 0,
-  notCast: 0,
-  present: null,
-  majority: "simple",
-  result: "approved",
-  note: null,
-  question: null,
-  unanimous: false,
-  options: null,
-  winningOption: null,
-  tieResolution: null,
-  winnerOutcome: null,
-  ballots: null,
-  blocAmendmentIds: null,
-  election: null,
-  recordedAt: "2026-11-14T10:30:00Z",
-  updatedAt: "2026-11-14T10:30:00Z",
-  voidedAt: null,
-  ...over,
-});
+const vote = (over: Partial<VoteDto> = {}): VoteDto =>
+  voteDto({
+    id: "v1",
+    subjectType: "amendment",
+    subjectId: "a",
+    against: 5,
+    abstentions: 2,
+    recordedAt: "2026-11-14T10:30:00Z",
+    updatedAt: "2026-11-14T10:30:00Z",
+    ...over,
+  });
 
 describe("isNewerScroll", () => {
   const at = (time: string, documentId = "d1") => ({

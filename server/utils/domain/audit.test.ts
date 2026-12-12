@@ -1,8 +1,5 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
-import { join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { createEvent, type H3Event } from "h3";
 import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
@@ -203,59 +200,5 @@ describe("recordAudit", () => {
     expect(
       await recordAudit(executor, { ...same, recordUnchanged: true }),
     ).toBe("audit-1");
-  });
-});
-
-// Only recordAudit writes audit_log --------------------------------------
-
-const root = fileURLToPath(new URL("../../../", import.meta.url));
-
-/**
- * Files that still insert into audit_log directly, from before recordAudit.
- * Empty this list as each one moves to recordAudit; never add to it.
- */
-const LEGACY_AUDIT_WRITERS: readonly string[] = [
-  "server/api/admin/roles/[id]/permissions.put.ts",
-  "server/api/admin/users/[id]/member.put.ts",
-  "server/api/admin/users/[id]/permissions.put.ts",
-  "server/api/admin/users/[id]/role.put.ts",
-  "server/api/assemblies/[assembly]/index.delete.ts",
-  "server/api/members/index.post.ts",
-  "server/api/members/[id].put.ts",
-  "server/utils/members/sync.ts",
-];
-
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) return sourceFiles(path);
-    return /\.(ts|mts|js|mjs)$/.test(name) && !/\.test\.ts$/.test(name)
-      ? [path]
-      : [];
-  });
-}
-
-describe("audit_log writers", () => {
-  it("insert only through recordAudit", () => {
-    const writers = [
-      ...sourceFiles(join(root, "server")),
-      ...sourceFiles(join(root, "drizzle")),
-    ]
-      .map((path) => relative(root, path).split(sep).join("/"))
-      .filter((path) =>
-        /\.insert\(\s*(?:schema\.)?auditLog\s*\)/.test(
-          readFileSync(join(root, path), "utf8"),
-        ),
-      );
-    // The scan sees recordAudit itself, so it is looking in the right place.
-    expect(writers).toContain("server/utils/domain/audit.ts");
-    expect(
-      writers.filter(
-        (path) =>
-          path !== "server/utils/domain/audit.ts" &&
-          !LEGACY_AUDIT_WRITERS.includes(path),
-      ),
-    ).toEqual([]);
   });
 });

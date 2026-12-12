@@ -76,7 +76,8 @@ const themeModel = computed({
  */
 const choicesUi = {
   fieldset: "flex-wrap gap-y-2",
-  item: "min-w-fit flex-1 items-center",
+  // basis-0: equal widths, so the third option never drops alone (E-015).
+  item: "min-w-fit flex-1 basis-0 items-center",
   label: "whitespace-nowrap",
 };
 

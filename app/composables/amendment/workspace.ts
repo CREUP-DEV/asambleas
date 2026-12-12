@@ -591,26 +591,6 @@ export function amendmentPositionBlocker(
 }
 
 /**
- * Accepting an undecided amendment the Secretaría validated but keeps
- * private, under the "incorporate" rule, would put in the text something
- * delegates cannot read. Such an amendment cannot be answered at all now
- * (the `publication` blocker of amendmentPositionBlocker), so this never
- * decides anything on its own. Its only caller left is sessionPositionMenu
- * (~/composables/session/sessionModel.ts); remove it once that stops using
- * it.
- */
-export function amendmentAcceptBlocked(
-  amendment: Pick<AmendmentDto, "kind" | "status" | "reviewState">,
-  rule: AcceptedAmendmentRule,
-): boolean {
-  return (
-    amendmentRule(amendment.kind, rule) === "incorporate" &&
-    amendment.status === "submitted" &&
-    amendment.reviewState === "validated"
-  );
-}
-
-/**
  * What happens next with the main presenter's answer, by the document's rule
  * for accepted amendments (an i18n key under `amendment.position.next`):
  * - `incorporateIfAccepted`: "incorporate", no answer yet: accepting it puts

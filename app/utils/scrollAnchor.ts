@@ -63,12 +63,49 @@ function keyOf(element: HTMLElement, kind: AnchorKind): string {
 function elementsOf(scope: HTMLElement, kind: AnchorKind): HTMLElement[] {
   const result: HTMLElement[] = [];
   for (const element of scope.querySelectorAll<HTMLElement>(SELECTORS[kind])) {
-    if (!keyOf(element, kind)) continue;
-    const parent = element.parentElement?.closest(SELECTORS[kind]);
-    if (parent && scope.contains(parent)) continue;
+    if (!keyOf(element, kind) || nestedIn(element, scope, kind)) continue;
     result.push(element);
   }
   return result;
+}
+
+/**
+ * Whether another element of the document holds `element` inside `scope`.
+ * It climbs to `scope` only, a level or two for a block of the text, not to
+ * the page's root as `closest()` would for every block (VIS-3).
+ */
+function nestedIn(
+  element: HTMLElement,
+  scope: HTMLElement,
+  kind: AnchorKind,
+): boolean {
+  for (
+    let parent = element.parentElement;
+    parent && parent !== scope;
+    parent = parent.parentElement
+  ) {
+    if (parent.matches(SELECTORS[kind])) return true;
+  }
+  return false;
+}
+
+/**
+ * The outermost element of `key` in `scope`, looked up by its key and not
+ * by measuring the whole document (VIS-3); null when it has none.
+ */
+function elementOf(
+  scope: HTMLElement,
+  kind: AnchorKind,
+  key: string,
+): HTMLElement | null {
+  const selector =
+    kind === "block"
+      ? `[data-block-id="${CSS.escape(key)}"]`
+      : `[data-page="${CSS.escape(key)}"]`;
+  for (const element of scope.querySelectorAll<HTMLElement>(selector)) {
+    if (!nestedIn(element, scope, kind)) return element;
+  }
+  return null;
 }
 
 /** The targets of `scope`, tops measured from `originTop` (a client Y). */
@@ -121,11 +158,12 @@ export function applyScrollAnchor(
 ): boolean {
   const kind: AnchorKind = "block" in anchor ? "block" : "page";
   const key = "block" in anchor ? anchor.block : String(anchor.page);
+  if (!key) return false;
+  const element = elementOf(box, kind, key);
+  if (!element) return false;
   const origin = box.getBoundingClientRect().top - box.scrollTop;
-  const target = targetsOf(box, kind, origin).find(
-    (entry) => entry.key === key,
-  );
-  if (!target) return false;
+  const rect = element.getBoundingClientRect();
+  const target = { key, top: rect.top - origin, height: rect.height };
   box.scrollTo({ top: scrollTopFor(target, anchor.offset), behavior: "auto" });
   return true;
 }

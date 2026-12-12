@@ -24,6 +24,7 @@ import { STATUS_BOX } from "~/utils/statusTone";
 import { useFinalVoteReasonText } from "~/composables/session/useFinalVoteReasonText";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 import { useSessionPosition } from "~/composables/session/useSessionPosition";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * The amendment under debate, in large type: who presents it, where it
@@ -556,6 +557,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         v-show="showJustification"
         id="session-now-justification"
         class="content-font text-default mt-1 text-sm whitespace-pre-line"
+        :lang="CONTENT_LANG"
       >
         {{ amendment.justification }}
       </p>

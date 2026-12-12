@@ -2,6 +2,7 @@ import {
   ACCEPTANCE_DECISIONS,
   ASSEMBLY_STATUSES,
   DOCUMENT_STATUSES,
+  GENERIC_EXECUTIVE_MEMBER_ID,
   PROPONENT_POSITIONS,
   VOTE_RESULTS,
 } from "~~/shared/constants/domain";
@@ -56,6 +57,24 @@ export function mergeUniqueBy<T>(
     merged.push(item);
   }
   return merged;
+}
+
+// Actor -----------------------------------------------------------------------
+
+/**
+ * Whether an office's act (`actorOffice`, SEG-6) names its actor beside the
+ * office: only a real person, never the generic "CEA" the server leaves in
+ * `actor` for whoever may not see the cargos (kept there for older clients),
+ * which reads the office alone.
+ */
+export function officeActNamesActor(
+  item: Pick<ActivityItemDto, "actor" | "actorOffice">,
+): boolean {
+  return (
+    Boolean(item.actorOffice) &&
+    item.actor !== null &&
+    item.actor.id !== GENERIC_EXECUTIVE_MEMBER_ID
+  );
 }
 
 // Actions ---------------------------------------------------------------------
@@ -403,6 +422,8 @@ export type ActivityDetail =
   | { type: "note"; text: string }
   | { type: "late" }
   | { type: "result"; result: string }
+  /** The result of a final vote that was annulled (SEG-10). */
+  | { type: "annulledResult"; result: string }
   /**
    * `auto`: the answer a formal amendment gets by itself (`by: "auto"`);
    * `proposed`: a presenter's, given by presenting the transactional itself
@@ -618,6 +639,15 @@ function eventDetails(
     case "document_voted": {
       const result = oneOf(VOTE_RESULTS, payload.result);
       return result ? [{ type: "result", result }] : [];
+    }
+    case "final_vote_annulled": {
+      // The result it had, said as annulled, and the Mesa's note (SEG-10).
+      const result = oneOf(VOTE_RESULTS, payload.result);
+      const note = text(payload.note);
+      return [
+        ...(result ? [{ type: "annulledResult" as const, result }] : []),
+        ...(note ? [{ type: "note" as const, text: note }] : []),
+      ];
     }
     case "document_file_uploaded":
       return payload.replaced === true

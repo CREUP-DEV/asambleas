@@ -225,7 +225,7 @@ function focusRow(): void {
       :id="detailsId"
       class="border-default border-t px-3 pt-2 pb-3"
     >
-      <SessionAmendmentCard :amendment="amendment" embedded />
+      <SessionAmendmentCard :amendment="amendment" />
     </div>
   </div>
 </template>

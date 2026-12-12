@@ -171,6 +171,29 @@ function titleOf(target: RowPanelTarget | null | undefined): string {
 }
 const title = computed(() => titleOf(props.target));
 
+/**
+ * What the panel is about, under its title (E-097): for an amendment, its
+ * main author and its document («Enmienda de UGR a «Title»»), or «Tu
+ * documento: …» while it waits for the reader's answer as its presenter.
+ */
+const description = computed(() => {
+  const target = props.target;
+  if (target?.kind !== "amendment") return t("controlSheet.panel.itemTitle");
+  if (target.row.awaitsAnswer) return t("controlSheet.answer.panelDescription");
+  const document = props.document?.title;
+  if (!document) return t("controlSheet.panel.amendmentTitle");
+  const { authors, mainAuthorId } = target.row.amendment;
+  const author = (
+    authors.find((entry) => entry.id === mainAuthorId) ?? authors[0]
+  )?.acronym;
+  return author
+    ? t("controlSheet.panel.amendmentOf", { author, document })
+    : t("controlSheet.panel.amendmentTo", { document });
+});
+
+/** Every member, for the speakers' editor (it then reads none, HOJ-8). */
+const memberList = computed(() => [...(props.members?.values() ?? [])]);
+
 function when(edit: ControlSheetEditDto): string {
   return formatMoment(edit.at, { locale: locale.value }).text;
 }
@@ -706,13 +729,7 @@ function historyDetail(
     v-model:open="open"
     side="right"
     :title="title"
-    :description="
-      target?.kind === 'amendment'
-        ? target.row.awaitsAnswer
-          ? t('controlSheet.answer.panelDescription')
-          : t('controlSheet.panel.amendmentTitle')
-        : t('controlSheet.panel.itemTitle')
-    "
+    :description="description"
     :ui="{ content: 'max-w-full sm:max-w-lg', body: 'p-4 sm:p-5' }"
   >
     <template #body>
@@ -903,6 +920,7 @@ function historyDetail(
             "
             :turns="speakerTurns ?? []"
             :writable="speakers.open"
+            :members="memberList"
             @updated="(turns) => emit('speakersUpdated', turns)"
           />
           <ControlSheetSpeakers
@@ -927,8 +945,9 @@ function historyDetail(
           </div>
           <p id="control-sheet-observations-hint" class="text-muted text-xs">
             {{ t("controlSheet.panel.observationsHint") }}
-            <template v-if="can.edit"
-              >{{ t("controlSheet.panel.shortcut") }}.</template
+            <!-- Only with a keyboard at hand: a phone has no Ctrl (M-096). -->
+            <span v-if="can.edit" class="pointer-fine:inline hidden"
+              >{{ t("controlSheet.panel.shortcut") }}.</span
             >
           </p>
 
@@ -955,12 +974,14 @@ function historyDetail(
                   size="sm"
                   color="neutral"
                   variant="outline"
+                  class="max-lg:min-h-10"
                   :label="t('controlSheet.panel.conflictUseTheirs')"
                   @click="useTheirs"
                 />
                 <UButton
                   size="sm"
                   color="warning"
+                  class="max-lg:min-h-10"
                   :label="t('controlSheet.panel.conflictKeepMine')"
                   @click="keepMine"
                 />
@@ -984,7 +1005,7 @@ function historyDetail(
           />
           <!-- Its height kept, so the button showing never moves the panel. -->
           <div
-            class="flex min-h-8 flex-wrap items-center justify-between gap-2"
+            class="flex min-h-10 flex-wrap items-center justify-between gap-2 lg:min-h-8"
           >
             <p class="text-muted text-xs">
               {{ editedLine(sheetRow?.observationsEdited ?? null) }}
@@ -995,6 +1016,7 @@ function historyDetail(
             <UButton
               v-if="showSave"
               size="sm"
+              class="max-lg:min-h-10"
               icon="i-lucide-save"
               :label="t('controlSheet.panel.save')"
               :loading="anySaving"
@@ -1004,12 +1026,13 @@ function historyDetail(
         </div>
         <div
           v-else-if="positionAnswer?.editable"
-          class="flex min-h-8 justify-end"
+          class="flex min-h-10 justify-end lg:min-h-8"
         >
           <!-- Without the observations, the answer keeps its own save. -->
           <UButton
             v-if="anyDirty || anySaving"
             size="sm"
+            class="max-lg:min-h-10"
             icon="i-lucide-save"
             :label="t('controlSheet.panel.save')"
             :loading="anySaving"
@@ -1023,6 +1046,7 @@ function historyDetail(
             size="sm"
             color="neutral"
             variant="ghost"
+            class="max-lg:min-h-10"
             :icon="historyOpen ? 'i-lucide-chevron-up' : 'i-lucide-history'"
             :label="
               historyOpen

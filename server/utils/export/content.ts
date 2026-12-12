@@ -17,6 +17,10 @@ import type {
   ListMarker,
   Mark,
 } from "../../../shared/types/content";
+import {
+  clampHeadingLevel,
+  clampListLevel,
+} from "../../../shared/types/content";
 import type { FragmentBlock } from "../../../shared/utils/content/consolidate";
 import {
   CELL_FILLS,
@@ -36,7 +40,13 @@ import {
   type TableGrid,
   type TableGroup,
 } from "../../../shared/utils/content/tables";
-import { PAGE_WIDTH, TEMPLATE_MARGINS } from "./brand";
+import {
+  BRAND_RED,
+  CONTENT_WIDTH,
+  LINK_BLUE,
+  MUTED_GREY,
+  QUOTE_GREY,
+} from "./brand";
 import { isSafeHref } from "../../../shared/utils/content/safeHref";
 import {
   FORMULA_MAX_LENGTH,
@@ -55,10 +65,8 @@ import { PAGE_TAG_PREFIX, type PageTag } from "./pageMap";
  * listed at the end of the document.
  */
 
-export const CREUP_RED = "#792225";
-export const MUTED_GREY = "#6b6b6b";
-/** Links, in the blue of the template. */
-export const LINK_BLUE = "#1155cc";
+/** Named in brand.ts (ARQ-35); re-exported for the converters' callers. */
+export { LINK_BLUE, MUTED_GREY };
 
 /**
  * Styles referenced by the nodes this module produces, after CREUP's
@@ -77,14 +85,14 @@ export const CONTENT_STYLES: Record<string, Style> = {
   },
   boxHeading: {
     fontSize: 12,
-    color: CREUP_RED,
+    color: BRAND_RED,
     lineHeight: 1,
   },
   // An annex's heading: centred in burgundy, no bar nor box.
   annexHeading: {
     fontSize: 14,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     lineHeight: 1.15,
     alignment: "center",
     margin: [0, 0, 0, 12],
@@ -92,14 +100,14 @@ export const CONTENT_STYLES: Record<string, Style> = {
   heading2: {
     fontSize: 14,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     lineHeight: 1,
     margin: [0, 0, 0, 12],
   },
   heading4: {
     fontSize: 12,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     lineHeight: 1.15,
     margin: [0, 0, 0, 12],
   },
@@ -108,13 +116,13 @@ export const CONTENT_STYLES: Record<string, Style> = {
     fontSize: 11,
     lineHeight: 1.15,
     italics: true,
-    color: "#3d3d3d",
+    color: QUOTE_GREY,
     margin: [18, 0, 18, 12],
   },
   // Lists stand in from the margin and leave room between their items, as
   // CREUP's Word documents do (user's report of 2026-11-26).
   listItem: { fontSize: 11, lineHeight: 1.15, margin: [0, 0, 0, 5] },
-  amendmentRef: { color: CREUP_RED, bold: true },
+  amendmentRef: { color: BRAND_RED, bold: true },
   // What a formatting change does, in words next to the text it changes.
   formatNote: { fontSize: 8, bold: false, italics: true },
 };
@@ -131,8 +139,8 @@ const TABLE_THICK_RULE = 1.5;
 export const TEMPLATE_TABLE_LAYOUT: CustomTableLayout = constantLayout({
   hLineWidth: TABLE_RULE,
   vLineWidth: TABLE_RULE,
-  hLineColor: CREUP_RED,
-  vLineColor: CREUP_RED,
+  hLineColor: BRAND_RED,
+  vLineColor: BRAND_RED,
   paddingLeft: TABLE_CELL_PADDING,
   paddingRight: TABLE_CELL_PADDING,
   paddingTop: 3,
@@ -275,13 +283,13 @@ interface SegmentStyle {
 
 const INSERTED: SegmentStyle = {
   decoration: "underline",
-  decorationColor: CREUP_RED,
+  decorationColor: BRAND_RED,
 };
 /** Text an amendment keeps and formats anew: a dotted line, and a note. */
 const FORMATTED: SegmentStyle = {
   decoration: "underline",
   decorationStyle: "dotted",
-  decorationColor: CREUP_RED,
+  decorationColor: BRAND_RED,
 };
 const REMOVED: SegmentStyle = {
   decoration: "lineThrough",
@@ -439,7 +447,7 @@ function plainMarkedInlines(
         isSafeHref(entry.mark.href)
       ) {
         const n = ctx.links.register(entry.mark.href.trim());
-        inlines.push({ text: `[${n}]`, sup: true, color: CREUP_RED });
+        inlines.push({ text: `[${n}]`, sup: true, color: BRAND_RED });
       }
     }
   }
@@ -506,7 +514,7 @@ const LIST_LEVEL_STEP = 18;
 const BULLETS = ["•", "◦", "▪"];
 
 function headingLevel(level: number | undefined): number {
-  return Math.max(1, Math.min(4, level ?? 1));
+  return clampHeadingLevel(level);
 }
 
 function plainText(inlines: Inline[]): string {
@@ -564,7 +572,7 @@ function tocText(inlines: Inline[]): string | Inline[] {
 /** Colours that would vanish on the burgundy bar, made light. */
 function onBurgundy(inline: Inline): Inline {
   const light = { ...inline };
-  if (light.style === "amendmentRef" || light.color === CREUP_RED) {
+  if (light.style === "amendmentRef" || light.color === BRAND_RED) {
     light.color = "#ffffff";
   } else if (light.color === MUTED_GREY) {
     light.color = "#e6c7c9";
@@ -628,7 +636,7 @@ function headingNode(item: Item, ctx: PdfContentContext): Content {
   ) {
     const top = annex || level === 1;
     const look = top
-      ? { bold: true, color: CREUP_RED }
+      ? { bold: true, color: BRAND_RED }
       : level === 2
         ? { bold: true }
         : {};
@@ -649,9 +657,9 @@ function headingNode(item: Item, ctx: PdfContentContext): Content {
     layout: constantLayout({
       hLineWidth: border,
       vLineWidth: border,
-      hLineColor: CREUP_RED,
-      vLineColor: CREUP_RED,
-      fillColor: bar ? CREUP_RED : null,
+      hLineColor: BRAND_RED,
+      vLineColor: BRAND_RED,
+      fillColor: bar ? BRAND_RED : null,
       paddingLeft: bar ? 4 : 3.5,
       paddingRight: 4,
       paddingTop: bar ? 0.5 : 1,
@@ -1015,7 +1023,7 @@ function cellLook(cell: BlockCell): {
   const look = fill
     ? { fillColor: CELL_FILLS[fill].hex, color: cellFillTextColour(fill) }
     : cell.header
-      ? { fillColor: CREUP_RED, color: "#ffffff" }
+      ? { fillColor: BRAND_RED, color: "#ffffff" }
       : {};
   return cell.header ? { ...look, bold: true } : look;
 }
@@ -1029,7 +1037,7 @@ function tableFontSize(columns: number): number {
 }
 
 /** The text width a table may take: the page between the template's margins. */
-const TABLE_WIDTH = PAGE_WIDTH - TEMPLATE_MARGINS[0] - TEMPLATE_MARGINS[2];
+const TABLE_WIDTH = CONTENT_WIDTH;
 /**
  * About the width of a character of Raleway Bold 11 pt: a column's longest
  * word must fit, in bold too (a header's, say).
@@ -1141,7 +1149,7 @@ function assembleFlow(
       continue;
     }
 
-    const level = Math.max(0, Math.min(6, item.shape.level ?? 0));
+    const level = clampListLevel(item.shape.level);
     const kind: ListKind = item.shape.list === "ordered" ? "ol" : "ul";
     const marker = markerOf(item.shape);
     // A struck item takes no number, but one with `start` still starts the
@@ -1185,7 +1193,7 @@ function assembleFlow(
     } else if (item.countable) {
       label = {
         text: `${BULLETS[level % BULLETS.length]} `,
-        color: CREUP_RED,
+        color: BRAND_RED,
       };
     }
     // `counter` is the number the item shows (pdfmake reads it only in its
@@ -1231,7 +1239,7 @@ export function blocksToPdf(
               {
                 text: `[${notes.get(block.id)}] `,
                 style: "formatNote",
-                color: CREUP_RED,
+                color: BRAND_RED,
                 bold: true,
               } satisfies Inline,
             ]
@@ -1384,7 +1392,7 @@ export function linksToPdf(links: LinkRegistry): Content | null {
     ol: links.entries.map((url) => ({
       text: url,
       link: url,
-      color: CREUP_RED,
+      color: BRAND_RED,
       fontSize: 8.5,
     })),
     separator: ["[", "]"],

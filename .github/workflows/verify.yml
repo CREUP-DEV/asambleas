@@ -52,8 +52,14 @@ jobs:
       # pnpm at package.json's packageManager version, as the Dockerfile does.
       - run: corepack enable
 
-      - name: Cache the pnpm store
-        uses: actions/cache@v4
+      # The store is restored here and saved right after the install, not at
+      # the end of the job as actions/cache does: a run whose verify fails
+      # (the first one after a lockfile change, often) still leaves the
+      # store of that lockfile for the next one, which would otherwise
+      # download every package again until a run passed.
+      - name: Restore the pnpm store
+        id: pnpm-store
+        uses: actions/cache/restore@v4
         with:
           path: ~/.local/share/pnpm/store
           key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
@@ -64,7 +70,19 @@ jobs:
       # Before the install, whose postinstall (nuxt prepare) reads it too.
       - run: cp .env.example .env
 
-      - run: pnpm install --frozen-lockfile
+      # --prefer-offline: what the restored store has is not asked of the
+      # registry again.
+      - run: pnpm install --frozen-lockfile --prefer-offline
+
+      # Only when the lockfile's own key was missing: a store restored from
+      # an older lockfile's key is saved under the new one, with what this
+      # install added. An entry is never overwritten.
+      - name: Save the pnpm store
+        if: steps.pnpm-store.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ steps.pnpm-store.outputs.cache-primary-key }}
 
       # ESLint's content cache and the type check's incremental build info
       # (nuxt.config.ts `typescript`, tsconfig.scripts.json), both under

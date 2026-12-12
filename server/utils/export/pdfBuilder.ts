@@ -21,6 +21,7 @@ import type {
 } from "../../../shared/constants/domain";
 import type { Block, ConsolidatedBlock } from "../../../shared/types/content";
 import {
+  approvalFill,
   fillApprovalLines,
   isApprovalLine,
 } from "../../../shared/utils/content/approvalLine";
@@ -50,6 +51,7 @@ import {
   hasIndex,
   BRAND_OUTLINE_GEOMETRY,
   hasCover,
+  TEXT_GREY,
   type ExportBrand,
 } from "./brand";
 import {
@@ -61,7 +63,6 @@ import {
 } from "./brandOutline";
 import {
   CONTENT_STYLES,
-  CREUP_RED,
   LinkRegistry,
   MUTED_GREY,
   TEMPLATE_TABLE_LAYOUT,
@@ -77,6 +78,7 @@ import {
   createFormatLabeller,
   createTranslator,
   formatExportDate,
+  formatExportDateTime,
   type ExportLocale,
   type Translate,
 } from "./labels";
@@ -206,6 +208,11 @@ export type ExportBody =
       /** The Mesa's wordings in the text: their changes read «Mesa». */
       wordingIds?: string[];
       annex: ExportAnnexRow[];
+      /**
+       * The annex names a CEA office by its acronym: the requester sees the
+       * offices (SEG-5). Its title is followed by `annex.internalUse`.
+       */
+      namesExecutiveOffices?: boolean;
     };
 
 export interface DocumentExportData {
@@ -272,14 +279,14 @@ const STYLES = {
   indexTitle: {
     fontSize: 13,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     alignment: "center",
     margin: [0, 18, 0, 12],
   },
   docTitle: {
     fontSize: 22,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     lineHeight: 1,
     margin: [0, 6, 0, 8],
   },
@@ -287,12 +294,12 @@ const STYLES = {
   coverTitle: {
     fontSize: 28,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     alignment: "center",
     lineHeight: 1.05,
     margin: [0, 120, 0, 0],
   },
-  meta: { fontSize: 10, color: "#333333", margin: [0, 0, 0, 1] },
+  meta: { fontSize: 10, color: TEXT_GREY, margin: [0, 0, 0, 1] },
   note: {
     fontSize: 9.5,
     italics: true,
@@ -302,22 +309,22 @@ const STYLES = {
   sectionTitle: {
     fontSize: 14,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     margin: [0, 0, 0, 12],
   },
   linksTitle: {
     fontSize: 10,
     bold: true,
-    color: CREUP_RED,
+    color: BRAND_RED,
     margin: [0, 12, 0, 4],
   },
-  legend: { fontSize: 9.5, color: "#333333", margin: [0, 0, 0, 1] },
+  legend: { fontSize: 9.5, color: TEXT_GREY, margin: [0, 0, 0, 1] },
   // The template's tables: a burgundy header row in white bold.
   tableHeader: {
     fontSize: 9.5,
     bold: true,
     color: "#ffffff",
-    fillColor: CREUP_RED,
+    fillColor: BRAND_RED,
   },
   tableCell: { fontSize: 9.5 },
 } satisfies TDocumentDefinitions["styles"];
@@ -705,7 +712,7 @@ function pendingConciliationLine(
         text,
         style: "meta",
         bold: true,
-        color: CREUP_RED,
+        color: BRAND_RED,
         margin: [0, 0, 0, 1],
       }
     : null;
@@ -833,16 +840,7 @@ function withApprovalLine(
   meta: ExportDocumentMeta,
   assembly: ExportAssembly,
 ): { blocks: Block[]; filled: number } {
-  const vote = meta.finalVote;
-  return fillApprovalLines(
-    blocks,
-    vote?.result === "approved"
-      ? {
-          assembly: { number: assembly.number, type: assembly.type },
-          vote,
-        }
-      : null,
-  );
+  return fillApprovalLines(blocks, approvalFill(meta.finalVote, assembly));
 }
 
 function cleanBody(
@@ -1091,7 +1089,7 @@ function annexRow(row: ExportAnnexRow, t: Translate): TableCell[] {
         row.conflict.length > 0
           ? t("annex.notApplied", { codes: row.conflict.join(", ") })
           : t("annex.notAppliedInvalid"),
-      color: CREUP_RED,
+      color: BRAND_RED,
     });
   }
   if (row.supersededBy.length > 0) {
@@ -1108,7 +1106,7 @@ function annexRow(row: ExportAnnexRow, t: Translate): TableCell[] {
           : "annex.wordingPending",
         { codes: row.passage.with.join(", ") },
       ),
-      color: row.passage.status === "worded" ? MUTED_GREY : CREUP_RED,
+      color: row.passage.status === "worded" ? MUTED_GREY : BRAND_RED,
     });
   }
 
@@ -1132,7 +1130,16 @@ function annexRow(row: ExportAnnexRow, t: Translate): TableCell[] {
   ];
 }
 
-function annexSection(rows: ExportAnnexRow[], t: Translate): Content[] {
+/**
+ * The annex of the annotated text. `internalUse`: it names a CEA office
+ * (the requester sees them, SEG-5), so one discreet line under the title
+ * says the file is for internal use.
+ */
+function annexSection(
+  rows: ExportAnnexRow[],
+  t: Translate,
+  internalUse = false,
+): Content[] {
   const title: ContentText = {
     text: t("annex.title"),
     style: "sectionTitle",
@@ -1153,6 +1160,15 @@ function annexSection(rows: ExportAnnexRow[], t: Translate): Content[] {
 
   return [
     title,
+    ...(internalUse
+      ? [
+          {
+            text: t("annex.internalUse"),
+            style: "note",
+            margin: [0, 0, 0, 8],
+          } satisfies ContentText,
+        ]
+      : []),
     {
       table: {
         headerRows: 1,
@@ -1165,14 +1181,23 @@ function annexSection(rows: ExportAnnexRow[], t: Translate): Content[] {
   ];
 }
 
-function legendSection(t: Translate): Content[] {
+/**
+ * The annotated text's legend, ending with when it was generated
+ * (`generatedAt`, in Madrid, I18N-9): the amendments it shows keep changing
+ * until the final vote, so a copy downloaded days before says how old it is.
+ */
+function legendSection(
+  t: Translate,
+  generatedAt: Date,
+  locale: ExportLocale,
+): Content[] {
   return [
     {
       text: [
         {
           text: t("legend.inserted.sample"),
           decoration: "underline",
-          decorationColor: CREUP_RED,
+          decorationColor: BRAND_RED,
         },
         `: ${t("legend.inserted.text")}`,
       ],
@@ -1196,13 +1221,21 @@ function legendSection(t: Translate): Content[] {
           text: t("legend.formatted.sample"),
           decoration: "underline",
           decorationStyle: "dotted",
-          decorationColor: CREUP_RED,
+          decorationColor: BRAND_RED,
         },
         `: ${t("legend.formatted.text")}`,
       ],
       style: "legend",
     },
-    { text: t("legend.code"), style: "legend", margin: [0, 0, 0, 8] },
+    { text: t("legend.code"), style: "legend" },
+    {
+      text: t("legend.generatedAt", {
+        date: formatExportDateTime(generatedAt, locale),
+      }),
+      style: "legend",
+      color: MUTED_GREY,
+      margin: [0, 0, 0, 8],
+    },
   ];
 }
 
@@ -1289,14 +1322,14 @@ export function buildDocumentPdf(
     );
   } else {
     const conflicting = body.annex.filter((row) => row.conflict);
-    content.push(...heading, ...legendSection(t));
+    content.push(...heading, ...legendSection(t, data.generatedAt, locale));
     if (conflicting.length > 0) {
       content.push({
         text: t("conflicts", {
           codes: conflicting.map((row) => row.displayCode).join(", "),
         }),
         style: "note",
-        color: CREUP_RED,
+        color: BRAND_RED,
         margin: [0, 0, 0, 8],
       });
     }
@@ -1311,7 +1344,7 @@ export function buildDocumentPdf(
             formatLabel: createFormatLabeller(locale),
           })),
       ...linksSection(links, t),
-      ...annexSection(body.annex, t),
+      ...annexSection(body.annex, t, body.namesExecutiveOffices === true),
     );
   }
 
@@ -1347,7 +1380,7 @@ export function buildDocumentPdf(
   if (draft && !brand) {
     definition.watermark = {
       text: t("watermarkDraft"),
-      color: CREUP_RED,
+      color: BRAND_RED,
       opacity: 0.07,
       bold: true,
     };

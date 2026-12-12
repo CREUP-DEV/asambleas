@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router";
 import type { ActivityItemDto } from "~~/shared/types/api";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 import { activityLink } from "~/composables/activity/-present";
 
 /**
@@ -66,8 +66,13 @@ const to = computed<RouteLocationRaw | null>(() => {
       {{ label }}
     </ULink>
     <span v-else-if="label" class="text-default font-medium">{{ label }}</span>
-    <span v-if="context" class="text-muted">
-      <template v-if="label"> · </template>{{ context }}
+    <span v-if="context.document || context.assembly" class="text-muted">
+      <template v-if="label"> · </template>
+      <template v-if="context.document">{{ context.document }}</template>
+      <template v-if="context.document && context.assembly"> · </template>
+      <span v-if="context.assembly" class="whitespace-nowrap">{{
+        context.assembly
+      }}</span>
     </span>
   </span>
 </template>

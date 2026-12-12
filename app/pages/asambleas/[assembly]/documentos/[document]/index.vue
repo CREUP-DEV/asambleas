@@ -32,7 +32,7 @@ import {
   touchedBlockIds,
   validateOps,
 } from "~~/shared/utils/content/ops";
-import { blockLabels } from "~~/shared/utils/content/render";
+import { useBlockLabels } from "~/composables/document/useBlockLabels";
 import { kindAcceptsFile } from "~~/shared/utils/documentFormat";
 import {
   DETAIL_ENTRY_STATE,
@@ -74,6 +74,8 @@ import {
   documentProgress,
 } from "~/composables/document/documentProgress";
 import { provideSheetObservations } from "~/composables/document/useSheetObservations";
+import { selectionExcerpt } from "~/components/amendment/-touchSelection";
+import { useScrollFade } from "~/composables/shell/useScrollFade";
 import {
   contentPages,
   documentPagesTarget,
@@ -311,7 +313,8 @@ const decisionsUrl = computed(() =>
     ? `/api/assemblies/${encodeURIComponent(assembly.value.id)}/decisions`
     : undefined,
 );
-const labels = computed(() => blockLabels(base.value));
+const blockLabelsOf = useBlockLabels();
+const labels = computed(() => blockLabelsOf.labelsOf(base.value));
 
 /**
  * The viewer's member presents the document, as main presenter or
@@ -516,6 +519,29 @@ async function setPositionsPublic(value: boolean): Promise<void> {
  * amend, each with what it does.
  */
 const moreItems = computed<MoreItem[][]>(() => {
+  // The text selected with a finger, while one is kept (M-051).
+  const selection: MoreItem[] = [];
+  const excerpt = touchSelectionExcerpt.value;
+  if (excerpt) {
+    const quote = t("common.content.formatQuote", { text: excerpt });
+    if (canAmend.value && isStructured.value && !composing.value) {
+      selection.push({
+        label: t("workspace.more.amendSelection"),
+        description: quote,
+        icon: "i-lucide-pencil-line",
+        onSelect: () => textActions.value?.amendSelection(),
+      });
+    }
+    if (notes.value?.available) {
+      selection.push({
+        label: t("notes.addOnSelection"),
+        description: quote,
+        icon: "i-lucide-sticky-note",
+        onSelect: () => textActions.value?.noteSelection(),
+      });
+    }
+  }
+
   const work: MoreItem[] = [];
   if (showReviewEntry.value && !reviewIsPrimary.value) {
     work.push({
@@ -612,7 +638,7 @@ const moreItems = computed<MoreItem[][]>(() => {
         ]
       : [];
 
-  return [work, text, ways].filter((group) => group.length > 0);
+  return [selection, work, text, ways].filter((group) => group.length > 0);
 });
 /**
  * The menu's entries, without its group labels. A lone one shows as its own
@@ -637,13 +663,7 @@ function moreButton(item: MoreItem) {
 
 function blockReference(blockId: string | null | undefined): string | null {
   if (!blockId) return null;
-  const label = labels.value.get(blockId);
-  if (!label) return null;
-  const paragraph =
-    label.paragraph > 0
-      ? t("amendment.detail.paragraph", { n: label.paragraph })
-      : null;
-  return [label.heading, paragraph].filter(Boolean).join(" · ") || null;
+  return blockLabelsOf.text(labels.value.get(blockId));
 }
 
 // Panels ------------------------------------------------------------------------
@@ -744,6 +764,12 @@ watch(
   },
   { flush: "post" },
 );
+/** On a phone the tabs fade at the side with more of them past it (M-040). */
+const modeTabsFade = useScrollFade(
+  () =>
+    unrefElement(modeTabs)?.querySelector<HTMLElement>('[role="tablist"]') ??
+    null,
+);
 
 /** "Incluir las aceptadas" only changes the two views of the result. */
 const showAcceptedSwitch = computed(
@@ -838,8 +864,9 @@ const panelUi = {
   // The body is the containing block of absolute descendants (sr-only text),
   // so they never stretch the panel group and make it scroll on focus. Its
   // children never shrink: a long text overflows this column, and a box
-  // that clips (an alert) would be squeezed and cut instead.
-  body: "relative gap-4 p-4 sm:p-5 overflow-visible lg:overflow-y-auto *:shrink-0",
+  // that clips (an alert) would be squeezed and cut instead. On a phone it
+  // pads less at the sides, so the text keeps its width (M-041).
+  body: "relative gap-4 px-3 py-4 sm:p-5 overflow-visible lg:overflow-y-auto *:shrink-0",
 };
 
 // Composers ----------------------------------------------------------------------
@@ -1171,6 +1198,26 @@ const notesUrl = computed(() =>
   amendmentsUrl.value.replace(/\/amendments$/, "/notes"),
 );
 
+/**
+ * The original text's actions (AmendmentTextActions). On a touch screen
+ * the text selected with a finger is kept there (M-051): «Más» offers to
+ * amend it and the notes' panel to note it, while there is one.
+ */
+const textActions = useTemplateRef<{
+  touchSelection: { text: string } | null;
+  amendSelection: () => void;
+  noteSelection: () => void;
+  forgetSelection: () => void;
+}>("textActions");
+const touchSelectionExcerpt = computed(() => {
+  const text = textActions.value?.touchSelection?.text;
+  return text ? selectionExcerpt(text) : null;
+});
+watch(
+  () => document.value?.id ?? null,
+  () => textActions.value?.forgetSelection(),
+);
+
 // How long it is open, for the statistics (only once it is published).
 useDocumentReading(() =>
   document.value?.status === "published"
@@ -1420,6 +1467,17 @@ function onSlideoverClosed(): void {
   if (!active || active === globalThis.document.body) {
     void restoreListFocus(selectedId.value);
   }
+}
+
+/**
+ * Where a draft of «Mías» acts, as its detail says it («Artículo 3 ·
+ * Párrafo 2»): its first change in the order of the text (UXM-11). Null
+ * for anything but a draft.
+ */
+function mineWhere(amendment: AmendmentDto): string | null {
+  if (amendment.status !== "draft") return null;
+  const id = firstTouchedBlockId(amendment.ops, base.value);
+  return blockLabelsOf.text(id === null ? undefined : labels.value.get(id));
 }
 
 /** To the amendment's first change, in the order of the text. */
@@ -1798,9 +1856,17 @@ const textPanelUi = computed(() => {
       : textOutline.value.length > 1
         ? "lg:ps-11"
         : "";
+  // Below lg the index floats over the last lines: room for it (M-045).
+  // Important, so `sm:p-5` never wins it back between sm and lg.
+  const outlineRoom = textOutline.value.length > 1 ? "max-lg:pb-16!" : "";
   return {
     ...panelUi,
-    body: [panelUi.body, extra, compareColumns.value ? "" : "reading-measure"]
+    body: [
+      panelUi.body,
+      extra,
+      outlineRoom,
+      compareColumns.value ? "" : "reading-measure",
+    ]
       .filter(Boolean)
       .join(" "),
   };
@@ -1926,6 +1992,13 @@ const hasMarkers = computed(() => Object.keys(list.markers.value).length > 0);
 const showMarkersSwitch = computed(
   () => textMode.value === "original" && hasMarkers.value,
 );
+/**
+ * While the original carries its margin lines, every view of one column
+ * keeps their room at the start (ContentView's `gutter`), so the text does
+ * not jump sideways when the view changes (M-041). Side by side does not:
+ * its two columns need the width.
+ */
+const textGutter = computed(() => marginMarkers.value && hasMarkers.value);
 
 /** Markers count the listed amendments: filter those, not the returned ones. */
 function onMarkerClick(blockId: string): void {
@@ -2266,7 +2339,9 @@ const filteredBlockLabel = computed(() =>
               :notes-url="notesUrl"
               :blocks="base"
               :root="notesRoot"
+              :selection-excerpt="touchSelectionExcerpt"
               @locate="showNoteBlock"
+              @note-selection="textActions?.noteSelection()"
             />
             <!-- The uploaded PDF in a tab of its own, to zoom, print or save
                  it, on every screen: the pages below leave the button out
@@ -2533,10 +2608,12 @@ const filteredBlockLabel = computed(() =>
         />
 
         <!-- The index on narrow screens, floating at the corner while the text
-             scrolls with the page. -->
+             scrolls with the page. On a phone it rises above the «En
+             sesión» pill, which takes the whole width there (M-045); the
+             end of the text leaves it room (`textPanelUi`). -->
         <div
           v-if="textOutline.length > 1 && mobilePane === 'text' && !composer"
-          class="fixed start-4 bottom-4 z-30 lg:hidden"
+          class="fixed start-4 bottom-4 z-30 max-sm:bottom-[calc(1rem+var(--shell-session-pill-room,0px))] lg:hidden"
         >
           <ContentOutline
             :items="textOutline"
@@ -2556,7 +2633,7 @@ const filteredBlockLabel = computed(() =>
         <div
           v-show="!composer"
           ref="workspaceBox"
-          class="border-default flex flex-col overflow-hidden rounded-lg border lg:min-h-80 lg:flex-1 lg:flex-row"
+          class="border-default flex flex-col overflow-hidden rounded-lg border max-sm:rounded-none max-sm:border-x-0 lg:min-h-80 lg:flex-1 lg:flex-row"
         >
           <!-- Text -->
           <UDashboardPanel
@@ -2597,7 +2674,7 @@ const filteredBlockLabel = computed(() =>
                     size="xs"
                     class="max-w-full"
                     :ui="{
-                      list: 'w-auto max-w-full overflow-x-auto',
+                      list: `w-auto max-w-full overflow-x-auto ${modeTabsFade}`,
                       trigger: 'shrink-0 grow-0 max-sm:min-h-8',
                     }"
                     :aria-label="t('workspace.modes.label')"
@@ -2619,6 +2696,7 @@ const filteredBlockLabel = computed(() =>
                   <ContentPageIndicator
                     :page="textPage"
                     :total="textPageTotal"
+                    compact
                   />
                   <!-- How the text shows, behind one button, so the tabs and
                        these fit on one line beside the list. -->
@@ -2734,6 +2812,7 @@ const filteredBlockLabel = computed(() =>
               <template v-if="textMode === 'original'">
                 <!-- A right click on the text offers to amend there -->
                 <AmendmentTextActions
+                  ref="textActions"
                   :amend="canAmend && isStructured && !composing"
                   :note="Boolean(notes?.available)"
                   :accept="isBaseBlock"
@@ -2744,6 +2823,7 @@ const filteredBlockLabel = computed(() =>
                     ref="textView"
                     :blocks="recordInForce ?? base"
                     :markers="marginMarkers ? list.markers.value : undefined"
+                    :marker-name="blockReference"
                     :selected="originalSelected"
                     :pages="textPages"
                     marker-buttons
@@ -2757,7 +2837,13 @@ const filteredBlockLabel = computed(() =>
                   v-if="!selectedAmendment"
                   icon="i-lucide-mouse-pointer-click"
                   :title="t('workspace.amended.empty')"
-                  :description="t('workspace.amended.emptyDescription')"
+                  :description="
+                    isDesktop
+                      ? t('workspace.amended.emptyDescription')
+                      : t('workspace.amended.emptyDescriptionTab', {
+                          tab: t('workspace.panes.amendments'),
+                        })
+                  "
                   size="sm"
                 />
                 <template v-else>
@@ -2806,6 +2892,7 @@ const filteredBlockLabel = computed(() =>
                     mode="diff"
                     :selected="overlapBlockIds"
                     :pages="basePages"
+                    :gutter="textGutter"
                   />
                 </template>
               </template>
@@ -2937,6 +3024,7 @@ const filteredBlockLabel = computed(() =>
                     :blocks="correctedFinal"
                     :pending="pendingMarks"
                     :pages="textPages"
+                    :gutter="textGutter"
                   />
                 </template>
                 <ContentView
@@ -2948,6 +3036,7 @@ const filteredBlockLabel = computed(() =>
                   :focus="selectedId"
                   :pending="finalText ? pendingMarks : []"
                   :pages="textPages"
+                  :gutter="textGutter"
                   interactive
                   @amendment-click="selectAmendment($event, { fromText: true })"
                 />
@@ -2966,6 +3055,7 @@ const filteredBlockLabel = computed(() =>
                   :annotated="shownAnnotated"
                   mode="diff"
                   :pages="basePages"
+                  :gutter="textGutter"
                 />
               </template>
               <div v-else-if="textMode === 'compare'" class="@container">
@@ -3131,6 +3221,8 @@ const filteredBlockLabel = computed(() =>
                       :label-of="list.labelOf"
                       :selected="selectedId === item.id"
                       :status-of="amendmentStatusOf"
+                      mine
+                      :where="mineWhere(item)"
                       @select="selectAmendment"
                     />
                   </li>

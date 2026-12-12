@@ -15,7 +15,8 @@ import {
   type AccessRevokedReason,
 } from "~~/shared/constants/activity";
 import { IMPERSONATION_TTL_MINUTES } from "~~/shared/constants/security";
-import { roleLabelKey } from "~/components/shell/RoleBadge.vue";
+import { roleLabelKey } from "~/utils/roleLabels";
+import { useAdminRolesFetch } from "~/composables/security/useAdminRolesFetch";
 import { handRoleOutlook } from "~~/shared/utils/roleSyncRules";
 
 /**
@@ -100,11 +101,6 @@ interface UserTableRow extends UserRow {
   member: MemberDto | null;
 }
 
-interface RoleOption {
-  id: string;
-  name: string;
-}
-
 interface UsersResponse {
   data: UserRow[];
   pagination: {
@@ -113,12 +109,30 @@ interface UsersResponse {
     hasNextPage: boolean;
     hasPreviousPage: boolean;
   };
+  /**
+   * Accounts with a Mesa role or extra permissions given before the last
+   * closed AGO ended (SEG-9); null before any AGO closed.
+   */
+  review: {
+    count: number;
+    since: string;
+    assembly: { id: string; number: number; type: string };
+  } | null;
 }
 
 const PAGE_SIZE = 50;
 
-/** Every account, or only those that lost access to the platform. */
-type AccessFilter = "all" | "revoked";
+/**
+ * Every account, only those that lost access to the platform, those with
+ * permissions on top of their role, or those due for review after the last
+ * AGO (SEG-9).
+ */
+const ACCESS_FILTERS = ["all", "revoked", "extra", "review"] as const;
+type AccessFilter = (typeof ACCESS_FILTERS)[number];
+
+function toAccessFilter(value: unknown): AccessFilter {
+  return ACCESS_FILTERS.find((filter) => filter === value) ?? "all";
+}
 
 const { t, te, locale } = useI18n();
 const toast = useToast();
@@ -140,14 +154,13 @@ const page = ref(1);
 const accessFilter = computed<AccessFilter>({
   get: () => {
     const raw = route.query.access;
-    const value = Array.isArray(raw) ? raw[0] : raw;
-    return value === "revoked" ? "revoked" : "all";
+    return toAccessFilter(Array.isArray(raw) ? raw[0] : raw);
   },
   set: (value) => {
     void router.replace({
       query: {
         ...route.query,
-        access: value === "revoked" ? "revoked" : undefined,
+        access: value === "all" ? undefined : value,
       },
     });
   },
@@ -210,6 +223,8 @@ function clearSearch(): void {
 const accessFilterItems = computed(() => [
   { label: t("admin.users.access.all"), value: "all" },
   { label: t("admin.users.access.revokedOnly"), value: "revoked" },
+  { label: t("admin.users.access.extraOnly"), value: "extra" },
+  { label: t("admin.users.access.reviewOnly"), value: "review" },
 ]);
 
 const {
@@ -222,16 +237,13 @@ const {
   query: computed(() => ({
     page: page.value,
     pageSize: PAGE_SIZE,
-    access: accessFilter.value === "revoked" ? "revoked" : undefined,
+    access: accessFilter.value === "all" ? undefined : accessFilter.value,
     q: searchQuery.value.trim() || undefined,
     role: roleFilter.value === ALL_ROLES ? undefined : roleFilter.value,
   })),
 });
 
-const { data: rolesData } = await useReadFetch<{ data: RoleOption[] }>(
-  "/api/admin/roles",
-  { key: "admin-roles" },
-);
+const { data: rolesData } = await useAdminRolesFetch();
 
 // Every member, inactive ones too, so a link to one still shows.
 const { data: membersData } = await useReadFetch<MemberDto[]>("/api/members", {
@@ -367,7 +379,38 @@ function revokedDetail(user: UserRow): string {
 }
 
 function selectAccessFilter(value: unknown): void {
-  accessFilter.value = value === "revoked" ? "revoked" : "all";
+  accessFilter.value = toAccessFilter(value);
+}
+
+/**
+ * The handover review (SEG-9): nothing expires by itself, so after an AGO
+ * closes one discreet notice says how many accounts keep a Mesa role or
+ * extra permissions given before it ended, with one button to list them.
+ * Closing it hides it until the next AGO closes (kept in this browser).
+ */
+const assemblyLabel = useAssemblyLabel();
+const review = computed(() => usersData.value?.review ?? null);
+const reviewDismissedFor = useLocalStorage<string | null>(
+  "admin-users-review-dismissed",
+  null,
+);
+const reviewAssemblyLabel = computed(() =>
+  assemblyLabel(review.value?.assembly),
+);
+const showReviewNotice = computed(
+  () =>
+    !!review.value &&
+    review.value.count > 0 &&
+    accessFilter.value !== "review" &&
+    reviewDismissedFor.value !== review.value.assembly.id,
+);
+
+function dismissReview(): void {
+  if (review.value) reviewDismissedFor.value = review.value.assembly.id;
+}
+
+function showReview(): void {
+  accessFilter.value = "review";
 }
 
 /** «Todos los roles», then every role by the name it reads. */
@@ -427,21 +470,12 @@ const rows = computed<UserTableRow[]>(() =>
   })),
 );
 
-// Whole literals, so Tailwind sees each class.
-const SHOWN_FROM = {
-  sm: "hidden sm:table-cell",
-  lg: "hidden lg:table-cell",
-  "2xl": "hidden 2xl:table-cell",
-} as const;
-
 /**
- * Shown from a width on: a phone keeps the account (with "Editar" under the
- * email) and the role; sm adds the actions, lg the member, 2xl the last sync.
+ * Shown from a width on (`shownFromWidth`, app/utils/tableColumns.ts): a
+ * phone keeps the account (with "Editar" under the email) and the role; sm
+ * adds the actions, lg the member, 2xl the last sync.
  */
-function fromWidth(breakpoint: keyof typeof SHOWN_FROM) {
-  const shown = SHOWN_FROM[breakpoint];
-  return { class: { th: shown, td: shown } };
-}
+const fromWidth = shownFromWidth;
 
 const columns = computed<TableColumn<UserTableRow>[]>(() => [
   { accessorKey: "name", header: t("admin.users.user") },
@@ -791,6 +825,13 @@ function permissionHelp(key: PermissionKey): string | undefined {
     ? t("admin.users.permissions.powerfulHelp")
     : undefined;
 }
+
+/** The label (name and help) fills the row, so all of it toggles. */
+const permissionSwitchUi = {
+  root: "w-full",
+  wrapper: "flex-1",
+  label: "block cursor-pointer",
+};
 
 /** Permissions each role gives, by role id. */
 const rolePermissions = ref<Record<string, PermissionKey[]>>({});
@@ -1170,9 +1211,11 @@ function goToPage(next: number): void {
       </UDashboardNavbar>
       <ShellBreadcrumbs />
 
-      <UDashboardToolbar>
+      <!-- On a phone: the search on its own row, both selects sharing the
+           next one (M-104). -->
+      <UDashboardToolbar :ui="{ left: 'max-sm:w-full' }">
         <template #left>
-          <div class="flex flex-wrap items-center gap-2 py-2">
+          <div class="flex flex-wrap items-center gap-2 py-2 max-sm:w-full">
             <UInput
               v-model="search"
               type="search"
@@ -1180,29 +1223,32 @@ function goToPage(next: number): void {
               :placeholder="t('admin.users.search')"
               :aria-label="t('admin.users.search')"
               :loading="searching"
-              class="w-64"
+              class="w-full sm:w-64"
               data-testid="users-search"
             />
             <span class="sr-only" role="status">
               {{ searching ? t("admin.users.searching") : "" }}
             </span>
-            <USelect
-              :model-value="accessFilter"
-              :items="accessFilterItems"
-              icon="i-lucide-filter"
-              :aria-label="t('admin.users.access.filterLabel')"
-              class="w-52"
-              @update:model-value="selectAccessFilter"
-            />
-            <USelect
-              :model-value="roleFilter"
-              :items="roleFilterItems"
-              icon="i-lucide-shield"
-              :aria-label="t('admin.users.roleFilter.label')"
-              :ui="{ content: 'min-w-fit' }"
-              class="w-56"
-              @update:model-value="selectRoleFilter"
-            />
+            <div class="flex w-full gap-2 sm:contents">
+              <USelect
+                :model-value="accessFilter"
+                :items="accessFilterItems"
+                icon="i-lucide-filter"
+                :aria-label="t('admin.users.access.filterLabel')"
+                :ui="{ content: 'min-w-fit' }"
+                class="min-w-0 flex-1 sm:w-52 sm:flex-none"
+                @update:model-value="selectAccessFilter"
+              />
+              <USelect
+                :model-value="roleFilter"
+                :items="roleFilterItems"
+                icon="i-lucide-shield"
+                :aria-label="t('admin.users.roleFilter.label')"
+                :ui="{ content: 'min-w-fit' }"
+                class="min-w-0 flex-1 sm:w-56 sm:flex-none"
+                @update:model-value="selectRoleFilter"
+              />
+            </div>
           </div>
         </template>
       </UDashboardToolbar>
@@ -1221,6 +1267,47 @@ function goToPage(next: number): void {
         />
         <span>{{ t("admin.users.access.filterHelp") }}</span>
       </p>
+      <p
+        v-else-if="accessFilter === 'review'"
+        class="text-muted flex items-start gap-1.5 text-sm"
+      >
+        <UIcon
+          name="i-lucide-shield-question"
+          class="mt-0.5 size-4 shrink-0"
+          aria-hidden="true"
+        />
+        <span>{{
+          review
+            ? t("admin.users.access.reviewHelp", {
+                assembly: reviewAssemblyLabel,
+              })
+            : t("admin.users.access.reviewNone")
+        }}</span>
+      </p>
+      <!-- SEG-9: one discreet notice after an AGO closes. -->
+      <UAlert
+        v-if="showReviewNotice && review"
+        color="neutral"
+        variant="subtle"
+        icon="i-lucide-shield-question"
+        :description="
+          t(
+            'admin.users.access.reviewNotice',
+            { count: review.count, assembly: reviewAssemblyLabel },
+            review.count,
+          )
+        "
+        :actions="[
+          {
+            label: t('admin.users.access.reviewAction'),
+            color: 'neutral',
+            variant: 'outline',
+            onClick: showReview,
+          },
+        ]"
+        close
+        @update:open="dismissReview"
+      />
       <UAlert
         v-if="impersonation"
         color="warning"
@@ -1480,9 +1567,15 @@ function goToPage(next: number): void {
             </template>
           </CommonEmptyState>
           <CommonEmptyState
-            v-else-if="accessFilter === 'revoked' && !activeSearch"
+            v-else-if="accessFilter !== 'all' && !activeSearch"
             icon="i-lucide-user-check"
-            :title="t('admin.users.access.noneRevoked')"
+            :title="
+              accessFilter === 'revoked'
+                ? t('admin.users.access.noneRevoked')
+                : accessFilter === 'extra'
+                  ? t('admin.users.access.noneExtra')
+                  : t('admin.users.access.noneReview')
+            "
           >
             <template #action>
               <UButton
@@ -1754,7 +1847,7 @@ function goToPage(next: number): void {
           </div>
         </template>
         <template #footer>
-          <div class="flex w-full justify-end gap-2">
+          <div class="flex w-full flex-wrap justify-end gap-2">
             <UButton
               color="neutral"
               variant="ghost"
@@ -1897,16 +1990,33 @@ function goToPage(next: number): void {
                   v-else
                   class="border-default divide-default divide-y rounded-lg border"
                 >
-                  <li v-for="key in grantable" :key="key" class="px-3 py-2.5">
+                  <!-- The help sits inside the label, so the whole row
+                       toggles, not only the switch and its name (M-106,
+                       E-118). -->
+                  <li
+                    v-for="key in grantable"
+                    :key="key"
+                    class="hover:bg-elevated/50 px-3 py-2.5"
+                  >
                     <USwitch
                       :model-value="permissionsDraft.has(key)"
                       :label="permissionLabel(key)"
-                      :description="permissionHelp(key)"
                       :disabled="permissionsSaving || extrasUnknown"
+                      :ui="permissionSwitchUi"
                       @update:model-value="
                         (value: boolean) => toggleExtra(key, value)
                       "
-                    />
+                    >
+                      <template #label>
+                        <span class="block">{{ permissionLabel(key) }}</span>
+                        <span
+                          v-if="permissionHelp(key)"
+                          class="text-muted block text-sm font-normal"
+                        >
+                          {{ permissionHelp(key) }}
+                        </span>
+                      </template>
+                    </USwitch>
                   </li>
                 </ul>
               </section>
@@ -1935,17 +2045,24 @@ function goToPage(next: number): void {
                 <li
                   v-for="key in redundantGrants"
                   :key="key"
-                  class="px-3 py-2.5"
+                  class="hover:bg-elevated/50 px-3 py-2.5"
                 >
                   <USwitch
                     :model-value="permissionsDraft.has(key)"
                     :label="permissionLabel(key)"
-                    :description="t('admin.users.permissions.coveredByRole')"
                     :disabled="permissionsSaving || extrasUnknown"
+                    :ui="permissionSwitchUi"
                     @update:model-value="
                       (value: boolean) => toggleExtra(key, value)
                     "
-                  />
+                  >
+                    <template #label>
+                      <span class="block">{{ permissionLabel(key) }}</span>
+                      <span class="text-muted block text-sm font-normal">
+                        {{ t("admin.users.permissions.coveredByRole") }}
+                      </span>
+                    </template>
+                  </USwitch>
                 </li>
               </ul>
             </section>
@@ -2088,7 +2205,7 @@ function goToPage(next: number): void {
           </form>
         </template>
         <template #footer>
-          <div class="flex w-full justify-end gap-2">
+          <div class="flex w-full flex-wrap justify-end gap-2">
             <UButton
               color="neutral"
               variant="ghost"
@@ -2137,7 +2254,7 @@ function goToPage(next: number): void {
           </div>
         </template>
         <template #footer>
-          <div class="flex w-full justify-end gap-2">
+          <div class="flex w-full flex-wrap justify-end gap-2">
             <UButton
               color="neutral"
               variant="ghost"

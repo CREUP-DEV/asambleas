@@ -198,7 +198,7 @@ onLive((events) => {
     class="flex flex-col gap-4"
     :aria-label="t('controlSheet.history.title')"
   >
-    <p class="text-muted text-sm">
+    <p class="text-muted max-w-3xl text-sm">
       {{ t("controlSheet.history.description") }}
     </p>
 

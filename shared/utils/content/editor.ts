@@ -6,7 +6,11 @@ import type {
   Mark,
   MarkType,
 } from "../../types/content";
-import { IMAGE_ASSET_PATTERN, MARK_TYPES } from "../../types/content";
+import {
+  IMAGE_ASSET_PATTERN,
+  MARK_TYPES,
+  clampHeadingLevel,
+} from "../../types/content";
 import { cellFillOf, isCellFillName } from "../../constants/cellFills";
 import {
   formatListNumber,
@@ -303,7 +307,7 @@ export function editorToBlocks(doc: EditorNode, newId: () => string): Block[] {
               {
                 id: idFor(node),
                 type: "heading",
-                level: Math.max(1, Math.min(4, level)),
+                level: clampHeadingLevel(level),
                 ...readInline(node.content),
                 ...alignOf(node),
                 ...(context.cell ? {} : pageBreakOf(node)),
@@ -865,7 +869,7 @@ export function htmlElementToBlocks(
           blocks.push({
             id: newId(),
             type: "heading",
-            level: Math.min(4, Number(tag[1])),
+            level: clampHeadingLevel(Number(tag[1])),
             ...inline,
             ...alignFrom(child),
             ...(inCell ? {} : pageBreakFrom(child)),

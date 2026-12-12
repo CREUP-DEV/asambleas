@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
-import { roleLabelKey } from "./RoleBadge.vue";
+import { roleLabelKey } from "~/utils/roleLabels";
 import { avatarDisplayText, avatarTextClass } from "~/utils/accountAvatar";
 import { useMenuDialogFocus } from "~/composables/accessibility/useMenuDialogFocus";
 
@@ -189,6 +189,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
       :title="t('shell.preferences.title')"
       :description="t('shell.preferences.description')"
       :content="preferencesContent"
+      :ui="{ content: 'sm:max-w-xl' }"
     >
       <template #body>
         <ShellPreferences />

@@ -2,7 +2,7 @@
 import { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { AssemblyDto } from "~~/shared/types/api";
-import { assemblyOrdinal } from "~~/shared/utils/slug";
+import { formatAssemblyFullName } from "~~/shared/utils/slug";
 
 /**
  * The convocatoria of the assembly, inside the hub like any other section.
@@ -35,7 +35,7 @@ const typeName = computed(() =>
 /** "80.ª Asamblea General Ordinaria" / "80th Ordinary General Assembly". */
 const fullName = computed(() =>
   assembly.value
-    ? `${assemblyOrdinal(assembly.value.number, locale.value)} ${typeName.value}`
+    ? formatAssemblyFullName(assembly.value, locale.value, typeName.value)
     : "",
 );
 const heading = computed(() =>
@@ -267,6 +267,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             variant="outline"
             icon="i-lucide-printer"
             :label="t('convocation.print')"
+            :aria-label="`${t('convocation.print')} ${t('document.file.opensNewTab')}`"
             :to="printPath"
             target="_blank"
           />
@@ -322,7 +323,9 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             : t('convocation.provisionalWarning')
         "
       />
-      <div class="bg-muted/40 border-default rounded-lg border p-3 sm:p-6">
+      <!-- On a phone the sheet takes the panel's width: no tray around it
+           (M-023). -->
+      <div class="border-default sm:bg-muted/40 sm:rounded-lg sm:border sm:p-6">
         <ConvocationSheet ref="sheet" />
       </div>
     </template>
@@ -334,7 +337,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
       :description="t('convocation.signed.removeDescription')"
     >
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"

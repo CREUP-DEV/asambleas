@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
+import type { Tx as DbTx } from "../../db/types";
 import { auditLog, users, roles, sessions, userAvatars } from "../../db/schema";
 import {
   AUDIT_ACTIONS,
@@ -375,8 +376,6 @@ export function roleSyncAuditStates(input: {
     },
   };
 }
-
-type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function getRoleIdByNameTx(
   tx: DbTx,

@@ -1,5 +1,6 @@
 import { and, asc, eq, exists, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "../../db";
+import type { Executor } from "../../db/types";
 import {
   amendmentAuthors,
   amendmentSources,
@@ -9,6 +10,7 @@ import {
 } from "../../db/schema";
 import type { MemberRef } from "~~/shared/types/api";
 import { toMemberRef } from "../members/dto";
+import { MEMBER_REF_SELECT } from "../members/refs";
 
 /**
  * Who presents a document besides its main presenter (document_proponents),
@@ -17,8 +19,6 @@ import { toMemberRef } from "../members/dto";
  * plus the pure rule for setting the presenters of a document
  * (planPresenters). docs/design.md, "Main presenter and main author".
  */
-
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 function group<T>(rows: { key: string; value: T }[]): Map<string, T[]> {
   const map = new Map<string, T[]>();
@@ -39,10 +39,7 @@ export async function loadCoProponents(
   const rows = await executor
     .select({
       documentId: documentProponents.documentId,
-      id: members.id,
-      acronym: members.acronym,
-      name: members.name,
-      kind: members.kind,
+      ...MEMBER_REF_SELECT,
     })
     .from(documentProponents)
     .innerJoin(members, eq(members.id, documentProponents.memberId))

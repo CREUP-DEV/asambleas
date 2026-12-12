@@ -8,6 +8,9 @@ import { recordAudit } from "../../../../utils/domain/audit";
 import { packageZipStream } from "../../../../utils/export/package/zip";
 import {
   attachmentDisposition,
+  FILE_CACHE,
+} from "../../../../utils/core/fileResponse";
+import {
   packageFilterAudit,
   resolvePackageRequest,
 } from "../../../../utils/export/package/http";
@@ -60,7 +63,7 @@ export default defineEventHandler(async (event) => {
     setResponseHeaders(event, {
       "Content-Type": "application/zip",
       "Content-Disposition": attachmentDisposition(part.filename),
-      "Cache-Control": "private, no-store",
+      "Cache-Control": FILE_CACHE.noStore,
     });
     return sendReadStream(
       event,
@@ -79,7 +82,7 @@ export default defineEventHandler(async (event) => {
     "Content-Type": "application/zip",
     "Content-Length": String(file.bytes),
     "Content-Disposition": attachmentDisposition(file.filename),
-    "Cache-Control": "private, no-store",
+    "Cache-Control": FILE_CACHE.noStore,
   });
   return sendReadStream(event, createReadStream(file.path));
 });

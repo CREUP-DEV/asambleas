@@ -2,6 +2,9 @@ import { z } from "zod/v4";
 import {
   MAX_CO_PROPONENTS,
   CORRECTION_NOTE_MAX_LENGTH,
+  DOCUMENT_SUMMARY_MAX_LENGTH,
+  DOCUMENT_TITLE_MAX_LENGTH,
+  FINAL_VOTE_ANNUL_NOTE_MAX_LENGTH,
   FORM_CORRECTION_REASON_MAX_LENGTH,
 } from "../../constants/document";
 import {
@@ -49,12 +52,12 @@ const coProponentIdsSchema = z
     message: "duplicate_member_id",
   });
 
-const titleSchema = z.string().trim().min(1).max(300);
+const titleSchema = z.string().trim().min(1).max(DOCUMENT_TITLE_MAX_LENGTH);
 /** An empty summary is stored as null. */
 const summarySchema = z
   .string()
   .trim()
-  .max(5_000)
+  .max(DOCUMENT_SUMMARY_MAX_LENGTH)
   .transform((value) => value || null);
 
 export const documentCreateSchema = z.object({
@@ -246,7 +249,7 @@ export const finalVoteAnnulSchema = z.object({
   note: z
     .string()
     .trim()
-    .max(2_000)
+    .max(FINAL_VOTE_ANNUL_NOTE_MAX_LENGTH)
     .transform((value) => value || null)
     .nullable()
     .optional(),

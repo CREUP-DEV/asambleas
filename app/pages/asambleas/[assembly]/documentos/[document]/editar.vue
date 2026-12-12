@@ -42,7 +42,8 @@ import {
  * when there is something to validate or publish again, or the Secretaría
  * prepares the text itself; a draft still in a member's hands keeps its
  * "Publicar ahora" in the "Más" menu. Once the text is frozen the editor is hidden
- * and the metadata form (advanced options folded) and the status actions
+ * and the metadata form (advanced options folded; on the page under the
+ * «Texto publicado» notice for a text, not in the drawer) and the status actions
  * (withdraw, postpone, publish again, delete before publication) remain.
  * Anyone else is sent to the document workspace.
  *
@@ -247,13 +248,19 @@ const menuItems = computed<DropdownMenuItem[]>(() => [
 
 /** Opens the data panel so the form can show what is wrong. */
 async function showData(): Promise<void> {
-  if (dataPanel.value) return;
+  if (dataInline.value || dataPanel.value) return;
   dataPanel.value = true;
   await nextTick();
 }
 const draftBlockCount = ref(0);
 
 const isStructured = computed(() => document.value?.format === "structured");
+/**
+ * A published text is frozen: the data are the page's only task, so the form
+ * sits on the page under the notice instead of in the drawer, with no toggle
+ * (E-106). Mounted once either way: publishing uses its ref.
+ */
+const dataInline = computed(() => isStructured.value && !textEditable.value);
 
 // The editor unmounts once the text is frozen; its unsaved state goes too.
 watch(textEditable, (editable) => {
@@ -734,7 +741,7 @@ async function onDeleted(): Promise<void> {
         />
         <!-- The data beside the text, or out of the way -->
         <DocumentDataToggle
-          v-if="!guided"
+          v-if="!guided && !dataInline"
           v-model:open="dataPanel"
           :dirty="metadataDirty"
         />
@@ -1087,23 +1094,39 @@ async function onDeleted(): Promise<void> {
                 :blocks="document.baseVersion.blocks"
               />
             </div>
+            <!-- «Ver documento» is in «Más acciones» (E-106). -->
             <UAlert
+              class="max-w-3xl"
               color="info"
               variant="subtle"
               icon="i-lucide-lock"
               :title="t('document.authoring.frozen.title')"
               :description="t('document.authoring.frozen.description')"
-              :actions="[
-                {
-                  label: t('document.authoring.backToWorkspace'),
-                  to: workspacePath,
-                  color: 'info',
-                  variant: 'outline',
-                  size: 'sm',
-                  icon: 'i-lucide-file-text',
-                },
-              ]"
             />
+          </section>
+          <!-- Frozen text: the data on the page, the only task left (E-106) -->
+          <section
+            v-if="dataInline"
+            class="max-w-3xl space-y-3"
+            aria-labelledby="document-data-inline"
+          >
+            <h3
+              id="document-data-inline"
+              class="text-highlighted text-base font-semibold"
+            >
+              {{ t("document.metadata.heading") }}
+            </h3>
+            <UCard :ui="{ body: 'p-4 sm:p-5' }">
+              <DocumentMetadataForm
+                ref="metadataForm"
+                v-model:dirty="metadataDirty"
+                :document="document"
+                :assembly="assembly"
+                :secondary-save="publishPrimary"
+                @saved="storeDocument"
+                @stale="refetch"
+              />
+            </UCard>
           </section>
           <section v-else class="space-y-3" aria-labelledby="document-file">
             <h3
@@ -1141,8 +1164,10 @@ async function onDeleted(): Promise<void> {
         </div>
 
         <!-- Kept mounted while closed: publishing saves and checks it, and
-             what was typed in it survives closing the drawer. -->
+             what was typed in it survives closing the drawer. Not with the
+             text frozen: the form is on the page then (dataInline). -->
         <USlideover
+          v-if="!dataInline"
           v-model:open="dataPanel"
           :title="t('document.metadata.heading')"
           :unmount-on-hide="false"

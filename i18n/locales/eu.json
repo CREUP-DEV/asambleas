@@ -3,9 +3,6 @@
     "title": "CREUP Batzarrak",
     "description": "Unibertsitate Publikoetako Ikasleen Ordezkarien Koordinakundearen batzarrak kudeatzeko barne-plataforma"
   },
-  "hero": {
-    "cta": "Ikusi batzarrak"
-  },
   "common": {
     "loadingDocument": "Dokumentua kargatzen…",
     "save": "Gorde",
@@ -50,7 +47,7 @@
         "inadmissible": "Izapidetzeko ez onartuta"
       },
       "position": {
-        "pending": "Jarrerarik gabe",
+        "pending": "Erantzun gabe",
         "accept": "Ontzat ematen du",
         "reject": "Baztertzen du",
         "transact": "Transakzioa proposatzen du"
@@ -110,6 +107,8 @@
       "itemIsContainer": "Puntu honetan kideek aurkezten dituzte dokumentuak: bakoitza bere azpipuntuan bozkatzen da.",
       "itemTakesNoVote": "Puntu honetan ezin da orain bozketa propiorik egin.",
       "itemVoteChanged": "Bitartean, puntu honen beste bozketa bat erregistratu da. Berrikusi ezazu hau erregistratu aurretik.",
+      "voteHeadcountChanged": "Bitartean, bertan daudenen zenbaketa berri bat gorde da. Berrikusi bozketa zenbaketa berriarekin eta erregistratu berriro.",
+      "headcountTaken": "Bitartean, Mahaiko beste pertsona batek zenbaketa bat gorde du. Berrikusi ezazu hau gorde aurretik.",
       "electionAssentRefused": "Egoitza bat baiespenez hautatzen da soilik aurkezten den bakarra denean.",
       "signingPreparedMismatch": "PDF hau ez da sinatzeko prestatutakoa: deskargatu prestatutako azkena, sinatu aldatu gabe eta igo berriro.",
       "signingUnsigned": "PDFak ez darama sinadura digitalik.",
@@ -150,6 +149,8 @@
       "empty": "Ez dago erakusteko edukirik.",
       "markerCount": "{count} zuzenketa paragrafo honetan. Ikusi | {count} zuzenketa paragrafo honetan. Ikusi",
       "markerOverlap": "Zuzenketa batzuk gainjartzen dira",
+      "markersLabel": "Zuzenketak paragrafoka",
+      "fromAmendment": "{label} zuzenketatik",
       "previewUnavailable": "Ezin dira aldaketak erakutsi",
       "previewUnavailableDescription": "Zuzenketa honen eragiketak jada ez datoz bat dokumentuaren oinarrizko testuarekin.",
       "omitted": "Kanpoan utzitako testua",
@@ -363,10 +364,7 @@
     }
   },
   "nav": {
-    "home": "Hasiera",
-    "assemblies": "Batzarrak",
-    "admin": "Administrazioa",
-    "dashboard": "Panela"
+    "home": "Hasiera"
   },
   "accessibility": {
     "skipToNavigation": "Joan menu nagusira",
@@ -397,17 +395,6 @@
     },
     "textAlignHint": "Dokumentuen testuari eta deskargatzen dituzun PDFei aplikatzen zaie.",
     "textAlignPreview": "Horrela ikusiko da dokumentuen eta zuzenketen testua. Justifikatuta, lerro bakoitzak zutabearen zabalera osoa betetzen du, paragrafoaren azkena izan ezik; ezkerrean lerrokatuta, lerro bakoitza bere azken hitzarekin amaitzen da."
-  },
-  "language": {
-    "toggle": "Aldatu hizkuntza",
-    "openMenu": "Ireki hizkuntza-hautatzailea"
-  },
-  "roles": {
-    "admin": "Administratzailea",
-    "secretaria": "Idazkaritza",
-    "moderador": "Moderatzailea",
-    "asociado": "Elkartua",
-    "invitado": "Gonbidatua"
   },
   "permissions": {
     "descriptions": {
@@ -447,7 +434,6 @@
     "startTime": "Hasiera-ordua",
     "endTime": "Amaiera-ordua",
     "datePlaceholder": "ee/hh/uuuu → ee/hh/uuuu",
-    "dateRangeShort": "{start} → {end}",
     "location": "Lekua",
     "locationPlaceholder": "Hiria",
     "noAssemblies": "Ez dago batzarrik",
@@ -473,11 +459,6 @@
       "AGO": "AGO",
       "AGE": "AGE",
       "AGET": "AGET"
-    },
-    "statuses": {
-      "draft": "Zirriborroa",
-      "provisional": "Behin-behinekoa",
-      "definitive": "Behin betikoa"
     },
     "agenda": {
       "title": "Gai-zerrenda",
@@ -1117,7 +1098,7 @@
       "cancel": "Utzi",
       "error": "Ezin izan da fitxategia inportatu",
       "invalidFile": "Fitxategia ez da baliozko Word dokumentu bat (.docx).",
-      "tooLarge": "Fitxategiak 15 MBko muga gainditzen du.",
+      "tooLarge": "Fitxategiak 15 MBko muga gainditzen du. Irudiak izan ohi dira arrazoia: konprimitu itzazu Word-en edo erabili irudi txikiagoak, eta igo berriro.",
       "warnings": {
         "tracked_changes": "Fitxategiak aldaketen kontrolarekin markatutako aldaketak ditu, onartu edo baztertu gabe. Egiaztatu inportatutako testua behin betikoa dela.",
         "comments": "Fitxategiak iruzkinak ditu. Iruzkinak ez dira inportatzen.",
@@ -1156,7 +1137,7 @@
       "uploaded": "PDFa igo da",
       "error": "Ezin izan da PDFa igo",
       "invalidType": "PDF fitxategiak soilik igo daitezke.",
-      "tooLarge": "Fitxategiak 20 MBko muga gainditzen du.",
+      "tooLarge": "Fitxategiak 20 MBko muga gainditzen du. Txikitu ezazu zure PDF irakurlearen tamaina murrizteko aukerarekin, edo eskaneatu berriro bereizmen txikiagoan.",
       "versions": {
         "title": "Aurreko bertsioa ({count}) | Aurreko bertsioak ({count})",
         "description": "Dokumentuak unekoaren aurretik argitaratuta izan dituen PDFak. Idazkaritzak soilik ikusten ditu.",
@@ -1197,6 +1178,9 @@
     },
     "metadata": {
       "heading": "Dokumentuaren datuak",
+      "referenceRenumbered": "Gordetzean, {reference} izateari utziko dio, eta mota berriaren hurrengo erreferentzia jasoko du.",
+      "referenceCleared": "Gordetzean, {reference} izateari utziko dio: mota honek ez du erreferentzia ofizialik.",
+      "referenceAssigned": "Gordetzean, mota honen hurrengo erreferentzia ofiziala jasoko du.",
       "unsavedHint": "Datuetan gorde gabeko aldaketak daude.",
       "title": "Izenburua",
       "summary": "Laburpena",
@@ -1714,7 +1698,12 @@
       "transactedIn": "Transakzioan bilduta: {list}",
       "mainAuthor": "nagusia",
       "moreAuthors": "eta beste 1 | eta beste {count}",
-      "proposedIn": "Proposatutako transakzio-zuzenketan: {list} | Proposatutako transakzio-zuzenketetan: {list}"
+      "proposedIn": "Proposatutako transakzio-zuzenketan: {list} | Proposatutako transakzio-zuzenketetan: {list}",
+      "answer": {
+        "reject": "Dokumentua aurkezten duenak baztertu egin du.",
+        "rejectAdmitted": "Dokumentua aurkezten duenak baztertu egin du. Batzarrak hala ere bozkatuko du.",
+        "transact": "Dokumentua aurkezten duenak testu transakzional bat adostu nahi du zuzenketa honen gainean."
+      }
     },
     "list": {
       "label": "Zuzenketak testuaren ordenan",
@@ -1784,6 +1773,9 @@
       "hideDetails": "Ezkutatu xehetasunak",
       "history": "Historia",
       "paragraph": "{n}. paragrafoa",
+      "listItem": "{item} idatz-zatia",
+      "tableRow": "taula · {n}. errenkada",
+      "tableNRow": "{table}. taula · {n}. errenkada",
       "changes": "Proposatutako aldaketak",
       "globalReplace": "«{find}» ordez «{replace}» jartzen du testu osoan",
       "occurrences": "agerraldi bat | {count} agerraldi",
@@ -1805,7 +1797,7 @@
       "sources": "Jatorrizko zuzenketak:",
       "transactedIn": "Hemen sartua:",
       "submitted": "Zuzenketa Idazkaritzara bidalita",
-      "submittedLate": "Epez kanpo iritsi da: Idazkaritzak berrikusiko du eta Mahaiak erabakiko du izapidetzeko onartzen duen.",
+      "submittedLate": "Epez kanpo iritsi da: Idazkaritzak berrikusiko du eta batzarrak erabakiko du aztertzen duen.",
       "submitFailed": "Ezin izan da zuzenketa aurkeztu",
       "withdrawCoauthors": "{names} egileen izenean ere erretiratzen duzu.",
       "withdrawConfirm": "Zuzenketa hau erretiratu? Ez da eztabaidatuko.",
@@ -1852,8 +1844,9 @@
       },
       "descriptions": {
         "pending": "Oraindik ez dago erantzunik.",
-        "accept": "Ontzat ematen da. Gero batzarrak bozkatuko du.",
+        "accept": "Ontzat ematen da. Saioan, Mahaiak baiespenez onartzea proposatuko du; norbait aurka agertzen bada, batzarrak bozkatuko du.",
         "reject": "Ez da ontzat ematen. Batzarrak eztabaidatu eta bozkatuko du.",
+        "rejectFormal": "Ez da ontzat ematen eta, formazkoa denez, eztabaidarik gabe baztertuta geratzen da. Mahaiak berriro ireki dezake.",
         "transact": "Zuzenketa aurkezten duenarekin adostutako testu bat bilatzen da.",
         "acceptIncorporate": "Ontzat ematen da eta bozketarik gabe sartzen da testuan. Azken bozketara arte alda daiteke.",
         "acceptWithdraws": "{list} transakzio-zuzenketa erretiratzen da; itzuli egingo da erantzuna azken bozketa baino lehen aldatzen bada. | {list} transakzio-zuzenketak erretiratzen dira; itzuli egingo dira erantzuna azken bozketa baino lehen aldatzen bada.",
@@ -2050,6 +2043,9 @@
       "lapsedByInadmission": "Batzarrak ez zuen izapidetzeko onartu biltzen zuen epez kanpoko zuzenketa ({codes})",
       "lapsedByFinalVote": "Bertan behera geratu zen dokumentuaren azken bozketa erregistratzean, Idazkaritzak balioztatu gabe zegoelako",
       "restoredByFinalVoteAnnulment": "Dokumentuaren azken bozketa baliogabetu zen: berriro dago balioztatzeko zain",
+      "previousStatus": "Aurreko egoera: {status}",
+      "voteAnnulled": "Bozketa baliogabetuta",
+      "voteAnnulledCounts": "Bozketa ({counts}) baliogabetu da",
       "sourceDroppedDetail": "Izapidetzeko onartu gabea: {source}. Transakzio-zuzenketak gainerakoekin jarraitzen du",
       "replacedBy": "Ordezkatzen duena: {label}",
       "validatedPublished": "Aldi berean argitaratuta: batzar osoak ikusten du jada",
@@ -2148,7 +2144,7 @@
       "onBehalfRequired": "Adierazi zuzenketa aurkezten duen kidea.",
       "memberSearch": "Bilatu kidea",
       "lateTitle": "Zuzenketa-epea itxita",
-      "lateWarning": "Epez kanpo iritsiko da: Mahaiak erabakiko du izapidetzeko onartzen duen.",
+      "lateWarning": "Epez kanpo iritsiko da: batzarrak erabakiko du aztertzen duen.",
       "noMember": "Zure kontua ez dago ezein kideri lotuta",
       "noMemberDescription": "Kideek bakarrik aurkez ditzakete zuzenketak. Jarri harremanetan Idazkaritzarekin akats bat dela uste baduzu.",
       "saveDraft": "Gorde zirriborroa",
@@ -2157,7 +2153,7 @@
       "saveFailed": "Ezin izan da zuzenketa gorde",
       "authorsFailed": "Ezin izan da zirriborroa ireki: ezin izan da irakurri nork aurkezten duen",
       "submitted": "Zuzenketa Idazkaritzara bidalita",
-      "submittedLate": "Epez kanpo iritsi da: Idazkaritzak berrikusiko du eta Mahaiak erabakiko du izapidetzeko onartzen duen.",
+      "submittedLate": "Epez kanpo iritsi da: Idazkaritzak berrikusiko du eta batzarrak erabakiko du aztertzen duen.",
       "submitFailed": "Ezin izan da zuzenketa aurkeztu",
       "onBehalfOnlyHint": "Zure kontuak ez du zuzenketa propiorik aurkezten: hautatu zein kideren izenean erregistratzen duzun.",
       "sync": {
@@ -2270,7 +2266,8 @@
       "format_shape": "Formatu-aldaketa bat ez dago ondo adierazita.",
       "format_image": "Ezin da irudi baten formatua aldatu.",
       "duplicate_format": "Paragrafo beraren formatua bi aldiz aldatzen du.",
-      "marks_out_of_range": "Formatu bat zuzenketak aldatzen duen testutik kanpo geratzen da."
+      "marks_out_of_range": "Formatu bat zuzenketak aldatzen duen testutik kanpo geratzen da.",
+      "ops_too_large": "Aldaketa gehiegi dira batera gordetzeko. Banatu itzazu zenbait zuzenketatan."
     },
     "lateState": {
       "awaiting": "Batzarrak hura aztertzea erabakitzeko zain",
@@ -2496,6 +2493,14 @@
         "since": "Sarbiderik gabe {date} datatik",
         "filterHelp": "Intranetak ezabatu dituen kontuak. Ezin dira plataforman sartu Intranetak berriro izan arte.",
         "noneRevoked": "Kontu batek ere ez du sarbidea galdu",
+        "extraOnly": "Baimen gehigarriak dituztenak",
+        "noneExtra": "Kontu batek ere ez du baimen gehigarririk",
+        "reviewOnly": "Azken AGOren ondoren berrikusteko",
+        "reviewHelp": "Mahaiko rol bat edo baimen gehigarriak dituzten kontuak, {assembly} amaitu aurretik emanak. Ezer ez da berez iraungitzen: aldatu rola edo kendu baimenak kargua jada ez dutenei.",
+        "reviewNone": "Oraindik ez da AGOrik amaitu: ez dago ezer berrikusteko.",
+        "reviewNotice": "Kontu batek Mahaiko rol bat edo baimen gehigarriak ditu oraindik, {assembly} amaitu aurretik emanak. | {count} kontuk Mahaiko rol bat edo baimen gehigarriak dituzte oraindik, {assembly} amaitu aurretik emanak.",
+        "reviewAction": "Berrikusi",
+        "noneReview": "Ez dago berrikusteko konturik",
         "showAll": "Ikusi kontu guztiak",
         "roleLocked": "Kontu honek ez du sarbiderik; beraz, ezin da haren rola aldatu."
       },
@@ -2550,6 +2555,7 @@
     },
     "intro": "Kudeatu nor sar daitekeen plataformara, rol bakoitzak zer egin dezakeen eta zein kidek aurkezten dituzten dokumentuak eta zuzenketak.",
     "sections": "Administrazioko atalak",
+    "activityCardDescription": "Plataforman egindako guztia: nork, zer eta noiz, eta nortasun-ordezpenak.",
     "forbidden": "Ez duzu atal hau irekitzeko baimenik. Behar baduzu, eskatu Idazkaritzari.",
     "loadFailed": "Ezin izan dira datuak kargatu",
     "loading": "Kargatzen",
@@ -2566,6 +2572,7 @@
       "title": "Kideak",
       "description": "Dokumentuak eta zuzenketak aurkezten dituzten kontseilu elkartuak, sektorialak eta Batzorde Exekutibo Zabalduaren karguak. Intranetarekin sinkronizatzen dira, eta hark baja ematen die bertan jada agertzen ez direnei; hemen beste kide batzuei alta eman diezaiekezu.",
       "sync": "Sinkronizatu Intranetarekin",
+      "more": "Gehiago",
       "syncing": "Intranetarekin sinkronizatzen…",
       "syncDoneTitle": "Sinkronizazioa osatu da",
       "syncDone": "Berriak: {created}; eguneratuak: {updated}; desaktibatuak: {deactivated}.",
@@ -2868,6 +2875,7 @@
       "rolesPlaceholder": "Rolik ez",
       "frequencyLabel": "«{notice}» abisuaren maiztasuna",
       "kindSwitchLabel": "Bidali «{notice}»",
+      "kindSwitchShort": "Bidali ohar hau",
       "noRoles": "Aktibatuta, baina rolik gabe: ez zaio inori iristen.",
       "save": "Gorde",
       "discard": "Baztertu aldaketak",
@@ -2969,12 +2977,14 @@
           "sample": "beste formatu bateko testua",
           "text": "zuzenketa batek formatua aldatzen dion testua; aldaketa jarraian dator, letra txikiz"
         },
-        "code": "Goi-indizeko kodeak adierazten du zein zuzenketak sartzen duen aldaketa bakoitza. Ikusi eranskina."
+        "code": "Goi-indizeko kodeak adierazten du zein zuzenketak sartzen duen aldaketa bakoitza. Ikusi eranskina.",
+        "generatedAt": "Sortze-data: {date}."
       },
       "conflicts": "Testuan sartu ezin izan diren zuzenketa onartuak, beste batzuekin talka egiten dutelako edo jada testuan egokitzen ez direlako: {codes}.",
       "mesaCode": "Mahaia",
       "annex": {
         "title": "Eranskina: zuzenketak",
+        "internalUse": "Eranskin honek zuzenketak aurkezten dituzten CEAren karguak identifikatzen ditu: barne-erabilerakoa da.",
         "empty": "Ez da zuzenketarik aurkeztu.",
         "code": "Kodea",
         "authors": "Aurkezlea",
@@ -3061,17 +3071,7 @@
       "index": "Aurkibidea"
     }
   },
-  "validation": {
-    "required": "Eremu hau derrigorrezkoa da",
-    "titleRequired": "Izenburua derrigorrezkoa da",
-    "contentRequired": "Edukia derrigorrezkoa da",
-    "justificationRequired": "Justifikazioa derrigorrezkoa da"
-  },
   "errors": {
-    "notFound": "Ez da orria aurkitu",
-    "forbidden": "Ez duzu ekintza hau egiteko baimenik",
-    "serverError": "Zerbitzariaren errorea. Saiatu berriro.",
-    "conflict": "Beste erabiltzaile batek erregistroa aldatu du. Kargatu berriro orria.",
     "page": {
       "notFound": {
         "title": "Ez da orria aurkitu",
@@ -3399,7 +3399,9 @@
         },
         "amendment_draft": {
           "text": "Zirriborroa da. Prest dagoenean, bidali Idazkaritzara.",
-          "action": "Ireki"
+          "action": "Ireki",
+          "closes": "Zuzenketen epea: {date}.",
+          "closed": "Zuzenketen epea amaitu zen ({date}). Orain bidaltzen baduzu, epez kanpo iritsiko da."
         },
         "proponent_review": {
           "transactionals": "1 transakzio-zuzenketa zuk ontzat ematearen zain dago | {count} transakzio-zuzenketa zuk ontzat ematearen zain daude",
@@ -3452,7 +3454,8 @@
       "position": {
         "accept": "{who} {amendment} ontzat eman du.",
         "reject": "{who} {amendment} baztertu du. Batzarrak hala ere bozkatuko du.",
-        "transact": "{who} transakzio-zuzenketa bat proposatu du, {amendment} ordezkatzeko.",
+        "rejectFormal": "{who} {amendment} baztertu du: formazkoa denez, eztabaidarik gabe baztertuta geratzen da.",
+        "transact": "{who} testu transakzional bat adostu nahi du {amendment} zuzenketaren gainean.",
         "pending": "{who} {amendment} dela eta emandako erantzuna erretiratu du: berriro erantzunaren zain dago.",
         "autoAccept": "Automatikoki ontzat eman da {amendment}: formazko zuzenketak erantzunaren zain egon gabe ematen dira ontzat.",
         "autoPending": "Jada ez dago automatikoki ontzat emanda {amendment}: ez da formazkoa, eta berriro erantzunaren zain dago."
@@ -3547,6 +3550,7 @@
         "correction": "Idazkaritzak dokumentua zuzentzeko eskatzen dizu. Prest duzunean, bidali berriro.",
         "approved": "Batzarrak dokumentuaren azken testua onartu du.",
         "approvedPending": "Batzarrak dokumentua onartu du, uztartzeko zain dauden pasarteekin.",
+        "withdrawnAmended": "Dokumentua erretiratu da: zure zuzenketak ez dira eztabaidatuko.",
         "rejected": "Batzarrak dokumentuaren azken testua baztertu du.",
         "other": "Dokumentua aldatu egin da.",
         "signAgain": {
@@ -3718,6 +3722,8 @@
     },
     "move": {
       "group": "Mugitu puntua",
+      "menu": "Mugitu",
+      "menuOf": "Mugitu {number}. puntua: {title}",
       "up": "Igo {number}. puntua: {title}",
       "down": "Jaitsi {number}. puntua: {title}",
       "indent": "Bihurtu {number}. puntua aurrekoaren azpipuntu: {title}",
@@ -3747,6 +3753,7 @@
       "titleHiddenHelp": "Puntu honek ikusi ezin duzun dokumentu baten izenburua du; beraz, hemen ezin dituzu haren izenburua eta deskribapena aldatu.",
       "tooLong": "Gehienez {max} karaktere",
       "create": "Sortu puntua",
+      "createAndAddAnother": "Sortu eta gehitu beste bat",
       "saveError": "Ezin izan da puntua gorde"
     },
     "document": {
@@ -3826,7 +3833,7 @@
         "file": "Igotako PDFa",
         "fileDescription": "Ezin zaio zuzenketarik aurkeztu."
       },
-      "expectedFrom": "{member} kideak bere hasiera-orrian ikusiko du, prestatzeko. | {member} kideek beren hasiera-orrian ikusiko dute, prestatzeko.",
+      "expectedFrom": "{member} kidearen izenean sartzen denak hasiera-orrian ikusiko du, prestatzeko. | {member} kideen izenean sartzen direnek hasiera-orrian ikusiko dute, prestatzeko.",
       "openDocument": "Ireki",
       "presentingAs": "Honen izenean aurkezten duzu:",
       "source": {
@@ -4032,6 +4039,7 @@
     "agendaTitle": "Gai-zerrenda",
     "agendaEmpty": "Gai-zerrendak ez du punturik oraindik.",
     "signedAt": "{location}, {date}.",
+    "signedOn": "{date}.",
     "signature": "CREUPen Idazkaritza Exekutiboa",
     "annexTitle": "Eranskina: epeak eta prozedurak",
     "annexIntro": "Batzar honen muga-datak eta bakoitzean nola jardun.",
@@ -4104,6 +4112,7 @@
     "amended": {
       "empty": "Hautatu zuzenketa bat",
       "emptyDescription": "Hautatu zerrendako zuzenketa bat testu osoaren gainean ikusteko.",
+      "emptyDescriptionTab": "Hautatu bat «{tab}» fitxan, testu osoaren gainean ikusteko.",
       "showing": "{label} zuzenketaren aldaketak testu osoaren gainean.",
       "overlaps": "Hauekin gainjartzen da:",
       "invalid": "Zuzenketa hau jada ez dator bat argitaratutako testuarekin."
@@ -4256,7 +4265,8 @@
       "transactional": "Proposatu transakzio-zuzenketa bat",
       "withAmendments": "Deskargatu zuzenketekin",
       "withAmendmentsHint": "ZIP bat testuarekin eta argitaratutako zuzenketekin, bakoitza PDF batean. Zein nahi dituzun hauta dezakezu.",
-      "annotatedHint": "PDF bat, onartutako zuzenketak testuan markatuta eta guztiak biltzen dituen eranskin batekin."
+      "annotatedHint": "PDF bat, onartutako zuzenketak testuan markatuta eta guztiak biltzen dituen eranskin batekin.",
+      "amendSelection": "Egin zuzenketa hautapenaren gainean"
     },
     "corrections": {
       "title": "Idazkaritzak zuzenketa bat zuzentzeko eskatzen dizu | Idazkaritzak {count} zuzenketa zuzentzeko eskatzen dizu",
@@ -4332,6 +4342,8 @@
     "forbidden": "Mahaiak bakarrik erabil dezake saio-kontsola",
     "forbiddenHint": "Saioa zuzenean jarrai dezakezu proiekziotik.",
     "notInSession": "Saioa ez dago irekita",
+    "notInSessionAsk": "Idazkaritzak ireki arte, ez da ezer proiektatzen ez erregistratzen. Bitartean, gai-zerrenda eta zuzenketak berrikus ditzakezu.",
+    "closedNotice": "Batzarra itxita dago: ez da ezer proiektatzen ez erregistratzen.",
     "notInSessionHint": "«Ireki batzarraren saioa» erabiliz ireki arte, ez da ezer proiektatzen ez erregistratzen: ez eztabaidatzen dena, ez bozketak, ez zenbaketak, ez hitz-txandak. Bitartean, gai-zerrenda eta zuzenketak berrikus ditzakezu.",
     "control": {
       "yours": "Zuk kontrolatzen duzu proiekzioa",
@@ -4397,7 +4409,15 @@
       "final": "Onartuta",
       "rejected": "Baztertuta",
       "inDebate": "Eztabaidan",
-      "debateItemShort": "Jarri puntua eztabaidan"
+      "debateItemShort": "Jarri puntua eztabaidan",
+      "late": "Epez kanpo",
+      "lateHint": "Epez kanpo iritsi zen: batzarrak hura aztertzea erabaki behar du eztabaidatu aurretik.",
+      "withdraw": {
+        "action": "Erregistratu erretiratzea",
+        "title": "Dokumentuaren erretiratzea erregistratu nahi duzu?",
+        "description": "«{title}» aurkezten duenak aretoan erretiratzen du. Ez da eztabaidatuko ez bozkatuko, ezta haren zuzenketak ere. Berreskuratzeko, Idazkaritzak berriro argitaratu beharko du.",
+        "confirm": "Erregistratu erretiratzea"
+      }
     },
     "queue": {
       "title": "Zuzenketak",
@@ -4407,7 +4427,8 @@
       "amendmentCount": {
         "total": "{count} zuzenketa",
         "undecided": "{count} erabakitzeko",
-        "approved": "{count} onartuta"
+        "approved": "{count} onartuta",
+        "unanswered": "{count} erantzunik gabe"
       },
       "hideDecided": "Ezkutatu erabakitakoak",
       "assentAccepted": "Onartu baiespenez ontzat emandakoak ({count})",
@@ -4515,6 +4536,7 @@
       "finalApprovedPending": "Testua onartuta, uztartzeko zain",
       "finalRejected": "Azken testua baztertuta",
       "finalAnnulled": "Azken bozketa baliogabetuta",
+      "documentWithdrawn": "Dokumentuaren erretiratzea erregistratuta",
       "validated": "Zuzenketa balioztatuta eta argitaratuta | {count} zuzenketa balioztatuta eta argitaratuta",
       "validatedLate": "Epez kanpo iritsi da: batzarrak hura aztertzea erabaki behar du oraindik. | {count} epez kanpo iritsi dira: batzarrak horiek aztertzea erabaki behar du oraindik.",
       "published": "Zuzenketa argitaratuta | {count} zuzenketa argitaratuta",
@@ -4539,6 +4561,7 @@
       "acceptance": "Ezin izan da erantzuna erregistratu",
       "finalVote": "Ezin izan da azken bozketa erregistratu",
       "annulFinalVote": "Ezin izan da azken bozketa baliogabetu",
+      "withdrawDocument": "Ezin izan da dokumentuaren erretiratzea erregistratu",
       "validate": "Ezin izan da zuzenketa balioztatu",
       "publish": "Ezin izan da zuzenketa argitaratu",
       "itemVote": "Ezin izan da puntuaren bozketa erregistratu",
@@ -5052,6 +5075,7 @@
       "noMatch": "Ez dago bilaketarekin bat datorrenik.",
       "personFor": "Pertsonaren izena ({member})",
       "spokenCount": "Esku-hartzerik gabe | Esku-hartze 1 | {count} esku-hartze",
+      "alreadyWaiting": "Txandaren zain dago jada: {who} | Txandaren zain daude jada: {who}",
       "groups": {
         "asociado": "Kide elkartuak",
         "sectorial": "Sektorialak",
@@ -5068,6 +5092,7 @@
       "reorder": "Aldatu ordena",
       "reorderDone": "Eginda",
       "moveUp": "Igo: {who}",
+      "moveToTop": "Eraman zerrendaren hasierara",
       "moveDown": "Jaitsi: {who}",
       "more": "Aukera gehiago: {who}",
       "done": "Hitz egin dutenak ({count})",
@@ -5128,6 +5153,11 @@
         "save": "Ezin izan da zenbaketa gorde"
       },
       "changedElsewhere": "Mahaiko beste pertsona batek zenbaketa aldatu du. Berriro kargatu da.",
+      "taken": {
+        "title": "Badago beste zenbaketa berri bat",
+        "description": "Inprimaki hau irekita zenuen bitartean gorde da. Egiaztatu ez dela zenbaketa bera gorde aurretik.",
+        "acknowledge": "Gorde hau ere"
+      },
       "quorum": "Quoruma dago",
       "noQuorum": "Ez dago quorumik",
       "figures": "{eligible} botodunetatik {present}, eskuordetzarik gabe | {eligible} botodunetatik {present}, {delegated} eskuordetzaz | {eligible} botodunetatik {present}, {delegated} eskuordetzaz",
@@ -5475,6 +5505,7 @@
     "allStatuses": "Egoera guztiak",
     "allKinds": "Mota guztiak",
     "clearFilters": "Kendu iragazkiak",
+    "filteredCount": "{count} dokumentutatik {shown} | {count} dokumentutatik {shown}",
     "editRecord": "Editatu xehetasunak",
     "editRecordOf": "Editatu {title} dokumentuaren xehetasunak",
     "recordLoadError": "Ezin izan da dokumentua kargatu.",
@@ -5724,7 +5755,7 @@
     "followingHint": "Eztabaidari jarraitzen: eztabaidatzen ari denera eramaten zaitu. Urruntzen bazara edo beste dokumentu bat irekitzen baduzu, jarraitzeari uzten dio.",
     "live": "Eztabaidan",
     "noVote": "Bozkatu gabe",
-    "positionNone": "Erantzunik gabe",
+    "positionNone": "Erantzun gabe",
     "proponentNone": "Aurkezlerik gabe",
     "moreMembers": "+{count}: {names}",
     "otherPresenters": "Beste aurkezle batzuk",
@@ -5738,6 +5769,8 @@
     "rowCount": "{count} puntu orrian | {count} puntu orrian",
     "amendmentCount": "{count} zuzenketa | {count} zuzenketa",
     "openAmendments": "«{title}» dokumentuaren {count} zuzenketa | «{title}» dokumentuaren {count} zuzenketa",
+    "ownAmendmentCount": "Zurea: {count} | Zureak: {count}",
+    "openOwnAmendments": "«{title}» dokumentuari egin diozun zuzenketa | «{title}» dokumentuari egin dizkiozun {count} zuzenketak",
     "preview": {
       "document": "Aurrebista",
       "documentAria": "«{title}» dokumentuaren aurrebista",
@@ -5822,6 +5855,7 @@
       "item": "Puntua",
       "proponent": "Aurkezlea",
       "treated": "Aztertuta",
+      "treatedAmendment": "Aztertuta",
       "result": "Emaitza",
       "votes": "Bozketak",
       "speakers": "Hizlariak",
@@ -5891,6 +5925,8 @@
     "panel": {
       "itemTitle": "Orriko puntua",
       "amendmentTitle": "Orriko zuzenketa",
+      "amendmentOf": "«{document}» dokumentuaren zuzenketa ({author})",
+      "amendmentTo": "«{document}» dokumentuaren zuzenketa",
       "close": "Itxi",
       "observations": "Oharrak",
       "observationsHint": "Orria irakurtzen dutenek ikusi eta editatzen dituzte. Bertsio bakoitza nork idatzi zuen gordetzen da.",
@@ -6005,6 +6041,10 @@
           "item": "Zure erantzunaren zain daudenak"
         }
       },
+      "own": {
+        "label": "Nire zuzenketak",
+        "item": "Nik aurkezten ditudanak bakarrik"
+      },
       "button": "Iragazkiak",
       "buttonActive": "Iragazkiak. Aktibo: {count}",
       "any": "Edozein",
@@ -6068,10 +6108,6 @@
     },
     "results": {
       "title": "Emaitza",
-      "assent": "Baiespenez onartuta",
-      "vote": "Bozketa",
-      "withdraw": "Erretiratuta",
-      "lapse": "Bertan behera",
       "reopen": "Ireki berriro erabakia",
       "voteTitle": "{code} zuzenketaren bozketa",
       "notProjected": "Aktan jasotzen da proiektatu gabe: proiekzioak Mahaiak duen tokian jarraitzen du.",
@@ -6129,7 +6165,7 @@
       }
     },
     "download": {
-      "button": "Deskargatu",
+      "button": "Dokumentazioa",
       "general": "Deskargatu zerrendak erakusten dituen puntuen dokumentazioa",
       "amendments": "Deskargatu zerrendak erakusten dituen zuzenketak"
     }
@@ -6686,7 +6722,7 @@
     },
     "expected": {
       "title": "Gehitu espero den dokumentua",
-      "description": "Sortu dokumentu hutsa aurkeztu behar duenarentzat. Hasierako orrian ikusiko du eta handik prestatuko du.",
+      "description": "Sortu dokumentu hutsa aurkeztu behar duenarentzat. Kide horren izenean sartzen denak hasierako orrian ikusiko du, eta handik prestatuko du.",
       "item": "Gai-zerrendako puntua",
       "itemPlaceholder": "Hautatu puntua",
       "itemRequired": "Hautatu gai-zerrendako puntua.",
@@ -6712,7 +6748,7 @@
     "deadline": {
       "title": "Aldatu epea",
       "label": "Barne-epea",
-      "help": "Penintsulako ordua. Aurkezten duenak epe berria ikusiko du.",
+      "help": "Penintsulako ordua. Aurkezten duen kidearen izenean sartzen denak epe berria ikusiko du hasierako orrian.",
       "save": "Gorde epea",
       "clear": "Kendu epea",
       "saved": "«{title}» dokumentuaren epea eguneratuta",
@@ -6856,7 +6892,9 @@
     "announce": {
       "amendment": "Orain {code} zuzenketa eztabaidatzen da",
       "document": "Orain eztabaidan: {title}",
-      "speaker": "Hizketan: {name}"
+      "speaker": "Hizketan: {name}",
+      "message": "Mahaiaren abisua: {message}",
+      "outcome": "{code} zuzenketa: {state}"
     },
     "loadFailed": "Ezin dugu erakutsi zer eztabaidatzen den oraintxe. Laster saiatuko gara berriro; ez dago orria berriro kargatu beharrik.",
     "attendance": {
@@ -6934,6 +6972,8 @@
       "widenBefore": "Sartu aurreko paragrafoa",
       "ownMissing": "Biltzen dituen zuzenketetako bat aurkeztu zutenek eta dokumentua aurkezten dutenek bakarrik aurkez dezakete transakzio-zuzenketa: bildu zure zuzenketetako bat.",
       "widenAfter": "Sartu hurrengo paragrafoa",
+      "narrowBefore": "Kendu sartutako lehen paragrafoa",
+      "narrowAfter": "Kendu sartutako azken paragrafoa",
       "standIn": "{to} transakzio-zuzenketak ordezten du jada {from} zuzenketa: haren ordez {to} biltzen da.",
       "replacedTitle": "Transakzio-zuzenketa batek ordezten du jada",
       "replaced": "{to} transakzio-zuzenketak ordezten du jada {from} zuzenketa: bildu {to} haren ordez.",
@@ -7077,7 +7117,8 @@
     "nav": {
       "label": "Mugitu zuzenketen artean",
       "finish": "Ikusi laburpena",
-      "amendment": "Zuzenketa: {current} / {total}"
+      "amendment": "Zuzenketa: {current} / {total}",
+      "short": "{current}/{total}"
     },
     "list": {
       "open": "Ikusi zerrenda",
@@ -7154,6 +7195,7 @@
       "accept": "Ontzat eman",
       "reject": "Baztertu",
       "rejectHelp": "Aurka zaude: eztabaidatu egingo da, eta gero batzarrak bozkatuko du.",
+      "rejectHelpFormal": "Aurka zaude: formazkoa denez, eztabaidarik gabe baztertuta geratzen da; Mahaiak berriro ireki dezake.",
       "transact": "Proposatu transakzioa",
       "transactHelp": "Zuzenketa aurkezten duenarekin beste testu bat adostu eta transakzio-zuzenketa gisa proposatu nahi duzu.",
       "saveComment": "Gorde iruzkina",
@@ -7444,7 +7486,17 @@
       "by": "Egilea: {actor}",
       "byIntranet": "CREUPen Intranetak egina",
       "bySystem": "Plataformak berez egina",
-      "actedAsYou": "{admin} administratzaileak zure gisa jardun zuen"
+      "actedAsYou": "{admin} administratzaileak zure gisa jardun zuen",
+      "byOffice": {
+        "secretaria": "Idazkaritzak egina",
+        "presidencia": "Lehendakaritzak egina",
+        "mesa": "Mahaiak egina"
+      },
+      "byOfficeActor": {
+        "secretaria": "Idazkaritzak egina ({actor})",
+        "presidencia": "Lehendakaritzak egina ({actor})",
+        "mesa": "Mahaiak egina ({actor})"
+      }
     },
     "impersonatedBy": "{admin} administratzaileak egina, zure gisa jardunez",
     "impersonatedByFor": "{admin} administratzaileak egina, {actor} gisa jardunez",
@@ -7492,6 +7544,7 @@
       },
       "empty": "(hutsik)",
       "note": "Oharra: «{note}»",
+      "annulledResult": "Baliogabetutako emaitza: «{result}»",
       "reason": "Arrazoia: «{reason}»",
       "roleSyncFailed": "Ezin izan da Intraneta kontsultatu: rola ez da eguneratu",
       "sync": "{created} berri, {updated} aldatuta eta {deactivated} desaktibatuta",
@@ -7828,7 +7881,8 @@
           "agendaItemId": "Gai-zerrendako puntua",
           "proponentMemberId": "Nork aurkezten duen",
           "coProponentMemberIds": "Aurkezten duten beste kideak",
-          "dueAt": "Barneko muga-data"
+          "dueAt": "Barneko muga-data",
+          "reference": "Erreferentzia ofiziala"
         },
         "headcount": {
           "call": "Deialdia",
@@ -7853,6 +7907,8 @@
     "addHere": "Gehitu oharra hemen",
     "empty": "Oraindik ez duzu oharrik dokumentu honetan",
     "emptyHint": "Zati bati oharra jartzeko, hautatu testuan eta sakatu «Gehitu oharra» haren gainean agertzen den barran.",
+    "emptyHintTouch": "Zati bati oharra jartzeko, eduki sakatuta testuan hautatu arte eta itzuli hona: «Gehitu oharra hautapenari» agertuko da.",
+    "addOnSelection": "Gehitu oharra hautapenari",
     "sections": {
       "general": "Dokumentuari buruz",
       "placed": "Testuari buruz",
@@ -7888,6 +7944,7 @@
     "none": "Inor ez oraindik.",
     "list": "Hitza hartu dutenak",
     "fromQueue": "Saiotik emandako txanda",
+    "details": "{label}: ikusi xehetasunak",
     "remove": "Kendu: {label}",
     "member": "Kidea",
     "memberPlaceholder": "Hautatu nor",

@@ -5,11 +5,11 @@ import type {
   AgendaItemDto,
   DocumentSummaryDto,
 } from "~~/shared/types/api";
+import { agendaItemAnchor } from "~/components/agenda/ItemNode.vue";
 import {
-  AGENDA_TREE_CONTEXT,
-  agendaItemAnchor,
+  provideAgendaTree,
   type AgendaTreeContext,
-} from "~/components/agenda/ItemNode.vue";
+} from "~/composables/agenda/useAgendaTree";
 import { isDocumentPresenter } from "~/composables/document/documentPresenters";
 import { ORGANIZE_QUERY } from "~/composables/document/agendaReturn";
 import { useAddDocument } from "~/composables/document/useAddDocument";
@@ -29,7 +29,8 @@ import type {
  * the browser, and "Desplegar todo" / "Plegar todo" do it at once. The
  * agenda turns final on its own on the calendar's "Orden del día
  * definitivo" date; once final, a change to the root items asks for a
- * confirmation first. Managers
+ * confirmation first (for moves, once while the organize mode lasts,
+ * `movesConfirmedFinal`). Managers
  * switch to "Organizar orden del día" to add, edit, move (buttons, keyboard
  * accessible), switch submissions, delete items and add documents.
  * `?organizar=1` opens it organized and a `#agenda-item-…` hash focuses that
@@ -167,8 +168,16 @@ watch(canOrganize, (allowed) => {
   if (!allowed) organizing.value = false;
 });
 
+/**
+ * «¿Cambiarlo igualmente?» answered yes for a move of the root items of a
+ * final agenda: the following moves go confirmed until the organize mode
+ * closes (UXS-13). Renaming or deleting a root item still asks each time.
+ */
+const movesConfirmedFinal = ref(false);
+
 // The address keeps the mode, so going back to this page restores it.
 watch(organizing, (value) => {
+  if (!value) movesConfirmedFinal.value = false;
   const query = Object.fromEntries(
     Object.entries(route.query).filter(([key]) => key !== ORGANIZE_QUERY),
   );
@@ -309,11 +318,13 @@ async function focusItem(id: string, move?: AgendaMove) {
   revealItem(id);
   await nextTick();
   if (!import.meta.client) return;
+  // On a phone the move buttons are hidden behind the «Mover» menu, whose
+  // button then takes the focus.
   const buttons = Array.from(
     document.querySelectorAll<HTMLButtonElement>(
-      `[data-agenda-move^="${CSS.escape(id)}:"]`,
+      `[data-agenda-move^="${CSS.escape(id)}:"], [data-agenda-move-menu="${CSS.escape(id)}"]`,
     ),
-  );
+  ).filter((button) => button.offsetParent !== null);
   const preferred = move
     ? buttons.find(
         (button) =>
@@ -356,15 +367,19 @@ async function moveItem(itemId: string, move: AgendaMove) {
   if (!plan) return;
 
   // A final agenda: ask before the root items change, and before the
-  // optimistic update shows the move.
+  // optimistic update shows the move. Asked once while the organize mode
+  // lasts: moving an item eight places is one decision, not eight (UXS-13).
   let confirmFinal = false;
   if (agendaFinal.value && reorderChangesRoots(items.value, plan)) {
-    busyId.value = itemId;
-    const confirmed = await askFinalChange();
-    busyId.value = null;
-    if (!confirmed || !agenda.value) {
-      void focusItem(itemId, move);
-      return;
+    if (!movesConfirmedFinal.value) {
+      busyId.value = itemId;
+      const confirmed = await askFinalChange();
+      busyId.value = null;
+      if (!confirmed || !agenda.value) {
+        void focusItem(itemId, move);
+        return;
+      }
+      movesConfirmedFinal.value = true;
     }
     confirmFinal = true;
   }
@@ -516,7 +531,8 @@ async function onSaved(item: AgendaItemDto, created: boolean) {
     color: "success",
     icon: "i-lucide-check",
   });
-  void focusItem(item.id);
+  // «Crear y añadir otro» keeps the form open, with the focus in it.
+  if (!formOpen.value) void focusItem(item.id);
 }
 
 // New document ------------------------------------------------------------------
@@ -590,17 +606,21 @@ const context: AgendaTreeContext = {
     void toggleSubmissions(item, value);
   },
   newDocument: openNewDocument,
-  editRecord: (document) => {
-    if (canCreateDocument.value) openRecord(document);
+  // Only for whoever manages documents: managing the assembly alone also
+  // opens organize mode, and must not get a button that does nothing (M-135).
+  get editRecord() {
+    return canCreateDocument.value ? openRecord : undefined;
   },
 };
-provide(AGENDA_TREE_CONTEXT, context);
+provideAgendaTree(context);
 
 const documentTotal = computed(() => agenda.value?.documents.length ?? 0);
 </script>
 
 <template>
-  <div v-if="assembly" class="space-y-6">
+  <div v-if="assembly" class="mx-auto w-full max-w-5xl space-y-6">
+    <!-- A list: a measure of its own, so a row's badges stay near its title
+         (E-028) -->
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0 space-y-1">
         <div class="flex flex-wrap items-center gap-2">

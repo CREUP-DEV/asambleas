@@ -44,6 +44,7 @@ export async function loadNotices(
         ref: assemblyRef(row),
         settings: assemblySettings(row),
         status: row.status,
+        endDate: row.endDate,
       })),
       now,
     ),

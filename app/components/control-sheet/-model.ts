@@ -86,6 +86,11 @@ export interface SheetRowDocument {
   presenting: boolean;
   /** Of its amendments, those waiting for its presenters' answer (if so). */
   awaitingAnswer: number;
+  /**
+   * Of its amendments, those the reader's member signs («Mis enmiendas»,
+   * ControlSheetDocumentDto.ownAmendments, UXM-13).
+   */
+  ownAmendments: number;
   /** Optimistic lock token, for annulling its final vote. */
   updatedAt: string;
   /** The main presenter, as the server redacts it (offices may read "CEA"). */
@@ -233,6 +238,7 @@ export function buildGeneralRows(
       finalVoteLapsing: sheetDocuments.get(document.id)?.finalVoteLapsing ?? [],
       presenting: sheetDocuments.get(document.id)?.presenting ?? false,
       awaitingAnswer: sheetDocuments.get(document.id)?.awaitingAnswer ?? 0,
+      ownAmendments: sheetDocuments.get(document.id)?.ownAmendments ?? 0,
       updatedAt: document.updatedAt,
       proponent: document.proponent,
       coProponents: document.coProponents,
@@ -378,6 +384,27 @@ function bareTitle(text: string): string {
 }
 
 /**
+ * The row's own document when the item is just that document (its
+ * automatic sub-item, titled after it): its title links to it, and the
+ * list under the title does not repeat it.
+ */
+export function ownSheetDocument(
+  row: Pick<GeneralSheetRow, "title" | "documents">,
+): SheetRowDocument | null {
+  const [only] = row.documents;
+  return row.documents.length === 1 && only && only.title === row.title
+    ? only
+    : null;
+}
+
+/** The documents listed under a row's title: all but its own. */
+export function listedSheetDocuments(
+  row: Pick<GeneralSheetRow, "title" | "documents">,
+): SheetRowDocument[] {
+  return ownSheetDocument(row) ? [] : row.documents;
+}
+
+/**
  * Whether a vote on the item needs its question over it in «Votaciones»
  * (user's decision of 2026-11-19): only when the item has more than one
  * vote in force, or the question says something its title does not. A
@@ -453,6 +480,11 @@ export interface AmendmentSheetRow {
    * respuesta» and the filter «Por responder». Absent reads as false.
    */
   awaitsAnswer?: boolean;
+  /**
+   * The reader's member is among its authors (set by the page): the filter
+   * «De mi consejo» (UXM-13). Absent reads as false.
+   */
+  own?: boolean;
 }
 
 /**
@@ -843,18 +875,61 @@ export function amendedDocuments(
 }
 
 /**
+ * What never changes the sheet a reader without its key reads (HOJ-3): no
+ * turns, notes nor observations reach it, and the seating and who drives
+ * the projection are not in it.
+ */
+const PUBLIC_SHEET_UNAFFECTED_ENTITIES: ReadonlySet<string> = new Set([
+  "speakers",
+  "seating",
+  "projection",
+]);
+
+/**
+ * Of the sheet's own events, those that change what a reader without its
+ * key reads: whether each row was treated (a result by hand settles it).
+ */
+const PUBLIC_SHEET_EVENTS: ReadonlySet<string> = new Set([
+  "control_sheet_treated_changed",
+  "control_sheet_result_changed",
+]);
+
+/**
+ * Turns that never spoke: the queue growing or moving, and whether the
+ * room sees it. The sheet only reads turns that spoke (loadSpokenTurns).
+ */
+const QUEUE_ONLY_EVENTS: ReadonlySet<string> = new Set([
+  "speaking_turn_added",
+  "speaking_turn_moved",
+  "speakers_visibility_changed",
+]);
+
+/**
  * Whether a batch of live events may change the sheet: anything recorded
- * but the Mesa moving what is on screen and the headcounts. "poll" (the
- * stream was down) always does.
+ * but the Mesa moving what is on screen, the headcounts and the queue of
+ * turns not yet given. Without a sheet key (`internal` false) neither the
+ * speakers, the seating, the projection's control nor the sheet's notes
+ * (HOJ-3): only its marks of «Tratado» and results by hand. "poll" (the
+ * stream was down) always does. While the sheet is not read yet, `internal`
+ * defaults to true, which lets everything through.
  */
 export function affectsControlSheet(
   events: readonly Pick<LiveEventDto, "type" | "entityType">[],
+  internal = true,
 ): boolean {
-  return events.some(
-    (event) =>
-      event.type === "poll" ||
-      (event.type !== "live_changed" && event.entityType !== "headcount"),
-  );
+  return events.some((event) => {
+    if (event.type === "poll") return true;
+    if (event.type === "live_changed" || event.entityType === "headcount") {
+      return false;
+    }
+    if (QUEUE_ONLY_EVENTS.has(event.type)) return false;
+    if (internal) return true;
+    if (PUBLIC_SHEET_UNAFFECTED_ENTITIES.has(event.entityType)) return false;
+    return (
+      event.entityType !== "control_sheet" ||
+      PUBLIC_SHEET_EVENTS.has(event.type)
+    );
+  });
 }
 
 /**
@@ -874,16 +949,28 @@ const PREVIEW_UNAFFECTED_ENTITIES: ReadonlySet<string> = new Set([
 
 /**
  * Whether a batch of live events may change the document an open preview
- * shows, so it is fetched again: anything but PREVIEW_UNAFFECTED_ENTITIES.
- * "poll" (the stream was down) always does.
+ * shows (`documentId`), so it is fetched again: "poll" (the stream was
+ * down), anything about the assembly (its status and calendar decide what
+ * it reads), and what is about that document (`documentId`, or the
+ * document itself), never PREVIEW_UNAFFECTED_ENTITIES. A vote on another
+ * document, or on an item without one, leaves it alone (HOJ-8).
  */
 export function affectsSheetPreview(
-  events: readonly Pick<LiveEventDto, "type" | "entityType">[],
+  events: readonly Pick<
+    LiveEventDto,
+    "type" | "entityType" | "entityId" | "documentId"
+  >[],
+  documentId: string | null | undefined,
 ): boolean {
   return events.some(
     (event) =>
       event.type === "poll" ||
-      !PREVIEW_UNAFFECTED_ENTITIES.has(event.entityType),
+      (!PREVIEW_UNAFFECTED_ENTITIES.has(event.entityType) &&
+        (event.entityType === "assembly" ||
+          (Boolean(documentId) &&
+            (event.documentId === documentId ||
+              (event.entityType === "document" &&
+                event.entityId === documentId))))),
   );
 }
 

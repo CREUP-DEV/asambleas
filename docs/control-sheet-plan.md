@@ -23,7 +23,9 @@ force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
     amendment counts as treated unless it is pending and was never
     projected (`2d507e1`).
   - The Excel workbook is built in the browser from the rows on screen
-    (`79b7137`, `9fd00f7`). There is no export endpoint.
+    (`79b7137`, `9fd00f7`). There is no export endpoint, and the OOXML
+    writer of §10 is `shared/utils/xlsx.ts`, used by
+    `app/components/control-sheet/-export.ts`.
   - No assent vote row was built: assent reads «por asentimiento» from the
     approval method.
 - **Done since (2026-12-07).**

@@ -15,6 +15,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { db } from "../../db";
+import type { Executor, Tx } from "../../db/types";
 import {
   amendmentAcceptances,
   amendmentAuthors,
@@ -53,6 +54,7 @@ import type {
 import {
   amendmentVoteMajority,
   GENERIC_EXECUTIVE_MEMBER_ID,
+  OPEN_REVISION_STATUSES,
 } from "../../../shared/constants/domain";
 import { PERMISSION_KEYS } from "../../../shared/constants/permissions";
 import {
@@ -125,6 +127,11 @@ import {
   reclassifyTarget,
 } from "../../../shared/utils/amendmentReclassify";
 import {
+  AMENDMENT_REOPENABLE_STATUSES,
+  admissionEligible,
+  canProposeTransactional,
+} from "../../../shared/utils/amendmentStateRules";
+import {
   amendmentWindow,
   isLateSubmission,
   type AmendmentWindow,
@@ -187,6 +194,8 @@ import {
 } from "./executiveMembers";
 import { resolveRollCallBallots, withHeadcount } from "./headcounts";
 import { loadCoProponentIds } from "./presenters";
+import { MEMBER_REF_COLUMNS, toMemberRef } from "../members/dto";
+import { documentAmendable, documentVoted } from "./documentGates";
 import { assertOpImagesBelong } from "./documentImages";
 import {
   impersonatedByFor,
@@ -273,8 +282,6 @@ import {
  * the body and call one function of this module.
  */
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type Executor = typeof db | Tx;
 type AssemblyRow = Awaited<ReturnType<typeof resolveAssembly>>;
 type DocumentRow = Awaited<ReturnType<typeof resolveDocument>>;
 
@@ -843,22 +850,6 @@ export function redactAmendmentEventPayload(
 
 // Mappers ------------------------------------------------------------------
 
-const MEMBER_REF_COLUMNS = {
-  id: true,
-  acronym: true,
-  name: true,
-  kind: true,
-} as const;
-
-function toMemberRef(member: MemberRef): MemberRef {
-  return {
-    id: member.id,
-    acronym: member.acronym,
-    name: member.name,
-    kind: member.kind,
-  };
-}
-
 function toRelationDto(
   row: typeof amendmentRelations.$inferSelect,
 ): RelationDto {
@@ -951,6 +942,16 @@ function findAmendments(executor: Executor, where: SQL | undefined) {
 export type LoadedAmendment = Awaited<
   ReturnType<typeof findAmendments>
 >[number];
+
+/**
+ * A loaded amendment without its text (`ops`, `meta`, `justification`):
+ * what the control sheet reads of each one (findPresentedAmendments,
+ * HOJ-3). A LoadedAmendment is one too.
+ */
+export type SheetLoadedAmendment = Omit<
+  LoadedAmendment,
+  "ops" | "meta" | "justification"
+>;
 
 /**
  * The original amendments behind these sources (user's decisions of
@@ -1110,12 +1111,17 @@ export async function loadAmendmentDocumentContext(
     assembly.id,
     getRouterParam(event, "document"),
   );
+  // Independent reads, at once (SRV-4).
+  const [milestones, answersOnValidation] = await Promise.all([
+    loadMilestones(assembly.id),
+    loadAnswersOnValidation(document),
+  ]);
   return buildDocumentAmendmentContext(
     actor,
     assembly,
     document,
-    await loadMilestones(assembly.id),
-    await loadAnswersOnValidation(document),
+    milestones,
+    answersOnValidation,
   );
 }
 
@@ -1743,33 +1749,9 @@ async function otherInsertedIds(
 
 // Guards ---------------------------------------------------------------------
 
-/** The document's final vote is recorded, or its consolidated text exists. */
-export function documentVoted(document: {
-  finalVoteId: string | null;
-  consolidatedVersionId: string | null;
-}): boolean {
-  return Boolean(document.finalVoteId || document.consolidatedVersionId);
-}
-
-/**
- * Whether the document's text takes amendments at all: published,
- * structured, amendable and with a base text. Whether it is voted
- * (documentVoted) and whether the assembly is open are checked apart.
- * The home page filters with it (workFilters.acceptsAmendmentDrafts).
- */
-export function documentAmendable(document: {
-  status: string;
-  format: string;
-  amendable: boolean;
-  baseVersionId: string | null;
-}): boolean {
-  return (
-    document.status === "published" &&
-    document.format === "structured" &&
-    document.amendable &&
-    Boolean(document.baseVersionId)
-  );
-}
+// documentVoted and documentAmendable live in the leaf ./documentGates
+// (ARQ-39), so that wordings.ts needs not import this module back.
+export { documentAmendable, documentVoted };
 
 /** The final vote fixes the text: nothing about its amendments changes afterwards. */
 function assertNotVoted(document: {
@@ -1890,19 +1872,32 @@ export async function loadAmendmentDtoData(
       .map((row) => row.outcomeVoteId)
       .filter((id): id is string => Boolean(id)),
   );
-  const voteRows =
-    voteIds.length > 0
-      ? await db.select().from(votes).where(inArray(votes.id, voteIds))
-      : [];
   const answered = options.positions && rows.some((row) => row.position);
+  // Independent reads, at once (SRV-4): each takes its own connection.
+  const [
+    voteRows,
+    sourceStates,
+    recorders,
+    acceptanceRecorders,
+    openRevisions,
+    executiveMemberIds,
+  ] = await Promise.all([
+    voteIds.length > 0
+      ? db.select().from(votes).where(inArray(votes.id, voteIds))
+      : [],
+    loadSourceStates(rows),
+    loadPositionRecorders(options.positions ? rows : []),
+    loadAcceptanceRecorders(rows),
+    loadOpenRevisionRows(rows),
+    answered && options.executiveIds ? loadExecutiveMemberIds() : null,
+  ]);
   return {
     voteById: new Map(voteRows.map((row) => [row.id, toVoteDto(row)])),
-    sourceStates: await loadSourceStates(rows),
-    recorders: await loadPositionRecorders(options.positions ? rows : []),
-    acceptanceRecorders: await loadAcceptanceRecorders(rows),
-    openRevisions: await loadOpenRevisionRows(rows),
-    executiveMemberIds:
-      answered && options.executiveIds ? await loadExecutiveMemberIds() : null,
+    sourceStates,
+    recorders,
+    acceptanceRecorders,
+    openRevisions,
+    executiveMemberIds,
   };
 }
 
@@ -2135,44 +2130,42 @@ export function toPositionDto(
  * offices it does not see are masked in `answeredBy`.
  */
 export async function loadPositionRecorders(
-  rows: LoadedAmendment[],
+  rows: readonly Pick<LoadedAmendment, "id" | "position">[],
   actor?: Actor,
 ): Promise<PositionRecorders> {
   const answered = rows.filter((row) => row.position);
   const recordedAs = new Map<string, string | null>();
   const answeredFor = new Map<string, string | null>();
-  if (answered.length > 0) {
-    const latest = await db
-      .selectDistinctOn([events.entityId], {
-        amendmentId: events.entityId,
-        by: sql<string | null>`${events.payload}->>'by'`,
-        memberId: sql<string | null>`${events.payload}->>'memberId'`,
-      })
-      .from(events)
-      .where(
-        and(
-          eq(events.entityType, "amendment"),
-          eq(events.type, "position_changed"),
-          inArray(
-            events.entityId,
-            answered.map((row) => row.id),
-          ),
-        ),
-      )
-      .orderBy(events.entityId, desc(events.createdAt), desc(events.id));
-    for (const row of latest) {
-      recordedAs.set(row.amendmentId, row.by);
-      answeredFor.set(row.amendmentId, row.memberId);
-    }
-  }
   const userIds = unique(
     answered
       .map((row) => row.position?.decidedByUserId ?? null)
       .filter((id): id is string => id !== null),
   );
-  const recorders =
+  // The events, the recorders and the mask depend only on `answered`: read
+  // at once (SRV-4).
+  const [latest, recorders, mask] = await Promise.all([
+    answered.length > 0
+      ? db
+          .selectDistinctOn([events.entityId], {
+            amendmentId: events.entityId,
+            by: sql<string | null>`${events.payload}->>'by'`,
+            memberId: sql<string | null>`${events.payload}->>'memberId'`,
+          })
+          .from(events)
+          .where(
+            and(
+              eq(events.entityType, "amendment"),
+              eq(events.type, "position_changed"),
+              inArray(
+                events.entityId,
+                answered.map((row) => row.id),
+              ),
+            ),
+          )
+          .orderBy(events.entityId, desc(events.createdAt), desc(events.id))
+      : [],
     userIds.length > 0
-      ? await db
+      ? db
           .select({
             id: users.id,
             memberId: users.memberId,
@@ -2181,13 +2174,19 @@ export async function loadPositionRecorders(
           .from(users)
           .leftJoin(roles, eq(roles.id, users.roleId))
           .where(inArray(users.id, userIds))
-      : [];
+      : [],
+    actor && answered.length > 0 ? loadExecutiveMask(actor) : null,
+  ]);
+  for (const row of latest) {
+    recordedAs.set(row.amendmentId, row.by);
+    answeredFor.set(row.amendmentId, row.memberId);
+  }
   return {
     recordedAs,
     memberOf: new Map(recorders.map((row) => [row.id, row.memberId])),
     roleOf: new Map(recorders.map((row) => [row.id, row.role])),
     answeredFor,
-    mask: actor && answered.length > 0 ? await loadExecutiveMask(actor) : null,
+    mask,
   };
 }
 
@@ -2372,12 +2371,13 @@ export async function listDocumentAmendments(
   );
   const visible = rows.filter((row) => isVisible(ctx, row));
   const visibleIds = new Set(visible.map((row) => row.id));
-  const dtos = await buildAmendmentDtos(ctx, visible, visibleIds);
-
   const ids = [...visibleIds];
-  const relationRows =
+  // The DTOs, the relations and the wordings need only the visible ids:
+  // read at once (SRV-4).
+  const [dtos, relationRows, wordingRows] = await Promise.all([
+    buildAmendmentDtos(ctx, visible, visibleIds),
     ids.length > 0
-      ? await db
+      ? db
           .select()
           .from(amendmentRelations)
           .where(
@@ -2387,9 +2387,9 @@ export async function listDocumentAmendments(
             ),
           )
           .orderBy(asc(amendmentRelations.createdAt))
-      : [];
-
-  const wordingRows = await loadPassageWordings(db, ctx.document.id);
+      : [],
+    loadPassageWordings(db, ctx.document.id),
+  ]);
 
   return {
     amendments: dtos,
@@ -2802,19 +2802,42 @@ export async function findSubmittedAmendments(
 
 /**
  * Every amendment of these documents past draft, in text order, with their
- * authors, acceptances and position. Callers filter them by visibility.
+ * authors, acceptances and position, without their text (`ops`, `meta`,
+ * `justification`): the control sheet reads none of it, and with a few
+ * hundred amendments those are most of what each read would bring (HOJ-3).
+ * The relations are findAmendments'. Callers filter them by visibility.
  */
 export async function findPresentedAmendments(
   documentIds: string[],
-): Promise<LoadedAmendment[]> {
+): Promise<SheetLoadedAmendment[]> {
   if (documentIds.length === 0) return [];
-  return findAmendments(
-    db,
-    and(
+  return db.query.amendments.findMany({
+    where: and(
       inArray(amendments.documentId, documentIds),
       ne(amendments.status, "draft"),
     ),
-  );
+    columns: { ops: false, meta: false, justification: false },
+    with: {
+      authors: { with: { member: { columns: MEMBER_REF_COLUMNS } } },
+      sources: {
+        columns: { sourceId: true },
+        with: {
+          source: {
+            columns: { id: true },
+            with: { authors: { columns: { memberId: true } } },
+          },
+        },
+      },
+      derived: { columns: { transactionalId: true } },
+      acceptances: { with: { member: { columns: MEMBER_REF_COLUMNS } } },
+      position: true,
+    },
+    orderBy: [
+      asc(amendments.positionKey),
+      asc(amendments.number),
+      asc(amendments.createdAt),
+    ],
+  });
 }
 
 /**
@@ -3850,22 +3873,9 @@ export async function withdrawAmendment(
 
 // Admission ------------------------------------------------------------------
 
-/**
- * Whether an amendment may take the requested admission decision: admitting
- * needs one that is still pending (submitted and not yet admitted) or
- * inadmissible; declaring it inadmissible needs one still submitted. Keyed on
- * the decision requested, not on the outcome of its vote, so a failed vote to
- * admit cannot overturn an admission that committed in the meantime.
- */
-export function admissionEligible(
-  row: { status: string; admission: string | null },
-  decision: AdmissionBody["decision"],
-): boolean {
-  return decision === "admitted"
-    ? (row.status === "submitted" && row.admission !== "admitted") ||
-        row.status === "inadmissible"
-    : row.status === "submitted";
-}
+// admissionEligible lives in shared/ (the console mirrors it, MAN-4);
+// re-exported for the callers of this module.
+export { admissionEligible };
 
 /**
  * Refuses an admission decision that would skip the Secretaría
@@ -6914,12 +6924,7 @@ async function recordAmendmentOutcome(
   }
 
   // reopen
-  const reopenable: AmendmentStatus[] = [
-    "approved",
-    "rejected",
-    "withdrawn",
-    "lapsed",
-  ];
+  const reopenable = AMENDMENT_REOPENABLE_STATUSES;
   if (!reopenable.includes(amendment.status)) {
     fail(409, "Esta enmienda no se puede reabrir");
   }
@@ -7362,6 +7367,8 @@ async function alternativesVotePlan(
       notCast: body.notCast ?? 0,
       present: rollCall ? rollCall.counts.present : null,
       note: body.note ?? null,
+      // The count the form showed (CON-3): checked when it is the base.
+      expectedHeadcountId: body.expectedHeadcountId,
     },
     ctx.settings,
     tx,
@@ -7967,27 +7974,9 @@ export async function decideBlocVote(
 
 // Transactionals -------------------------------------------------------------
 
-/**
- * Whether the actor may propose a transactional: the Mesa always; a member,
- * when it is a party (`isParty`: it presents the document, or it is an
- * author of an original amendment the transactional combines, through any
- * transactional it combines); any member account that presents amendments
- * (amendment:create) only when the assembly opens it to anyone
- * (`transactionalProposers: "anyone"`; user's decision of 2026-11-20, the
- * default being only the parties). docs/design.md, "Transactionals".
- */
-export function canProposeTransactional(input: {
-  moderate: boolean;
-  canCreate: boolean;
-  actorMemberId: string | null;
-  isParty: boolean;
-  anyone: boolean;
-}): boolean {
-  if (input.moderate) return true;
-  if (!input.actorMemberId) return false;
-  if (input.isParty) return true;
-  return input.anyone && input.canCreate;
-}
+// canProposeTransactional lives in shared/ (MAN-4); re-exported for the
+// callers of this module.
+export { canProposeTransactional };
 
 /**
  * A transactional over published, undecided amendments of the document
@@ -8482,11 +8471,8 @@ export async function recordAmendmentAcceptance(
 
 // Inclusions in a transactional (revisions) ----------------------------------
 
-/** Statuses of an inclusion still waiting for someone. */
-const OPEN_REVISION_STATUSES = [
-  "pending_parties",
-  "pending_validation",
-] as const;
+// The statuses of an inclusion still waiting for someone are
+// OPEN_REVISION_STATUSES (shared/constants/domain.ts, ARQ-28).
 
 type RevisionRow = typeof transactionalRevisions.$inferSelect;
 

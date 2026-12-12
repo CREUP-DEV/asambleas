@@ -169,16 +169,17 @@ function sortBy<T>(
 
 /**
  * The main presenter's answers as «Respuesta del proponente» reads them:
- * `none` is a row without one.
+ * `none` is one still to come, «Sin responder»: without an answer, or with
+ * one recorded as pending, which for the Mesa is the same (E-095).
  */
-export const POSITION_LEADS = [
-  "accept",
-  "transact",
-  "reject",
-  "pending",
-  "none",
-] as const;
+export const POSITION_LEADS = ["accept", "transact", "reject", "none"] as const;
 export type PositionLead = (typeof POSITION_LEADS)[number];
+
+/** A row's answer as «Primero» and «Filtros» read it (POSITION_LEADS). */
+function positionLead(row: AmendmentSheetRow): PositionLead {
+  const answer = row.position?.position;
+  return !answer || answer === "pending" ? "none" : answer;
+}
 
 /** «Resultado» in «General»: decided results first, «Pendiente» last. */
 const RESULT_ORDER: readonly ControlSheetResult[] = [
@@ -250,7 +251,7 @@ function amendmentLeadValue(
   key: AmendmentSortKey,
 ): string | null {
   if (key === "result") return row.state;
-  if (key === "position") return row.position?.position ?? "none";
+  if (key === "position") return positionLead(row);
   return null;
 }
 
@@ -278,8 +279,9 @@ function amendmentSortValue(
     case "kind":
       return amendmentSheetKind(row.amendment) === "formal" ? 1 : 0;
     case "position": {
+      // One still to come, recorded as pending or not, sorts as none.
       const answer = row.position;
-      return answer === null
+      return answer === null || answer.position === "pending"
         ? null
         : PROPONENT_POSITIONS.indexOf(answer.position);
     }
@@ -359,6 +361,12 @@ export interface AmendmentSheetFilters {
    * decision of 2026-11-21).
    */
   mine: boolean;
+  /**
+   * «De mi consejo»: only the amendments the reader's member wrote
+   * (AmendmentSheetRow.own, UXM-13). Kept in the query, so it stays on
+   * while the reader goes from one document to the next.
+   */
+  own: boolean;
 }
 
 export const EMPTY_GENERAL_FILTERS: GeneralSheetFilters = {
@@ -379,6 +387,7 @@ export const EMPTY_AMENDMENT_FILTERS: AmendmentSheetFilters = {
   positions: [],
   votes: [],
   mine: false,
+  own: false,
 };
 
 /** The lists of «Filtros» a set of filters has, each «any» when empty. */
@@ -400,6 +409,7 @@ function filterLists(
         filters.positions,
         filters.votes,
         filters.mine ? ["mine"] : [],
+        filters.own ? ["own"] : [],
       ];
 }
 
@@ -514,6 +524,7 @@ export function amendmentRowMatches(
   if (filters.view === "pending" && row.treated) return false;
   if (filters.view === "treated" && !row.treated) return false;
   if (filters.mine && !row.awaitsAnswer) return false;
+  if (filters.own && !row.own) return false;
   if (filters.states.length > 0 && !filters.states.includes(row.state)) {
     return false;
   }
@@ -531,7 +542,7 @@ export function amendmentRowMatches(
   }
   if (
     filters.positions.length > 0 &&
-    !filters.positions.includes(row.position?.position ?? "none")
+    !filters.positions.includes(positionLead(row))
   ) {
     return false;
   }
@@ -683,6 +694,8 @@ export const SHEET_QUERY = {
   observations: "observaciones",
   /** «Mis documentos» / «Por responder»: `si`. */
   mine: "mios",
+  /** «De mi consejo» (UXM-13): `si`. */
+  own: "propias",
 } as const;
 
 export const SHEET_FILTER_QUERY_KEYS: readonly string[] =
@@ -758,7 +771,6 @@ const POSITION_SLUGS: Record<PositionLead, string> = {
   accept: "acepta",
   transact: "transacciona",
   reject: "rechaza",
-  pending: "pendiente",
   none: "sin-respuesta",
 };
 
@@ -905,6 +917,7 @@ export function parseAmendmentSheetQuery(
       ),
       votes: listFromQuery(query[SHEET_QUERY.votes], VOTE_SLUGS, VOTE_FILTERS),
       mine: firstValue(query[SHEET_QUERY.mine]) === "si",
+      own: firstValue(query[SHEET_QUERY.own]) === "si",
     },
   };
 }
@@ -971,6 +984,7 @@ export function generalSheetQuery(state: GeneralSheetState): SheetQueryPatch {
     [SHEET_QUERY.votes]: listToQuery(filters.votes, VOTE_SLUGS, VOTE_FILTERS),
     [SHEET_QUERY.observations]: filters.observations ? "con" : undefined,
     [SHEET_QUERY.mine]: filters.mine ? "si" : undefined,
+    [SHEET_QUERY.own]: undefined,
   };
 }
 
@@ -1005,6 +1019,7 @@ export function amendmentSheetQuery(
     [SHEET_QUERY.votes]: listToQuery(filters.votes, VOTE_SLUGS, VOTE_FILTERS),
     [SHEET_QUERY.observations]: undefined,
     [SHEET_QUERY.mine]: filters.mine ? "si" : undefined,
+    [SHEET_QUERY.own]: filters.own ? "si" : undefined,
   };
 }
 

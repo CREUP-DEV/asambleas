@@ -1,4 +1,5 @@
 import type { SpeakingTurnStatus } from "~~/shared/constants/domain";
+import type { EventType } from "~~/shared/constants/activity";
 
 /**
  * Pure rules of the speaking turns the Mesa writes down (docs/api.md,
@@ -330,7 +331,7 @@ export function turnEventType(input: {
   from: SpeakingTurnStatus;
   to: SpeakingTurnStatus;
   moved: boolean;
-}): string {
+}): EventType {
   if (input.from !== input.to) {
     switch (input.to) {
       case "speaking":

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MeWorkReviewDto } from "~~/shared/types/api";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 
 /**
  * The Secretaría's pending review in one assembly: documents and amendments
@@ -58,6 +58,12 @@ const validationPath = computed(() =>
 const trackingPath = computed(() =>
   localePath(assemblyPath(props.review.assembly.slug, "tracking")),
 );
+
+/**
+ * One count means one button (E-010): it goes in the header, at the right,
+ * and the card drops its footer. With more counts the footer stays.
+ */
+const compact = computed(() => lines.value.length === 1);
 </script>
 
 <template>
@@ -65,17 +71,35 @@ const trackingPath = computed(() =>
     :ui="{ body: 'p-4 sm:p-5', header: 'p-4 sm:px-5', footer: 'p-4 sm:px-5' }"
   >
     <template #header>
-      <component
-        :is="headingTag"
-        class="text-highlighted flex items-center gap-2 font-semibold"
-      >
-        <UIcon
-          name="i-lucide-clipboard-check"
-          class="text-primary size-5 shrink-0"
-          aria-hidden="true"
-        />
-        {{ heading }}
-      </component>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <component
+          :is="headingTag"
+          class="text-highlighted flex min-w-0 items-center gap-2 font-semibold"
+        >
+          <UIcon
+            name="i-lucide-clipboard-check"
+            class="text-primary size-5 shrink-0"
+            aria-hidden="true"
+          />
+          {{ heading }}
+        </component>
+        <template v-if="compact">
+          <UButton
+            v-if="toValidate > 0"
+            :to="validationPath"
+            icon="i-lucide-clipboard-check"
+            :variant="primary ? 'solid' : 'soft'"
+            :label="t('home.review.open')"
+          />
+          <UButton
+            v-else
+            :to="trackingPath"
+            :variant="primary ? 'solid' : 'soft'"
+            trailing-icon="i-lucide-arrow-right"
+            :label="t('home.review.tracking')"
+          />
+        </template>
+      </div>
     </template>
 
     <ul class="space-y-2">
@@ -93,7 +117,7 @@ const trackingPath = computed(() =>
       </li>
     </ul>
 
-    <template #footer>
+    <template v-if="!compact" #footer>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <UButton
           v-if="toValidate > 0"

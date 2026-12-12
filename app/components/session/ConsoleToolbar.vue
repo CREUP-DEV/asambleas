@@ -354,11 +354,14 @@ const SHORTCUTS = [
         </UPopover>
 
         <UPopover>
+          <!-- Keyboard shortcuts mean nothing on a touch screen (M-079);
+               the switch stays in the shell's preferences. -->
           <UButton
             color="neutral"
             variant="ghost"
             icon="i-lucide-keyboard"
             size="sm"
+            class="pointer-coarse:hidden"
             :label="t('session.toolbar.shortcuts')"
           />
           <template #content>
@@ -422,6 +425,7 @@ const SHORTCUTS = [
           size="sm"
           :label="t('session.toolbar.projection')"
           :aria-label="t('session.toolbar.projectionNewTab')"
+          :ui="{ label: 'max-lg:hidden', trailingIcon: 'max-lg:hidden' }"
         />
       </div>
     </template>

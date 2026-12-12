@@ -69,7 +69,11 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // presenters, which no PDF prints, from a text's key, and the labels only
 // the assembly dossier printed from `export.pdf` (I18N-12, I18N-13,
 // 2026-12-12): both move every key once, within this version.
-export const PACKAGE_RENDERER_VERSION = 14;
+// 15: ⇒ and the other arrows Liberation Sans lacks print in MathJax_Main;
+// the annotated PDF dates its legend and marks an annex that names
+// executive offices as for internal use (I18N-6, I18N-9, SEG-5,
+// 2026-12-12).
+export const PACKAGE_RENDERER_VERSION = 15;
 
 // PACKAGE_LAYOUT_VERSION lives with the states that record it (storage.ts).
 export { PACKAGE_LAYOUT_VERSION };

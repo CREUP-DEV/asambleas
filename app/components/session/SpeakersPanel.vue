@@ -240,6 +240,16 @@ function turnMenu(turn: SpeakingTurnDto): DropdownMenuItem[][] {
         disabled: closed.value,
         onSelect: () => void giveFloorNow(turn),
       },
+      // To the head in one PUT, instead of one arrow click per place (SAL-2).
+      ...(firstWaiting.value && firstWaiting.value.id !== turn.id
+        ? [
+            {
+              label: t("session.speakers.moveToTop"),
+              icon: "i-lucide-arrow-up-to-line",
+              onSelect: () => void speakers.moveToTop(turn),
+            },
+          ]
+        : []),
       renameItem(turn),
       limitItem(turn),
     ],
@@ -333,7 +343,8 @@ function buttonId(turn: SpeakingTurnDto, direction: "up" | "down"): string {
  * that still works.
  */
 async function move(turn: SpeakingTurnDto, step: 1 | -1): Promise<void> {
-  if (busyFor(turn)) return;
+  // No early return while its PUT goes: the clicks add up to one target
+  // (useSessionSpeakers.move, SAL-2).
   await speakers.move(turn, step);
   await nextTick();
   const index = waiting.value.findIndex((other) => other.id === turn.id);

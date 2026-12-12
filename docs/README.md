@@ -19,7 +19,13 @@ código es la referencia de cómo se hizo.
    están en [`shared/types/api.ts`](../shared/types/api.ts).
 4. [`../AGENTS.md`](../AGENTS.md): las reglas que manda cumplir el
    repositorio a quien lo edite, persona o agente. Si algo choca con otro
-   documento, gana `AGENTS.md`.
+   documento, gana `AGENTS.md`. Cómo lee y refresca datos el cliente
+   (reintentos, recargas tras un evento en directo, datos que se conservan
+   si falla una lectura) está en su sección «API Rules».
+
+5. [`glosario.md`](glosario.md): cómo se llama cada concepto en el código,
+   en la API, en lo guardado y en los textos (quien presenta, la Mesa,
+   anular, las correcciones…).
 
 ## Integraciones y funciones concretas
 

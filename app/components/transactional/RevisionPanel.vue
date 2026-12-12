@@ -11,6 +11,7 @@ import {
   type RevisionAnswerText,
   type RevisionConfirming,
 } from "./-revisionAnswer";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * An inclusion proposed on a transactional and not resolved yet (user's
@@ -249,7 +250,8 @@ function answer(memberId: string, decision: RevisionAnswer): void {
         revision.justification &&
         revision.justification !== amendment.justification
       "
-      class="text-default text-sm whitespace-pre-line"
+      class="content-font text-default text-sm whitespace-pre-line"
+      :lang="CONTENT_LANG"
     >
       {{ revision.justification }}
     </p>

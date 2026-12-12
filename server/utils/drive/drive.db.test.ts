@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { databaseName, isScratchDatabase as isScratch } from "../../testing/db";
 import { DRIVE, FakeDrive } from "../../testing/drive";
 import type { Actor } from "../domain/actor";
 import { DRIVE_FOLDER_MIME, DriveError, type DriveUpload } from "./client";
@@ -112,23 +113,6 @@ const FAKE_DRIVE_ENV = {
   NUXT_DRIVE_REFRESH_TOKEN: "drive-db-test-token",
   NUXT_DRIVE_SHARED_DRIVE_ID: DRIVE,
 };
-
-/** The database's name in DATABASE_URL, or null when it has none. */
-function databaseName(): string | null {
-  const url = process.env.DATABASE_URL;
-  if (!url) return null;
-  try {
-    return decodeURIComponent(new URL(url).pathname.replace(/^\//, "")) || null;
-  } catch {
-    return null;
-  }
-}
-
-function isScratch(name: string | null): name is string {
-  // A whole segment of the name (`drive_scratch`, `creup_test`), never
-  // a word that only contains it (`creup_latest`).
-  return name !== null && /(^|[_-])(scratch|test)([_-]|$)/i.test(name);
-}
 
 let drives = 0;
 /** Ids no other scenario's drive uses: a folder serves one assembly only. */

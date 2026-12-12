@@ -17,7 +17,7 @@ import type {
 import { isDriveAssemblyFolderName } from "~~/shared/utils/driveFolderName";
 import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/constants/assembly";
 import type { DriveFolderMode } from "./DriveFolderChoice.vue";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 import { intlLocale } from "~/utils/format";
 
 /**
@@ -363,6 +363,7 @@ async function submit(): Promise<void> {
         :validate-on="['blur', 'change']"
         class="space-y-4"
         @submit="submit"
+        @error="focusFirstFormError"
       >
         <!-- The group names itself (legend): a form field's label cannot
              point at a radio group. -->
@@ -472,7 +473,7 @@ async function submit(): Promise<void> {
     </template>
 
     <template #footer>
-      <div class="flex w-full justify-end gap-2">
+      <div class="flex w-full flex-wrap justify-end gap-2">
         <UButton
           color="neutral"
           variant="ghost"

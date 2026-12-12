@@ -265,6 +265,20 @@ const showMemberSubmit = computed(
   () => memberMaySubmitHere.value && submitBlockedReason.value === null,
 );
 
+/**
+ * A container item (no documents of its own, only sub-items, nothing to
+ * present here) has no «Documentos» section: a heading that only said its
+ * documents are in its sub-items pushed them down. «Descargar» then goes
+ * to the «Subpuntos» heading (E-036).
+ */
+const showDocumentsSection = computed(
+  () =>
+    documents.value.length > 0 ||
+    (node.value?.children.length ?? 0) === 0 ||
+    showMemberSubmit.value ||
+    submitBlockedReason.value !== null,
+);
+
 // Sub-items and neighbours -------------------------------------------------------
 
 const totals = computed(() =>
@@ -455,8 +469,19 @@ async function onDeleted() {
         </p>
       </header>
 
+      <ExportPackageDialog
+        v-if="packageDocumentIds.length > 0"
+        v-model:open="packageOpen"
+        :api-base="apiBase"
+        :preset="packagePreset"
+      />
+
       <!-- Documents -->
-      <section class="space-y-3" aria-labelledby="agenda-item-documents-title">
+      <section
+        v-if="showDocumentsSection"
+        class="space-y-3"
+        aria-labelledby="agenda-item-documents-title"
+      >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h3
             id="agenda-item-documents-title"
@@ -478,12 +503,6 @@ async function onDeleted() {
             class="ms-auto"
             data-testid="agenda-item-download"
             @click="packageOpen = true"
-          />
-          <ExportPackageDialog
-            v-if="packageDocumentIds.length > 0"
-            v-model:open="packageOpen"
-            :api-base="apiBase"
-            :preset="packagePreset"
           />
           <UButton
             v-if="showMemberSubmit"
@@ -561,12 +580,29 @@ async function onDeleted() {
         class="space-y-3"
         aria-labelledby="agenda-item-children-title"
       >
-        <h3
-          id="agenda-item-children-title"
-          class="text-highlighted text-base font-semibold sm:text-lg"
-        >
-          {{ t("agenda.item.subItems") }}
-        </h3>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3
+            id="agenda-item-children-title"
+            class="text-highlighted text-base font-semibold sm:text-lg"
+          >
+            {{ t("agenda.item.subItems") }}
+          </h3>
+          <UButton
+            v-if="!showDocumentsSection && packageDocumentIds.length > 0"
+            icon="i-lucide-folder-down"
+            color="neutral"
+            variant="ghost"
+            :label="t('agenda.item.download')"
+            :aria-label="
+              t('agenda.item.downloadAria', {
+                item: numbered(node.number, item.title),
+              })
+            "
+            class="ms-auto"
+            data-testid="agenda-item-download"
+            @click="packageOpen = true"
+          />
+        </div>
         <ol
           class="divide-default border-default divide-y rounded-lg border"
           data-testid="agenda-item-children"

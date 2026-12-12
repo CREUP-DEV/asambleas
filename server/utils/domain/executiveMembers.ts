@@ -1,6 +1,7 @@
 import { fail } from "../core/http";
 import { eq } from "drizzle-orm";
 import { db } from "../../db";
+import type { Executor } from "../../db/types";
 import { members } from "../../db/schema";
 import { GENERIC_EXECUTIVE_MEMBER_ID } from "~~/shared/constants/domain";
 import type { Actor } from "./actor";
@@ -21,8 +22,6 @@ import {
  * what is hidden from an actor, and the rules for the members such an actor
  * names in a body. docs/design.md, "Who sees the executive areas".
  */
-
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export const EXECUTIVE_MEMBER_REFUSED_MESSAGE =
   "No puedes añadir a la CEA. Pídeselo a la propia CEA o a la Secretaría.";

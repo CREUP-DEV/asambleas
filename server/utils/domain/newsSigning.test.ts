@@ -94,6 +94,7 @@ const assembly = {
   },
   settings: {} as never,
   status: "in_session" as const,
+  endDate: new Date("2026-12-31T00:00:00.000Z"),
 };
 const acta = {
   id: "d1",

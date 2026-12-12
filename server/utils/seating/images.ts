@@ -57,8 +57,12 @@ import {
 export const SEATING_IMAGES_QUEUE = "seating-images";
 /** Side of every cached image, in pixels. */
 export const SEATING_IMAGE_SIDE = 192;
-/** Images fetched at once by this process. */
-export const SEATING_IMAGE_CONCURRENCY = 4;
+/**
+ * Images fetched at once by this process: two, so with the avatar worker's
+ * own (AVATAR_CONCURRENCY) they never take all four threads of libuv's pool
+ * the room's file reads and database connections share on one CPU (SAL-5).
+ */
+export const SEATING_IMAGE_CONCURRENCY = 2;
 /** Pixels sharp agrees to decode: a 3000 px photo has 9 million. */
 const SEATING_IMAGE_MAX_INPUT_PIXELS = 40_000_000;
 /** Retries of a fetch the Intranet could not answer. */
@@ -273,8 +277,12 @@ export async function enqueueSeatingImages(
   }
 }
 
-/** Live notices of new images, at most one per assembly every few seconds. */
-const NOTIFY_DELAY_MS = 3_000;
+/**
+ * Live notices of new images, at most one per assembly every ten seconds:
+ * each one makes every open Sala read the whole room again, and the first
+ * sync of a room brings hundreds of images in a minute or two (SAL-6).
+ */
+const NOTIFY_DELAY_MS = 10_000;
 const pendingNotices = new Map<string, ReturnType<typeof setTimeout>>();
 
 function noticeImages(assemblyId: string, planId: string): void {

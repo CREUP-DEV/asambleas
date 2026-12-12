@@ -5,6 +5,7 @@ import {
 } from "~~/shared/constants/errorReasons";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "../../db";
+import type { Executor, Tx } from "../../db/types";
 import {
   amendments,
   documents,
@@ -26,7 +27,8 @@ import {
   type PassageWordingInput,
 } from "../../../shared/utils/content/passages";
 import { canRecordResults } from "./actor";
-import { documentVoted, type DocumentAmendmentContext } from "./amendments";
+import type { DocumentAmendmentContext } from "./amendments";
+import { documentVoted } from "./documentGates";
 import { recordEvent } from "./events";
 
 /**
@@ -36,8 +38,6 @@ import { recordEvent } from "./events";
  * vote fixes the text.
  */
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type Executor = typeof db | Tx;
 type WordingRow = typeof passageWordings.$inferSelect;
 
 export function toPassageWordingDto(row: WordingRow): PassageWordingDto {

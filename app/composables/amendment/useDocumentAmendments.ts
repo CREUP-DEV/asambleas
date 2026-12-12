@@ -12,6 +12,7 @@ import { affectsDocumentAmendments } from "../assembly/-liveFilters";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { seedOrRead, settledForHandover } from "./documentHandover";
 import { partialAmendmentsRefetch } from "./partialAmendments";
+import { keepUnchangedAmendments } from "~/utils/keepUnchanged";
 import {
   amendmentBlockMarkers,
   amendmentDisplayLabel,
@@ -100,7 +101,13 @@ export function useDocumentAmendments(options: UseDocumentAmendmentsOptions) {
     fetchKey,
     () =>
       url.value
-        ? api.get<DocumentAmendmentsDto>(url.value)
+        ? api
+            .get<DocumentAmendmentsDto>(url.value)
+            // Each amendment that came back equal stays the same object, so
+            // its card is not drawn again (VIS-2); read once it lands.
+            .then((next): DocumentAmendmentsDto =>
+              keepUnchangedAmendments(amendmentsFetch.data.value, next),
+            )
         : Promise.resolve(null),
     { default: () => null, immediate: !seed },
   );
@@ -323,7 +330,7 @@ export function useDocumentAmendments(options: UseDocumentAmendmentsOptions) {
   function replace(dto: DocumentAmendmentsDto): void {
     const current = data.value;
     if (current && current.baseVersionId !== dto.baseVersionId) return;
-    data.value = dto;
+    data.value = keepUnchangedAmendments(current, dto);
     afterWrite();
   }
 

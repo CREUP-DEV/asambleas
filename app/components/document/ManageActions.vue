@@ -146,13 +146,22 @@ function ask(action: ManageAction): void {
 }
 
 const items = computed<DropdownMenuItem[][]>(() => {
+  const statusItem = (action: StatusAction): DropdownMenuItem => ({
+    label: t(`document.manage.${action}.label`),
+    icon: ICONS[action],
+    onSelect: () => ask(action),
+  });
+  // «Retirar» goes with «Eliminar», apart from «Aplazar»: the two have very
+  // different consequences and sat one under the other (M-068, E-107).
   const statusItems: DropdownMenuItem[] = available.value
-    .filter((action): action is StatusAction => action !== "delete")
-    .map((action) => ({
-      label: t(`document.manage.${action}.label`),
-      icon: ICONS[action],
-      onSelect: () => ask(action),
-    }));
+    .filter(
+      (action): action is StatusAction =>
+        action !== "delete" && action !== "withdraw",
+    )
+    .map(statusItem);
+  const withdrawItems: DropdownMenuItem[] = available.value.includes("withdraw")
+    ? [statusItem("withdraw")]
+    : [];
   const dangerItems: DropdownMenuItem[] = available.value.includes("delete")
     ? [
         {
@@ -172,9 +181,11 @@ const items = computed<DropdownMenuItem[][]>(() => {
           },
         ]
       : [];
-  return [props.leadingItems, statusItems, dangerItems].filter(
-    (group) => group.length > 0,
-  );
+  return [
+    props.leadingItems,
+    statusItems,
+    [...withdrawItems, ...dangerItems],
+  ].filter((group) => group.length > 0);
 });
 
 /**
@@ -300,7 +311,7 @@ async function confirm(): Promise<void> {
     :description="copy.description"
     :content="confirmContent"
     :dismissible="!busy"
-    :ui="{ footer: 'justify-end gap-2' }"
+    :ui="{ footer: 'flex-wrap justify-end gap-2' }"
   >
     <template #footer="{ close }">
       <UButton

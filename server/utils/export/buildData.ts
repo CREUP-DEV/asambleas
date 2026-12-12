@@ -34,6 +34,7 @@ import type { VoteRow } from "../domain/votes";
 import {
   canSeeAssembly,
   canSeeDocument,
+  canSeeExecutiveMembers,
   visibleAcronym,
 } from "../domain/visibility";
 import { loadActorForUser, publicExportActor } from "./actor";
@@ -279,7 +280,11 @@ export function documentMeta(
 
 // Document export -------------------------------------------------------------
 
-type LoadedAmendment = AnnexAmendment & { ops: AmendmentOp[] };
+type LoadedAmendment = AnnexAmendment & {
+  ops: AmendmentOp[];
+  /** Its authors name a CEA office by its acronym (SEG-5). */
+  namesOffice: boolean;
+};
 
 /** `actor` is the requester: it decides how the authors' offices read. */
 async function loadAnnexAmendments(
@@ -313,6 +318,7 @@ async function loadAnnexAmendments(
     orderBy: [asc(amendments.number), asc(amendments.createdAt)],
   });
   const outcomeVotes = await loadVotes(rows.map((row) => row.outcomeVoteId));
+  const seesOffices = canSeeExecutiveMembers(actor);
   return rows.map((row) => {
     const vote = row.outcomeVoteId
       ? outcomeVotes.get(row.outcomeVoteId)
@@ -335,6 +341,9 @@ async function loadAnnexAmendments(
           row.authors.map((author) => visibleAcronym(actor, author.member)),
         ),
       ].sort((a, b) => a.localeCompare(b)),
+      namesOffice:
+        seesOffices &&
+        row.authors.some((author) => author.member.kind === "executive"),
       sourceIds: row.sources.map((source) => source.sourceId),
       derivedIds: row.derived.map((derived) => derived.transactionalId),
       vote: vote
@@ -359,7 +368,8 @@ async function loadAnnexAmendments(
  * is the same for everyone: only the published ones (publicExportActor
  * decides it), so an amendment presented but never published (withdrawn
  * before, declared inadmissible, still awaiting validation) never reaches a
- * file that is filed with the minutes.
+ * file that is filed with the minutes. When it names an office, its annex
+ * says it is for internal use (`namesExecutiveOffices`, SEG-5).
  */
 export async function annotatedBody(
   actor: Actor,
@@ -412,6 +422,9 @@ export async function annotatedBody(
     blocks: result.annotated,
     codes: amendmentCodes(readable),
     wordingIds: result.wordingIds,
+    // A requester who sees the offices reads them named: the annex says it
+    // is for internal use (SEG-5).
+    namesExecutiveOffices: readable.some((row) => row.namesOffice),
     annex: buildAnnexRows({
       amendments: readable,
       visibleIds: visible,

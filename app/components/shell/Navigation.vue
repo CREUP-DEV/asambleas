@@ -3,11 +3,14 @@ import { CALENDAR_RULES_PERMISSION } from "~~/shared/constants/calendarRules";
 import type { NavigationMenuItem } from "@nuxt/ui";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { AssemblyDto } from "~~/shared/types/api";
+import { CURRENT_ASSEMBLY_STATE_KEY } from "~/composables/assembly/-stateKeys";
 import { namedWhenCollapsed } from "./-navigation";
 
 /**
- * Routes of the assembly sections, kept with the list of sections in
- * `-sections.ts` and exported here for the components that link to them.
+ * Transitional (ARQ-24): the routes of the assembly sections live in
+ * `~/composables/assembly/-sections`, where every module imports them from.
+ * This re-export stays only for branches written before the move; import
+ * from `-sections` and never from here.
  */
 export {
   ASSEMBLY_SECTION_SEGMENTS,
@@ -47,7 +50,7 @@ const { can, isAdmin } = useMe();
 const { unread: noticesUnread, open: noticesOpen, openPanel } = useNotices();
 
 const currentAssembly = useState<AssemblyDto | null>(
-  "current-assembly",
+  CURRENT_ASSEMBLY_STATE_KEY,
   () => null,
 );
 
@@ -240,8 +243,9 @@ const adminMenu = computed(() =>
   namedWhenCollapsed(adminItems.value, props.collapsed),
 );
 
+// Drawer rows reach 44 px below lg, where they are tapped (M-004).
 const menuUi = {
-  link: "min-h-9",
+  link: "min-h-11 lg:min-h-9",
   linkLeadingIcon: "size-5",
   linkTrailing: "shrink-0",
   label: "pt-3 text-xs uppercase tracking-wide text-dimmed truncate",

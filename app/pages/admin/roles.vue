@@ -7,7 +7,8 @@ import {
   PERMISSION_KEYS,
 } from "~~/shared/constants/permissions";
 import type { PermissionKey } from "~~/shared/constants/permissions";
-import { roleLabelKey } from "~/components/shell/RoleBadge.vue";
+import { roleLabelKey } from "~/utils/roleLabels";
+import { useAdminRolesFetch } from "~/composables/security/useAdminRolesFetch";
 
 /**
  * What each role may do: a matrix of permissions by role, saved together.
@@ -33,13 +34,6 @@ definePageMeta({
   adminAccess: ["role:manage_permissions"],
 });
 
-interface RoleRow {
-  id: string;
-  name: string;
-  description: string | null;
-  isSystem: boolean;
-}
-
 const { t, te } = useI18n();
 const toast = useToast();
 const api = useApi();
@@ -56,9 +50,7 @@ const {
   status: rolesStatus,
   error: rolesError,
   refresh: refreshRoles,
-} = await useReadFetch<{ data: RoleRow[] }>("/api/admin/roles", {
-  key: "admin-roles",
-});
+} = await useAdminRolesFetch();
 
 /**
  * Column order: the Mesa first (Secretaría, Presidencia, Moderador), then

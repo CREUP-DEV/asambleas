@@ -41,6 +41,12 @@ const props = defineProps<{
    * dialog, which goes back to that button.
    */
   focusOnClose?: () => HTMLElement | null;
+  /**
+   * Leaves out the line saying that nothing is projected from here, where
+   * the panel already says it under its buttons (an amendment's
+   * «Resultado», M-130): one notice per fact.
+   */
+  hideNotProjected?: boolean;
 }>();
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ submit: [vote: VoteInput] }>();
@@ -107,13 +113,13 @@ const ready = computed(() =>
              leave passages pending conciliation, and the amendments it
              lapses). -->
         <slot />
-        <p class="text-muted text-xs">
+        <p v-if="!hideNotProjected" class="text-muted text-xs">
           {{ t("controlSheet.results.notProjected") }}
         </p>
       </div>
     </template>
     <template #footer>
-      <div class="flex w-full justify-end gap-2">
+      <div class="flex w-full flex-wrap justify-end gap-2">
         <UButton
           color="neutral"
           variant="outline"

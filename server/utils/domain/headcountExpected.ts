@@ -15,7 +15,7 @@ import {
   intranetAuthHeaders,
   intranetUrl,
 } from "../members/intranet";
-import { isTooLarge, readCapped } from "../seating/intranet";
+import { isTooLarge, readCapped } from "../core/cappedRead";
 import type { AssemblyRow } from "./assemblies";
 
 /**
@@ -116,8 +116,8 @@ interface CachedFetch {
 /** By assembly, type and number: a renumbered assembly asks again. */
 const cache = new Map<string, CachedFetch>();
 
-/** Drops what this process remembers (tests). */
-export function clearExpectedCache(): void {
+/** Drops what this process remembers. For tests only. */
+export function clearExpectedCacheForTests(): void {
   cache.clear();
 }
 

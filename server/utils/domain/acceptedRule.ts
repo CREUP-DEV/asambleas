@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
-import type { db } from "../../db";
+import type { Tx } from "../../db/types";
 import {
   amendmentAcceptances,
   amendmentPositions,
@@ -19,8 +19,6 @@ import {
   restoreLockIds,
   transactionalsOverIds,
 } from "./transactionalClosure";
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
  * Applies a document's new rule for accepted amendments

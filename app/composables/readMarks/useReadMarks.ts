@@ -12,6 +12,7 @@ import {
   type ReadProgress,
 } from "~~/shared/utils/readMarks";
 import { shouldRefetchReadMarks } from "../assembly/-liveFilters";
+import { readMarksAfterWrite } from "./-afterWrite";
 import type { CurrentAssemblyContext } from "../assembly/useCurrentAssembly";
 import { keepLastGoodData } from "../fetch/lastGoodData";
 
@@ -112,16 +113,23 @@ export function provideReadMarks(
       // refetch) would land after it and put the old marks back: a fresh
       // one cancels it. While the page hydrates a refresh hands back the
       // copy the page loaded with, from before this write, so it waits.
-      if (nuxtApp.isHydrating) {
+      // With no read on its way the answer is the newest there is, and
+      // nothing is read again (readMarksAfterWrite, REC-18).
+      const after = readMarksAfterWrite({
+        hydrating: nuxtApp.isHydrating === true,
+        status: result.status.value,
+      });
+      if (after === "onReady") {
         onNuxtReady(() => void result.refresh({ dedupe: "cancel" }));
-      } else {
+      } else if (after === "now") {
         void result.refresh({ dedupe: "cancel" });
       }
       return true;
     } catch (error) {
       api.notifyError(error, "readMarks.error");
-      // Something it named is gone or no longer published: read them again.
-      void result.refresh({ dedupe: "defer" });
+      // Something it named is gone or no longer published: read them again,
+      // never joining a read that left before the refusal (REC-8).
+      void liveRefresh(key.value, () => result.refresh({ dedupe: "cancel" }));
       return false;
     } finally {
       saving.value = false;

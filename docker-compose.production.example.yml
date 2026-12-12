@@ -16,6 +16,11 @@ services:
       TZ: Europe/Madrid
       HOST: 0.0.0.0
       NITRO_PORT: 3000
+      # Graceful shutdown (OPS-5): Nitro waits up to this long for the
+      # connections to end and as long again for its close hooks (the live
+      # hub, pg-boss). The SSE streams close on SIGTERM, so both fit in
+      # Docker's 10 s before SIGKILL; Nitro's default is 30 s.
+      NITRO_SHUTDOWN_TIMEOUT: "4000"
       EXPORT_STORAGE_DIR: /app/storage/exports
       UPLOAD_STORAGE_DIR: /app/storage/uploads
     expose:

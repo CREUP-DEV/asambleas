@@ -200,6 +200,36 @@ export function isIdentityChanged(error: unknown): boolean {
   );
 }
 
+/** What a read through `useApi().get` may add to its url and query. */
+export interface ApiGetOptions {
+  /**
+   * Aborts the request (REC-9): pass the `signal` useAsyncData hands its
+   * handler (`(_app, { signal }) => api.get(url, undefined, { signal })`),
+   * so a refresh with `dedupe: "cancel"` stops the download it replaces
+   * instead of letting the phone fetch and parse it for nothing. ofetch
+   * never retries an aborted read.
+   */
+  signal?: AbortSignal;
+}
+
+/** The fetch options of a read through `useApi().get`. */
+export function readRequestOptions(
+  query?: Record<string, QueryValue>,
+  options: ApiGetOptions = {},
+): {
+  query?: Record<string, QueryValue>;
+  retry: number;
+  retryDelay: () => number;
+  signal?: AbortSignal;
+} {
+  return {
+    query,
+    retry: 1,
+    ...READ_FETCH_OPTIONS,
+    ...(options.signal ? { signal: options.signal } : {}),
+  };
+}
+
 /** How long the identity-changed notice shows before the page reloads. */
 const IDENTITY_RELOAD_DELAY_MS = 1500;
 let identityReloadScheduled = false;
@@ -244,12 +274,15 @@ export function useApi() {
   const i18n = useNuxtApp().$i18n;
   const { me, ensure: ensureMe } = useMe();
 
-  function get<T>(url: string, query?: Record<string, QueryValue>): Promise<T> {
-    return requestFetch<T>(url, {
-      query,
-      retry: 1,
-      ...READ_FETCH_OPTIONS,
-    }) as Promise<T>;
+  function get<T>(
+    url: string,
+    query?: Record<string, QueryValue>,
+    options?: ApiGetOptions,
+  ): Promise<T> {
+    return requestFetch<T>(
+      url,
+      readRequestOptions(query, options),
+    ) as Promise<T>;
   }
 
   /** Says the account changed under the page, then reloads it (once). */

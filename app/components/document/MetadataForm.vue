@@ -8,6 +8,10 @@ import {
   type DocumentKind,
   type Majority,
 } from "~~/shared/constants/domain";
+import {
+  DOCUMENT_SUMMARY_MAX_LENGTH,
+  DOCUMENT_TITLE_MAX_LENGTH,
+} from "~~/shared/constants/document";
 import type {
   AssemblyDto,
   DocumentDto,
@@ -125,9 +129,6 @@ const dirty = defineModel<boolean>("dirty", { default: false });
 const { t, locale } = useI18n();
 const toast = useToast();
 const { send, notifyError, isConflict } = useApi();
-
-const TITLE_MAX = 300;
-const SUMMARY_MAX = 5_000;
 
 const manager = computed(() => props.document.can.manage);
 const isFile = computed(() => props.document.format === "file");
@@ -408,6 +409,28 @@ function onMainPick(id: string | null): void {
 // Kind defaults ---------------------------------------------------------------
 
 const kindDefaults = computed(() => DOCUMENT_KIND_DEFAULTS[state.kind]);
+/**
+ * A published document whose kind changes to one with another prefix gets
+ * a new official reference, or none (DAT-4): said under the kind before it
+ * is saved. Never in a closed assembly nor once voted (the server keeps it).
+ */
+const referenceNote = computed(() => {
+  const reference = props.document.reference;
+  if (!props.document.publishedAt || state.kind === props.document.kind) {
+    return undefined;
+  }
+  if (props.assembly.status === "closed" || props.document.finalVote) {
+    return undefined;
+  }
+  const prefix = DOCUMENT_KIND_DEFAULTS[state.kind].referencePrefix;
+  if (!reference) {
+    return prefix ? t("document.metadata.referenceAssigned") : undefined;
+  }
+  if (prefix && reference.startsWith(`${prefix} `)) return undefined;
+  return prefix
+    ? t("document.metadata.referenceRenumbered", { reference })
+    : t("document.metadata.referenceCleared", { reference });
+});
 const kindChanged = computed(() => state.kind !== initial.value.kind);
 
 /** What presenters will get: the server applies the kind defaults. */
@@ -774,6 +797,8 @@ function revealErrors(names: (string | undefined)[]): void {
 
 function onError(event: FormErrorEvent): void {
   revealErrors(event.errors.map((error) => error.name));
+  // Its section open, the first field in error takes the focus (ACC-8).
+  void focusFirstFormError(event);
 }
 
 // Validation and submit -----------------------------------------------------
@@ -786,16 +811,18 @@ function validate(current: Partial<FormState>): FormError[] {
       name: "title",
       message: t("document.metadata.errors.titleRequired"),
     });
-  else if (title.length > TITLE_MAX)
+  else if (title.length > DOCUMENT_TITLE_MAX_LENGTH)
     errors.push({
       name: "title",
-      message: t("document.metadata.errors.titleTooLong", { max: TITLE_MAX }),
+      message: t("document.metadata.errors.titleTooLong", {
+        max: DOCUMENT_TITLE_MAX_LENGTH,
+      }),
     });
-  if ((current.summary ?? "").trim().length > SUMMARY_MAX)
+  if ((current.summary ?? "").trim().length > DOCUMENT_SUMMARY_MAX_LENGTH)
     errors.push({
       name: "summary",
       message: t("document.metadata.errors.summaryTooLong", {
-        max: SUMMARY_MAX,
+        max: DOCUMENT_SUMMARY_MAX_LENGTH,
       }),
     });
   // A presenter who picked another item and then another type: the item
@@ -943,13 +970,18 @@ defineExpose({ reset: resetForm, check, save, saving });
     <UFormField name="title" :label="t('document.metadata.title')" required>
       <UInput
         v-model="state.title"
-        :maxlength="TITLE_MAX"
+        :maxlength="DOCUMENT_TITLE_MAX_LENGTH"
         class="w-full"
         autocomplete="off"
       />
     </UFormField>
 
-    <UFormField name="kind" :label="t('document.metadata.kind')" required>
+    <UFormField
+      name="kind"
+      :label="t('document.metadata.kind')"
+      :help="referenceNote"
+      required
+    >
       <DocumentKindPicker
         v-if="!manager"
         :model-value="state.kind"
@@ -983,7 +1015,7 @@ defineExpose({ reset: resetForm, check, save, saving });
     >
       <UTextarea
         v-model="state.summary"
-        :maxlength="SUMMARY_MAX"
+        :maxlength="DOCUMENT_SUMMARY_MAX_LENGTH"
         :rows="3"
         autoresize
         :maxrows="10"

@@ -68,6 +68,7 @@ import type {
   ActivityCursor,
   ActivityItemDto,
   ActivityPageDto,
+  ActorOffice,
   AdminActivityQuery,
   AdminImpersonationDto,
   AdminImpersonationPageDto,
@@ -97,7 +98,7 @@ import {
   type ImpersonationRow,
 } from "../auth/impersonation";
 import { logError } from "../core/logger";
-import { toMemberRef } from "../members/dto";
+import { loadMemberRefs } from "../members/refs";
 import {
   canManageAssemblies,
   canManageDocuments,
@@ -110,6 +111,7 @@ import {
 } from "./actor";
 import { redactAmendmentEventPayload } from "./amendments";
 import { canSeeDocumentCorrection } from "./documents";
+import { eventActorOffice } from "./eventOffice";
 import { loadExecutiveMask } from "./executiveMembers";
 import { loadCoProponentIds, loadSourceAuthorIds } from "./presenters";
 import { resolveAssembly } from "./resolvers";
@@ -1405,6 +1407,12 @@ export interface ActivityLookups {
   impersonations: Map<string, ImpersonationInfo>;
   /** Keyed `document:<id>` or `amendment:<id>`. */
   deleted: Map<string, DeletedInfo>;
+  /**
+   * The current role name of the accounts that recorded the page's events:
+   * the office of an event recorded before it kept one (eventActorOffice,
+   * SEG-6). Server only: never sent with the actor.
+   */
+  actorRoles: Map<string, string | null>;
 }
 
 export function emptyActivityLookups(): ActivityLookups {
@@ -1419,6 +1427,7 @@ export function emptyActivityLookups(): ActivityLookups {
     roles: new Map(),
     impersonations: new Map(),
     deleted: new Map(),
+    actorRoles: new Map(),
   };
 }
 
@@ -1562,21 +1571,18 @@ async function loadUserRefs(
   return new Map(rows.map((row) => [row.id, { id: row.id, name: row.name }]));
 }
 
-async function loadMemberRefs(
+/** The current role name of each account (ActivityLookups.actorRoles). */
+async function loadActorRoleNames(
   ids: Iterable<string>,
-): Promise<Map<string, MemberRef>> {
+): Promise<Map<string, string | null>> {
   const list = [...new Set(ids)];
   if (list.length === 0) return new Map();
   const rows = await db
-    .select({
-      id: members.id,
-      acronym: members.acronym,
-      name: members.name,
-      kind: members.kind,
-    })
-    .from(members)
-    .where(inArray(members.id, list));
-  return new Map(rows.map((row) => [row.id, toMemberRef(row)]));
+    .select({ id: users.id, role: roles.name })
+    .from(users)
+    .leftJoin(roles, eq(roles.id, users.roleId))
+    .where(inArray(users.id, list));
+  return new Map(rows.map((row) => [row.id, row.role ?? null]));
 }
 
 const impersonationInfoColumns = {
@@ -1831,12 +1837,18 @@ export async function loadActivityLookups(
   for (const row of agendaRows) lookups.agendaItems.set(row.id, row.title);
   for (const row of roleRows) lookups.roles.set(row.id, row.name);
 
-  const [amendmentInfo, userRefs] = await Promise.all([
+  const [amendmentInfo, userRefs, actorRoles] = await Promise.all([
     loadAmendmentInfo([...ids.amendments]),
     loadUserRefs(ids.users),
+    loadActorRoleNames(
+      rows.flatMap((row) =>
+        row.kind === "event" && row.actorUserId ? [row.actorUserId] : [],
+      ),
+    ),
   ]);
   lookups.amendments = amendmentInfo;
   lookups.users = userRefs;
+  lookups.actorRoles = actorRoles;
   for (const amendment of amendmentInfo.values()) {
     ids.documents.add(amendment.documentId);
   }
@@ -2422,6 +2434,32 @@ function maskedActor(
   };
 }
 
+/**
+ * Who acted, with the office an event was done as (eventActorOffice,
+ * SEG-6), as redactOfficeEventActor does for a history: whoever sees the
+ * cargos reads the person and the cargo plus the office; whoever may not
+ * (maskedActor left the generic "CEA") reads the office alone, never «CEA»
+ * for what the Secretaría, the Presidencia or the Mesa did. The generic
+ * actor stays in `actor` beside `actorOffice`, so a tab still on an older
+ * client (ssr: false keeps it for hours) reads «CEA» as before instead of
+ * «la plataforma»; Timeline prints the office alone for it. The viewer's
+ * own acts keep their name, with the office.
+ */
+function officeActor(
+  row: RawActivityRow,
+  actor: ActivityActorDto | null,
+  lookups: ActivityLookups,
+): { actor: ActivityActorDto | null; actorOffice?: ActorOffice } {
+  if (row.kind !== "event" || !row.actorUserId) return { actor };
+  const office = eventActorOffice(
+    row.action,
+    row.payload,
+    lookups.actorRoles.get(row.actorUserId) ?? null,
+  );
+  if (!office) return { actor };
+  return { actor, actorOffice: office };
+}
+
 /** The real Admin behind a row done while acting as its actor; null otherwise. */
 function impersonatorOf(
   row: RawActivityRow,
@@ -2498,6 +2536,11 @@ export function toMeActivityItem(
     view.assembly && canSeeAssembly(actor, view.assembly)
       ? assemblyRef(view.assembly)
       : null;
+  const who = officeActor(
+    row,
+    maskedActor(actorOf(row, lookups), row.actorUserId === me),
+    lookups,
+  );
 
   return {
     id: row.id,
@@ -2506,7 +2549,7 @@ export function toMeActivityItem(
     action: row.action,
     category: activityCategory(row.kind, row.action),
     source: row.source,
-    actor: maskedActor(actorOf(row, lookups), row.actorUserId === me),
+    ...who,
     impersonatedBy: seesImpersonation ? impersonatorOf(row, lookups) : null,
     impersonationId: seesImpersonation ? row.impersonationId : null,
     target: {

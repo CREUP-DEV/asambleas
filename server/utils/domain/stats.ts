@@ -51,6 +51,7 @@ import { readStateOf } from "~~/shared/utils/readMarks";
 import { buildAssemblySlug, formatAssemblyLabel } from "~~/shared/utils/slug";
 import type { AssemblyRow } from "./assemblies";
 import { loadCoProponentIds } from "./presenters";
+import { MEMBER_REF_COLUMNS, toMemberRefOrNull } from "../members/dto";
 import { documentRevision } from "./readMarks";
 import { mainAuthorOf } from "./reviewState";
 
@@ -870,10 +871,7 @@ export async function loadStats(assembly: AssemblyRow): Promise<StatsDto> {
     );
   }
   const memberRef = (id: string | null): MemberRef | null => {
-    const row = id ? byMember.get(id)?.member : null;
-    return row
-      ? { id: row.id, acronym: row.acronym, name: row.name, kind: row.kind }
-      : null;
+    return toMemberRefOrNull(id ? byMember.get(id)?.member : null);
   };
   const documentStats: StatsDocumentDto[] = published.documents.map(
     (document) => {
@@ -971,7 +969,7 @@ export async function loadAccountStats(
   const accountViews = views.get(userId);
   const member = account.memberId
     ? await db.query.members.findFirst({
-        columns: { id: true, acronym: true, name: true, kind: true },
+        columns: MEMBER_REF_COLUMNS,
         where: eq(members.id, account.memberId),
       })
     : null;

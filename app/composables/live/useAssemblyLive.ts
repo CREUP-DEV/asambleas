@@ -20,6 +20,10 @@ import { dedupeLiveEvents, holdLiveBatch } from "./-hiddenHold";
 import { liveStatePushTracker } from "./-liveState";
 import type { AmendmentPushTracker } from "./-amendmentPushes";
 import { checkForNewVersion } from "~/composables/shell/newVersion";
+import {
+  readyServerNow,
+  recordServerTime,
+} from "~/composables/time/serverClock";
 import { sessionFailureAction } from "~/middleware/-session";
 
 /** Quiet period before a burst of changes is delivered as one batch. */
@@ -410,9 +414,11 @@ export function useAssemblyLive(
     statePushes.reset();
     options.amendmentPushes?.reset();
 
-    stream.addEventListener("ready", () => {
+    stream.addEventListener("ready", (message) => {
       if (gen !== generation || source !== stream) return;
       lastMessageAt = Date.now();
+      // The server's time sets the turn timers' clock (SAL-9).
+      recordServerTime(readyServerNow(message.data), lastMessageAt);
       connected.value = true;
       const resync = missedChanges;
       failures = 0;
@@ -499,10 +505,12 @@ export function useAssemblyLive(
       }
     });
 
-    // The heartbeat: nothing to deliver, only proof the stream is alive.
-    stream.addEventListener("ping", () => {
+    // The heartbeat: nothing to deliver, only proof the stream is alive,
+    // and the server's time (SAL-9; a malformed one is ignored).
+    stream.addEventListener("ping", (message) => {
       if (gen !== generation || source !== stream) return;
       lastMessageAt = Date.now();
+      recordServerTime((message as MessageEvent).data, lastMessageAt);
     });
 
     stream.addEventListener("error", () => {

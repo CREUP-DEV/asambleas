@@ -52,14 +52,25 @@ const props = withDefaults(
     root?: () => HTMLElement | null;
     /** The size of the buttons beside it in the header. */
     size?: "sm" | "md";
+    /**
+     * The text last selected with a finger (AmendmentTextActions'
+     * `touchSelection`, cut short), offered as «Añadir nota sobre la
+     * selección» (M-051); null without one.
+     */
+    selectionExcerpt?: string | null;
   }>(),
-  { blocks: () => [], root: undefined, size: "md" },
+  { blocks: () => [], root: undefined, size: "md", selectionExcerpt: null },
 );
 
 const emit = defineEmits<{
   /** Show this block of the text. */
   locate: [blockId: string];
+  /** A note on the text selected with a finger (`selectionExcerpt`). */
+  "note-selection": [];
 }>();
+
+/** On a touch screen the empty panel says how to note a stretch there. */
+const coarsePointer = useMediaQuery("(pointer: coarse)");
 
 const { t, locale } = useI18n();
 const api = useApi();
@@ -146,6 +157,12 @@ function replace(list: DocumentNoteDto[]): void {
 // Writing ----------------------------------------------------------------------------
 
 const drawerOpen = ref(false);
+
+/** The panel closes for the dialog that writes the note. */
+function noteOnSelection(): void {
+  drawerOpen.value = false;
+  emit("note-selection");
+}
 
 interface Draft {
   /** The note being changed; null for a new one. */
@@ -455,7 +472,6 @@ defineExpose({ annotate, available });
       color="neutral"
       variant="outline"
       icon="i-lucide-sticky-note"
-      :label="t('notes.button')"
       :aria-label="
         shownCount > 0
           ? t('notes.buttonCount', { count: shownCount }, shownCount)
@@ -464,6 +480,9 @@ defineExpose({ annotate, available });
       data-testid="document-notes-open"
       @click="drawerOpen = true"
     >
+      <!-- Only its icon (and count) on a phone, so the header's actions fit
+           on one row (M-038); its name stays for screen readers. -->
+      <span class="max-sm:sr-only">{{ t("notes.button") }}</span>
       <template v-if="shownCount > 0" #trailing>
         <!-- A round count, as on a notification. -->
         <span
@@ -485,6 +504,23 @@ defineExpose({ annotate, available });
     >
       <template #body>
         <div class="flex flex-col gap-5" data-testid="document-notes-list">
+          <!-- The text selected with a finger, to note (M-051). -->
+          <div
+            v-if="selectionExcerpt"
+            class="flex flex-col items-start gap-1"
+            data-testid="document-notes-selection"
+          >
+            <UButton
+              icon="i-lucide-text-select"
+              color="neutral"
+              variant="outline"
+              :label="t('notes.addOnSelection')"
+              @click="noteOnSelection"
+            />
+            <p class="text-muted line-clamp-2 text-sm break-words">
+              {{ t("common.content.formatQuote", { text: selectionExcerpt }) }}
+            </p>
+          </div>
           <UButton
             icon="i-lucide-plus"
             color="neutral"
@@ -500,7 +536,13 @@ defineExpose({ annotate, available });
             icon="i-lucide-sticky-note"
             size="sm"
             :title="t('notes.empty')"
-            :description="blocks.length > 0 ? t('notes.emptyHint') : undefined"
+            :description="
+              blocks.length === 0
+                ? undefined
+                : coarsePointer
+                  ? t('notes.emptyHintTouch')
+                  : t('notes.emptyHint')
+            "
           />
 
           <!-- What the control sheet says about it, for its readers. -->

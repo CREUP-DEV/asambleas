@@ -141,6 +141,44 @@ async function loadUserWithRole(userId: string): Promise<{
   };
 }
 
+type LoadedUser = NonNullable<Awaited<ReturnType<typeof loadUserWithRole>>>;
+
+/** The reads of loadUserWithRole on their way, by user id (REC-7). */
+const userReadsInFlight = new Map<string, Promise<LoadedUser | null>>();
+
+/**
+ * loadUserWithRole, with one read shared by the requests of one account
+ * that ask at the same time (the burst of a phone after a vote): a request
+ * that arrives while a read is on its way takes its answer, which the
+ * database gave a few milliseconds before, as if it had come that much
+ * earlier. Nothing is kept once the read lands, so access, the role and
+ * the member are still read for every request that finds none on its way.
+ * Each caller gets its own copy.
+ */
+async function loadUserWithRoleShared(
+  userId: string,
+): Promise<LoadedUser | null> {
+  let read = userReadsInFlight.get(userId);
+  if (!read) {
+    const started = loadUserWithRole(userId).finally(() => {
+      if (userReadsInFlight.get(userId) === started) {
+        userReadsInFlight.delete(userId);
+      }
+    });
+    userReadsInFlight.set(userId, started);
+    read = started;
+  }
+  const loaded = await read;
+  if (!loaded) return null;
+  return {
+    ...loaded,
+    user: {
+      ...loaded.user,
+      role: loaded.user.role ? { ...loaded.user.role } : null,
+    },
+  };
+}
+
 /**
  * The effective user of the request, loaded once and cached on the
  * context. When the signed-in user is Admin and an impersonation applies to
@@ -154,7 +192,8 @@ async function loadUserWithRole(userId: string): Promise<{
  *
  * An account that lost access (users.access_revoked_at, an account the
  * Intranet deleted) gets 401 on every request, read from the database each
- * time: revoking deletes its sessions, but better-auth's session cookie
+ * time (or shared with a read of the same account on its way,
+ * loadUserWithRoleShared): revoking deletes its sessions, but better-auth's session cookie
  * cache would otherwise keep its other devices signed in for minutes.
  */
 export async function getAuthUserWithRole(
@@ -167,7 +206,7 @@ export async function getAuthUserWithRole(
   }
 
   const session = await requireAuth(event);
-  const loaded = await loadUserWithRole(session.user.id);
+  const loaded = await loadUserWithRoleShared(session.user.id);
   if (!loaded) {
     return null;
   }

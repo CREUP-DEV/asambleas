@@ -47,7 +47,7 @@ import {
   coarsePointerOnly,
   isTouchGesture,
   type PointerRecord,
-} from "~/utils/editor/touchGesture";
+} from "~/utils/touchGesture";
 import { IMAGE_ALT_MAX_LENGTH } from "~~/shared/constants/content";
 import { headingAtReadingLine, scrollParent } from "~/utils/outline";
 import type { ContentPages, OutlineEntry } from "./ContentView.vue";
@@ -689,6 +689,8 @@ function readOutline(): void {
 const readOutlineSoon = useDebounceFn(readOutline, 300);
 // The page marks (`pages`) are placed again a moment after each change.
 const pagesRevision = ref(0);
+/** The PDF's page at the top of the text being edited (ContentPageGutter). */
+const gutterPage = ref<number | null>(null);
 const bumpPages = useDebounceFn(() => {
   pagesRevision.value += 1;
 }, 200);
@@ -732,9 +734,6 @@ function goToHeading(id: string): boolean {
     .setTextSelection(position)
     .focus(undefined, { scrollIntoView: false })
     .run();
-  const reduceMotion = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   // Just below the floating toolbar, however many rows it wraps to (never
   // closer than the headings' own 5rem `scroll-margin-top`).
   const room = Math.max(80, toolbarRoom());
@@ -745,7 +744,7 @@ function goToHeading(id: string): boolean {
     room;
   (parent ?? window).scrollBy({
     top,
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior: motionScrollBehavior(),
   });
   return true;
 }
@@ -1667,12 +1666,19 @@ function transformPastedHTML(pasted: string): string {
 
 // Documents and amendments are written in Spanish, whatever the interface's
 // language: the browser checks their spelling in Spanish (user's decision
-// of 2026-11-20; it underlined every word otherwise).
+// of 2026-11-20; it underlined every word otherwise). UEditor turns the phone
+// keyboard's autocorrection and capitals off; prose wants them back, accents
+// and the capital after a full stop included (ACC-ENM-17).
 const editorProps = {
   handlePaste,
   handleDrop,
   transformPastedHTML,
-  attributes: { lang: "es", spellcheck: "true" },
+  attributes: {
+    lang: "es",
+    spellcheck: "true",
+    autocorrect: "on",
+    autocapitalize: "sentences",
+  },
 };
 
 function openAltDialog(): void {
@@ -1764,6 +1770,9 @@ const editorUi = computed(() => ({
   base: [
     "content-font",
     props.compact ? "min-h-16 px-3 py-2 sm:px-3" : "min-h-48 px-4 py-4 sm:px-6",
+    // From md, the «pág. N» marks' room (3.75rem, `.cx-has-pages`) at the
+    // text's end, past its own padding (E-153).
+    props.pages ? (props.compact ? "md:pe-[4.5rem]" : "md:pe-[5.25rem]") : "",
     // The index's marks sit in the left margin: the text keeps clear of
     // them, as in the reading view.
     !props.compact && props.outline && outlineItems.value.length > 1
@@ -1810,12 +1819,17 @@ defineExpose({
       <!-- The menu's trigger: UEditor would not pass its listener on.
            `cx-editor-trigger` gives the text back the system's callout,
            which the trigger turns off (the style below). -->
-      <div :class="['cx-editor-trigger', pages && 'cx-has-pages relative']">
+      <!-- The room of the «pág. N» marks is kept inside the text (`base`),
+           not around the toolbar, which keeps the editor's width (E-153). -->
+      <div
+        :class="['cx-editor-trigger', pages && 'cx-has-pages relative md:pe-0']"
+      >
         <ContentPageGutter
           v-if="pages"
           :pages="pages"
           :root="editorDom"
           :revision="pagesRevision"
+          @page="gutterPage = $event"
         />
         <UEditor
           ref="editorComponent"
@@ -1894,6 +1908,15 @@ defineExpose({
             ]"
           >
             <template v-if="$slots['toolbar-end']" #toolbar-end>
+              <!-- Below md, where the «pág. N» marks hide, the page of the
+                   PDF being edited, kept in the bar (M-145). -->
+              <ContentPageIndicator
+                v-if="pages"
+                class="me-1 md:hidden"
+                :page="gutterPage"
+                :total="pages.total ?? 0"
+                compact
+              />
               <slot name="toolbar-end" />
             </template>
             <template #more="{ item, isActive, isDisabled, onClick }">
@@ -2094,7 +2117,7 @@ defineExpose({
         </form>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="ghost"

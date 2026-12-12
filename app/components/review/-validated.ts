@@ -1,6 +1,6 @@
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { firstTouchedBlockId } from "~~/shared/utils/content/ops";
-import { blockLabels } from "~~/shared/utils/content/render";
+import { type BlockLabel, blockLabels } from "~~/shared/utils/content/render";
 
 /**
  * Pure helpers of «Publicadas» in the validation inbox (ValidatedList):
@@ -11,18 +11,28 @@ import { blockLabels } from "~~/shared/utils/content/render";
 /**
  * Where an amendment first acts, as the amendment's detail says it: the
  * nearest heading before that paragraph and the paragraph's ordinal under
- * it (0 for the heading itself). Null without the text or without a block
- * it touches (a global replacement).
+ * it (0 for the heading itself), or by kind (`byKind`, blockLabels: its
+ * item or table row). Null without the text, without a block it touches (a
+ * global replacement) or when nothing places it.
  */
 export function passagePlace(
   ops: AmendmentOp[],
   base: Block[] | null,
-): { heading: string | null; paragraph: number } | null {
+  options: { byKind?: boolean } = {},
+): BlockLabel | null {
   if (!base || ops.length === 0) return null;
   const id = firstTouchedBlockId(ops, base);
   if (id === null) return null;
-  const label = blockLabels(base).get(id);
-  if (!label || (label.heading === null && label.paragraph === 0)) return null;
+  const label = blockLabels(base, options).get(id);
+  if (
+    !label ||
+    (label.heading === null &&
+      label.paragraph === 0 &&
+      label.item === undefined &&
+      label.row === undefined)
+  ) {
+    return null;
+  }
   return label;
 }
 

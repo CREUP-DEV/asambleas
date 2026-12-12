@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Block } from "../../types/content";
 import {
+  approvalFill,
   fillApprovalLines,
   filledApprovalText,
+  findImportPlaceholders,
   findPlaceholders,
   isApprovalLine,
   isUnfilledApprovalLine,
@@ -28,6 +30,26 @@ const fill: ApprovalFill = {
   },
 };
 
+describe("approvalFill (ARQ-33)", () => {
+  const assembly = { number: 80, type: "AGO" as const, name: "ignored" };
+
+  it("fills from an approving final vote, with only the assembly's number and type", () => {
+    const vote = { ...fill.vote, result: "approved" };
+    expect(approvalFill(vote, assembly)).toEqual({
+      assembly: { number: 80, type: "AGO" },
+      vote,
+    });
+  });
+
+  it("leaves the line out otherwise", () => {
+    expect(approvalFill({ ...fill.vote, result: "rejected" }, assembly)).toBe(
+      null,
+    );
+    expect(approvalFill(null, assembly)).toBe(null);
+    expect(approvalFill(undefined, assembly)).toBe(null);
+  });
+});
+
 describe("findPlaceholders", () => {
   it("finds the template's fields", () => {
     expect(
@@ -52,6 +74,107 @@ describe("findPlaceholders", () => {
       [],
     );
     expect(findPlaceholders("Siglo XXI y la LOSU")).toEqual([]);
+  });
+});
+
+describe("findImportPlaceholders (MOT-12)", () => {
+  it("finds the template's fields and dates left open", () => {
+    expect(
+      findImportPlaceholders(
+        "Aprobada por [Mayoría] en la [Nº] Asamblea General [Ordinaria/Extraordinaria] el [Día] de [Mes] de [Año].",
+      ),
+    ).toEqual([
+      "[Mayoría]",
+      "[Nº]",
+      "[Ordinaria/Extraordinaria]",
+      "[Día]",
+      "[Mes]",
+      "[Año]",
+    ]);
+    expect(
+      findImportPlaceholders("el XX de xxxxxxxxx de 202x y el DD de noviembre"),
+    ).toEqual(["XX", "xxxxxxxxx", "202x", "DD"]);
+    expect(
+      findImportPlaceholders("Plazo hasta el XX/XX/XXXX o el DD/MM/AAAA."),
+    ).toEqual(["XX/XX/XXXX", "DD/MM/AAAA"]);
+    expect(
+      findImportPlaceholders(
+        "Se celebrará el día XX en la XX.ª Asamblea, el XX de [Mes] de 20XX.",
+      ),
+    ).toEqual(["XX", "[Mes]", "20XX"]);
+    expect(findImportPlaceholders("Firmado en [CIUDAD], a XXXX.")).toEqual([
+      "[CIUDAD]",
+      "XXXX",
+    ]);
+    // An assembly's number, and Word's non-breaking space before "de".
+    expect(
+      findImportPlaceholders(
+        "Modificado en la XX Asamblea General Ordinaria el DD de noviembre.",
+      ),
+    ).toEqual(["XX", "DD"]);
+  });
+
+  it("finds a gap left in any other place and a lower-case field", () => {
+    for (const text of [
+      "Según el artículo XX del RRI.",
+      "Acuerdo n.º XX.",
+      "Una cuota de XX euros por consejo.",
+      "En el plazo de XX días hábiles.",
+      "Con XX votos a favor.",
+      "Participan XX Consejos de Estudiantes.",
+      "Firman XX Universidades.",
+      "La sesión se celebra el DD.",
+    ]) {
+      expect(findImportPlaceholders(text), text).toHaveLength(1);
+    }
+    expect(
+      findImportPlaceholders(
+        "Firmado por [nombre de la universidad] el [fecha].",
+      ),
+    ).toEqual(["[nombre de la universidad]", "[fecha]"]);
+  });
+
+  it("leaves quotations, bibliographies and Roman numerals alone", () => {
+    for (const text of [
+      "La LOSU dispone que «[…] las universidades garantizarán» la participación.",
+      "La ley [...] lo prevé.",
+      "Según el texto [sic], la norma «se aplicara».",
+      "«El estudiantado [Sic] participará».",
+      "CRUE (2024). Informe anual [en línea]. Madrid.",
+      "Disponible en: https://example.org [En línea] [Consulta: 3 de marzo].",
+      "Lo dicen los informes [1, 2] y [3].",
+      "La «universidad [pública] y de calidad».",
+      "«[L]as universidades garantizarán» y «[E]l estudiantado participará».",
+      "La Comisión de DD.HH. del Consejo.",
+      "Las reformas educativas del siglo XX de España.",
+      "Desde finales del siglo XX.",
+      "Se aprobó en el XX Congreso de CREUP.",
+      "Siglo XXI y la LOSU",
+      "Entre los siglos XIX y XX hubo pocas universidades.",
+      "Del s. XX a hoy.",
+      "En los siglos XX-XXI.",
+      "Las XX Jornadas de Representación.",
+      "Según la DD. HH. y el estudiantado.",
+    ]) {
+      expect(findImportPlaceholders(text), text).toEqual([]);
+    }
+  });
+
+  it("leaves the approval line's own reading as it was", () => {
+    // A kept approval line goes through findPlaceholders, which fills the
+    // line in the PDF and on screen: the import's stricter reading must not
+    // change which lines count as unfilled.
+    for (const text of [
+      "Aprobado por [MAYORÍA] en la 80.ª Asamblea General Ordinaria el DD de noviembre de 2026.",
+      "Modificado parcialmente en la 80ª Asamblea General Ordinaria el XX de xxxxxxxxx de 202x.",
+      "Aprobado en la 80.ª Asamblea General Ordinaria el XX de noviembre de 2026",
+    ]) {
+      expect(isUnfilledApprovalLine(p("a", text)), text).toBe(true);
+    }
+    expect(findPlaceholders("Aprobado por [sic] en la XX AGO")).toEqual([
+      "[sic]",
+      "XX",
+    ]);
   });
 });
 

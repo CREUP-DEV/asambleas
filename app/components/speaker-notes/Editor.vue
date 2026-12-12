@@ -5,6 +5,7 @@ import type {
   SpeakerNotesDto,
   SpeakingTurnDto,
 } from "~~/shared/types/api";
+import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/constants/speakers";
 import { orderMembers } from "~~/shared/utils/memberOrder";
 
 /**
@@ -27,6 +28,12 @@ const props = defineProps<{
   turns: readonly SpeakingTurnDto[];
   /** Notes are refused once the assembly is closed or before it is convened. */
   writable: boolean;
+  /**
+   * Every member, as the caller already has them (the control sheet's
+   * panel): the editor then never reads them itself (HOJ-8). Without them,
+   * or while they are empty, it reads them once when it first shows.
+   */
+  members?: readonly MemberDto[];
 }>();
 
 const emit = defineEmits<{ updated: [turns: SpeakingTurnDto[]] }>();
@@ -38,7 +45,7 @@ const { apiBase } = useCurrentAssembly();
 interface SpokenEntry {
   key: string;
   label: string;
-  /** The member's whole name, for screen readers and the tooltip. */
+  /** The member's whole name, in the chip's popover. */
   title: string;
   names: string[];
   /** Given the floor from the session at least once: it stays. */
@@ -81,20 +88,43 @@ const entries = computed<SpokenEntry[]>(() => {
   return [...byKey.values()];
 });
 
-// Members to pick from: read once, when the editor first shows.
-const members = ref<MemberDto[]>([]);
+// Members to pick from: the caller's, else read once, when the editor
+// first shows.
+const fetchedMembers = ref<MemberDto[]>([]);
 onMounted(async () => {
+  if (props.members?.length) return;
   try {
-    members.value = await api.get<MemberDto[]>("/api/members");
+    fetchedMembers.value = await api.get<MemberDto[]>("/api/members");
   } catch {
     // The name field still works; the next time it opens reads them again.
   }
 });
+const members = computed<readonly MemberDto[]>(() =>
+  props.members?.length ? props.members : fetchedMembers.value,
+);
 const memberItems = computed(() =>
   orderMembers(members.value.filter((member) => member.active)).map(
     memberMenuItem,
   ),
 );
+
+// Where the focus goes after a note (E-138): the button that had it goes
+// disabled or away, so the member's field (what is used next) or the chip
+// that took the removed one's place.
+const list = ref<HTMLElement | null>(null);
+const memberSelect = ref<{ triggerRef?: HTMLElement | null } | null>(null);
+
+function focusMember(): void {
+  memberSelect.value?.triggerRef?.focus();
+}
+
+function focusAfterRemove(index: number): void {
+  const chips = list.value?.querySelectorAll<HTMLElement>(":scope > li");
+  const chip = chips?.[index] ?? chips?.[index - 1];
+  const button = chip?.querySelector<HTMLElement>("button");
+  if (button) button.focus();
+  else focusMember();
+}
 
 const memberId = ref<string | undefined>(undefined);
 const speaker = ref("");
@@ -117,6 +147,7 @@ const canAdd = computed(
 async function add(): Promise<void> {
   if (!canAdd.value) return;
   busy.value = true;
+  let added = false;
   try {
     const body: SpeakerNoteBody = {
       agendaItemId: props.amendmentId ? null : props.agendaItemId,
@@ -131,16 +162,23 @@ async function add(): Promise<void> {
     emit("updated", answer.turns);
     memberId.value = undefined;
     speaker.value = "";
+    added = true;
   } catch (error) {
     api.notifyError(error, "speakerNotes.errors.add");
   } finally {
     busy.value = false;
   }
+  if (added) {
+    await nextTick();
+    focusMember();
+  }
 }
 
 async function remove(entry: SpokenEntry): Promise<void> {
   if (!props.writable || busy.value) return;
+  const index = entries.value.findIndex((item) => item.key === entry.key);
   busy.value = true;
+  let removed = false;
   try {
     let answer: SpeakerNotesDto | null = null;
     for (const id of entry.notedIds) {
@@ -149,11 +187,18 @@ async function remove(entry: SpokenEntry): Promise<void> {
         { method: "DELETE" },
       );
     }
-    if (answer) emit("updated", answer.turns);
+    if (answer) {
+      emit("updated", answer.turns);
+      removed = true;
+    }
   } catch (error) {
     api.notifyError(error, "speakerNotes.errors.remove");
   } finally {
     busy.value = false;
+  }
+  if (removed) {
+    await nextTick();
+    focusAfterRemove(index);
   }
 }
 </script>
@@ -165,40 +210,65 @@ async function remove(entry: SpokenEntry): Promise<void> {
     </p>
     <ul
       v-else
+      ref="list"
       class="flex flex-wrap gap-1.5"
       :aria-label="t('speakerNotes.list')"
     >
       <li
         v-for="entry in entries"
         :key="entry.key"
-        class="border-default bg-elevated/50 flex items-center gap-1 rounded-md border py-0.5 ps-2 pe-0.5 text-sm"
+        class="border-default bg-elevated/50 flex items-center gap-1 rounded-md border py-0.5 ps-0.5 pe-0.5 text-sm"
       >
-        <UTooltip
-          :text="
-            [entry.title, ...entry.names].filter(Boolean).join(' · ') ||
-            entry.label
-          "
-        >
-          <span class="text-highlighted font-medium">{{ entry.label }}</span>
-        </UTooltip>
+        <!-- The whole name, the names written and, for a turn given from
+             the session, why it has no «x»: on a click or a tap, never only
+             on hover, as ControlSheetSpeakers does (E-138). -->
+        <UPopover>
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="text-highlighted font-medium max-lg:min-h-8"
+            :label="entry.label"
+            :aria-label="t('speakerNotes.details', { label: entry.label })"
+          />
+          <template #content>
+            <div class="max-w-xs space-y-1 p-3 text-sm">
+              <p class="text-highlighted font-medium">{{ entry.title }}</p>
+              <p v-if="entry.names.length > 0" class="text-muted">
+                {{ entry.names.join(", ") }}
+              </p>
+              <p
+                v-if="entry.fromQueue"
+                class="text-muted flex items-center gap-1"
+              >
+                <UIcon
+                  name="i-lucide-mic"
+                  class="size-3.5"
+                  aria-hidden="true"
+                />
+                {{ t("speakerNotes.fromQueue") }}
+              </p>
+            </div>
+          </template>
+        </UPopover>
         <span v-if="entry.names.length > 0" class="text-muted">
           {{ entry.names.join(", ") }}
         </span>
-        <UTooltip v-if="entry.fromQueue" :text="t('speakerNotes.fromQueue')">
-          <span class="flex items-center px-1">
-            <UIcon
-              name="i-lucide-mic"
-              class="text-muted size-3.5"
-              :aria-label="t('speakerNotes.fromQueue')"
-            />
-          </span>
-        </UTooltip>
+        <span v-if="entry.fromQueue" class="flex items-center px-1">
+          <UIcon
+            name="i-lucide-mic"
+            class="text-muted size-3.5"
+            aria-hidden="true"
+          />
+          <span class="sr-only">{{ t("speakerNotes.fromQueue") }}</span>
+        </span>
         <UButton
           v-else
           color="neutral"
           variant="ghost"
           size="xs"
           icon="i-lucide-x"
+          class="max-lg:min-h-8 max-lg:min-w-8 max-lg:justify-center"
           :disabled="!writable || busy"
           :aria-label="t('speakerNotes.remove', { label: entry.label })"
           @click="remove(entry)"
@@ -213,6 +283,7 @@ async function remove(entry: SpokenEntry): Promise<void> {
     >
       <UFormField :label="t('speakerNotes.member')" class="min-w-44 flex-1">
         <USelectMenu
+          ref="memberSelect"
           v-model="memberId"
           :items="memberItems"
           value-key="value"
@@ -234,7 +305,7 @@ async function remove(entry: SpokenEntry): Promise<void> {
       <UFormField :label="t('speakerNotes.name')" class="min-w-40 flex-1">
         <UInput
           v-model="speaker"
-          :maxlength="120"
+          :maxlength="SPEAKER_NAME_MAX_LENGTH"
           :placeholder="t('speakerNotes.namePlaceholder')"
           class="w-full"
         />

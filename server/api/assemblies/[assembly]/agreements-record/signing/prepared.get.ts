@@ -14,7 +14,10 @@ import {
 } from "../../../../../utils/export/labels";
 import { requireRecordManager } from "../../../../../utils/domain/agreementsRecord";
 import { preparedRecordFile } from "../../../../../utils/domain/agreementsSigning";
-import { attachmentDisposition } from "../../../../../utils/export/package/http";
+import {
+  attachmentDisposition,
+  FILE_CACHE,
+} from "../../../../../utils/core/fileResponse";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
 
 /**
@@ -53,7 +56,7 @@ export default defineEventHandler(async (event) => {
     "Content-Type": "application/pdf",
     "Content-Disposition": attachmentDisposition(file.filename),
     "Content-Length": String(fileStat.size),
-    "Cache-Control": "private, no-store",
+    "Cache-Control": FILE_CACHE.noStore,
     "X-Content-Type-Options": "nosniff",
   });
   return sendReadStream(event, createReadStream(file.path));

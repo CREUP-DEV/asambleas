@@ -47,6 +47,7 @@ import {
   liveAmendmentCode,
   liveAmendmentNote,
   liveAmendmentRows,
+  liveDebatedOutcome,
   liveBlocEntries,
   liveSpeakers,
   liveVoteAmendments,
@@ -197,10 +198,14 @@ onScopeDispose(liveFollower.dispose);
 const [liveFetch, speakersFetch] = await Promise.all([
   useAsyncData(
     () => `live-view-state-${assemblyKey.value}`,
-    () =>
+    // The signal: a refresh that replaces this read stops its download
+    // (REC-9), here and in the document's and the amendments' reads.
+    (_app, { signal }) =>
       inSession.value
         ? api
-            .get<LiveStateDto>(`${apiBase.value}/live-state`)
+            .get<LiveStateDto>(`${apiBase.value}/live-state`, undefined, {
+              signal,
+            })
             .then((state) => liveFollower.fetched(state) ?? state)
         : Promise.resolve(null),
   ),
@@ -258,19 +263,25 @@ const documentUrl = computed(() =>
 const handed = documentHandover.find(assembly.value?.id, documentId.value);
 const documentFetch = useAsyncData(
   () => `live-view-document-${documentId.value ?? "none"}`,
-  () =>
+  (_app, { signal }) =>
     documentUrl.value
-      ? api.get<DocumentDto>(documentUrl.value).catch(nullIfGone)
+      ? api
+          .get<DocumentDto>(documentUrl.value, undefined, { signal })
+          .catch(nullIfGone)
       : Promise.resolve(null),
   // `lazy` would read it before mount even when seeded.
   { lazy: true, immediate: !handed },
 );
 const amendmentsFetch = useAsyncData(
   () => `live-view-amendments-${documentId.value ?? "none"}`,
-  () =>
+  (_app, { signal }) =>
     documentUrl.value
       ? api
-          .get<DocumentAmendmentsDto>(`${documentUrl.value}/amendments`)
+          .get<DocumentAmendmentsDto>(
+            `${documentUrl.value}/amendments`,
+            undefined,
+            { signal },
+          )
           .catch(nullIfGone)
       : Promise.resolve(null),
   { lazy: true, immediate: !handed?.amendments },
@@ -992,6 +1003,39 @@ watch(
     );
   },
 );
+
+// The amendment in debate reaches an outcome with no vote of its own
+// (assent, a formal one, withdrawn, lapsed, transacted…): only its badge
+// changes, so the line says it once (ACC-ENM-10). A vote on it already said
+// its result (liveDebatedOutcome).
+watch(
+  () =>
+    debated.value
+      ? { id: debated.value.amendment.id, state: debated.value.state }
+      : null,
+  (current, previous) => {
+    if (!announceDebate || !debated.value) return;
+    const outcome = liveDebatedOutcome(previous ?? null, current, vote.value);
+    if (!outcome) return;
+    announcement.value = t("liveView.announce.outcome", {
+      code:
+        liveAmendmentCode(debated.value.amendment) ||
+        t(`session.enums.amendmentKind.${debated.value.amendment.kind}`),
+      state: t(`liveView.state.${outcome}.label`),
+    });
+  },
+);
+
+// The Mesa's notice and a recess are said once when they appear (ACC-6):
+// their alerts are not live regions, and a refresh must not repeat them.
+watch(message, (text, previous) => {
+  if (!text || text === previous) return;
+  announcement.value = t("liveView.announce.message", { message: text });
+});
+watch(recessLine, (line, previous) => {
+  if (!line || line === previous) return;
+  announcement.value = line;
+});
 </script>
 
 <template>

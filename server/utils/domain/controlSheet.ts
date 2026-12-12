@@ -25,6 +25,7 @@ import type {
   ControlSheetPositionDto,
 } from "~~/shared/types/api";
 import type { ControlSheetManualResult } from "~~/shared/constants/domain";
+import type { EventType } from "~~/shared/constants/activity";
 import {
   hiddenTitleItemIds,
   visibleAgendaItems,
@@ -62,6 +63,7 @@ import {
   toPositionDto,
   type LoadedAmendment,
   type PositionRecorders,
+  type SheetLoadedAmendment,
 } from "./amendments";
 import { titleDocumentPayload } from "./agendaWrites";
 import { shareLockAssembly, type DocumentRow } from "./documents";
@@ -69,7 +71,11 @@ import { recordEvent, type Executor } from "./events";
 import { impersonatedByFor, loadImpersonators } from "./impersonators";
 import { withCoProponentIds } from "./presenters";
 import { loadAwaitingVote } from "./sessionProgress";
-import { awaitingAnswerCounts, loadPresentedDocuments } from "./sheetReaders";
+import {
+  awaitingAnswerCounts,
+  loadPresentedDocuments,
+  ownAmendmentCounts,
+} from "./sheetReaders";
 import { loadSpokenTurns } from "./speakers";
 import {
   canSeeDocument,
@@ -277,11 +283,11 @@ async function loadSessionStartedAt(assemblyId: string): Promise<Date | null> {
  * the presenters of their document), dropping those of a document it does
  * not see (absent from `documentById`).
  */
-export function visibleSheetAmendments(
+export function visibleSheetAmendments<T extends SheetLoadedAmendment>(
   actor: Actor,
-  rows: readonly LoadedAmendment[],
+  rows: readonly T[],
   documentById: ReadonlyMap<string, DocumentPresenters>,
-): LoadedAmendment[] {
+): T[] {
   return rows.filter((row) => {
     const document = documentById.get(row.documentId);
     return !!document && canSeeLoadedAmendment(actor, row, document);
@@ -299,15 +305,15 @@ export function visibleSheetAmendments(
  * (recordedBy says only "presenter" or "mesa"; the comment is the
  * presenter's own text), so there is nothing to redact.
  */
-export function sheetPositions(
-  rows: readonly LoadedAmendment[],
+export function sheetPositions<T extends SheetLoadedAmendment>(
+  rows: readonly T[],
   documentById: ReadonlyMap<
     string,
     Pick<DocumentPresenters, "proponentMemberId">
   >,
   recorders: PositionRecorders,
   /** Who gave each answer and when, for this reader (seesAnswerRecord). */
-  seesRecord: (row: LoadedAmendment) => boolean = () => true,
+  seesRecord: (row: T) => boolean = () => true,
 ): ControlSheetPositionDto[] {
   const result: ControlSheetPositionDto[] = [];
   for (const row of rows) {
@@ -476,6 +482,8 @@ export async function loadControlSheet(
   // reader presents, and what of each waits for its presenters' answer.
   const presented = await loadPresentedDocuments(actor, visibleDocuments);
   const awaiting = awaitingAnswerCounts(visibleRows, presented);
+  // «Mis enmiendas» (UXM-13): those the reader's member signs.
+  const ownCounts = ownAmendmentCounts(visibleRows, actor.memberId);
 
   const documentDtos: ControlSheetDocumentDto[] = visibleDocuments.map(
     (row) => {
@@ -491,6 +499,7 @@ export async function loadControlSheet(
         finalVoteLapsing: vote ? [] : (count?.lapsing ?? []),
         presenting: presented.has(row.id),
         awaitingAnswer: awaiting.get(row.id) ?? 0,
+        ownAmendments: ownCounts.get(row.id) ?? 0,
       };
     },
   );
@@ -769,7 +778,7 @@ async function insertRevision(
 }
 
 interface SheetEvent {
-  type: string;
+  type: EventType;
   payload: Record<string, unknown>;
 }
 

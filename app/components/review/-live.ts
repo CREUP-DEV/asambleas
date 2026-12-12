@@ -6,6 +6,14 @@
  * The leading dash keeps Nuxt from registering this file as a component
  * (`ignorePrefix`); import it explicitly.
  */
+import type { EventType } from "~~/shared/constants/activity";
+
+/**
+ * What the lists below may name: a type of the event catalogue, or "poll"
+ * (the stream's synthetic refetch), so a misspelt type does not compile
+ * (MAN-7). The sets stay `ReadonlySet<string>` for the events they test.
+ */
+type LiveType = EventType | "poll";
 
 /**
  * Live event types that can change the inbox: documents and amendments
@@ -27,7 +35,7 @@
  * so they count only for the amendments the list holds (affectsReviewQueue
  * with `watched`).
  */
-export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set([
+export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set<string>([
   "poll",
   "document_created",
   "document_updated",
@@ -69,7 +77,7 @@ export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set([
   // Conciliations of a passage left pending by the final vote.
   "passage_conciliated",
   "passage_conciliation_proposed",
-]);
+] satisfies LiveType[]);
 
 /**
  * The outcomes among REVIEW_LIVE_TYPES: they come with every vote,
@@ -79,13 +87,13 @@ export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set([
  * for the transactional itself). `amendment_reopened` is not one: a reopened
  * amendment may come back to the inbox without being in it.
  */
-export const REVIEW_OUTCOME_TYPES: ReadonlySet<string> = new Set([
+export const REVIEW_OUTCOME_TYPES: ReadonlySet<string> = new Set<string>([
   "amendment_approved",
   "amendment_rejected",
   "amendment_lapsed",
   "amendment_transacted",
   "amendment_withdrawn",
-]);
+] satisfies LiveType[]);
 
 /**
  * The amendment ids whose outcome changes a list of the inbox: each one

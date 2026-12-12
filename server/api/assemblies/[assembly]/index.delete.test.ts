@@ -45,6 +45,16 @@ const removeImageFiles = vi.fn(async () => {
 const removeAllSigningFiles = vi.fn(async () => {
   steps.push("signing");
 });
+/** The convocatorias it replaced, kept on disk until now (UXS-15). */
+const previousConvocationFiles = vi.fn(
+  async (_executor: unknown, _id: string) => {
+    steps.push("convocations");
+    return ["/api/uploads/convocations/old.pdf"];
+  },
+);
+const removeConvocationPdf = vi.fn(async (url: string | null) => {
+  if (url) steps.push(`convocation:${url}`);
+});
 
 /** A statement whose every step answers itself, and `rows` once awaited. */
 function chain(rows: () => unknown[]): unknown {
@@ -99,7 +109,8 @@ vi.mock("../../../utils/domain/events", () => ({
   }),
 }));
 vi.mock("../../../utils/domain/convocation", () => ({
-  removeConvocationPdf: vi.fn(),
+  previousConvocationFiles,
+  removeConvocationPdf,
 }));
 vi.mock("../../../utils/seating/images", () => ({
   removeSeatingPlanImages: vi.fn(),
@@ -154,6 +165,8 @@ beforeEach(() => {
   removeStoredPdf.mockClear();
   removeImageFiles.mockClear();
   removeAllSigningFiles.mockClear();
+  previousConvocationFiles.mockClear();
+  removeConvocationPdf.mockClear();
 });
 
 /** Nothing was read for the disk, nor removed from it. */
@@ -162,6 +175,7 @@ function expectNoFilesTouched(): void {
   expect(removeStoredPdf).not.toHaveBeenCalled();
   expect(removeImageFiles).not.toHaveBeenCalled();
   expect(removeAllSigningFiles).not.toHaveBeenCalled();
+  expect(removeConvocationPdf).not.toHaveBeenCalled();
   expect(steps).not.toContain("files");
 }
 
@@ -179,7 +193,9 @@ describe("DELETE /api/assemblies/[assembly]", () => {
       "pending",
       "event",
       "files",
+      "convocations",
       "commit",
+      "convocation:/api/uploads/convocations/old.pdf",
       "pdf:/api/uploads/documents/a.pdf",
       "pdf:/api/uploads/documents/b.pdf",
       "images",

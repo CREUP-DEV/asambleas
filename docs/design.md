@@ -190,11 +190,12 @@ Members of the other kinds read the same for everyone.
 - `kind`: `positioning`, `resolution`, `internal_motion`, `executive_report`,
   `regulation`, `statutes`, `budget`, `accounts`, `work_plan`, `agreement`,
   `report`, `minutes`, `candidacy`, `venue`, `other`. Defaults per kind
-  (`shared/constants/documentKinds.ts`) set whether it is amendable, whether it
+  (`DOCUMENT_KIND_DEFAULTS` in `shared/constants/domain.ts`) set whether it is amendable, whether it
   is voted and with which majority. All defaults are editable per document.
 - `format`: `structured` (amendable text) or `file` (uploaded PDF). It can change until the document is published; the draft text and the PDF both stay, so a switch back loses nothing. Only managers use a PDF for a kind that takes amendments by default; members present those as text (`fileFormatRefused`).
 - `proponentMemberId` (who presents it) and `submittedByUserId`.
-- `reference` (`RES 012/2026`, `MI 003/2026`), assigned on admission.
+- `reference` (`RES 012/2026`, `MI 003/2026`), assigned when it is published
+  (`publishDocument`, `assignReference`), for kinds with a reference prefix.
 - `status`: `draft`, `submitted`, `published`, `withdrawn`, `postponed`.
 - Optional per-document amendment window overriding the assembly calendar.
 - `carriedFromDocumentId` for documents postponed to a later assembly.
@@ -247,9 +248,12 @@ type Block = {
 ```
 
 Versions live in `document_versions` (`blocks` jsonb, `kind`: `draft`,
-`base`, `consolidated`, `published`, content hash, author, note). The document
-points to its working version, to the **base** version frozen when the
-amendment window opens, and to the published consolidated version. Visible
+`base`, `consolidated` (DOCUMENT_VERSION_KINDS), content hash, author, note;
+the published text is the consolidated version `consolidatedVersionId` points
+to). The document
+points to its working version, to the **base** version frozen when it is
+published (amendments anchor to it), and to the published consolidated
+version. Visible
 numbering of headings (articles, sections) is meant to be computed when
 rendering (R-DOC-02 in `proceso-asambleas.md`); nothing computes it yet, so
 the DOCX import writes those numbers into the text, where they stay as typed
@@ -315,7 +319,7 @@ The right-click menu is the mouse's: a long press with a finger or a pen
 never opens it, neither from the long press's `contextmenu` nor from the
 menu's own touch timer, so the system's selection, «Pegar» and callout stay
 (`BlockEditor`, told by the last `pointerdown` on the editor,
-`app/utils/editor/touchGesture.ts`). Cut and copy are in the system's menu
+`app/utils/touchGesture.ts`). Cut and copy are in the system's menu
 and the rest of what it offers in the toolbar: «Borrar formato» with the
 marks (enabled while text is selected), the table menu, and, while an
 image is chosen, «Descripción de la imagen…» and «Quitar imagen».
@@ -406,7 +410,15 @@ is sanitized and converted to blocks (`server/utils/content/docx.ts`):
   drops it with the repeated title by default (`templateHeader.ts`; kept in
   regulations and the Estatutos, where the history belongs to the text), says
   that a kept unfilled one fills itself in, and lists any other placeholder
-  left in the text ("[Nº]", "XX", "202x"). The PDF of a document whose final
+  left in the text ("[Nº]", "XX", "202x"), each read in its context
+  (`findImportPlaceholders`, MOT-12): a bracket that opens with a capital and
+  is no editorial note, or a lower-case one that names a field ("[nombre de
+  la universidad]", "[fecha]"), and "DD" or "XX" anywhere ("el XX de
+  noviembre", "artículo XX", "XX euros") except a Roman twenty or an
+  abbreviation, so "[…]", "[sic]", "[en línea]", "[pública]", "siglo XX",
+  "el XX Congreso" and "DD.HH." raise nothing. The approval line keeps its own
+  looser reading (`findPlaceholders`), which decides what the PDF fills.
+  The PDF of a document whose final
   vote approved it writes such a line with the vote's data ("Aprobada por
   mayoría simple en la 80.ª Asamblea General Ordinaria el 21 de noviembre de
   2026.", always in Spanish, as the text is) instead of the separate vote line
@@ -536,7 +548,7 @@ time, even when one office plays several roles:
   decision that settled it. Late amendments stay `pending` until a recorded
   decision admits them, one by one or in bulk.
 - **Proponent position**: `amendment_positions` (`pending`, `accept`,
-  `reject`, `transact`), comment, visibility.
+  `reject`, `transact`) and comment.
 - **Votes**: `votes` with method (assent, show of hands, secret, registered
   roll call, portal), counts, majority, denominator and the computed result.
   Ties follow the assembly's tie rule; a closed vote always has a result. A
@@ -547,43 +559,84 @@ time, even when one office plays several roles:
   when nobody objects to unanimity.
 - **Relations**: `amendment_relations` with `incompatible`, `duplicate`,
   `depends_on`, `consequence_of`, `subsumed_by`, `same_in_other_document`,
-  plus note, author and visibility.
+  plus note and author.
 - **Passage wordings**: `passage_wordings` holds the Mesa's wording of a
   passage where approved amendments collide: their ids, the base blocks and
   `ops` against the base, unique per document and `passage_key` (the
   engine's key, shared/utils/content/passages.ts).
 - **Transactionals**: `amendment_sources` links a transactional to 1..N parent
-  amendments. `amendment_acceptances` holds one row per party (each parent's
-  authors and, by default, the document proponent). It can be voted only once
-  every party accepted. Approving it marks its parents `transacted` and, when
-  it is built over another transactional, everything that one absorbs too.
-  Its whole lineage must still be open when it is approved, so a parent and
-  its transactional never both end up approved.
+  amendments. `amendment_acceptances` holds one row per party, role
+  `author`: the main authors of the original amendments it groups (through
+  an inner transactional, the originals' main authors, never the inner
+  one's proposer). The document's presenter is no party unless it is one of
+  them (`proponent` rows are leftovers of an older rule and count for
+  nothing). Once validated and accepted by every party it replaces its
+  parents (they become `transacted`, and so does everything an inner
+  transactional absorbs; a late parent still awaiting admission only once
+  the assembly admits it), then follows the normal flow. Its whole lineage
+  must still be open then, so a parent and its transactional never both
+  end up approved.
 - **Events**: `events` is an append-only log (`entity`, `type`, `payload`,
   `actor`, `at`) that gives the immutable history and feeds live updates.
 
-## Engine (`shared/utils/amendments/`)
+## Engine (`shared/utils/content/`)
 
-Pure, unit-tested functions shared by server and client:
+Pure, unit-tested functions shared by server and client. Every view, the
+exports included, goes through them; none writes a diff or a merge of its
+own.
 
-- `diffBlocks(base, edited)`: turns an edited passage into minimal operations
-  (word-level diff via `diff-match-patch`).
-- `findOverlaps(amendments)`: clusters amendments whose operations intersect
-  in the base: intersecting ranges in a block, a deletion of a block another
+- `ops.ts`: the operations an amendment stores (`ReplaceOp`, `InsertOp` and
+  `DeleteOp` in `shared/types/content.ts`), checked against the base
+  (`validateOps`), and the global replacement (`globalReplaceOps`:
+  whole words whatever their case, written in the case of each occurrence,
+  MOT-6).
+- `diff.ts`: `diffText` (word-level, via `diff-match-patch`) and
+  `diffPassage`, which turns an edited passage into minimal operations
+  against the base blocks, formatting and list numbers included.
+- `findOverlaps(amendments)` (`overlaps.ts`): clusters amendments whose
+  operations intersect in the base: intersecting ranges in a block, a deletion of a block another
   edits, or insertions at the same anchor or at the same point of a block's
   text (`same_position`: both apply, in the order given, MOT-9). Clusters
   drive the "same passage"
   grouping in every view; a global replacement is left out of it (it would
   chain amendments far apart in the text) and only its pairwise overlaps
   show.
-- `consolidate(base, approved)`: applies the approved operations to the base.
-  It returns the consolidated blocks, a **provenance map** (each text segment
-  tagged `base` or with its amendment id) and the **conflicts** that prevent
-  applying two approved amendments together. It never applies fuzzily.
-- `renderBlocks`, `renderDiff`: HTML for the text, the inline diff and the
-  provenance view. They support both the color mode and the marks mode.
+- `consolidate(base, approved)` (`consolidate.ts`): applies operations to
+  the base in the given order, never fuzzily. It returns the clean blocks
+  and an annotated copy where every segment names `base` or the amendment
+  that produced it (the **provenance**); an operation that is invalid
+  against the base or collides with one already applied is skipped and
+  reported. `mapPosition` carries positions across applied changes, and
+  `previewAmendment` gives one amendment's fragment over the base.
+- `consolidateApproved(base, approved, { wordings })` (`passages.ts`): the
+  text approved amendments leave, which is what the server stores and the
+  exports print. A deletion of a block wins over the changes inside it
+  (`superseded`); changes of one paragraph that do not step on each other
+  merge word by word (`merged`); any other collision is a **passage** the
+  Mesa words (`passage_wordings`, keyed by `passageKey`), which until then
+  carries an automatic proposal. Approved amendments never conflict or lapse
+  for touching each other's text. `passageClashes.ts` says what each
+  amendment puts where they clash, and `pendingPassages.ts` which passages
+  still wait for the Mesa.
+- `lists.ts` (list numbering and the starts a fragment or a seed carries),
+  `format.ts` (block formats and inline marks), `tables.ts` (table layout
+  and cell borders), `formula.ts` (formulas, MathML) and `editor.ts` (the
+  editor's JSON to blocks and back).
+- `render.ts`: `renderBlocks` (the text) and `renderAnnotated` (the inline
+  diff, the provenance view or the clean text over a consolidation), in
+  both the colour mode and the marks mode, with the block labels the
+  readers and the PDF share.
+- `approvalLine.ts` (the approval line and the placeholders an import
+  leaves), `transactionalSeed.ts` (the text a transactional's editor starts
+  from), `writtenClosing.ts`, `pageMarks.ts`, `globalReplace.ts`,
+  `autolink.ts` and `safeHref.ts`.
 
-Tests run with Vitest.
+Tests run with Vitest, beside each file. `engine.fuzz.test.ts` checks the
+engine's properties over seeded random texts and amendments: a diff and its
+consolidation reproduce any edit, amendments that do not meet consolidate
+alike in any order, insertions at one point all apply, overlaps are
+symmetric, rendering escapes everything, the editor's JSON round-trips, and
+approved amendments always consolidate.
 
 ## Calendar and convocatoria
 
@@ -701,9 +754,13 @@ replace or remove the PDF, from its "Más" menu.
   voided too. During the session it is also refused while the item, a
   sub-item or one of their documents is being debated. The Secretaría adds several documents
   to one item in one step (`POST .../agenda/[item]/documents`).
-- Per-assembly policies, with defaults from the research: who sees proponent
-  positions, whether accepted amendments need a vote, the tie rule, and the
-  majority denominator. Who sees a presented amendment is not a policy: the
+- Per-assembly settings (`assemblies.settings`, defaults in
+  `DEFAULT_ASSEMBLY_SETTINGS`): the tie rule, the majority denominator and
+  who may present a transactional. Whether accepted amendments need a vote
+  is not one of them: each document has its rule
+  (`documents.acceptedAmendments`, default from its kind; see "Reviewing
+  amendments, transactionals and the session"). Who sees a presented
+  amendment is not a setting either: the
   Secretaría publishes each one (see "Validation by the Secretaría"). Drafts
   of documents and amendments stay private to their authors and managers.
 - `live_state` (one row per assembly): current agenda item, document and
@@ -813,6 +870,12 @@ carries the same figures on one line during the session.
   pages refetch what they missed. No Redis. A
   request that commits several changes in turn (a bloc approved by assent)
   holds its notices back and sends them together at the end (`holdLiveNotices`).
+  The sending half (`LIVE_CHANNEL`, `notifyLive`, the held notices) is
+  `server/utils/live/notify.ts`, the receiving half `server/utils/live/hub.ts`.
+  The live layer assumes one Nitro process: every process would hear the
+  notices, but presence, the pointer and the scroll, the online count and the
+  projection's control live in the memory of the process and reach only its
+  own streams.
 
 ## Validation by the Secretaría and documentation tracking
 
@@ -1190,6 +1253,10 @@ block says how much is left and opens the first document with something
 left ("Empezar a leer" / "Seguir leyendo"), each agenda item says how much
 of that is under it, rows and amendment cards carry a dot ("Sin leer"),
 "Con cambios" or a tick, and the documents list filters by what is left.
+The documents list keeps its search and filters in the address (`q`,
+`estado`, `tipo`, `mios=si`, `pendiente=si`; `documentListQuery.ts`,
+validated on read, defaults never written, replaced and never pushed), so
+«Atrás» from a document brings the list back as it was left (CLI-7).
 
 A published document's page starts with the reading bar (`DocumentReadBar`):
 "Documento 3 de 25", the documents before and after it in the order of the
@@ -1502,8 +1569,11 @@ from where and, while an Admin impersonates, who really did it.
   so authorship and visibility stay its own.
 - `server/utils/domain/traceability.test.ts` fails when a file other than
   `audit.ts` inserts into `audit_log`, when a mutation endpoint reaches neither
-  writer (the DOCX import, which writes no state, is the only listed
-  exception), or when server code reads `session.user`.
+  writer (the listed exceptions, `NON_RECORDING_MUTATIONS`, each with its
+  reason, write no history: heartbeats and what the projection follows,
+  kept in memory, or a mark whose own row is the record, such as the
+  reading time or the notices seen), or when server code reads
+  `session.user`.
 
 **What is recorded beyond the domain events.**
 
@@ -1804,7 +1874,14 @@ themselves stay per browser (the locale cookie, the colour mode and
 - **Session console** (Mesa): agenda progress, the current document's
   amendments in text order and grouped by overlap, one-click outcomes, vote
   entry with the computed result, the transactional composer, late admissions,
-  relations, and the live consolidated preview with conflicts.
+  relations, and the live consolidated preview with conflicts. The queue's
+  counts add «N sin respuesta» while the main presenter still has answers
+  to give. An amendment the Secretaría has not validated yet can be
+  withdrawn by the Mesa from «Más» when whoever presented it withdraws it
+  in the room. While the session is not open the console says so in one
+  quiet line: «Abrir la sesión» for who manages the assembly, «la
+  Secretaría» opens it for the rest of the Mesa, and a closed assembly says
+  it is closed.
 - **Projection**: chrome-free large text showing the passage under debate and
   its diff, then the vote result. It updates live. It keeps the screen on
   while visible (screen wake lock where the browser has one). Always in

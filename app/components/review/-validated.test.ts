@@ -57,6 +57,25 @@ describe("passagePlace", () => {
     });
   });
 
+  it("names an item by kind, even before any heading", () => {
+    const listed: Block[] = [
+      { ...block("k", "Letra k."), type: "list_item", list: "ordered" },
+      block("img", "", "image"),
+    ];
+    expect(passagePlace([replace("k")], listed, { byKind: true })).toEqual({
+      heading: null,
+      paragraph: 0,
+      item: "1",
+    });
+    // An image before any heading: nothing places it.
+    expect(passagePlace([replace("img")], listed, { byKind: true })).toBeNull();
+    // Without byKind, the item counts as a paragraph, as before.
+    expect(passagePlace([replace("k")], listed)).toEqual({
+      heading: null,
+      paragraph: 1,
+    });
+  });
+
   it("is null without the text, without ops or on an unknown block", () => {
     expect(passagePlace([replace("p1")], null)).toBeNull();
     expect(passagePlace([], base)).toBeNull();

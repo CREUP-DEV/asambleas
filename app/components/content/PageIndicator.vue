@@ -4,12 +4,15 @@
  * `page`), for the text's bar (user's decisions of 2026-11-21). Shown
  * also on narrow screens, where the «pág. N» marks are not. `floating`
  * keeps it at the top end of a text that scrolls with the page, where
- * there is no bar of its own.
+ * there is no bar of its own. `compact` reads «3/37» below sm, so a
+ * phone's bar keeps room for the tabs beside it (M-040); the whole phrase
+ * stays for screen readers and in the title.
  */
 const props = defineProps<{
   page: number | null;
   total: number;
   floating?: boolean;
+  compact?: boolean;
 }>();
 
 const { t } = useI18n();
@@ -40,6 +43,10 @@ const label = computed(() =>
     :title="t('common.content.pageOfTitle')"
   >
     <UIcon name="i-lucide-file-text" class="size-3.5 shrink-0" />
-    {{ label }}
+    <template v-if="compact">
+      <span class="sm:hidden" aria-hidden="true">{{ page }}/{{ total }}</span>
+      <span class="max-sm:sr-only">{{ label }}</span>
+    </template>
+    <template v-else>{{ label }}</template>
   </span>
 </template>

@@ -106,6 +106,31 @@ describe("getAuthUserWithRole", () => {
     expect(findFirst).toHaveBeenCalledTimes(1);
   });
 
+  it("shares one read between requests of one account at once, never after (REC-7)", async () => {
+    const me = user("u1", "Asociado");
+    getSession.mockResolvedValue({
+      user: { id: "u1" },
+      session: { id: "s1" },
+    });
+    findFirst.mockResolvedValue(row(me));
+    resolveImpersonation.mockResolvedValue(null);
+
+    const [a, b] = await Promise.all([
+      getAuthUserWithRole(fakeEvent()),
+      getAuthUserWithRole(fakeEvent()),
+    ]);
+    expect(findFirst).toHaveBeenCalledTimes(1);
+    expect(a).toEqual(me);
+    expect(b).toEqual(me);
+    // Each request its own copy.
+    expect(a).not.toBe(b);
+    expect(a!.role).not.toBe(b!.role);
+
+    // Once it landed, the next request reads again.
+    await getAuthUserWithRole(fakeEvent());
+    expect(findFirst).toHaveBeenCalledTimes(2);
+  });
+
   it("runs the request as the target while an Admin impersonates", async () => {
     const admin = user("admin", "Admin");
     const target = user("target", "Moderador");

@@ -1,6 +1,7 @@
 import { isOnline } from "../live/online";
 import {
   and,
+  desc,
   eq,
   ilike,
   inArray,
@@ -11,7 +12,15 @@ import {
 } from "drizzle-orm";
 import { z } from "zod/v4";
 import { db } from "../../db";
-import { permissions, userPermissions, users } from "../../db/schema";
+import type { Executor } from "../../db/types";
+import {
+  assemblies,
+  permissions,
+  userPermissions,
+  users,
+} from "../../db/schema";
+import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
+import { SYSTEM_ROLES } from "~~/shared/constants/roles";
 import {
   ALL_PERMISSION_KEYS,
   type PermissionKey,
@@ -49,10 +58,17 @@ export const ADMIN_USER_COLUMNS = {
 } as const;
 
 /**
- * Which accounts GET /api/admin/users lists: every one (`all`, the default)
- * or only those that lost access to the platform (`revoked`).
+ * Which accounts GET /api/admin/users lists: every one (`all`, the default),
+ * only those that lost access to the platform (`revoked`), those with
+ * permissions on top of their role (`extra`), or those due for review after
+ * the last AGO (`review`, adminUsersReviewWhere; SEG-9).
  */
-export const ADMIN_USERS_ACCESS_FILTERS = ["all", "revoked"] as const;
+export const ADMIN_USERS_ACCESS_FILTERS = [
+  "all",
+  "revoked",
+  "extra",
+  "review",
+] as const;
 export type AdminUsersAccessFilter =
   (typeof ADMIN_USERS_ACCESS_FILTERS)[number];
 
@@ -78,11 +94,85 @@ export const adminUsersQuerySchema = z.object({
     .transform((value) => value?.trim() || undefined),
 });
 
-/** The `where` of the users list for an access filter; none for `all`. */
+/**
+ * The `where` of the users list for an access filter; none for `all`.
+ * `review` needs the moment from which grants count as current
+ * (loadReviewSince); without one (no AGO closed yet) it lists nobody.
+ */
 export function adminUsersAccessWhere(
   access: AdminUsersAccessFilter,
+  reviewSince: Date | null = null,
 ): SQL | undefined {
-  return access === "revoked" ? isNotNull(users.accessRevokedAt) : undefined;
+  switch (access) {
+    case "revoked":
+      return isNotNull(users.accessRevokedAt);
+    case "extra":
+      // Written out, as in adminUsersSearchWhere.
+      return sql`${users.id} in (select up.user_id from user_permissions up)`;
+    case "review":
+      return reviewSince ? adminUsersReviewWhere(reviewSince) : sql`false`;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The Mesa's roles, ratified at each AGO (SEG-9). Admin is not one: it runs
+ * the platform, not an assembly.
+ */
+export const MESA_ROLE_NAMES = [
+  SYSTEM_ROLES.SECRETARIA,
+  SYSTEM_ROLES.PRESIDENCIA,
+  SYSTEM_ROLES.MODERADOR,
+] as const;
+
+/**
+ * Accounts with access due for review after the handover (SEG-9): a Mesa
+ * role no `role.assign` gave since `since`, or a permission granted on top
+ * of the role before it. Nothing expires by itself (the conservative choice
+ * of the 2026-12-12 night batch, pending the owner's confirmation): an
+ * administrator changes the role or removes
+ * the permissions of whoever no longer holds the office. Written out in
+ * SQL, as adminUsersSearchWhere, since the relational query rewrites every
+ * column to the users table.
+ */
+export function adminUsersReviewWhere(since: Date): SQL {
+  const sinceIso = since.toISOString();
+  const mesa = sql.join(
+    MESA_ROLE_NAMES.map((name) => sql`${name}`),
+    sql`, `,
+  );
+  return sql`(${users.accessRevokedAt} is null and ((${users.roleId} in (select r.id from roles r where r.name in (${mesa})) and not exists (select 1 from audit_log a where a.target_type = 'user' and a.target_id = ${users.id} and a.action = ${AUDIT_ACTIONS.ROLE_ASSIGN} and a.created_at >= ${sinceIso}::timestamptz and (a.after ->> 'roleId') = ${users.roleId})) or exists (select 1 from user_permissions up where up.user_id = ${users.id} and up.created_at < ${sinceIso}::timestamptz)))`;
+}
+
+/**
+ * The handover the review counts from: the end of the last closed AGO,
+ * whose Mesa the next one replaces. Null before any AGO closed.
+ */
+export async function loadReviewSince(): Promise<{
+  since: Date;
+  assembly: { id: string; number: number; type: "AGO" };
+} | null> {
+  const row = await db.query.assemblies.findFirst({
+    columns: { id: true, number: true, endDate: true },
+    where: and(eq(assemblies.type, "AGO"), eq(assemblies.status, "closed")),
+    orderBy: [desc(assemblies.endDate)],
+  });
+  return row
+    ? {
+        since: row.endDate,
+        assembly: { id: row.id, number: row.number, type: "AGO" },
+      }
+    : null;
+}
+
+/** How many accounts are due for review since `since` (the notice's count). */
+export async function countReviewDue(since: Date): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(users)
+    .where(adminUsersReviewWhere(since));
+  return row?.count ?? 0;
 }
 
 /** The text anywhere, with `%`, `_` and `\` matching themselves. */
@@ -120,9 +210,10 @@ export function adminUsersWhere(
   access: AdminUsersAccessFilter,
   q: string | undefined,
   roleId?: string,
+  reviewSince: Date | null = null,
 ): SQL | undefined {
   return and(
-    adminUsersAccessWhere(access),
+    adminUsersAccessWhere(access, reviewSince),
     adminUsersSearchWhere(q),
     adminUsersRoleWhere(roleId),
   );
@@ -155,8 +246,6 @@ type AdminUserBase = NonNullable<Awaited<ReturnType<typeof findAdminUser>>>;
 export type AdminUserRow = Awaited<
   ReturnType<typeof withExtraPermissions<AdminUserBase>>
 >[number];
-
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Permissions granted per user, for these users, in catalog order. */
 export async function loadExtraPermissions(

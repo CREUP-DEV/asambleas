@@ -5,7 +5,8 @@ import type {
   HeadcountsDto,
   LiveEventDto,
 } from "~~/shared/types/api";
-import { useApi } from "../api/useApi";
+import { HEADCOUNT_TAKEN_REASON } from "~~/shared/constants/errorReasons";
+import { errorPayload, useApi } from "../api/useApi";
 import { keepLastGoodData } from "../fetch/lastGoodData";
 import { headcountMovedOn, isHeadcountEvent } from "./headcountForm";
 
@@ -67,14 +68,23 @@ export function useHeadcounts(options: HeadcountsOptions) {
     return fetch.refresh();
   }
 
-  /** Stores a new count; true once it is on the list. */
-  async function add(body: HeadcountBody): Promise<boolean> {
+  /**
+   * Stores a new count; true once it is on the list. When another count was
+   * saved since the form opened (409 `headcount_taken`, CON-8) it reads the
+   * list again and answers `"taken"`, with no toast: the form says so in
+   * place and keeps what was marked.
+   */
+  async function add(body: HeadcountBody): Promise<boolean | "taken"> {
     try {
       data.value = await track("headcount-add", () =>
         api.send<HeadcountsDto>(url.value, { body }),
       );
       return true;
     } catch (error) {
+      if (errorPayload(error).reason === HEADCOUNT_TAKEN_REASON) {
+        await refresh();
+        return "taken";
+      }
       api.notifyError(error, "session.headcount.errors.save");
       return false;
     }
@@ -90,7 +100,7 @@ export function useHeadcounts(options: HeadcountsOptions) {
    */
   async function correct(
     headcount: HeadcountDto,
-    body: HeadcountBody,
+    body: Omit<HeadcountBody, "expectedLatestId">,
   ): Promise<boolean | "conflict"> {
     try {
       data.value = await track(`headcount-${headcount.id}`, () =>

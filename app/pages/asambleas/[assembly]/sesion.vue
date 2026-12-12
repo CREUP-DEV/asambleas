@@ -196,13 +196,10 @@ function focusCard(id: string): void {
   void nextTick(() => {
     const element = document.getElementById(`session-amendment-${id}`);
     if (!element) return;
-    const reduceMotion = window.matchMedia?.(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
     element.focus({ preventScroll: true });
     element.scrollIntoView({
       block: "nearest",
-      behavior: reduceMotion ? "auto" : "smooth",
+      behavior: motionScrollBehavior(),
     });
   });
 }
@@ -348,22 +345,41 @@ defineShortcuts({
            the bloc bar sticks to the page's bottom and nothing slides it
            sideways (M-075, M-121). -->
       <section
-        class="border-default bg-default flex flex-col overflow-clip rounded-xl border lg:h-[calc(100dvh-var(--shell-banner-height,0px)-var(--ui-header-height)-var(--shell-breadcrumb-height,0px)-3rem-var(--shell-session-pill-room,0px))] lg:min-h-[36rem]"
+        class="border-default bg-default flex flex-col overflow-clip lg:rounded-xl lg:border lg:h-[calc(100dvh-var(--shell-banner-height,0px)-var(--ui-header-height)-var(--shell-breadcrumb-height,0px)-3rem-var(--shell-session-pill-room,0px))] lg:min-h-[36rem]"
         :aria-label="t('session.title')"
       >
         <SessionConsoleToolbar />
-        <div
+        <!-- One quiet line, worded for who reads it (UXS-9): only who
+             manages the assembly opens the session from the toolbar; the
+             rest of the Mesa asks la Secretaría. A closed assembly says so. -->
+        <p
           v-if="assembly.status !== 'in_session'"
-          class="border-default border-b px-4 py-2"
+          class="border-default text-muted flex items-start gap-2 border-b px-4 py-2 text-sm"
         >
-          <UAlert
-            color="warning"
-            variant="subtle"
-            icon="i-lucide-triangle-alert"
-            :title="t('session.notInSession')"
-            :description="t('session.notInSessionHint')"
+          <UIcon
+            :name="
+              assembly.status === 'closed'
+                ? 'i-lucide-lock'
+                : 'i-lucide-circle-pause'
+            "
+            class="text-warning mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
           />
-        </div>
+          <span v-if="assembly.status === 'closed'">
+            {{ t("session.closedNotice") }}
+          </span>
+          <span v-else>
+            <span class="text-highlighted font-medium">{{
+              t("session.notInSession")
+            }}</span>
+            ·
+            {{
+              assembly.can.manage
+                ? t("session.notInSessionHint")
+                : t("session.notInSessionAsk")
+            }}
+          </span>
+        </p>
 
         <!-- Wide screens: the debate, and beside it the foldable panels
              folded into a strip that opens on hover (SessionSideRail). -->
@@ -424,7 +440,9 @@ defineShortcuts({
           </SessionSideRail>
         </div>
 
-        <div v-else class="space-y-3 p-3">
+        <!-- No border or padding of its own on a phone: the page's are
+             enough, and the debate gets the width (M-079, M-081). -->
+        <div v-else class="space-y-3 pt-3">
           <!-- Phones and tablets: one column, the debate first, then the
                folded sections, and the queue with the document's text. -->
           <SessionNowPanel />
@@ -465,9 +483,7 @@ defineShortcuts({
           </SessionFoldPanel>
           <!-- The text last: thousands of pixels, it would bury the folded
                sections above (M-076). -->
-          <div class="px-1">
-            <SessionAmendmentQueue />
-          </div>
+          <SessionAmendmentQueue />
         </div>
       </section>
 

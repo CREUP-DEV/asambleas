@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { roleLabelKey } from "~/components/shell/RoleBadge.vue";
+import { roleLabelKey } from "~/utils/roleLabels";
 import {
   NOTIFICATION_AUDIENCE,
   NOTIFICATION_DIGEST_HOUR,
@@ -236,6 +236,7 @@ useLeaveGuard(
             color="neutral"
             variant="outline"
             :label="t('admin.notifications.test.button')"
+            :ui="{ label: 'max-sm:sr-only' }"
             :loading="testing"
             :disabled="readOnly"
             @click="sendTest"
@@ -400,13 +401,7 @@ useLeaveGuard(
                         notice: t(`admin.notifications.kinds.${kind}.title`),
                       })
                     "
-                    :search-input="
-                      labelledSearch(
-                        t('admin.notifications.rolesLabel', {
-                          notice: t(`admin.notifications.kinds.${kind}.title`),
-                        }),
-                      )
-                    "
+                    :search-input="false"
                     class="w-full"
                   />
                   <p v-else class="text-muted text-sm">
@@ -425,9 +420,16 @@ useLeaveGuard(
                     class="w-full"
                   />
 
+                  <!-- On a phone it stands alone under the frequency: it
+                       says what it does (M-113). -->
                   <USwitch
                     v-model="form.kinds[kind].enabled"
                     :disabled="readOnly"
+                    :label="t('admin.notifications.kindSwitchShort')"
+                    :ui="{
+                      root: 'max-sm:min-h-11 items-center',
+                      label: 'sm:sr-only',
+                    }"
                     :aria-label="
                       t('admin.notifications.kindSwitchLabel', {
                         notice: t(`admin.notifications.kinds.${kind}.title`),

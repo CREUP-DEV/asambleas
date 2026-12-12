@@ -1,14 +1,6 @@
 import { notFound } from "../../../utils/core/http";
-import {
-  createError,
-  defineEventHandler,
-  getRequestHeader,
-  getRouterParam,
-  sendNoContent,
-  setResponseHeaders,
-} from "h3";
+import { createError, defineEventHandler, getRouterParam } from "h3";
 import { eq } from "drizzle-orm";
-import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { db } from "../../../db";
 import {
@@ -16,12 +8,7 @@ import {
   assemblies,
   documents,
 } from "../../../db/schema";
-import {
-  etagMatches,
-  fileEtag,
-  REVALIDATED_FILE_CACHE_CONTROL,
-} from "../../../utils/core/fileValidators";
-import { sendFileRange } from "../../../utils/core/byteRange";
+import { sendStoredPdf } from "../../../utils/core/fileResponse";
 import { getUploadDir } from "../../../utils/core/uploadPaths";
 import { requireActor } from "../../../utils/domain/actor";
 import {
@@ -40,16 +27,6 @@ import {
 } from "../../../utils/domain/visibility";
 
 const NOT_FOUND_MESSAGE = "Archivo no encontrado";
-
-/** RFC 6266 header with an ASCII fallback and the UTF-8 name. */
-function contentDisposition(name: string): string {
-  const ascii = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\x20-\x7e]/g, "_")
-    .replace(/["\\]/g, "_");
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
 
 /**
  * Serves the signed PDF of a document (documentSigning.ts) or of the acta
@@ -105,29 +82,9 @@ export default defineEventHandler(async (event) => {
     notFound(NOT_FOUND_MESSAGE);
   }
 
-  const filePath = join(getUploadDir(), filename);
-  const fileStat = await stat(filePath).catch(() => null);
-  if (!fileStat?.isFile()) notFound(NOT_FOUND_MESSAGE);
-
-  // Kept by the browser and asked about each time, after the checks above:
-  // a PDF it already holds answers 304 instead of being sent again.
-  const etag = fileEtag(fileStat);
-  setResponseHeaders(event, {
-    "Cache-Control": REVALIDATED_FILE_CACHE_CONTROL,
-    ETag: etag,
-    "Accept-Ranges": "bytes",
-    "X-Content-Type-Options": "nosniff",
+  return sendStoredPdf(event, {
+    filePath: join(getUploadDir(), filename),
+    name: cleanFileName(row.fileName ?? "", filename),
+    notFoundMessage: NOT_FOUND_MESSAGE,
   });
-  if (etagMatches(getRequestHeader(event, "if-none-match"), etag)) {
-    return sendNoContent(event, 304);
-  }
-
-  setResponseHeaders(event, {
-    "Content-Type": "application/pdf",
-    "Content-Disposition": contentDisposition(
-      cleanFileName(row.fileName ?? "", filename),
-    ),
-  });
-
-  return sendFileRange(event, filePath, fileStat.size, etag);
 });

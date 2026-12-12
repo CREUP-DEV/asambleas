@@ -63,6 +63,46 @@ describe("adminUsersAccessWhere", () => {
       '"users"."access_revoked_at" is not null',
     );
   });
+
+  it("keeps the accounts with permissions on top of their role", () => {
+    expect(dialect.sqlToQuery(adminUsersAccessWhere("extra")!).sql).toBe(
+      '"users"."id" in (select up.user_id from user_permissions up)',
+    );
+  });
+
+  it("lists nobody for review before any AGO closed (SEG-9)", () => {
+    expect(dialect.sqlToQuery(adminUsersAccessWhere("review")!).sql).toBe(
+      "false",
+    );
+  });
+
+  it("reviews Mesa roles not given again and extras granted before the handover", () => {
+    const since = new Date("2026-11-22T20:00:00.000Z");
+    const query = dialect.sqlToQuery(adminUsersAccessWhere("review", since)!);
+    expect(query.sql).toContain('"users"."access_revoked_at" is null');
+    expect(query.sql).toContain("select r.id from roles r where r.name in");
+    expect(query.sql).toContain("a.action = $");
+    expect(query.sql).toContain("up.created_at <");
+    expect(query.params).toEqual(
+      expect.arrayContaining([
+        "Secretaría",
+        "Presidencia",
+        "Moderador",
+        "role.assign",
+        "2026-11-22T20:00:00.000Z",
+      ]),
+    );
+    expect(query.params).not.toContain("Admin");
+  });
+
+  it("accepts the new access filters in the query", () => {
+    expect(adminUsersQuerySchema.parse({ access: "extra" }).access).toBe(
+      "extra",
+    );
+    expect(adminUsersQuerySchema.parse({ access: "review" }).access).toBe(
+      "review",
+    );
+  });
 });
 
 describe("ADMIN_USER_COLUMNS", () => {

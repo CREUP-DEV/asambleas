@@ -332,7 +332,7 @@ it).
 
 - pg-boss queue `seating-images`, created on boot, filled by each sync with
   the logos and photos whose version changed. It fetches each image from the
-  Intranet with the token (never from the browser), at most 4 at a time,
+  Intranet with the token (never from the browser), at most 2 at a time,
   caps the bytes (5 MB), and with `sharp` (`limitInputPixels`, SVG
   rasterised) writes a 192 × 192 WebP: photos cropped to a square, logos
   fitted on white. Files go to `UPLOAD_STORAGE_DIR/seating/<planId>/`,
@@ -348,7 +348,15 @@ it).
   for a photo (the retention deletes it), `nosniff`,
   `Content-Disposition: inline`.
   Its own `rateLimiter` rule in `nuxt.config.ts` (the prefix inherits
-  `false`), mirrored in `server/securityRules.test.ts`.
+  `false`), mirrored in `server/securityRules.test.ts`. The names a room
+  serves are kept in the process's memory (`server/utils/seating/imageNames.ts`,
+  SAL-4): forgotten at the room's next live event or after 30 s, and a name
+  they lack is checked on its row, so opening «Asistentes» costs the
+  authentication and a `stat` per photo instead of four queries.
+- SVG logos with text need a font: the runtime image is distroless, so it
+  carries Liberation Sans and `deploy/fonts/fonts.conf` (`FONTCONFIG_FILE`).
+- New images send `seating_images_ready` at most once every 10 s per
+  assembly (SAL-6).
 - Same origin, so the CSP does not change, the token never reaches a browser
   and print includes the images.
 - **Retention:** a daily job (`seating-photo-retention`, 04:30 Madrid,

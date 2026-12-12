@@ -12,12 +12,15 @@ import {
   CELL_SIDES,
   IMAGE_ASSET_PATTERN,
   IMAGE_URL_PREFIX,
+  clampHeadingLevel,
+  clampListLevel,
 } from "../../types/content";
 import { cellFillOf } from "../../constants/cellFills";
 import type { FragmentBlock } from "./consolidate";
 import { withAutolinks } from "./autolink";
+import { escapeHtml } from "./escapeHtml";
 import { renderFormula } from "./formula";
-import { markerOf } from "./lists";
+import { formatListNumber, markerOf, orderedListNumbers } from "./lists";
 import { isSafeHref } from "./safeHref";
 import {
   cellBorderTokens,
@@ -51,14 +54,8 @@ const MARK_TAGS: Record<Exclude<MarkType, "link" | "formula">, string> = {
   strike: "s",
 };
 
-export function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+/** Escaping lives in its own leaf module (ARQ-33); re-exported here. */
+export { escapeHtml };
 
 function escapeText(text: string): string {
   return escapeHtml(text).replace(/\n/g, "<br>");
@@ -343,7 +340,7 @@ function wrapFlow(
     }
     const attrs = attrsOf(item);
     if (item.type === "list_item") {
-      const level = Math.max(0, Math.min(6, item.level ?? 0));
+      const level = clampListLevel(item.level);
       const tag = item.list === "ordered" ? "ol" : "ul";
       const marker = tag === "ol" ? markerOf(item) : null;
       // A struck item with `start` starts its list again all the same: the
@@ -389,7 +386,7 @@ function wrapFlow(
     while (stack.length > 0) closeFrame();
     if (item.type === "heading") {
       // Block levels 1-4 become h2-h5: pages keep their own h1.
-      const level = Math.max(2, Math.min(5, (item.level ?? 1) + 1));
+      const level = clampHeadingLevel(item.level) + 1;
       html += headings
         ? `<h${level} ${attrs}>${item.inner}</h${level}>`
         : `<p ${attrsOf(item, "cx-heading", `cx-heading-${level}`)}>${item.inner}</p>`;
@@ -798,33 +795,184 @@ export function labelHeading(text: string): string | null {
 }
 
 /**
+ * Assemblies ending on or after this instant label blocks by kind
+ * (blockLabels' `byKind`, MOT-10): «apartado k)», «tabla · fila N», and
+ * «párrafo N» counting only paragraphs outside lists and tables. Earlier
+ * ones, the closed 80.ª AGO among them, keep «párrafo N» counting every
+ * block, as they were read. Compared with the assembly's end date, as
+ * WITHDRAWN_KEEPS_NUMBER_FROM.
+ */
+export const BLOCK_LABELS_BY_KIND_FROM = "2026-12-13T00:00:00+01:00";
+
+/**
+ * Whether an assembly ending on `assemblyEndDate` labels blocks by kind
+ * (BLOCK_LABELS_BY_KIND_FROM). False without a date or with one that does
+ * not parse, so a screen that cannot tell keeps the old labels.
+ */
+export function blockLabelsByKind(
+  assemblyEndDate: Date | string | null | undefined,
+): boolean {
+  if (!assemblyEndDate) return false;
+  const end = new Date(assemblyEndDate).getTime();
+  return Number.isFinite(end) && end >= Date.parse(BLOCK_LABELS_BY_KIND_FROM);
+}
+
+/**
+ * Where a block sits, for a human: the nearest preceding heading (null
+ * before the first) and, under it, one of
+ * - `paragraph`: its ordinal (0 for the heading itself, or for a block that
+ *   only the heading places);
+ * - `item`: with `byKind`, the number of the ordered list item it is or
+ *   lies in, with those of the items it is nested in: "k)", "2.b)", "1.3";
+ * - `row` (and `table`, when the heading has more than one): with
+ *   `byKind`, the row of a table cell, counted from the table's first.
+ */
+export interface BlockLabel {
+  heading: string | null;
+  paragraph: number;
+  item?: string;
+  row?: number;
+  table?: number;
+}
+
+/**
  * Human references for blocks: the nearest preceding heading and the
  * paragraph's ordinal under it, e.g. { heading: "3. Devolución", paragraph: 2 }.
  * A long heading is shortened with «…» (labelHeading).
+ *
+ * Without `byKind`, every block that is not a heading counts as a paragraph,
+ * as assemblies before BLOCK_LABELS_BY_KIND_FROM were read. With it (MOT-10):
+ * an ordered list item, or a bullet inside one, takes the item's number
+ * (`item`); a table cell takes its row (`row`, and `table` when the heading
+ * has several); an image takes no number; and only the remaining blocks
+ * (paragraphs, quotes, formulas, bullets outside any ordered item) count as
+ * paragraphs.
  */
 export function blockLabels(
   blocks: Block[],
-): Map<string, { heading: string | null; paragraph: number }> {
-  const labels = new Map<
-    string,
-    { heading: string | null; paragraph: number }
-  >();
+  options: { byKind?: boolean } = {},
+): Map<string, BlockLabel> {
+  const labels = new Map<string, BlockLabel>();
   let heading: string | null = null;
   let paragraph = 0;
+  if (!options.byKind) {
+    for (const block of blocks) {
+      if (block.type === "heading") {
+        heading = labelHeading(block.text);
+        paragraph = 0;
+        labels.set(block.id, { heading, paragraph: 0 });
+        continue;
+      }
+      paragraph += 1;
+      labels.set(block.id, { heading, paragraph });
+    }
+    return labels;
+  }
+
+  const numbers = orderedListNumbers(blocks);
+  // The labels of the open ordered items, by level ("" for a bullet).
+  let chain: string[] = [];
+  // Tables under the current heading: the last one's id, its rows so far.
+  let tables = 0;
+  let table = "";
+  let rows: string[] = [];
+  // Cell labels of the current heading: `table` says which only when the
+  // heading has several.
+  let cells: BlockLabel[] = [];
+  const closeSection = () => {
+    if (tables > 1) return;
+    for (const label of cells) delete label.table;
+  };
   for (const block of blocks) {
     if (block.type === "heading") {
+      closeSection();
       heading = labelHeading(block.text);
       paragraph = 0;
+      chain = [];
+      tables = 0;
+      table = "";
+      cells = [];
+      labels.set(block.id, { heading, paragraph: 0 });
+      continue;
+    }
+    if (block.cell) {
+      chain = [];
+      if (block.cell.table !== table) {
+        table = block.cell.table;
+        tables += 1;
+        rows = [];
+      }
+      if (!rows.includes(block.cell.row)) rows.push(block.cell.row);
+      const label: BlockLabel = {
+        heading,
+        paragraph: 0,
+        row: rows.indexOf(block.cell.row) + 1,
+        table: tables,
+      };
+      cells.push(label);
+      labels.set(block.id, label);
+      continue;
+    }
+    table = "";
+    if (block.type === "list_item") {
+      const level = clampListLevel(block.level);
+      chain = chain.slice(0, level);
+      while (chain.length < level) chain.push("");
+      const n = numbers.get(block.id);
+      chain.push(n === undefined ? "" : formatListNumber(n, markerOf(block)));
+      const item = chain.filter(Boolean).join("").replace(/\.$/, "");
+      if (item) {
+        labels.set(block.id, { heading, paragraph: 0, item });
+        continue;
+      }
+    } else {
+      chain = [];
+    }
+    if (block.type === "image") {
       labels.set(block.id, { heading, paragraph: 0 });
       continue;
     }
     paragraph += 1;
     labels.set(block.id, { heading, paragraph });
   }
+  closeSection();
   return labels;
 }
 
-/** Plain text of a block list, for search, word counts and exports. */
-export function blocksToPlainText(blocks: Pick<Block, "text">[]): string {
-  return blocks.map((block) => block.text).join("\n\n");
+/**
+ * A block's label as one line, «3. Devolución · párrafo 2», with the words
+ * of the reader's language. Only the heading for a block its heading alone
+ * places; null when nothing places it.
+ */
+export function blockLabelText(
+  label: BlockLabel | null | undefined,
+  words: BlockLabelWords,
+): string | null {
+  if (!label) return null;
+  return (
+    [label.heading, blockLabelPlace(label, words)]
+      .filter(Boolean)
+      .join(" · ") || null
+  );
+}
+
+/** The words a block's label is written with (blockLabelText). */
+export interface BlockLabelWords {
+  paragraph: (n: number) => string;
+  item: (item: string) => string;
+  row: (n: number, table?: number) => string;
+}
+
+/**
+ * The part of a block's label under its heading, «párrafo 2», «apartado
+ * k)» or «tabla · fila 3»; null for the heading itself or a block its
+ * heading alone places.
+ */
+export function blockLabelPlace(
+  label: BlockLabel,
+  words: BlockLabelWords,
+): string | null {
+  if (label.item !== undefined) return words.item(label.item);
+  if (label.row !== undefined) return words.row(label.row, label.table);
+  return label.paragraph > 0 ? words.paragraph(label.paragraph) : null;
 }

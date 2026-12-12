@@ -253,6 +253,8 @@ describe("annotatedBody", () => {
       ["1 · CEA 1", ["SG"]],
       ["2 · CEUM 1", ["CEUM", "PRES"]],
     ]);
+    // So its annex says it is for internal use (SEG-5).
+    expect(body.namesExecutiveOffices).toBe(true);
   });
 
   it("names them as one CEA for a delegate", async () => {
@@ -267,6 +269,8 @@ describe("annotatedBody", () => {
       ["CEA", "CEUM"],
     ]);
     expect(JSON.stringify(body)).not.toMatch(/SG|PRES/);
+    // Nothing to keep internal.
+    expect(body.namesExecutiveOffices).toBe(false);
   });
 
   it("carries only published amendments, whoever asks", async () => {

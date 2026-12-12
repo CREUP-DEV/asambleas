@@ -4,6 +4,7 @@ import {
   activityDetails,
   activityIcon,
   activityItemKey,
+  officeActNamesActor,
 } from "~/composables/activity/-present";
 import type { ActivityMemberName } from "~/composables/activity/useActivityText";
 
@@ -65,6 +66,15 @@ function byLine(item: ActivityItemDto): string | null {
     item.impersonatedBy
   ) {
     return null;
+  }
+  // An office's act (SEG-6): «Lo hizo la Secretaría», with the person and
+  // the cargo when the reader may see them (never the generic «CEA»).
+  if (item.actorOffice) {
+    return officeActNamesActor(item)
+      ? t(`activity.timeline.byOfficeActor.${item.actorOffice}`, {
+          actor: actorLabel(item),
+        })
+      : t(`activity.timeline.byOffice.${item.actorOffice}`);
   }
   if (item.actor) return t("activity.timeline.by", { actor: actorLabel(item) });
   return t(
@@ -135,15 +145,19 @@ const rows = computed<Row[]>(() =>
       </span>
 
       <div class="min-w-0 flex-1 pt-1">
-        <p class="text-dimmed text-xs">
-          <time :datetime="row.item.at" :title="row.exact">
-            {{ row.relative }}
-          </time>
-          <span class="sr-only"> ({{ row.exact }})</span>
-        </p>
-        <p class="text-highlighted text-sm font-medium break-words">
-          {{ row.title }}
-        </p>
+        <!-- From sm the exact time shows next to the relative one, on the
+             title's row (E-013); on a phone it stays for screen readers. -->
+        <div class="sm:flex sm:items-baseline sm:gap-2">
+          <p class="text-dimmed shrink-0 text-xs">
+            <time :datetime="row.item.at" :title="row.exact">
+              {{ row.relative }}
+            </time>
+            <span class="sr-only sm:not-sr-only"> · {{ row.exact }}</span>
+          </p>
+          <p class="text-highlighted min-w-0 text-sm font-medium break-words">
+            {{ row.title }}
+          </p>
+        </div>
         <p class="text-sm">
           <ActivityTarget :item="row.item" :self-id="props.selfId" />
         </p>

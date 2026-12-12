@@ -112,7 +112,7 @@ const submittedMoment = computed(() => {
                   ? 'i-lucide-file-text'
                   : 'i-lucide-file-pen-line'
               "
-              class="text-muted me-1 inline size-4 align-middle"
+              class="text-muted me-1 inline-block size-4 align-middle"
               aria-hidden="true"
             />{{ document.title }}
           </NuxtLink>

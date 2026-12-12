@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import { RELATION_KINDS, type RelationKind } from "~~/shared/constants/domain";
 import type { AmendmentDto, RelationDto } from "~~/shared/types/api";
 import type { AmendmentRelationView } from "~/composables/amendment/workspace";
@@ -49,6 +50,28 @@ const manageable = computed(
   () => props.canManage && props.amendment.status !== "draft",
 );
 
+// The focus follows the form (ACC-ENM-9): into its first field when it
+// opens, back to «Añadir relación» when it closes, and to the section's
+// title once a relation is removed with its button.
+const titleEl = useTemplateRef<HTMLElement>("titleEl");
+const addButton = useTemplateRef<{ $el?: HTMLElement }>("addButton");
+const formEl = useTemplateRef<HTMLFormElement>("formEl");
+
+async function openForm(): Promise<void> {
+  adding.value = true;
+  await nextTick();
+  formEl.value
+    ?.querySelector<HTMLElement>("button, input, select, textarea")
+    ?.focus();
+}
+
+async function closeForm(): Promise<void> {
+  adding.value = false;
+  resetForm();
+  await nextTick();
+  (addButton.value?.$el ?? titleEl.value)?.focus();
+}
+
 const targetItems = computed(() =>
   props.candidates
     .filter((candidate) => candidate.id !== props.amendment.id)
@@ -94,9 +117,8 @@ async function add(): Promise<void> {
       color: "success",
       icon: "i-lucide-link-2",
     });
-    resetForm();
-    adding.value = false;
     emit("changed");
+    await closeForm();
   } catch (error) {
     api.notifyError(error, "amendment.relations.addFailed");
     if (api.isConflict(error)) emit("changed");
@@ -117,6 +139,7 @@ async function remove(view: AmendmentRelationView): Promise<void> {
       icon: "i-lucide-unlink",
     });
     emit("changed");
+    titleEl.value?.focus();
   } catch (error) {
     api.notifyError(error, "amendment.relations.removeFailed");
     if (api.isConflict(error) || api.errorStatus(error) === 404) {
@@ -131,18 +154,24 @@ async function remove(view: AmendmentRelationView): Promise<void> {
 <template>
   <section class="flex flex-col gap-3" :aria-labelledby="titleId">
     <div class="flex items-center justify-between gap-2">
-      <h3 :id="titleId" class="text-highlighted text-sm font-semibold">
+      <h3
+        :id="titleId"
+        ref="titleEl"
+        tabindex="-1"
+        class="text-highlighted text-sm font-semibold outline-none"
+      >
         {{ t("amendment.relations.title") }}
       </h3>
       <UButton
         v-if="manageable && !adding"
+        ref="addButton"
         icon="i-lucide-plus"
         color="neutral"
         variant="ghost"
         size="xs"
         :label="t('amendment.relations.add')"
         :disabled="targetItems.length === 0"
-        @click="adding = true"
+        @click="openForm"
       />
     </div>
 
@@ -202,6 +231,7 @@ async function remove(view: AmendmentRelationView): Promise<void> {
 
     <form
       v-if="adding"
+      ref="formEl"
       class="border-default bg-elevated/40 flex flex-col gap-3 rounded-md border p-3"
       @submit.prevent="add"
     >
@@ -230,7 +260,7 @@ async function remove(view: AmendmentRelationView): Promise<void> {
         <UInput
           v-model="note"
           class="w-full"
-          :maxlength="2000"
+          :maxlength="NOTE_MAX_LENGTH"
           :placeholder="t('amendment.relations.notePlaceholder')"
         />
       </UFormField>
@@ -240,10 +270,7 @@ async function remove(view: AmendmentRelationView): Promise<void> {
           variant="ghost"
           :label="t('amendment.actions.cancel')"
           :disabled="saving"
-          @click="
-            adding = false;
-            resetForm();
-          "
+          @click="closeForm"
         />
         <UButton
           type="submit"

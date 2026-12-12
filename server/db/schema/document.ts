@@ -31,7 +31,10 @@ import {
   DOCUMENT_KINDS,
   FORM_CORRECTION_STATUSES,
   DOCUMENT_STATUSES,
+  DOCUMENT_VERSION_KINDS,
   MAJORITIES,
+  type FormCorrectionAuthor,
+  type GeneratedDocumentKind,
 } from "../../../shared/constants/domain";
 
 export const documentKindEnum = pgEnum("document_kind", DOCUMENT_KINDS);
@@ -42,11 +45,10 @@ export const acceptedAmendmentRuleEnum = pgEnum(
   "accepted_amendment_rule",
   ACCEPTED_AMENDMENT_RULES,
 );
-export const versionKindEnum = pgEnum("document_version_kind", [
-  "draft",
-  "base",
-  "consolidated",
-]);
+export const versionKindEnum = pgEnum(
+  "document_version_kind",
+  DOCUMENT_VERSION_KINDS,
+);
 
 export const documents = pgTable(
   "documents",
@@ -153,7 +155,7 @@ export const documents = pgTable(
      * in step with the votes until its own final vote. Null for every
      * document someone presents.
      */
-    generated: text("generated").$type<"agreements_record">(),
+    generated: text("generated").$type<GeneratedDocumentKind>(),
     carriedFromDocumentId: text("carried_from_document_id").references(
       (): AnyPgColumn => documents.id,
       { onDelete: "set null" },
@@ -375,9 +377,7 @@ export const documentFormCorrections = pgTable(
     reason: text("reason").notNull(),
     status: formCorrectionStatusEnum("status").notNull().default("pending"),
     /** Who made it, as the record names them: the office, or a presenter. */
-    madeAs: text("made_as")
-      .$type<"secretaria" | "mesa" | "authorized" | "presenter">()
-      .notNull(),
+    madeAs: text("made_as").$type<FormCorrectionAuthor>().notNull(),
     proposedByUserId: text("proposed_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),

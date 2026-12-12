@@ -9,7 +9,7 @@ import {
 } from "~~/shared/constants/domain";
 import {
   APPROVAL_LINE_MAX_INDEX,
-  findPlaceholders,
+  findImportPlaceholders,
   isUnfilledApprovalLine,
 } from "~~/shared/utils/content/approvalLine";
 import { withoutWrittenClosing } from "~~/shared/utils/content/writtenClosing";
@@ -193,7 +193,11 @@ const pendingApprovalLines = computed(() =>
     .filter(isUnfilledApprovalLine)
     .map((block) => block.text),
 );
-/** Placeholders left anywhere else in the text, for the presenter to fill. */
+/**
+ * Placeholders left anywhere else in the text, for the presenter to fill,
+ * each read in its context: never "[…]", "[sic]", "[en línea]", "siglo XX"
+ * nor "DD.HH." (MOT-12).
+ */
 const placeholders = computed(() => {
   const pending = new Set(pendingApprovalLines.value);
   return [
@@ -202,7 +206,7 @@ const placeholders = computed(() => {
         .filter((block, index) =>
           index < APPROVAL_LINE_MAX_INDEX ? !pending.has(block.text) : true,
         )
-        .flatMap((block) => findPlaceholders(block.text)),
+        .flatMap((block) => findImportPlaceholders(block.text)),
     ),
   ];
 });
@@ -276,7 +280,7 @@ watch(open, (isOpen) => {
       v-model:open="open"
       :title="t('document.import.title')"
       :description="t('document.import.description', { name: fileName })"
-      :ui="{ content: 'sm:max-w-3xl', footer: 'justify-end gap-2' }"
+      :ui="{ content: 'sm:max-w-3xl', footer: 'flex-wrap justify-end gap-2' }"
     >
       <template #body>
         <div class="space-y-3">

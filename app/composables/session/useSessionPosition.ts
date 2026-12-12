@@ -68,11 +68,10 @@ export function useSessionPosition(session: SessionConsole) {
   function menuItem(amendment: AmendmentDto): DropdownMenuItem | null {
     const menu = menuOf(amendment);
     if (!menu) return null;
-    const waiting = t("session.position.waitsPublication");
     if (menu.waitsPublication) {
       return {
         label: t("amendment.position.title"),
-        description: waiting,
+        description: t("session.position.waitsPublication"),
         icon: "i-lucide-user-round-check",
         disabled: true,
       };
@@ -81,22 +80,17 @@ export function useSessionPosition(session: SessionConsole) {
     return {
       label: t("amendment.position.title"),
       icon: "i-lucide-user-round-check",
-      children: PROPONENT_POSITIONS.map((position) => {
-        const blocked = position === "accept" && menu.acceptBlocked;
-        return {
-          type: "checkbox" as const,
-          label: t(`amendment.position.options.${position}`),
-          description: blocked ? waiting : undefined,
-          icon: POSITION_ICONS[position],
-          checked: current === position,
-          disabled: blocked,
-          onSelect: () => {
-            if (current !== position && !blocked) {
-              void session.setPosition(amendment, position);
-            }
-          },
-        };
-      }),
+      children: PROPONENT_POSITIONS.map((position) => ({
+        type: "checkbox" as const,
+        label: t(`amendment.position.options.${position}`),
+        icon: POSITION_ICONS[position],
+        checked: current === position,
+        onSelect: () => {
+          if (current !== position) {
+            void session.setPosition(amendment, position);
+          }
+        },
+      })),
     };
   }
 

@@ -151,7 +151,23 @@ export async function loadReadMarks(
   assembly: Pick<AssemblyRow, "id">,
   executor: Executor = db,
 ): Promise<ReadMarksDto> {
-  const markable = await loadMarkable(actor, assembly.id, executor);
+  return marksOf(
+    actor,
+    await loadMarkable(actor, assembly.id, executor),
+    executor,
+  );
+}
+
+/**
+ * The account's marks over `markable` (loadMarkable), read now. setReadMarks
+ * hands in what it read before writing, which its writes (only the
+ * `*_reads` tables) cannot change, so the PUT reads it once (REC-18).
+ */
+async function marksOf(
+  actor: Actor,
+  markable: Awaited<ReturnType<typeof loadMarkable>>,
+  executor: Executor,
+): Promise<ReadMarksDto> {
   const documentIds = markable.documents.map((document) => document.id);
   const amendmentIds = markable.amendments.map((amendment) => amendment.id);
   const [documentMarks, amendmentMarks] = await Promise.all([
@@ -314,6 +330,8 @@ export async function setReadMarks(
       },
     });
 
-    return loadReadMarks(actor, assembly, tx);
+    // What was markable before the writes still is: they touch only the
+    // marks (REC-18).
+    return marksOf(actor, markable, tx);
   });
 }

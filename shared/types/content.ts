@@ -44,6 +44,25 @@ export const LIST_MARKERS = [
 export type ListMarker = (typeof LIST_MARKERS)[number];
 
 /**
+ * The deepest list level (0-based) and the deepest heading level (1-based) a
+ * block takes. The schema refuses more; every renderer (the screen, the PDF
+ * and Word) reads a stored level through `clampListLevel` and
+ * `clampHeadingLevel`, so none writes its own bounds (ARQ-14).
+ */
+export const LIST_MAX_LEVEL = 6;
+export const HEADING_MAX_LEVEL = 4;
+
+/** A list item's level within 0..LIST_MAX_LEVEL; none is 0. */
+export function clampListLevel(level: number | undefined): number {
+  return Math.max(0, Math.min(LIST_MAX_LEVEL, level ?? 0));
+}
+
+/** A heading's level within 1..HEADING_MAX_LEVEL; none is 1. */
+export function clampHeadingLevel(level: number | undefined): number {
+  return Math.max(1, Math.min(HEADING_MAX_LEVEL, level ?? 1));
+}
+
+/**
  * Where a block sits when it is inside a table: the table, row and cell it
  * belongs to, by ids as stable as block ids. A table is the run of
  * consecutive blocks with one `table`; a row, those with one `row`; a cell,

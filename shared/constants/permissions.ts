@@ -1,3 +1,5 @@
+import type { SystemRoleName } from "./roles";
+
 export const PERMISSION_KEYS = {
   USER_MANAGE_ROLES: "user:manage_roles",
   ROLE_MANAGE_PERMISSIONS: "role:manage_permissions",
@@ -140,7 +142,15 @@ export const PERMISSION_ICONS: Record<PermissionKey, string> = {
   [PERMISSION_KEYS.NOTIFICATION_MANAGE]: "i-lucide-mail",
 };
 
-export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
+/**
+ * The grants the seed gives each system role (Admin passes every check
+ * without grants). Keyed by SystemRoleName, so a misspelt or missing role
+ * does not compile (MAN-7).
+ */
+export const DEFAULT_ROLE_PERMISSIONS: Record<
+  Exclude<SystemRoleName, "Admin">,
+  PermissionKey[]
+> = {
   // The association's Secretaría manages everything, users and roles included.
   Secretaría: [...ALL_PERMISSION_KEYS],
   // The association's Presidencia manages everything, users and roles included.

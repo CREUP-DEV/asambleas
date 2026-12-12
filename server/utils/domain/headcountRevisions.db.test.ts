@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { databaseName, isScratchDatabase as isScratch } from "../../testing/db";
 import type { HeadcountBody, HeadcountDto } from "~~/shared/types/api";
 import type { AssemblyRow } from "./assemblies";
 import type { Actor } from "./actor";
@@ -30,23 +31,6 @@ vi.mock("../auth/requireAuth", () => ({
 }));
 
 const enabled = Boolean(process.env.HEADCOUNT_DB_TEST);
-
-/** The database's name in DATABASE_URL, or null when it has none. */
-function databaseName(): string | null {
-  const url = process.env.DATABASE_URL;
-  if (!url) return null;
-  try {
-    return decodeURIComponent(new URL(url).pathname.replace(/^\//, "")) || null;
-  } catch {
-    return null;
-  }
-}
-
-function isScratch(name: string | null): name is string {
-  // A whole segment of the name (`headcount_scratch`, `creup_test`), never
-  // a word that only contains it (`creup_latest`).
-  return name !== null && /(^|[_-])(scratch|test)([_-]|$)/i.test(name);
-}
 
 describe.skipIf(!enabled)("headcount revisions on the database", () => {
   const stamp = Date.now().toString(36).toUpperCase();

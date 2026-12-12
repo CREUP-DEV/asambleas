@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import { RELATION_KINDS, type RelationKind } from "~~/shared/constants/domain";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
 
@@ -113,7 +114,11 @@ async function submit(): Promise<void> {
                 <span class="font-semibold">{{
                   session.label(relation.toId)
                 }}</span>
-                <span v-if="relation.note" class="text-muted block truncate">
+                <!-- Whole: the note says why they are related (E-085). -->
+                <span
+                  v-if="relation.note"
+                  class="text-muted block break-words whitespace-pre-line"
+                >
                   {{ relation.note }}
                 </span>
               </span>
@@ -167,7 +172,7 @@ async function submit(): Promise<void> {
               v-model="note"
               :rows="2"
               autoresize
-              :maxlength="2000"
+              :maxlength="NOTE_MAX_LENGTH"
               class="w-full"
             />
           </UFormField>

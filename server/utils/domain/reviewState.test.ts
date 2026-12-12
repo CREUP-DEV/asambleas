@@ -1113,6 +1113,26 @@ describe("documents and counts", () => {
     );
   });
 
+  it("leaves out a correction and keeps the deadline's minute on time (MAN-6)", () => {
+    const dueAt = new Date("2026-12-01T22:59:00.000Z");
+    const inMinute = new Date("2026-12-01T22:59:40.000Z");
+    const after = new Date("2026-12-01T23:00:00.000Z");
+    expect(isDocumentOverdue({ status: "draft", dueAt }, inMinute)).toBe(false);
+    expect(isDocumentOverdue({ status: "draft", dueAt }, after)).toBe(true);
+    expect(
+      isDocumentOverdue(
+        { status: "draft", dueAt, correctionNote: "Falta el anexo" },
+        after,
+      ),
+    ).toBe(false);
+    expect(
+      isDocumentOverdue(
+        { status: "draft", dueAt, correctionRequestedAt: inMinute },
+        after,
+      ),
+    ).toBe(false);
+  });
+
   it("reports an assembly only when something is pending", () => {
     const none = {
       documentsToValidate: 0,

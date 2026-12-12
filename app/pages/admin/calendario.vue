@@ -369,8 +369,11 @@ useLeaveGuard(
               </h2>
             </template>
 
+            <!-- Below sm each milestone stacks its fields under its name,
+                 each with its column's name above it (M-112): the table is
+                 wider than a phone and its minimums fell out of view. -->
             <div class="overflow-x-auto">
-              <table class="w-full text-sm">
+              <table class="w-full text-sm max-sm:block">
                 <caption class="sr-only">
                   {{
                     t("admin.calendarRules.tableCaption", {
@@ -378,7 +381,7 @@ useLeaveGuard(
                     })
                   }}
                 </caption>
-                <thead>
+                <thead class="max-sm:sr-only">
                   <tr class="border-default border-b text-left">
                     <th scope="col" class="px-4 py-2 font-medium">
                       {{ t("admin.calendarRules.milestone") }}
@@ -398,13 +401,16 @@ useLeaveGuard(
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody class="max-sm:block">
                   <tr
                     v-for="key in MILESTONE_KEYS"
                     :key="key"
-                    class="border-default border-b last:border-b-0"
+                    class="border-default border-b last:border-b-0 max-sm:grid max-sm:gap-2 max-sm:py-3"
                   >
-                    <th scope="row" class="px-4 py-3 text-left font-normal">
+                    <th
+                      scope="row"
+                      class="px-4 py-3 text-left font-normal max-sm:block max-sm:py-0"
+                    >
                       <span class="text-highlighted block">
                         {{ t(`calendar.milestones.${key}`) }}
                       </span>
@@ -423,8 +429,14 @@ useLeaveGuard(
                     <td
                       v-for="column in COLUMNS"
                       :key="column"
-                      class="px-4 py-3 align-top"
+                      class="px-4 py-3 align-top max-sm:block max-sm:py-0"
                     >
+                      <span
+                        class="text-muted mb-1 block text-xs sm:hidden"
+                        aria-hidden="true"
+                      >
+                        {{ t(`admin.calendarRules.columns.${column}`) }}
+                      </span>
                       <div class="flex items-center gap-2">
                         <UInput
                           :id="fieldId(column, key, 'amount')"

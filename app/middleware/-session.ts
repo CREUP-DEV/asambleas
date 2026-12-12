@@ -4,6 +4,7 @@
  * registering this file as a middleware.
  */
 import { errorStatus } from "~/composables/api/useApi";
+import { isProjectionPath } from "~/composables/shell/newVersion";
 import { LOCALE_CODES } from "~~/shared/constants/locales";
 
 /** A verified session is checked again after this long. */
@@ -43,6 +44,42 @@ export function shouldCheckSession(input: {
 }
 
 /**
+ * The check again of a session this client already verified, in the
+ * background (NAV-6): the navigation goes on at once, and one round trip
+ * (200-500 ms on the venue's saturated Wi-Fi) no longer delays it. The time
+ * is stamped as it starts, so other navigations meanwhile never ask twice;
+ * one check at a time (`state.inFlight`). A 401 or 403 calls `onExpired`
+ * (to the login page from wherever the person is by then); any other
+ * failure keeps the verdict and gives the time back, so the next
+ * navigation asks again. Answers whether it started one.
+ */
+export function startBackgroundSessionCheck(input: {
+  state: { inFlight: boolean };
+  check: () => Promise<unknown>;
+  /** The last check's time, read and written (useState). */
+  lastCheckedAt: { value: number };
+  now: number;
+  onExpired: () => void;
+}): boolean {
+  const { state, lastCheckedAt } = input;
+  if (state.inFlight) return false;
+  state.inFlight = true;
+  const previous = lastCheckedAt.value;
+  lastCheckedAt.value = input.now;
+  void input
+    .check()
+    .catch((error: unknown) => {
+      if (sessionFailureAction(error) === "redirect") input.onExpired();
+      else if (lastCheckedAt.value === input.now)
+        lastCheckedAt.value = previous;
+    })
+    .finally(() => {
+      state.inFlight = false;
+    });
+  return true;
+}
+
+/**
  * What a failed session check means. Only the server saying the session
  * is gone (401; 403 too, although GET /api/auth/session never answers it)
  * sends to the login page. A network error, a 429 or a 5xx during a
@@ -66,6 +103,32 @@ export function localeOfPath<Code extends string>(
   const first = /^\/([^/?#]+)/.exec(path)?.[1];
   const code = localeCodes.find((candidate) => candidate === first);
   return code ?? defaultLocale;
+}
+
+/** The useState key of the language cookie as the page loaded. */
+export const LOCALE_COOKIE_AT_LOAD = "locale-cookie-at-load";
+
+/**
+ * The language a path without a prefix is opened in for whoever chose
+ * another one (SEG-13): the language cookie as the page loaded, before
+ * @nuxtjs/i18n rewrites it to the path's, when it holds a language other
+ * than the default. Null for a prefixed path, for «/» (i18n's own
+ * `redirectOn: "root"` sends it), for the projection (Spanish only, ACC-7)
+ * and for a missing, default or unknown cookie.
+ */
+export function cookieLocaleRedirect<Code extends string>(input: {
+  path: string;
+  cookie: unknown;
+  localeCodes: readonly Code[];
+  defaultLocale: Code;
+}): Code | null {
+  const { path, cookie, localeCodes, defaultLocale } = input;
+  if (path === "" || path === "/") return null;
+  const first = /^\/([^/?#]+)/.exec(path)?.[1];
+  if (localeCodes.some((candidate) => candidate === first)) return null;
+  if (isProjectionPath(path)) return null;
+  const chosen = localeCodes.find((candidate) => candidate === cookie);
+  return chosen && chosen !== defaultLocale ? chosen : null;
 }
 
 /**

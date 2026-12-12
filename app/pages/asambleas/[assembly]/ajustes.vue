@@ -13,6 +13,7 @@ import type { AssemblyDto, AssemblyUpdateBody } from "~~/shared/types/api";
 import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/constants/assembly";
 import { ASSEMBLY_NUMBER_TAKEN_REASON } from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
+import { assemblyPath } from "~/composables/assembly/-sections";
 
 /**
  * Assembly settings: basic data (number, type, dates, place), the
@@ -168,7 +169,7 @@ async function saveBasics(event: FormSubmitEvent<BasicsOutput>) {
       icon: "i-lucide-check",
     });
     if (slugChanged) {
-      await navigateTo(localePath(`/asambleas/${updated.slug}/ajustes`), {
+      await navigateTo(localePath(assemblyPath(updated.slug, "settings")), {
         replace: true,
       });
     }
@@ -393,6 +394,7 @@ async function confirmDelete() {
           :state="basics"
           class="grid gap-4 sm:grid-cols-2"
           @submit="saveBasics"
+          @error="focusFirstFormError"
         >
           <UFormField
             :label="t('assembly.basics.number')"

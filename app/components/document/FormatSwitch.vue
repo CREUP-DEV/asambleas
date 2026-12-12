@@ -65,6 +65,19 @@ const keepsCurrent = computed(() =>
 const open = ref(false);
 const saving = ref(false);
 
+/**
+ * Compact, with unsaved changes: the button stays focusable (aria-disabled,
+ * a click that does nothing) so the keyboard and screen readers get why it
+ * waits, which a disabled button never shows (E-108).
+ */
+const waits = computed(() => props.pending && !props.disabled && !saving.value);
+const saveFirstId = useId();
+
+function openConfirm(): void {
+  if (waits.value) return;
+  open.value = true;
+}
+
 async function confirm(): Promise<void> {
   if (saving.value) return;
   saving.value = true;
@@ -103,25 +116,28 @@ async function confirm(): Promise<void> {
     "
     data-testid="document-format-switch"
   >
-    <!-- Compact: why it waits is the tooltip (a disabled button takes no
-         pointer, so the tooltip hangs from its wrapper) -->
-    <UTooltip
-      v-if="compact"
-      :text="t('document.formatSwitch.saveFirst')"
-      :disabled="!pending"
-    >
-      <span class="inline-flex">
+    <!-- Compact: why it waits is the tooltip on the button itself, which
+         keeps the focus while it waits (aria-disabled), and a hidden line
+         it points to for screen readers (E-108). -->
+    <template v-if="compact">
+      <UTooltip :text="t('document.formatSwitch.saveFirst')" :disabled="!waits">
         <UButton
           color="neutral"
           variant="outline"
           size="sm"
           icon="i-lucide-file-up"
+          :class="waits ? 'cursor-not-allowed opacity-75' : undefined"
           :label="t(`document.formatSwitch.to.${target}`)"
-          :disabled="disabled || pending || saving"
-          @click="open = true"
+          :disabled="disabled || saving"
+          :aria-disabled="waits ? 'true' : undefined"
+          :aria-describedby="waits ? saveFirstId : undefined"
+          @click="openConfirm"
         />
-      </span>
-    </UTooltip>
+      </UTooltip>
+      <span v-if="waits" :id="saveFirstId" class="sr-only">{{
+        t("document.formatSwitch.saveFirst")
+      }}</span>
+    </template>
     <p v-else class="text-default flex min-w-0 items-start gap-2">
       <UIcon
         :name="isFile ? 'i-lucide-file-type' : 'i-lucide-file-text'"

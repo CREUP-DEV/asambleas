@@ -12,7 +12,7 @@ import {
   PERMISSION_DESCRIPTION_I18N_KEYS,
   type PermissionKey,
 } from "~~/shared/constants/permissions";
-import { roleLabelKey } from "~/components/shell/RoleBadge.vue";
+import { roleLabelKey } from "~/utils/roleLabels";
 import {
   activityActionKey,
   isActivityAction,
@@ -228,6 +228,10 @@ export function useActivityText() {
         return t("amendment.late");
       case "result":
         return t(`common.status.vote.${detail.result}`);
+      case "annulledResult":
+        return t("activity.details.annulledResult", {
+          result: t(`common.status.vote.${detail.result}`),
+        });
       case "position":
         if (detail.auto) {
           return detail.position === "accept"
@@ -367,17 +371,23 @@ export function useActivityText() {
    * Where the target sits, besides its main words: the document of an
    * amendment or agenda vote, and the assembly ("Reglamento · 80.ª AGO").
    * Kept when the target is no longer available, since the server keeps the
-   * assembly then.
+   * assembly then. Returned in parts, so the row keeps «80.ª AGO» on one
+   * line (M-012); empty parts are null.
    */
-  function targetContext(target: ActivityTargetDto): string {
+  function targetContext(target: ActivityTargetDto): {
+    document: string | null;
+    assembly: string | null;
+  } {
     const main = targetLabel(target);
-    const parts: string[] = [];
-    if (target.available && target.document && target.document.title !== main) {
-      parts.push(target.document.title);
-    }
+    const document =
+      target.available && target.document && target.document.title !== main
+        ? target.document.title
+        : null;
     const assembly = assemblyLabel(target.assembly);
-    if (assembly && assembly !== main) parts.push(assembly);
-    return parts.join(" · ");
+    return {
+      document,
+      assembly: assembly && assembly !== main ? assembly : null,
+    };
   }
 
   /** Who did it: "CEUM · Ana García", or the platform or the intranet. */

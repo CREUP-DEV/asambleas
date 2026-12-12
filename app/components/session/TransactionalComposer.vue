@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { createId } from "@paralleldrive/cuid2";
+import { JUSTIFICATION_MAX_LENGTH } from "~~/shared/constants/amendment";
 import type { AmendmentDto } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
 import { diffPassage } from "~~/shared/utils/content/diff";
@@ -30,8 +31,9 @@ import { useDraftCopy } from "~/composables/amendment/useDraftCopy";
  * passage its sources touch, with the sources applied in order of
  * presentation (when two collide, the first that applies wins). The diff
  * against the base updates as the Mesa types. It is presented by the main
- * authors of its sources unless the Mesa picks others, and with several
- * authors one of them is its main author. Once created it is validated and
+ * authors of its sources unless the Mesa picks others among those who took
+ * part (the sources' authors, the document's presenters: partyItems), and
+ * with several authors one of them is its main author. Once created it is validated and
  * published at once; the answer the main author of each source gives in
  * the room is recorded in the acceptance list, and when they all accept it
  * replaces those amendments.
@@ -150,24 +152,29 @@ function sourcesOf(ids: string[]): AmendmentDto[] {
 /** Sources in order of presentation: the first one wins a collision. */
 const sources = computed<AmendmentDto[]>(() => sourcesOf(sourceIds.value));
 
-/** The main author of each source: who has to accept it. */
 /** Who accepts it: the originals' main authors (2026-11-20). */
 const parties = computed(() =>
   sessionTransactionalParties(sources.value, session.byId.value),
 );
 /**
- * Who may sign it: those parties and the main authors of what it combines
- * directly (a transactional's own author included), as the server allows.
+ * Who the Mesa may name as its authors (UXS-11): those parties and the main
+ * authors of what it combines directly (a transactional's own author
+ * included), then the document's main presenter and co-presenters (a
+ * transactional negotiated with the office of the CEA that presents the
+ * document), then the sources' other authors. The server lets the Mesa
+ * name any member; the list keeps to those who took part.
  */
 const partyItems = computed(() => {
   const seen = new Map<string, ReturnType<typeof memberMenuItem>>();
-  for (const party of [
-    ...parties.value,
-    ...sessionTransactionalParties(sources.value),
+  const document = session.document.value;
+  for (const member of [
+    ...parties.value.map((party) => party.member),
+    ...sessionTransactionalParties(sources.value).map((party) => party.member),
+    ...(document?.proponent ? [document.proponent] : []),
+    ...(document?.coProponents ?? []),
+    ...sources.value.flatMap((amendment) => amendment.authors),
   ]) {
-    if (!seen.has(party.member.id)) {
-      seen.set(party.member.id, memberMenuItem(party.member));
-    }
+    if (!seen.has(member.id)) seen.set(member.id, memberMenuItem(member));
   }
   return [...seen.values()];
 });
@@ -240,9 +247,10 @@ function reseed(): void {
     marks: [...block.marks],
   }));
   editorKey.value += 1;
-  const partyIds = new Set(parties.value.map((party) => party.member.id));
+  // A choice by hand keeps whoever may still be named (partyItems).
+  const allowed = new Set(partyItems.value.map((item) => item.value));
   authorIds.value = authorsTouched.value
-    ? authorIds.value.filter((id) => partyIds.has(id))
+    ? authorIds.value.filter((id) => allowed.has(id))
     : parties.value.map((party) => party.member.id);
 }
 
@@ -259,6 +267,31 @@ function startFresh(ids: string[]): void {
   mainAuthorId.value = null;
   sourceIds.value = [...ids];
   reseed();
+}
+
+/**
+ * Reopened for the same amendments after creating a transactional on this
+ * document and base (ENM-11): a new draft starts from the text,
+ * justification and authors just presented, so redoing one that was
+ * withdrawn or turned down is a retouch, not a retype. «Volver a empezar»
+ * still goes back to the amendments' text. The one created is not edited:
+ * presenting the draft creates another, with a new code.
+ */
+function redoFromCreated(requested: string[]): boolean {
+  if (
+    discarded ||
+    !createdId.value ||
+    !seed.value ||
+    onOtherDocument.value ||
+    !sameIdSet(requested, sourceIds.value) ||
+    (draftBaseVersionId.value ?? null) !==
+      (session.document.value?.baseVersion?.id ?? null)
+  ) {
+    return false;
+  }
+  createdId.value = null;
+  resumeCopy();
+  return true;
 }
 
 /** Whether the text differs from the seed. Flushes the editor first. */
@@ -295,6 +328,7 @@ function discardMessage(): string {
 watch(open, (isOpen) => {
   if (!isOpen) return;
   const requested = [...session.composer.sourceIds];
+  if (redoFromCreated(requested)) return;
   /** A draft the Mesa confirmed to drop: its copy goes with it. */
   let replacing = false;
   if (!discarded && !createdId.value && seed.value) {
@@ -706,12 +740,13 @@ function voteCreated(): void {
             <h3 class="text-highlighted text-sm font-medium">
               {{ t("session.composer.text") }}
             </h3>
+            <!-- Outlined, sm, as in the members' composer (E-162). -->
             <UButton
               v-if="!passageEdges.first"
               icon="i-lucide-arrow-up-to-line"
               color="neutral"
-              variant="ghost"
-              size="xs"
+              variant="outline"
+              size="sm"
               :label="t('transactional.composer.widenBefore')"
               @click="widenPassage('before')"
             />
@@ -732,8 +767,8 @@ function voteCreated(): void {
                 v-if="!passageEdges.last"
                 icon="i-lucide-arrow-down-to-line"
                 color="neutral"
-                variant="ghost"
-                size="xs"
+                variant="outline"
+                size="sm"
                 :label="t('transactional.composer.widenAfter')"
                 @click="widenPassage('after')"
               />
@@ -771,7 +806,7 @@ function voteCreated(): void {
             v-model="justification"
             :rows="3"
             autoresize
-            :maxlength="20000"
+            :maxlength="JUSTIFICATION_MAX_LENGTH"
             class="content-font w-full"
           />
         </UFormField>

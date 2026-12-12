@@ -119,7 +119,7 @@ export function listPresence(
     .sort((a, b) => a.since - b.since);
 }
 
-/** For tests. */
-export function resetPresence(): void {
+/** For tests only. */
+export function resetPresenceForTests(): void {
   store.clear();
 }

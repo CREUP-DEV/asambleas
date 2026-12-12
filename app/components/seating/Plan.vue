@@ -559,15 +559,45 @@ function onPointerDown(): void {
   keyboardFocus.value = false;
 }
 
+/**
+ * Leaving a seat says so a frame later, unless the pointer comes onto
+ * another one first: going from seat to seat is then one change, not a
+ * null and a seat, each drawing Sala and the plan again (SAL-7). A
+ * microtask would not do: Vue draws between the two pointer events.
+ */
+let leaveFrame = 0;
+
 function onSeatEnter(seat: SeatView): void {
-  hoveredGroupId.value = seat.occupant?.group?.id ?? hoveredGroupId.value;
+  if (leaveFrame) {
+    cancelAnimationFrame(leaveFrame);
+    leaveFrame = 0;
+  }
+  hoveredGroupId.value = seat.occupant?.group?.id ?? null;
   if (props.interactive) emit("seat-hover", seat.id);
 }
 
 function onSeatLeave(): void {
-  hoveredGroupId.value = null;
-  if (props.interactive) emit("seat-hover", null);
+  if (leaveFrame) return;
+  leaveFrame = requestAnimationFrame(() => {
+    leaveFrame = 0;
+    hoveredGroupId.value = null;
+    if (props.interactive) emit("seat-hover", null);
+  });
 }
+
+onBeforeUnmount(() => {
+  if (leaveFrame) cancelAnimationFrame(leaveFrame);
+});
+
+/**
+ * Each seat's accessible name, worked out when what it reads changes and
+ * not on every draw of the plan (SAL-7).
+ */
+const seatLabels = computed(() => {
+  const labelOf = props.seatLabel;
+  if (!props.interactive || !labelOf) return null;
+  return new Map(props.seats.map((seat) => [seat.id, labelOf(seat)]));
+});
 
 // Rings ----------------------------------------------------------------------------------
 
@@ -790,7 +820,7 @@ const transform = computed(() => viewMatrix(viewport.view.value));
           :data-seat-id="seat.id"
           :role="interactive ? 'button' : undefined"
           :tabindex="interactive ? (seat.id === rovingId ? 0 : -1) : undefined"
-          :aria-label="interactive && seatLabel ? seatLabel(seat) : undefined"
+          :aria-label="seatLabels?.get(seat.id)"
           :aria-pressed="
             interactive && selected.has(seat.id) ? true : undefined
           "

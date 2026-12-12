@@ -13,6 +13,13 @@ import {
   useDocumentPages,
 } from "~/composables/document/useDocumentPages";
 import { scrollParentOf } from "~/utils/scrollAnchor";
+import { selectionExcerpt } from "~/components/amendment/-touchSelection";
+import {
+  foldOnScroll,
+  settleFold,
+  UNFOLDED,
+  type FoldState,
+} from "~/components/document/-fold";
 
 /**
  * The published documents of an agenda item, read in place: one on show at
@@ -37,7 +44,9 @@ import { scrollParentOf } from "~/utils/scrollAnchor";
  *   "Abrir documento", and "Presentar enmienda" (where the reader was) for
  *   whoever may amend it.
  *   The header with them stays in view while the document scrolls (from
- *   `sm` up; on a phone it would take too much of the screen).
+ *   `sm` up; on a phone it would take too much of the screen), and going
+ *   down into the text folds it to the title and the buttons (E-045).
+ *   The summary, the PDF and the text share one centred column (E-047).
  *
  * The account's private notes on the document on show are one button away
  * (DocumentNotes), marked on the text, and "Añadir nota aquí" is in the
@@ -90,6 +99,12 @@ const detail = computed(() =>
 
 /** Requests on their way, so one document is never asked for twice at once. */
 const loading = new Set<string>();
+/**
+ * Documents a live change touched while their request was on its way: that
+ * request may have left before the change, so it is read once more when it
+ * lands, never joined (REC-8).
+ */
+const loadAgain = new Set<string>();
 
 async function load(id: string): Promise<void> {
   if (loading.has(id)) return;
@@ -105,6 +120,15 @@ async function load(id: string): Promise<void> {
     if (current.value?.id === id && !loaded.value.has(id)) failed.value = id;
   } finally {
     loading.delete(id);
+    if (loadAgain.delete(id)) {
+      // The one on show is read again now, any other when next opened.
+      if (current.value?.id === id) void load(id);
+      else if (loaded.value.has(id)) {
+        const kept = new Map(loaded.value);
+        kept.delete(id);
+        loaded.value = kept;
+      }
+    }
   }
 }
 
@@ -123,6 +147,13 @@ onMounted(() => {
 // one of its amendments): the one on show is read again in place, the
 // others when they are next opened.
 onLive((events) => {
+  // A read on its way may have left before the change: read again when it
+  // lands (loadAgain).
+  for (const id of loading) {
+    if (affectsDocumentDto(events, id, loaded.value.get(id)?.finalVote?.id)) {
+      loadAgain.add(id);
+    }
+  }
   const stale = [...loaded.value.entries()]
     .filter(([id, dto]) => affectsDocumentDto(events, id, dto.finalVote?.id))
     .map(([id]) => id);
@@ -248,6 +279,24 @@ const notes = useTemplateRef<{
   available: boolean;
   annotate: (blockId: string, span: TextSpan | null) => void;
 }>("notes");
+/**
+ * The text's actions (AmendmentTextActions): on a touch screen the text
+ * selected with a finger is kept there, and the notes' panel offers to
+ * note it (M-051).
+ */
+const textActions = useTemplateRef<{
+  touchSelection: { text: string } | null;
+  noteSelection: () => void;
+  forgetSelection: () => void;
+}>("textActions");
+const touchSelectionExcerpt = computed(() => {
+  const text = textActions.value?.touchSelection?.text;
+  return text ? selectionExcerpt(text) : null;
+});
+watch(
+  () => current.value?.id,
+  () => textActions.value?.forgetSelection(),
+);
 const headerEl = useTemplateRef<HTMLElement>("headerEl");
 
 /**
@@ -297,6 +346,56 @@ useEventListener("scroll", noteReadingPosition, {
   capture: true,
   passive: true,
 });
+
+// Folding the header while reading -------------------------------------------------
+
+/**
+ * From `sm` up the header stays over the text: going down into the text
+ * folds its kind and amendments lines away, so only the title and the
+ * buttons stay, and starting back up (or the article's top) unfolds them
+ * (`foldOnScroll`, as on the document's page; E-045). On a phone the
+ * header scrolls away with the text and never folds.
+ */
+const stickyHeader = useMediaQuery("(min-width: 640px)");
+/** How long the fold animates (CommonCollapse), and a little more. */
+const FOLD_SETTLE_MS = 350;
+const fold = ref<FoldState>(UNFOLDED);
+let foldSettlesAt = 0;
+const headerFolded = computed(() => stickyHeader.value && fold.value.folded);
+useEventListener(
+  "scroll",
+  (event: Event) => {
+    const article = articleEl.value;
+    const target = event.target;
+    if (!article || !(target instanceof HTMLElement)) return;
+    if (!target.contains(article)) return;
+    // How far the reader is into the article: it never folds above it.
+    const into =
+      target.getBoundingClientRect().top - article.getBoundingClientRect().top;
+    // The header changing height may move the scroll by itself at the end.
+    if (performance.now() < foldSettlesAt) {
+      fold.value = settleFold(fold.value, into);
+      return;
+    }
+    const next = foldOnScroll(
+      fold.value,
+      into,
+      target.scrollHeight - target.clientHeight,
+    );
+    if (next.folded !== fold.value.folded) {
+      foldSettlesAt = performance.now() + FOLD_SETTLE_MS;
+    }
+    fold.value = next;
+  },
+  { capture: true, passive: true },
+);
+// Another document opens unfolded.
+watch(
+  () => current.value?.id,
+  () => {
+    fold.value = UNFOLDED;
+  },
+);
 
 /**
  * "Presentar enmienda": the editor, at the paragraph the reader had on top,
@@ -423,7 +522,7 @@ function pick(slug: unknown): void {
         ref="headerEl"
         class="border-default bg-default z-10 flex flex-col gap-3 rounded-t-lg border-b p-3 sm:sticky sm:-top-6 sm:flex-row sm:items-start sm:justify-between sm:p-4"
       >
-        <div class="min-w-0 space-y-1.5">
+        <div class="min-w-0">
           <h4
             :id="`item-reader-title-${current.id}`"
             ref="titleEl"
@@ -438,66 +537,72 @@ function pick(slug: unknown): void {
               {{ current.title }}
             </NuxtLink>
           </h4>
-          <div
-            class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-          >
-            <span>{{ t(`agenda.documentKinds.${current.kind}`) }}</span>
-            <template v-if="current.reference">
-              <span aria-hidden="true">·</span>
-              <span class="tabular-nums">{{ current.reference }}</span>
-            </template>
-            <template v-if="current.proponent">
-              <span aria-hidden="true">·</span>
-              <DocumentPresenters :document="current" :max-others="2" />
-            </template>
-          </div>
-          <!-- Its amendments: how many, how many left to read, the window -->
-          <div
-            v-if="showAmendments"
-            class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
-            data-testid="item-reader-amendments"
-          >
-            <span class="inline-flex items-center gap-1">
-              <UIcon
-                name="i-lucide-message-square-diff"
-                class="size-4 shrink-0"
-                aria-hidden="true"
-              />
-              {{
-                t(
-                  "agenda.document.amendments",
-                  { count: current.amendmentCount },
-                  current.amendmentCount,
-                )
-              }}
-            </span>
-            <template v-if="amendmentsLeft > 0">
-              <span aria-hidden="true">·</span>
-              <ULink
-                :to="unreadAmendmentsPath(documentPath(current))"
-                class="text-primary hover:underline"
-                data-testid="item-reader-unread"
+          <!-- Folded while reading (headerFolded): the title and the
+               buttons stay. -->
+          <CommonCollapse :open="!headerFolded">
+            <div class="space-y-1.5 pt-1.5">
+              <div
+                class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
               >
-                {{
-                  t(
-                    "readMarks.amendmentsHere",
-                    { count: amendmentsLeft },
-                    amendmentsLeft,
-                  )
-                }}
-              </ULink>
-            </template>
-            <template v-if="documentWindow.countdown.value">
-              <span aria-hidden="true">·</span>
-              <CommonCountdown
-                :to="documentWindow.countdown.value.at"
-                :label="documentWindow.countdown.value.label"
-                icon="i-lucide-timer"
-                :urgent-hours="48"
-                dated
-              />
-            </template>
-          </div>
+                <span>{{ t(`agenda.documentKinds.${current.kind}`) }}</span>
+                <template v-if="current.reference">
+                  <span aria-hidden="true">·</span>
+                  <span class="tabular-nums">{{ current.reference }}</span>
+                </template>
+                <template v-if="current.proponent">
+                  <span aria-hidden="true">·</span>
+                  <DocumentPresenters :document="current" :max-others="2" />
+                </template>
+              </div>
+              <!-- Its amendments: how many, how many left to read, the window -->
+              <div
+                v-if="showAmendments"
+                class="text-muted flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+                data-testid="item-reader-amendments"
+              >
+                <span class="inline-flex items-center gap-1">
+                  <UIcon
+                    name="i-lucide-message-square-diff"
+                    class="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{
+                    t(
+                      "agenda.document.amendments",
+                      { count: current.amendmentCount },
+                      current.amendmentCount,
+                    )
+                  }}
+                </span>
+                <template v-if="amendmentsLeft > 0">
+                  <span aria-hidden="true">·</span>
+                  <ULink
+                    :to="unreadAmendmentsPath(documentPath(current))"
+                    class="text-primary hover:underline"
+                    data-testid="item-reader-unread"
+                  >
+                    {{
+                      t(
+                        "readMarks.amendmentsHere",
+                        { count: amendmentsLeft },
+                        amendmentsLeft,
+                      )
+                    }}
+                  </ULink>
+                </template>
+                <template v-if="documentWindow.countdown.value">
+                  <span aria-hidden="true">·</span>
+                  <CommonCountdown
+                    :to="documentWindow.countdown.value.at"
+                    :label="documentWindow.countdown.value.label"
+                    icon="i-lucide-timer"
+                    :urgent-hours="48"
+                    dated
+                  />
+                </template>
+              </div>
+            </div>
+          </CommonCollapse>
         </div>
 
         <div class="flex shrink-0 flex-wrap items-center gap-2">
@@ -508,7 +613,9 @@ function pick(slug: unknown): void {
             :notes-url="`${apiBase}/documents/${current.id}/notes`"
             :blocks="blocks"
             :root="() => textView?.root ?? null"
+            :selection-excerpt="touchSelectionExcerpt"
             @locate="(id) => textView?.scrollToBlock(id, { focus: true })"
+            @note-selection="textActions?.noteSelection()"
           />
           <!-- Always the way to the document's page, named after what is
                there to see; and, for whoever may amend it, the editor. -->
@@ -563,7 +670,7 @@ function pick(slug: unknown): void {
         <template v-else>
           <p
             v-if="detail.summary"
-            class="text-muted mb-4 max-w-3xl text-sm whitespace-pre-line"
+            class="text-muted mx-auto mb-4 max-w-[52rem] text-sm whitespace-pre-line"
           >
             {{ detail.summary }}
           </p>
@@ -580,6 +687,7 @@ function pick(slug: unknown): void {
             "
             :pending-description="t('workspace.text.filePending')"
             :open-button="false"
+            class="mx-auto"
           />
 
           <div
@@ -599,6 +707,7 @@ function pick(slug: unknown): void {
               floating
             />
             <AmendmentTextActions
+              ref="textActions"
               :amend="canAmend"
               :note="Boolean(notes?.available)"
               @amend="amendAt"
@@ -609,6 +718,7 @@ function pick(slug: unknown): void {
                 :key="detail.id"
                 :blocks="blocks"
                 :pages="textPages"
+                :bubble="false"
                 @page="textPage = $event"
               />
             </AmendmentTextActions>

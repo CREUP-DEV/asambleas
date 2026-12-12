@@ -4,9 +4,12 @@ import {
   safeRedirectPath,
   sessionFailureAction,
   shouldCheckSession,
+  startBackgroundSessionCheck,
 } from "./-session";
+import type { SessionDto } from "~~/shared/types/api";
 
-type SessionAnswer = { user: unknown | null };
+/** The background check of a verified session, one at a time (NAV-6). */
+const backgroundCheck = { inFlight: false };
 
 /**
  * Every page but the login page needs a session. Only a 401 from GET
@@ -26,7 +29,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     nuxtApp.$i18n.defaultLocale,
   );
 
-  const fetchSession = () => readFetch<SessionAnswer>("/api/auth/session");
+  const fetchSession = () => readFetch<SessionDto>("/api/auth/session");
 
   if (isLoginPath(to.path)) {
     // A refused sign-in comes back here with `?error=`: show it.
@@ -59,6 +62,46 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
       fromPath: from?.path,
     })
   ) {
+    return;
+  }
+
+  // A session this client already verified is checked again without
+  // holding the navigation (NAV-6, startBackgroundSessionCheck): a 401
+  // then sends to the login page from wherever the person is by then.
+  if (import.meta.client && sessionVerified.value) {
+    startBackgroundSessionCheck({
+      state: backgroundCheck,
+      check: fetchSession,
+      lastCheckedAt,
+      now: Date.now(),
+      onExpired: () => {
+        sessionVerified.value = false;
+        lastCheckedAt.value = 0;
+        const current = nuxtApp.$router.currentRoute.value;
+        if (isLoginPath(current.path)) return;
+        const currentLocale = localeOfPath(
+          current.path,
+          nuxtApp.$i18n.localeCodes.value,
+          nuxtApp.$i18n.defaultLocale,
+        );
+        void nuxtApp.runWithContext(() =>
+          navigateTo(
+            localePath(
+              {
+                path: "/login",
+                query:
+                  current.fullPath !== "/"
+                    ? { redirect: current.fullPath }
+                    : undefined,
+              },
+              currentLocale,
+            ),
+          ),
+        );
+      },
+    });
+    const { fetchPermissions, loaded } = usePermissions();
+    if (!loaded.value) await fetchPermissions();
     return;
   }
 

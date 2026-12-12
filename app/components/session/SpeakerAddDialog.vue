@@ -5,6 +5,7 @@ import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/constants/speakers";
 import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/constants/assembly";
 import { sessionFormatDuration } from "~/composables/session/sessionModel";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { picksAlreadyWaiting } from "./-speakerWaiting";
 
 /**
  * Writes down who asks for the floor: a wide dialog with every member who
@@ -144,6 +145,26 @@ const single = computed(() =>
   chosen.value.length === 1 ? chosen.value[0]! : null,
 );
 const several = computed(() => chosen.value.length > 1);
+
+/**
+ * Those picked who already wait for the floor with the same person
+ * (CON-8, picksAlreadyWaiting): told in one quiet line, never refused, since
+ * the Mesa may mean it.
+ */
+const alreadyWaiting = computed(() => {
+  const name = several.value ? null : speakerName.value.trim() || null;
+  const picks =
+    chosen.value.length > 0
+      ? chosen.value.map((member) => ({
+          memberId: member.id,
+          speaker: name,
+          label: member.acronym,
+        }))
+      : name
+        ? [{ memberId: null, speaker: name, label: name }]
+        : [];
+  return picksAlreadyWaiting(speakers.view.value.waiting, picks);
+});
 
 /** The names already written down for the member chosen, latest first. */
 const suggestions = computed(() =>
@@ -287,10 +308,10 @@ async function addTurn(): Promise<void> {
               :id="'speaker-group-' + group.kind"
               class="text-highlighted text-sm font-semibold"
             >
-              {{ t("session.speakers.groups." + group.kind) }}
+              {{ t(`session.speakers.groups.${group.kind}`) }}
             </h3>
             <ul
-              class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2"
+              class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
             >
               <li v-for="member in group.members" :key="member.id">
                 <SessionMemberTile
@@ -380,6 +401,17 @@ async function addTurn(): Promise<void> {
           :label="t('session.speakers.addDone')"
           @click="close"
         />
+        <p v-if="alreadyWaiting.length > 0" class="text-muted w-full text-xs">
+          {{
+            t(
+              "session.speakers.alreadyWaiting",
+              {
+                who: alreadyWaiting.map((pick) => pick.label).join(", "),
+              },
+              alreadyWaiting.length,
+            )
+          }}
+        </p>
         <p class="text-muted w-full text-xs" role="status" aria-live="polite">
           {{
             !added

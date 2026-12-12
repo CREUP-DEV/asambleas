@@ -6,6 +6,7 @@ import type { Block } from "~~/shared/types/content";
 import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import {
   amendmentAuthorsInOrder,
+  amendmentDisplayLabel,
   type AmendmentRelationView,
 } from "~/composables/amendment/workspace";
 import {
@@ -17,6 +18,7 @@ import {
   stateKey,
   type ProponentAnswer,
 } from "./-review";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * One amendment of the main presenter's review: its code, who presents it
@@ -188,7 +190,10 @@ function choiceHelp(choice: ProponentAnswer): string {
       ? t("proponentReview.answer.transactHelpMain", {
           member: mainAuthor.value.acronym,
         })
-      : t(`proponentReview.answer.${choice}Help`);
+      : choice === "reject" && props.amendment.kind === "formal"
+        ? // Rejected at once, with no debate (rejectedByAnswer, UXM-10).
+          t("proponentReview.answer.rejectHelpFormal")
+        : t(`proponentReview.answer.${choice}Help`);
   return incorporated.value
     ? `${help} ${t("proponentReview.answer.reopenHelp")}`
     : help;
@@ -432,6 +437,7 @@ defineExpose({
       <p
         v-if="amendment.justification"
         class="content-font text-default whitespace-pre-line"
+        :lang="CONTENT_LANG"
       >
         {{ amendment.justification }}
       </p>
@@ -480,7 +486,7 @@ defineExpose({
       </div>
 
       <div
-        class="grid gap-2 sm:grid-cols-3"
+        class="grid gap-2 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3"
         role="group"
         :aria-label="t('proponentReview.answer.title')"
       >
@@ -525,7 +531,7 @@ defineExpose({
               aria-hidden="true"
             />
           </span>
-          <span class="text-xs font-normal opacity-90">
+          <span class="text-sm font-normal opacity-90">
             {{ choiceHelp(choice) }}
           </span>
         </UButton>

@@ -4,6 +4,7 @@ import {
   type AuthEventContext,
 } from "../../utils/auth/requireAuth";
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
+import type { SessionDto } from "~~/shared/types/api";
 
 /**
  * Whether the request is signed in, for the global auth middleware. `user`
@@ -11,7 +12,7 @@ import { SYSTEM_ROLES } from "~~/shared/constants/roles";
  * it (`impersonating`), so `isAdmin` is false then. The rest of the
  * identity, the Admin's name included, comes from GET /api/me.
  */
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (event): Promise<SessionDto> => {
   setHeader(event, "cache-control", "no-store");
 
   const user = await getAuthUserWithRole(event);

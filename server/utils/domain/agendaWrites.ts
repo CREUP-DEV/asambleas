@@ -405,7 +405,8 @@ async function repointSession(
     entityType: "live",
     entityId: input.assemblyId,
     type: "live_changed",
-    // Same shape as updateLiveState: ids only.
+    // Its own shape, not the PUT's (updateLiveState writes the whole
+    // pointer): `changed` and the four ids; the activity shows `changed`.
     payload: {
       changed: ["agendaItemId"],
       agendaItemId: input.toItemId,

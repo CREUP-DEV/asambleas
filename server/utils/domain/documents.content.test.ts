@@ -23,8 +23,12 @@ vi.mock("./resolvers", () => ({
   resolveDocument: vi.fn(),
 }));
 
-const { documentHasContent, isTextFrozen, needsWorkingBlocks } =
-  await import("./documents");
+const {
+  contentFlagPlan,
+  documentHasContent,
+  isTextFrozen,
+  needsWorkingBlocks,
+} = await import("./documents");
 
 type Row = Parameters<typeof documentHasContent>[0];
 
@@ -131,5 +135,46 @@ describe("documentHasContent", () => {
     expect(documentHasContent(noBase, { working: null, base: null })).toBe(
       false,
     );
+  });
+});
+
+describe("contentFlagPlan (REN-6)", () => {
+  const flagRow = (
+    id: string,
+    overrides: Partial<Parameters<typeof contentFlagPlan>[0][number]> = {},
+  ) => ({
+    id,
+    format: "structured" as const,
+    fileUrl: null,
+    workingVersionId: `w-${id}`,
+    baseVersionId: null,
+    ...overrides,
+  });
+
+  it("measures only the structured texts still without a base", () => {
+    const plan = contentFlagPlan([
+      flagRow("draft"),
+      flagRow("published", { baseVersionId: "b1" }),
+      flagRow("placeholder", { workingVersionId: null }),
+    ]);
+    expect([...plan.withContent]).toEqual(["published"]);
+    expect(plan.versionIds).toEqual(["w-draft"]);
+  });
+
+  it("a frozen text without its working copy still has none", () => {
+    const plan = contentFlagPlan([
+      flagRow("odd", { baseVersionId: "b1", workingVersionId: null }),
+    ]);
+    expect(plan.withContent.size).toBe(0);
+    expect(plan.versionIds).toEqual([]);
+  });
+
+  it("a PDF has content once uploaded, and is never measured", () => {
+    const plan = contentFlagPlan([
+      flagRow("pdf", { format: "file", fileUrl: "/a.pdf" }),
+      flagRow("empty", { format: "file" }),
+    ]);
+    expect([...plan.withContent]).toEqual(["pdf"]);
+    expect(plan.versionIds).toEqual([]);
   });
 });

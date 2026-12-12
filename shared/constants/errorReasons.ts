@@ -102,6 +102,23 @@ export const ITEM_IS_CONTAINER_REASON = "item_is_container";
 export const ITEM_VOTE_CHANGED_REASON = "item_vote_changed";
 
 /**
+ * The 409 of a counted vote whose majority takes the members present from
+ * the latest headcount, when that count is not the one the form showed
+ * (`VoteInput.expectedHeadcountId`, CON-3): a count taken meanwhile would
+ * change the base the Mesa saw. The console reads the headcounts again and
+ * the form shows the new one; nothing is stored.
+ */
+export const VOTE_HEADCOUNT_CHANGED_REASON = "vote_headcount_changed";
+
+/**
+ * The 409 of a new headcount when another was saved since the form opened
+ * (`HeadcountBody.expectedLatestId`, CON-8): two Mesa devices counting the
+ * same moment would store it twice. The form keeps what was marked and
+ * says so; saving again records it.
+ */
+export const HEADCOUNT_TAKEN_REASON = "headcount_taken";
+
+/**
  * The 422 for an election by assent on an item that is not a venue point
  * (electionMethodAllowed; user's decision of 2026-12-09): only a single
  * venue is chosen so.
@@ -476,6 +493,8 @@ export const ERROR_REASONS = {
   [ITEM_TAKES_NO_VOTE_REASON]: "common.errors.itemTakesNoVote",
   [ITEM_IS_CONTAINER_REASON]: "common.errors.itemIsContainer",
   [ITEM_VOTE_CHANGED_REASON]: "common.errors.itemVoteChanged",
+  [VOTE_HEADCOUNT_CHANGED_REASON]: "common.errors.voteHeadcountChanged",
+  [HEADCOUNT_TAKEN_REASON]: "common.errors.headcountTaken",
   [ELECTION_ASSENT_REFUSED_REASON]: "common.errors.electionAssentRefused",
   [SEATING_STALE_REASON]: "common.errors.seatingStale",
   [SEATING_SEATS_OCCUPIED_REASON]: "common.errors.seatingSeatsOccupied",
@@ -585,6 +604,7 @@ export const LISTED_ERROR_REASONS = [
   "format_image",
   "duplicate_format",
   "marks_out_of_range",
+  "ops_too_large",
 ] as const;
 
 /** A code of the `reasons[]` list. */

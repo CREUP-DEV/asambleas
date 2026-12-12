@@ -5,6 +5,7 @@ import {
   EVENT_TYPES,
   IMPERSONATION_SESSION_ACTION,
 } from "~~/shared/constants/activity";
+import { GENERIC_EXECUTIVE_MEMBER_ID } from "~~/shared/constants/domain";
 import type { ActivityItemDto, ActivityTargetDto } from "~~/shared/types/api";
 import {
   ACTIVITY_ACTION_ICONS,
@@ -17,6 +18,7 @@ import {
   activityLink,
   impersonationDetails,
   mergeUniqueBy,
+  officeActNamesActor,
   userAgentSummary,
 } from "./-present";
 
@@ -60,6 +62,32 @@ function item(overrides: Partial<ActivityItemDto> = {}): ActivityItemDto {
     ...overrides,
   };
 }
+
+describe("officeActNamesActor (SEG-6)", () => {
+  const person = { id: "u1", name: "Luis", member: null };
+
+  it("names a real person beside the office", () => {
+    expect(
+      officeActNamesActor(item({ actor: person, actorOffice: "secretaria" })),
+    ).toBe(true);
+  });
+
+  it("reads the office alone over the generic «CEA»", () => {
+    expect(
+      officeActNamesActor(
+        item({
+          actor: { id: GENERIC_EXECUTIVE_MEMBER_ID, name: "CEA", member: null },
+          actorOffice: "secretaria",
+        }),
+      ),
+    ).toBe(false);
+    expect(officeActNamesActor(item({ actorOffice: "mesa" }))).toBe(false);
+  });
+
+  it("says nothing of an act done as no office", () => {
+    expect(officeActNamesActor(item({ actor: person }))).toBe(false);
+  });
+});
 
 describe("keys and merging", () => {
   it("keys items by table and id", () => {
@@ -308,6 +336,23 @@ describe("activityDetails", () => {
         item({ action: "document_voted", payload: { result: "approved" } }),
       ),
     ).toEqual([{ type: "result", result: "approved" }]);
+  });
+
+  it("says the annulled final vote's result and note (SEG-10)", () => {
+    expect(
+      activityDetails(
+        item({
+          action: "final_vote_annulled",
+          payload: { result: "approved", note: "Recuento erróneo" },
+        }),
+      ),
+    ).toEqual([
+      { type: "annulledResult", result: "approved" },
+      { type: "note", text: "Recuento erróneo" },
+    ]);
+    expect(
+      activityDetails(item({ action: "final_vote_annulled", payload: {} })),
+    ).toEqual([]);
   });
 
   it("says nothing about other payload fields", () => {

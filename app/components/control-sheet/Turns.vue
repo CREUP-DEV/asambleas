@@ -142,7 +142,7 @@ const summary = computed(() =>
         </p>
       </template>
     </UPopover>
-    <p class="text-muted hidden text-sm lg:block">
+    <p class="text-muted hidden max-w-3xl text-sm lg:block">
       {{ t("controlSheet.turns.description") }}
     </p>
 
@@ -248,137 +248,231 @@ const summary = computed(() =>
         </template>
       </CommonEmptyState>
 
-      <div
-        v-else-if="view === 'list'"
-        class="border-default relative overflow-x-auto rounded-lg border"
-      >
-        <!-- Each turn, in the order it took the floor -->
-        <table class="w-full min-w-[44rem] text-left text-sm">
-          <caption class="sr-only">
-            {{ t("controlSheet.turns.views.list") }}
-          </caption>
-          <thead class="bg-elevated/50 text-muted text-xs">
-            <tr>
-              <th scope="col" class="w-14 px-3 py-2 text-end font-medium">
-                {{ t("controlSheet.turns.columns.index") }}
-              </th>
-              <th scope="col" class="w-36 px-3 py-2 font-medium">
-                {{ t("controlSheet.turns.columns.started") }}
-              </th>
-              <th scope="col" class="px-3 py-2 font-medium">
-                {{ t("controlSheet.turns.columns.item") }}
-              </th>
-              <th scope="col" class="px-3 py-2 font-medium">
-                {{ t("controlSheet.turns.columns.who") }}
-              </th>
-              <th scope="col" class="w-36 px-3 py-2 text-end font-medium">
-                {{ t("controlSheet.turns.columns.duration") }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-default divide-y">
-            <tr
-              v-for="row in shown"
-              :key="row.turn.id"
-              :class="row.speaking ? 'bg-primary/5' : undefined"
-            >
-              <td class="text-muted px-3 py-2 text-end tabular-nums">
-                {{ row.index }}
-              </td>
-              <td class="text-default px-3 py-2 tabular-nums">
-                {{ started(row.turn) }}
-              </td>
-              <td
-                class="px-3 py-2"
-                :class="row.item ? 'text-default' : 'text-muted'"
+      <template v-else-if="view === 'list'">
+        <!-- Below lg a list of cards: the table is 44rem wide, and who spoke
+             and for how long fell off a phone's screen (M-089). -->
+        <ul
+          class="divide-default border-default divide-y rounded-lg border lg:hidden"
+          :aria-label="t('controlSheet.turns.views.list')"
+        >
+          <li
+            v-for="row in shown"
+            :key="row.turn.id"
+            class="space-y-1 px-3 py-2 text-sm"
+            :class="row.speaking ? 'bg-primary/5' : undefined"
+          >
+            <div class="flex items-center justify-between gap-3 tabular-nums">
+              <span class="text-muted">
+                {{ row.index }} · {{ started(row.turn) }}
+              </span>
+              <span
+                v-if="row.speaking"
+                class="text-highlighted inline-flex items-center gap-1.5 font-medium"
               >
-                {{ itemLabel(row.item) }}
-              </td>
-              <td class="text-highlighted px-3 py-2">
-                <LiveViewSpeakerName :turn="row.turn" />
-              </td>
-              <td class="px-3 py-2 text-end tabular-nums">
-                <span
-                  v-if="row.speaking"
-                  class="text-highlighted inline-flex items-center gap-1.5 font-medium"
+                <UIcon
+                  name="i-lucide-mic"
+                  class="text-primary size-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{
+                  t("controlSheet.turns.speaking")
+                }}</span>
+                <ClientOnly>
+                  <SessionSpeakerTimer :started-at="row.turn.startedAt" />
+                </ClientOnly>
+              </span>
+              <span v-else-if="row.seconds !== null" class="text-default">
+                {{ duration(row.seconds) }}
+              </span>
+            </div>
+            <p class="text-highlighted font-medium break-words">
+              <LiveViewSpeakerName :turn="row.turn" />
+            </p>
+            <p class="text-muted text-sm break-words">
+              {{ itemLabel(row.item) }}
+            </p>
+          </li>
+        </ul>
+        <div
+          class="border-default relative hidden overflow-x-auto rounded-lg border lg:block"
+        >
+          <!-- Each turn, in the order it took the floor -->
+          <table class="w-full min-w-[44rem] text-left text-sm">
+            <caption class="sr-only">
+              {{ t("controlSheet.turns.views.list") }}
+            </caption>
+            <thead class="bg-elevated/50 text-muted text-xs">
+              <tr>
+                <th scope="col" class="w-14 px-3 py-2 text-end font-medium">
+                  {{ t("controlSheet.turns.columns.index") }}
+                </th>
+                <th scope="col" class="w-36 px-3 py-2 font-medium">
+                  {{ t("controlSheet.turns.columns.started") }}
+                </th>
+                <th scope="col" class="px-3 py-2 font-medium">
+                  {{ t("controlSheet.turns.columns.item") }}
+                </th>
+                <th scope="col" class="px-3 py-2 font-medium">
+                  {{ t("controlSheet.turns.columns.who") }}
+                </th>
+                <th scope="col" class="w-36 px-3 py-2 text-end font-medium">
+                  {{ t("controlSheet.turns.columns.duration") }}
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-default divide-y">
+              <tr
+                v-for="row in shown"
+                :key="row.turn.id"
+                :class="row.speaking ? 'bg-primary/5' : undefined"
+              >
+                <td class="text-muted px-3 py-2 text-end tabular-nums">
+                  {{ row.index }}
+                </td>
+                <td class="text-default px-3 py-2 tabular-nums">
+                  {{ started(row.turn) }}
+                </td>
+                <td
+                  class="px-3 py-2"
+                  :class="row.item ? 'text-default' : 'text-muted'"
                 >
-                  <UIcon
-                    name="i-lucide-mic"
-                    class="text-primary size-4 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span class="sr-only">{{
-                    t("controlSheet.turns.speaking")
-                  }}</span>
-                  <!-- Ticks every second: only in the browser. -->
-                  <ClientOnly>
-                    <SessionSpeakerTimer :started-at="row.turn.startedAt" />
-                  </ClientOnly>
-                </span>
-                <span v-else-if="row.seconds !== null" class="text-default">
-                  {{ duration(row.seconds) }}
-                </span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                  {{ itemLabel(row.item) }}
+                </td>
+                <td class="text-highlighted px-3 py-2">
+                  <LiveViewSpeakerName :turn="row.turn" />
+                </td>
+                <td class="px-3 py-2 text-end tabular-nums">
+                  <span
+                    v-if="row.speaking"
+                    class="text-highlighted inline-flex items-center gap-1.5 font-medium"
+                  >
+                    <UIcon
+                      name="i-lucide-mic"
+                      class="text-primary size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span class="sr-only">{{
+                      t("controlSheet.turns.speaking")
+                    }}</span>
+                    <!-- Ticks every second: only in the browser. -->
+                    <ClientOnly>
+                      <SessionSpeakerTimer :started-at="row.turn.startedAt" />
+                    </ClientOnly>
+                  </span>
+                  <span v-else-if="row.seconds !== null" class="text-default">
+                    {{ duration(row.seconds) }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
 
-      <div
-        v-else
-        class="border-default relative overflow-x-auto rounded-lg border"
-      >
-        <!-- The totals per member, longest first -->
-        <table class="w-full min-w-[36rem] text-left text-sm">
-          <caption class="sr-only">
-            {{ t("controlSheet.turns.views.totals") }}
-          </caption>
-          <thead class="bg-elevated/50 text-muted text-xs">
-            <tr>
-              <th scope="col" class="px-3 py-2 font-medium">
-                {{ t("controlSheet.turns.columns.who") }}
-              </th>
-              <th scope="col" class="w-28 px-3 py-2 text-end font-medium">
-                {{ t("controlSheet.turns.columns.turns") }}
-              </th>
-              <th scope="col" class="w-36 px-3 py-2 text-end font-medium">
-                {{ t("controlSheet.turns.columns.total") }}
-              </th>
-              <th scope="col" class="w-36 px-3 py-2 text-end font-medium">
-                {{ t("controlSheet.turns.columns.average") }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-default divide-y">
-            <tr v-for="total in totals" :key="total.whoKey">
-              <td class="text-highlighted px-3 py-2">
-                <span class="inline-flex flex-wrap items-center gap-2">
-                  <LiveViewSpeakerName
-                    :turn="{ member: total.member, speaker: total.speaker }"
-                  />
-                  <UBadge
-                    v-if="total.speaking"
-                    color="primary"
-                    variant="subtle"
-                    size="md"
-                    icon="i-lucide-mic"
-                    :label="t('controlSheet.turns.speaking')"
-                  />
-                </span>
-              </td>
-              <td class="text-default px-3 py-2 text-end tabular-nums">
-                {{ total.turns }}
-              </td>
-              <td class="text-default px-3 py-2 text-end tabular-nums">
-                {{ duration(total.seconds) }}
-              </td>
-              <td class="text-muted px-3 py-2 text-end tabular-nums">
-                {{ duration(Math.round(total.seconds / total.turns)) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <template v-else>
+        <ul
+          class="divide-default border-default divide-y rounded-lg border lg:hidden"
+          :aria-label="t('controlSheet.turns.views.totals')"
+        >
+          <li
+            v-for="total in totals"
+            :key="total.whoKey"
+            class="space-y-2 px-3 py-2 text-sm"
+          >
+            <p
+              class="text-highlighted inline-flex flex-wrap items-center gap-2 font-medium"
+            >
+              <LiveViewSpeakerName
+                :turn="{ member: total.member, speaker: total.speaker }"
+              />
+              <UBadge
+                v-if="total.speaking"
+                color="primary"
+                variant="subtle"
+                size="md"
+                icon="i-lucide-mic"
+                :label="t('controlSheet.turns.speaking')"
+              />
+            </p>
+            <dl class="grid grid-cols-3 gap-2 tabular-nums">
+              <div>
+                <dt class="text-muted text-xs">
+                  {{ t("controlSheet.turns.columns.turns") }}
+                </dt>
+                <dd class="text-default">{{ total.turns }}</dd>
+              </div>
+              <div>
+                <dt class="text-muted text-xs">
+                  {{ t("controlSheet.turns.columns.total") }}
+                </dt>
+                <dd class="text-default">{{ duration(total.seconds) }}</dd>
+              </div>
+              <div>
+                <dt class="text-muted text-xs">
+                  {{ t("controlSheet.turns.columns.average") }}
+                </dt>
+                <dd class="text-muted">
+                  {{ duration(Math.round(total.seconds / total.turns)) }}
+                </dd>
+              </div>
+            </dl>
+          </li>
+        </ul>
+        <div
+          class="border-default relative hidden overflow-x-auto rounded-lg border lg:block"
+        >
+          <!-- The totals per member, longest first -->
+          <table class="w-full min-w-[36rem] text-left text-sm">
+            <caption class="sr-only">
+              {{ t("controlSheet.turns.views.totals") }}
+            </caption>
+            <thead class="bg-elevated/50 text-muted text-xs">
+              <tr>
+                <th scope="col" class="px-3 py-2 font-medium">
+                  {{ t("controlSheet.turns.columns.who") }}
+                </th>
+                <th scope="col" class="w-28 px-3 py-2 text-end font-medium">
+                  {{ t("controlSheet.turns.columns.turns") }}
+                </th>
+                <th scope="col" class="w-36 px-3 py-2 text-end font-medium">
+                  {{ t("controlSheet.turns.columns.total") }}
+                </th>
+                <th scope="col" class="w-36 px-3 py-2 text-end font-medium">
+                  {{ t("controlSheet.turns.columns.average") }}
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-default divide-y">
+              <tr v-for="total in totals" :key="total.whoKey">
+                <td class="text-highlighted px-3 py-2">
+                  <span class="inline-flex flex-wrap items-center gap-2">
+                    <LiveViewSpeakerName
+                      :turn="{ member: total.member, speaker: total.speaker }"
+                    />
+                    <UBadge
+                      v-if="total.speaking"
+                      color="primary"
+                      variant="subtle"
+                      size="md"
+                      icon="i-lucide-mic"
+                      :label="t('controlSheet.turns.speaking')"
+                    />
+                  </span>
+                </td>
+                <td class="text-default px-3 py-2 text-end tabular-nums">
+                  {{ total.turns }}
+                </td>
+                <td class="text-default px-3 py-2 text-end tabular-nums">
+                  {{ duration(total.seconds) }}
+                </td>
+                <td class="text-muted px-3 py-2 text-end tabular-nums">
+                  {{ duration(Math.round(total.seconds / total.turns)) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
     </template>
   </section>
 </template>

@@ -73,6 +73,13 @@ const university = computed(() => {
     <span v-else-if="university" class="min-w-0" :class="fit">
       {{ university }}
     </span>
+    <!-- A council waits for its university with a placeholder, instead of
+         reading «Consejo de Estudiantes» and then changing (E-073). -->
+    <USkeleton
+      v-else-if="isCouncil && directory.waiting.value"
+      class="h-4 w-32 max-w-full"
+      aria-hidden="true"
+    />
     <template v-else-if="turn.member">
       <!-- The badge already gives screen readers the member's name; a name
            that only repeats the acronym is not shown twice. -->

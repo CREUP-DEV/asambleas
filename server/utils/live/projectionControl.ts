@@ -257,7 +257,7 @@ export function isController(
   return !!entry && alive(entry, now);
 }
 
-/** For tests. */
-export function resetProjectionControl(): void {
+/** For tests only. */
+export function resetProjectionControlForTests(): void {
   store.clear();
 }

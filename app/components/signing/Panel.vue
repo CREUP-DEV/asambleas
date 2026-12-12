@@ -464,7 +464,7 @@ function at(value: string): string {
       :description="t(`${texts}.removeDescription`)"
     >
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"
@@ -489,7 +489,7 @@ function at(value: string): string {
       :description="t('agreementsRecord.signing.outdatedSigned')"
     >
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"

@@ -30,7 +30,12 @@ import {
   blocksToPdf,
   pdfImageKey,
 } from "./content";
-import { createFormatLabeller, createTranslator, interpolate } from "./labels";
+import {
+  createFormatLabeller,
+  createTranslator,
+  formatExportDateTime,
+  interpolate,
+} from "./labels";
 import {
   amendmentCodes,
   annexDisplayCode,
@@ -1017,6 +1022,59 @@ describe("pdf rendering", () => {
     };
     const { pages } = await render(buildDocumentPdf(data, "es"));
     expect(pages).toBe(2);
+  });
+
+  it("dates the annotated legend in Madrid, and only the annotated", () => {
+    const at = new Date("2026-12-12T15:40:00Z");
+    const flat = (body: DocumentExportData["body"]) =>
+      JSON.stringify(
+        buildDocumentPdf(
+          { assembly, document: meta, body, generatedAt: at },
+          "es",
+        ).content as Content,
+      );
+    const when = formatExportDateTime(at, "es");
+    // 15:40 UTC is 16:40 in Madrid in December.
+    expect(when).toContain("16:40");
+    expect(
+      flat({ variant: "annotated", blocks: [], codes: {}, annex: [] }),
+    ).toContain(`Generado el ${when}.`);
+    expect(
+      flat({ variant: "clean", source: "base", blocks: base }),
+    ).not.toContain("Generado el");
+  });
+
+  it("marks the annex for internal use only when it names an office", () => {
+    const annex = buildAnnexRows({
+      amendments,
+      visibleIds: new Set(amendments.map((entry) => entry.id)),
+      conflicts: [],
+    });
+    const flat = (namesExecutiveOffices?: boolean) =>
+      JSON.stringify(
+        buildDocumentPdf(
+          {
+            assembly,
+            document: meta,
+            body: {
+              variant: "annotated",
+              blocks: [],
+              codes: {},
+              annex,
+              ...(namesExecutiveOffices === undefined
+                ? {}
+                : { namesExecutiveOffices }),
+            },
+            generatedAt: new Date(),
+          },
+          "es",
+        ).content as Content,
+      );
+    const line = createTranslator("es")("annex.internalUse");
+    expect(line).toContain("uso interno");
+    expect(flat(true)).toContain(line);
+    expect(flat(false)).not.toContain(line);
+    expect(flat()).not.toContain(line);
   });
 
   it("escapes nothing and embeds no remote content", () => {

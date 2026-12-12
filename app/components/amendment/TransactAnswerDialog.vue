@@ -64,14 +64,21 @@ const description = computed(() => {
     :close="{ onClick: () => emit('close', { action: 'cancel' }) }"
   >
     <template #footer>
-      <div class="flex w-full flex-wrap justify-end gap-2">
+      <!-- On a phone, one full-width button per row with the main one on
+           top; «Cancelar» only from sm, since the X already cancels
+           (M-154). -->
+      <div
+        class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end"
+      >
         <UButton
+          class="max-sm:hidden"
           color="neutral"
           variant="ghost"
           :label="t('common.cancel')"
           @click="emit('close', { action: 'cancel' })"
         />
         <UButton
+          class="justify-center max-sm:w-full"
           color="neutral"
           variant="outline"
           :label="t('amendment.transactAnswer.saveOnly')"
@@ -79,6 +86,7 @@ const description = computed(() => {
         />
         <template v-if="first">
           <UButton
+            class="justify-center max-sm:w-full"
             color="neutral"
             variant="outline"
             icon="i-lucide-git-merge"
@@ -86,6 +94,7 @@ const description = computed(() => {
             @click="emit('close', { action: 'draft' })"
           />
           <UButton
+            class="justify-center max-sm:w-full"
             icon="i-lucide-arrow-right"
             :label="
               t('amendment.transactAnswer.openPending', { code: first.label })
@@ -95,6 +104,7 @@ const description = computed(() => {
         </template>
         <UButton
           v-else
+          class="justify-center max-sm:w-full"
           icon="i-lucide-git-merge"
           :label="t('amendment.transactAnswer.draftButton')"
           @click="emit('close', { action: 'draft' })"

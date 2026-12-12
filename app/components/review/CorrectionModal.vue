@@ -106,6 +106,7 @@ function onSubmit(event: FormSubmitEvent<CorrectionForm>) {
         :state="state"
         class="space-y-3"
         @submit="onSubmit"
+        @error="focusFirstFormError"
       >
         <AmendmentCorrectableChoice
           v-if="props.inadmissible"

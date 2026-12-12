@@ -225,7 +225,7 @@ async function submitVote(vote: VoteInput): Promise<void> {
       <UButton
         size="sm"
         icon="i-lucide-check-check"
-        :label="t('controlSheet.results.assent')"
+        :label="t('session.actions.assentHint')"
         :disabled="busy !== null"
         @click="confirming = 'assent'"
       />
@@ -234,7 +234,7 @@ async function submitVote(vote: VoteInput): Promise<void> {
         color="neutral"
         variant="outline"
         icon="i-lucide-gavel"
-        :label="t('controlSheet.results.vote')"
+        :label="t('session.actions.vote')"
         :disabled="busy !== null"
         @click="voteOpen = true"
       />
@@ -243,7 +243,7 @@ async function submitVote(vote: VoteInput): Promise<void> {
         color="neutral"
         variant="ghost"
         icon="i-lucide-undo-2"
-        :label="t('controlSheet.results.withdraw')"
+        :label="t('session.actions.withdraw')"
         :disabled="busy !== null"
         @click="confirming = 'withdraw'"
       />
@@ -252,7 +252,7 @@ async function submitVote(vote: VoteInput): Promise<void> {
         color="neutral"
         variant="ghost"
         icon="i-lucide-circle-slash"
-        :label="t('controlSheet.results.lapse')"
+        :label="t('session.actions.lapse')"
         :disabled="busy !== null"
         @click="confirming = 'lapse'"
       />
@@ -268,12 +268,15 @@ async function submitVote(vote: VoteInput): Promise<void> {
       @click="confirming = 'reopen'"
     />
     <p v-if="blocker" class="text-muted text-sm">{{ blocker }}</p>
-    <p v-if="decidable" class="text-muted text-xs">
+    <!-- Said once, under the buttons; the dialogs say only their own part
+         (M-130). -->
+    <p v-if="decidable || reopenable" class="text-muted text-xs">
       {{ t("controlSheet.results.notProjected") }}
     </p>
 
     <ControlSheetVoteDialog
       v-model:open="voteOpen"
+      hide-not-projected
       :title="t('controlSheet.results.voteTitle', { code })"
       :majority="majority"
       :context="context"
@@ -299,11 +302,11 @@ async function submitVote(vote: VoteInput): Promise<void> {
                 codes: alternativesSiblings.join(', '),
               })
             : t('session.alternatives.reopenDescriptionAlone')
-          : t('controlSheet.results.notProjected')
+          : undefined
       "
     >
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"

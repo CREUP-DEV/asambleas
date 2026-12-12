@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 import {
+  AMENDMENT_MAX_OPS,
   BLOCK_TEXT_MAX_LENGTH,
   DOCUMENT_MAX_BLOCKS,
   BLOCK_ID_PATTERN,
@@ -14,6 +15,7 @@ import {
   CELL_SIDES,
   IMAGE_ASSET_PATTERN,
   LIST_MARKERS,
+  LIST_MAX_LEVEL,
   MARK_TYPES,
   TABLE_MIN_WIDTH,
 } from "../../types/content";
@@ -180,7 +182,9 @@ export const blockSchema = z
   .object({
     id: blockIdSchema,
     type: z.enum(BLOCK_TYPES),
-    level: z.number().int().min(0).max(6).optional(),
+    // A list item's depth; a heading stores up to this too and renders as
+    // HEADING_MAX_LEVEL at most (clampHeadingLevel).
+    level: z.number().int().min(0).max(LIST_MAX_LEVEL).optional(),
     list: z.enum(["bullet", "ordered"]).optional(),
     marker: z.enum(LIST_MARKERS).optional(),
     start: z.number().int().min(0).max(99_999).optional(),
@@ -261,7 +265,7 @@ export const blocksSchema = z
 const blockFormatSchema = z
   .object({
     type: z.enum(["paragraph", "heading", "list_item", "quote"]),
-    level: z.number().int().min(0).max(6).optional(),
+    level: z.number().int().min(0).max(LIST_MAX_LEVEL).optional(),
     list: z.enum(["bullet", "ordered"]).optional(),
     marker: z.enum(LIST_MARKERS).optional(),
     start: z.number().int().min(0).max(99_999).optional(),
@@ -313,7 +317,7 @@ export const amendmentOpSchema = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("insert"),
     afterBlockId: blockIdSchema.nullable(),
-    blocks: z.array(blockSchema).min(1).max(200),
+    blocks: z.array(blockSchema).min(1).max(DOCUMENT_MAX_BLOCKS),
   }),
   z.object({
     op: z.literal("delete"),
@@ -321,4 +325,6 @@ export const amendmentOpSchema = z.discriminatedUnion("op", [
   }),
 ]);
 
-export const amendmentOpsSchema = z.array(amendmentOpSchema).max(2_000);
+export const amendmentOpsSchema = z
+  .array(amendmentOpSchema)
+  .max(AMENDMENT_MAX_OPS);

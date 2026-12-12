@@ -3,9 +3,6 @@
     "title": "Asambleas CREUP",
     "description": "Plataforma interna de gestión de asambleas de la Coordinadora de Representantes de Estudiantes de Universidades Públicas"
   },
-  "hero": {
-    "cta": "Ver Asambleas"
-  },
   "common": {
     "loadingDocument": "Cargando el documento…",
     "save": "Guardar",
@@ -50,7 +47,7 @@
         "inadmissible": "Inadmitida"
       },
       "position": {
-        "pending": "Sin posición",
+        "pending": "Sin responder",
         "accept": "Acepta",
         "reject": "Rechaza",
         "transact": "Propone transaccional"
@@ -110,6 +107,8 @@
       "itemIsContainer": "En este punto presentan documentos los miembros: cada uno se vota en su propio subpunto.",
       "itemTakesNoVote": "Este punto no admite ahora una votación propia.",
       "itemVoteChanged": "Se ha registrado otra votación de este punto mientras tanto. Revísala antes de registrar esta.",
+      "voteHeadcountChanged": "Se ha guardado un recuento de presentes nuevo mientras tanto. Revisa la votación con él y vuelve a registrarla.",
+      "headcountTaken": "Otra persona de la Mesa ha guardado un recuento mientras tanto. Revísalo antes de guardar este.",
       "electionAssentRefused": "Por asentimiento solo se elige una sede cuando es la única que se presenta.",
       "signingPreparedMismatch": "El PDF no es el que se preparó para firmar: descarga el último preparado, fírmalo sin modificarlo y vuelve a subirlo.",
       "signingUnsigned": "El PDF no lleva ninguna firma digital.",
@@ -150,6 +149,8 @@
       "empty": "No hay contenido que mostrar.",
       "markerCount": "{count} enmienda sobre este párrafo. Verla | {count} enmiendas sobre este párrafo. Verlas",
       "markerOverlap": "Hay enmiendas que se solapan",
+      "markersLabel": "Enmiendas por párrafo",
+      "fromAmendment": "De la enmienda {label}",
       "previewUnavailable": "No se pueden mostrar los cambios",
       "previewUnavailableDescription": "Las operaciones de esta enmienda ya no encajan con el texto base del documento.",
       "omitted": "Texto omitido",
@@ -363,10 +364,7 @@
     }
   },
   "nav": {
-    "home": "Inicio",
-    "assemblies": "Asambleas",
-    "admin": "Administración",
-    "dashboard": "Panel"
+    "home": "Inicio"
   },
   "accessibility": {
     "skipToNavigation": "Ir al menú principal",
@@ -397,17 +395,6 @@
     },
     "textAlignHint": "Se aplica al texto de los documentos y a los PDF que descargues.",
     "textAlignPreview": "Así se verá el texto de documentos y enmiendas. Justificado, cada línea ocupa todo el ancho de la columna salvo la última del párrafo; alineado a la izquierda, cada línea termina donde acaba su última palabra."
-  },
-  "language": {
-    "toggle": "Cambiar idioma",
-    "openMenu": "Abrir selector de idioma"
-  },
-  "roles": {
-    "admin": "Administrador",
-    "secretaria": "Secretaría",
-    "moderador": "Moderador",
-    "asociado": "Asociado",
-    "invitado": "Invitado"
   },
   "permissions": {
     "descriptions": {
@@ -447,7 +434,6 @@
     "startTime": "Hora de inicio",
     "endTime": "Hora de fin",
     "datePlaceholder": "dd/mm/aaaa → dd/mm/aaaa",
-    "dateRangeShort": "{start} → {end}",
     "location": "Lugar",
     "locationPlaceholder": "Ciudad",
     "noAssemblies": "No hay asambleas",
@@ -473,11 +459,6 @@
       "AGO": "AGO",
       "AGE": "AGE",
       "AGET": "AGET"
-    },
-    "statuses": {
-      "draft": "Borrador",
-      "provisional": "Provisional",
-      "definitive": "Definitivo"
     },
     "agenda": {
       "title": "Orden del día",
@@ -1117,7 +1098,7 @@
       "cancel": "Cancelar",
       "error": "No se ha podido importar el archivo",
       "invalidFile": "El archivo no es un documento de Word (.docx) válido.",
-      "tooLarge": "El archivo supera el límite de 15 MB.",
+      "tooLarge": "El archivo supera el límite de 15 MB. Suele deberse a las imágenes: comprímelas en Word o usa imágenes más pequeñas, y vuelve a subirlo.",
       "warnings": {
         "tracked_changes": "El archivo tiene cambios con control de cambios sin aceptar ni rechazar. Revisa que el texto importado sea el definitivo.",
         "comments": "El archivo tiene comentarios. Los comentarios no se importan.",
@@ -1156,7 +1137,7 @@
       "uploaded": "PDF subido",
       "error": "No se ha podido subir el PDF",
       "invalidType": "Solo se admiten archivos PDF.",
-      "tooLarge": "El archivo supera el límite de 20 MB.",
+      "tooLarge": "El archivo supera el límite de 20 MB. Redúcelo con la opción de reducir el tamaño de tu lector de PDF, o vuelve a escanearlo a menos resolución.",
       "versions": {
         "title": "Versión anterior ({count}) | Versiones anteriores ({count})",
         "description": "PDFs que el documento tuvo publicados antes del actual. Solo los ve la Secretaría.",
@@ -1197,6 +1178,9 @@
     },
     "metadata": {
       "heading": "Datos del documento",
+      "referenceRenumbered": "Al guardar, deja de ser {reference} y recibe la siguiente referencia del nuevo tipo.",
+      "referenceCleared": "Al guardar, deja de ser {reference}: este tipo no lleva referencia oficial.",
+      "referenceAssigned": "Al guardar, recibe la siguiente referencia oficial de este tipo.",
       "unsavedHint": "Hay cambios sin guardar en los datos.",
       "title": "Título",
       "summary": "Resumen",
@@ -1714,7 +1698,12 @@
       "transactedIn": "Transaccionada en {list}",
       "mainAuthor": "principal",
       "moreAuthors": "y 1 más | y {count} más",
-      "proposedIn": "En la transaccional propuesta {list} | En las transaccionales propuestas {list}"
+      "proposedIn": "En la transaccional propuesta {list} | En las transaccionales propuestas {list}",
+      "answer": {
+        "reject": "Quien presenta el documento la rechaza.",
+        "rejectAdmitted": "Quien presenta el documento la rechaza. La asamblea la votará igualmente.",
+        "transact": "Quien presenta el documento quiere acordar un texto transaccional sobre ella."
+      }
     },
     "list": {
       "label": "Enmiendas en orden del texto",
@@ -1784,6 +1773,9 @@
       "hideDetails": "Ocultar detalles",
       "history": "Historial",
       "paragraph": "párrafo {n}",
+      "listItem": "apartado {item}",
+      "tableRow": "tabla · fila {n}",
+      "tableNRow": "tabla {table} · fila {n}",
       "changes": "Cambios propuestos",
       "globalReplace": "Sustituye «{find}» por «{replace}» en todo el texto",
       "occurrences": "una aparición | {count} apariciones",
@@ -1805,7 +1797,7 @@
       "sources": "Enmiendas de origen:",
       "transactedIn": "Incluida en:",
       "submitted": "Enmienda enviada a la Secretaría",
-      "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la Mesa decidirá si la admite.",
+      "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la asamblea decidirá si la trata.",
       "submitFailed": "No se ha podido presentar la enmienda",
       "withdrawCoauthors": "La retiras también en nombre de {names}.",
       "withdrawConfirm": "¿Retirar esta enmienda? No se debatirá.",
@@ -1852,8 +1844,9 @@
       },
       "descriptions": {
         "pending": "Todavía no hay respuesta.",
-        "accept": "Se acepta. Después la votará la asamblea.",
+        "accept": "Se acepta. En la sesión, la Mesa propondrá aprobarla por asentimiento; si alguien se opone, la votará la asamblea.",
         "reject": "No se acepta. La debatirá y votará la asamblea.",
+        "rejectFormal": "No se acepta y, por ser de forma, queda rechazada sin debate. La Mesa puede reabrirla.",
         "transact": "Se busca un texto de acuerdo con quien la presenta.",
         "acceptIncorporate": "Se acepta y se incorpora al texto sin votación. Se puede cambiar hasta la votación final.",
         "acceptWithdraws": "Se retira la transaccional {list}; vuelve si se cambia la respuesta antes de la votación final. | Se retiran las transaccionales {list}; vuelven si se cambia la respuesta antes de la votación final.",
@@ -2050,6 +2043,9 @@
       "lapsedByInadmission": "La asamblea no admitió la enmienda fuera de plazo que agrupaba ({codes})",
       "lapsedByFinalVote": "Decayó al registrarse la votación final del documento sin que la Secretaría la hubiera validado",
       "restoredByFinalVoteAnnulment": "Se anuló la votación final del documento: vuelve a estar pendiente de validar",
+      "previousStatus": "Estado anterior: {status}",
+      "voteAnnulled": "Votación anulada",
+      "voteAnnulledCounts": "Se anula la votación ({counts})",
       "sourceDroppedDetail": "No admitida: {source}. La transaccional sigue con las demás",
       "replacedBy": "La sustituye {label}",
       "validatedPublished": "Publicada a la vez: ya la ve toda la asamblea",
@@ -2148,7 +2144,7 @@
       "onBehalfRequired": "Indica el miembro que presenta la enmienda.",
       "memberSearch": "Buscar miembro",
       "lateTitle": "Plazo de enmiendas cerrado",
-      "lateWarning": "Llegará fuera de plazo: la Mesa decidirá si la admite.",
+      "lateWarning": "Llegará fuera de plazo: la asamblea decidirá si la trata.",
       "noMember": "Tu cuenta no está vinculada a ningún miembro",
       "noMemberDescription": "Solo los miembros pueden presentar enmiendas. Contacta con la Secretaría si crees que es un error.",
       "saveDraft": "Guardar borrador",
@@ -2157,7 +2153,7 @@
       "saveFailed": "No se ha podido guardar la enmienda",
       "authorsFailed": "No se ha podido abrir el borrador: no se ha podido leer quién lo presenta",
       "submitted": "Enmienda enviada a la Secretaría",
-      "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la Mesa decidirá si la admite.",
+      "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la asamblea decidirá si la trata.",
       "submitFailed": "No se ha podido presentar la enmienda",
       "onBehalfOnlyHint": "Tu cuenta no presenta enmiendas propias: elige el miembro en cuyo nombre la registras.",
       "sync": {
@@ -2270,7 +2266,8 @@
       "format_shape": "Un cambio de formato no está bien indicado.",
       "format_image": "No se puede cambiar el formato de una imagen.",
       "duplicate_format": "Cambia dos veces el formato del mismo párrafo.",
-      "marks_out_of_range": "Un formato queda fuera del texto que cambia."
+      "marks_out_of_range": "Un formato queda fuera del texto que cambia.",
+      "ops_too_large": "Son demasiados cambios para guardarlos juntos. Repártelos en varias enmiendas."
     },
     "lateState": {
       "awaiting": "Pendiente de que la asamblea decida tratarla",
@@ -2496,6 +2493,14 @@
         "since": "Sin acceso desde el {date}",
         "filterHelp": "Cuentas que la Intranet ha borrado. No pueden entrar en la plataforma hasta que la Intranet vuelva a tenerlas.",
         "noneRevoked": "Ninguna cuenta ha perdido el acceso",
+        "extraOnly": "Con permisos extra",
+        "noneExtra": "Ninguna cuenta tiene permisos extra",
+        "reviewOnly": "Por revisar tras la última AGO",
+        "reviewHelp": "Cuentas con un rol de la Mesa o con permisos extra concedidos antes de que terminara la {assembly}. Nada caduca solo: cambia el rol o quita los permisos a quien ya no le corresponda.",
+        "reviewNone": "Todavía no ha terminado ninguna AGO: no hay nada que revisar.",
+        "reviewNotice": "Una cuenta conserva un rol de la Mesa o permisos extra concedidos antes de que terminara la {assembly}. | {count} cuentas conservan un rol de la Mesa o permisos extra concedidos antes de que terminara la {assembly}.",
+        "reviewAction": "Revisar",
+        "noneReview": "No hay cuentas por revisar",
         "showAll": "Ver todas las cuentas",
         "roleLocked": "Esta cuenta no tiene acceso, así que su rol no se puede cambiar."
       },
@@ -2550,6 +2555,7 @@
     },
     "intro": "Gestiona quién accede a la plataforma, qué puede hacer cada rol y qué miembros presentan documentos y enmiendas.",
     "sections": "Secciones de administración",
+    "activityCardDescription": "Todo lo que se ha hecho en la plataforma: quién, qué y cuándo, y las suplantaciones.",
     "forbidden": "No tienes permiso para abrir esta sección. Si lo necesitas, pídeselo a la Secretaría.",
     "loadFailed": "No se han podido cargar los datos",
     "loading": "Cargando",
@@ -2566,6 +2572,7 @@
       "title": "Miembros",
       "description": "Consejos asociados, sectoriales y cargos de la Comisión Ejecutiva Ampliada que presentan documentos y enmiendas. Se sincronizan con la Intranet, que da de baja los que ya no figuran en ella; aquí puedes dar de alta otros miembros.",
       "sync": "Sincronizar con la Intranet",
+      "more": "Más",
       "syncing": "Sincronizando con la Intranet…",
       "syncDoneTitle": "Sincronización completada",
       "syncDone": "{created} nuevos, {updated} actualizados y {deactivated} desactivados.",
@@ -2868,6 +2875,7 @@
       "rolesPlaceholder": "Ningún rol",
       "frequencyLabel": "Frecuencia de «{notice}»",
       "kindSwitchLabel": "Enviar «{notice}»",
+      "kindSwitchShort": "Enviar este aviso",
       "noRoles": "Activado, pero sin ningún rol: no le llega a nadie.",
       "save": "Guardar",
       "discard": "Descartar cambios",
@@ -2969,12 +2977,14 @@
           "sample": "texto con otro formato",
           "text": "texto al que una enmienda cambia el formato; el cambio va a continuación, en letra pequeña"
         },
-        "code": "El código en superíndice indica la enmienda que introduce cada cambio. Consulta el anexo."
+        "code": "El código en superíndice indica la enmienda que introduce cada cambio. Consulta el anexo.",
+        "generatedAt": "Generado el {date}."
       },
       "conflicts": "Enmiendas aprobadas que no se han podido incorporar porque chocan con otras o ya no encajan en el texto: {codes}.",
       "mesaCode": "Mesa",
       "annex": {
         "title": "Anexo: enmiendas",
+        "internalUse": "Este anexo identifica los cargos de la CEA que presentan enmiendas: es de uso interno.",
         "empty": "No se han presentado enmiendas.",
         "code": "Código",
         "authors": "Presentada por",
@@ -3061,17 +3071,7 @@
       "index": "Índice"
     }
   },
-  "validation": {
-    "required": "Este campo es obligatorio",
-    "titleRequired": "El título es obligatorio",
-    "contentRequired": "El contenido es obligatorio",
-    "justificationRequired": "La justificación es obligatoria"
-  },
   "errors": {
-    "notFound": "Página no encontrada",
-    "forbidden": "No tienes permisos para realizar esta acción",
-    "serverError": "Error del servidor. Inténtalo de nuevo.",
-    "conflict": "El registro ha sido modificado por otro usuario. Recarga la página.",
     "page": {
       "notFound": {
         "title": "Página no encontrada",
@@ -3399,7 +3399,9 @@
         },
         "amendment_draft": {
           "text": "Está en borrador. Cuando esté lista, envíala a la Secretaría.",
-          "action": "Abrir"
+          "action": "Abrir",
+          "closes": "Cierre de enmiendas: {date}.",
+          "closed": "El plazo de enmiendas terminó el {date}. Si la envías ahora, llegará fuera de plazo."
         },
         "proponent_review": {
           "transactionals": "1 transaccional espera tu aprobación | {count} transaccionales esperan tu aprobación",
@@ -3452,7 +3454,8 @@
       "position": {
         "accept": "{who} aceptó {amendment}.",
         "reject": "{who} rechazó {amendment}. La asamblea la votará igualmente.",
-        "transact": "{who} propone una transaccional sobre {amendment}.",
+        "rejectFormal": "{who} rechazó {amendment}: al ser de forma, queda rechazada sin debate.",
+        "transact": "{who} quiere acordar un texto transaccional sobre {amendment}.",
         "pending": "{who} retiró su respuesta a {amendment}: vuelve a estar pendiente.",
         "autoAccept": "Se ha aceptado automáticamente {amendment}: las enmiendas de forma se aceptan sin esperar respuesta.",
         "autoPending": "Se retira la aceptación automática de {amendment}: ya no es de forma y vuelve a esperar respuesta."
@@ -3547,6 +3550,7 @@
         "correction": "La Secretaría te pide que corrijas el documento. Cuando lo tengas, vuelve a enviarlo.",
         "approved": "La asamblea ha aprobado el texto final del documento.",
         "approvedPending": "La asamblea ha aprobado el documento, con pasajes pendientes de conciliar.",
+        "withdrawnAmended": "Se ha retirado el documento: tus enmiendas a él no se debatirán.",
         "rejected": "La asamblea ha rechazado el texto final del documento.",
         "other": "Hay cambios en el documento.",
         "signAgain": {
@@ -3718,6 +3722,8 @@
     },
     "move": {
       "group": "Mover el punto",
+      "menu": "Mover",
+      "menuOf": "Mover el punto {number}: {title}",
       "up": "Subir el punto {number}: {title}",
       "down": "Bajar el punto {number}: {title}",
       "indent": "Convertir el punto {number} en subpunto del anterior: {title}",
@@ -3747,6 +3753,7 @@
       "titleHiddenHelp": "Este punto lleva el título de un documento que no puedes ver, así que aquí no puedes cambiar su título ni su descripción.",
       "tooLong": "Como máximo {max} caracteres",
       "create": "Crear punto",
+      "createAndAddAnother": "Crear y añadir otro",
       "saveError": "No se ha podido guardar el punto"
     },
     "document": {
@@ -3826,7 +3833,7 @@
         "file": "PDF subido",
         "fileDescription": "No se puede enmendar."
       },
-      "expectedFrom": "{member} lo verá en su página de inicio para prepararlo. | {member} lo verán en su página de inicio para prepararlo.",
+      "expectedFrom": "Quien entre por {member} lo verá en su página de inicio para prepararlo. | Quienes entren por {member} lo verán en su página de inicio para prepararlo.",
       "openDocument": "Abrir",
       "presentingAs": "Lo presentas en nombre de",
       "source": {
@@ -4032,6 +4039,7 @@
     "agendaTitle": "Orden del día",
     "agendaEmpty": "El orden del día todavía no tiene puntos.",
     "signedAt": "{location}, a {date}.",
+    "signedOn": "A {date}.",
     "signature": "La Secretaría Ejecutiva de CREUP",
     "annexTitle": "Anexo: plazos y procedimientos",
     "annexIntro": "Fechas límite de esta asamblea y cómo actuar en cada una.",
@@ -4104,6 +4112,7 @@
     "amended": {
       "empty": "Elige una enmienda",
       "emptyDescription": "Selecciona una enmienda de la lista para verla sobre el texto completo.",
+      "emptyDescriptionTab": "Elige una en la pestaña «{tab}» para verla sobre el texto completo.",
       "showing": "Cambios de {label} sobre el texto completo.",
       "overlaps": "Se solapa con:",
       "invalid": "Esta enmienda ya no encaja con el texto publicado."
@@ -4256,7 +4265,8 @@
       "transactional": "Proponer una transaccional",
       "withAmendments": "Descargar con enmiendas",
       "withAmendmentsHint": "Un ZIP con el texto y sus enmiendas publicadas, una por PDF. Puedes elegir cuáles.",
-      "annotatedHint": "Un PDF con las enmiendas aprobadas marcadas en el texto y un anexo con todas."
+      "annotatedHint": "Un PDF con las enmiendas aprobadas marcadas en el texto y un anexo con todas.",
+      "amendSelection": "Hacer enmienda sobre la selección"
     },
     "corrections": {
       "title": "La Secretaría te pide que corrijas una enmienda | La Secretaría te pide que corrijas {count} enmiendas",
@@ -4332,6 +4342,8 @@
     "forbidden": "Solo la Mesa puede usar la consola de sesión",
     "forbiddenHint": "Puedes seguir la sesión en directo desde la proyección.",
     "notInSession": "La sesión no está abierta",
+    "notInSessionAsk": "Hasta que la Secretaría la abra no se proyecta ni se registra nada. Mientras, puedes repasar el orden del día y las enmiendas.",
+    "closedNotice": "La asamblea está cerrada: no se proyecta ni se registra nada.",
     "notInSessionHint": "Hasta que la abras con «Abrir la sesión de la asamblea» no se proyecta ni se registra nada: ni lo que se debate, ni votaciones, ni recuentos, ni turnos de palabra. Mientras, puedes repasar el orden del día y las enmiendas.",
     "control": {
       "yours": "Controlas la proyección",
@@ -4397,7 +4409,15 @@
       "final": "Aprobado",
       "rejected": "Rechazado",
       "inDebate": "En debate",
-      "debateItemShort": "Poner en debate el punto"
+      "debateItemShort": "Poner en debate el punto",
+      "late": "Fuera de plazo",
+      "lateHint": "Llegó fuera de plazo: la asamblea tiene que acordar tratarlo antes de debatirlo.",
+      "withdraw": {
+        "action": "Registrar la retirada",
+        "title": "¿Registrar la retirada del documento?",
+        "description": "Quien presenta «{title}» lo retira en la sala. No se debatirá ni se votará, y sus enmiendas tampoco. Para recuperarlo, la Secretaría tendrá que volver a publicarlo.",
+        "confirm": "Registrar la retirada"
+      }
     },
     "queue": {
       "title": "Enmiendas",
@@ -4407,7 +4427,8 @@
       "amendmentCount": {
         "total": "{count} enmienda | {count} enmiendas",
         "undecided": "{count} por decidir",
-        "approved": "{count} aprobada | {count} aprobadas"
+        "approved": "{count} aprobada | {count} aprobadas",
+        "unanswered": "{count} sin respuesta"
       },
       "hideDecided": "Ocultar decididas",
       "assentAccepted": "Aprobar por asentimiento las aceptadas ({count})",
@@ -4515,6 +4536,7 @@
       "finalApprovedPending": "Texto aprobado, pendiente de conciliar",
       "finalRejected": "Texto final rechazado",
       "finalAnnulled": "Votación final anulada",
+      "documentWithdrawn": "Retirada del documento registrada",
       "validated": "Enmienda validada y publicada | {count} enmiendas validadas y publicadas",
       "validatedLate": "Llegó fuera de plazo: falta que la asamblea decida tratarla. | {count} llegaron fuera de plazo: falta que la asamblea decida tratarlas.",
       "published": "Enmienda publicada | {count} enmiendas publicadas",
@@ -4539,6 +4561,7 @@
       "acceptance": "No se ha podido registrar la respuesta",
       "finalVote": "No se ha podido registrar la votación final",
       "annulFinalVote": "No se ha podido anular la votación final",
+      "withdrawDocument": "No se ha podido registrar la retirada del documento",
       "validate": "No se ha podido validar la enmienda",
       "publish": "No se ha podido publicar la enmienda",
       "itemVote": "No se ha podido registrar la votación del punto",
@@ -5052,6 +5075,7 @@
       "noMatch": "Nadie coincide con la búsqueda.",
       "personFor": "Nombre de la persona de {member}",
       "spokenCount": "Sin intervenciones | 1 intervención | {count} intervenciones",
+      "alreadyWaiting": "Ya espera turno: {who} | Ya esperan turno: {who}",
       "groups": {
         "asociado": "Asociados",
         "sectorial": "Sectoriales",
@@ -5068,6 +5092,7 @@
       "reorder": "Cambiar orden",
       "reorderDone": "Hecho",
       "moveUp": "Subir a {who}",
+      "moveToTop": "Subir al principio",
       "moveDown": "Bajar a {who}",
       "more": "Más opciones para {who}",
       "done": "Ya han hablado ({count})",
@@ -5128,6 +5153,11 @@
         "save": "No se ha podido guardar el recuento"
       },
       "changedElsewhere": "Otra persona de la Mesa ha cambiado el recuento. Se ha recargado.",
+      "taken": {
+        "title": "Ya hay otro recuento nuevo",
+        "description": "Se ha guardado mientras tenías abierto este formulario. Comprueba que no sea este mismo antes de guardarlo.",
+        "acknowledge": "Guardar este también"
+      },
       "quorum": "Hay quórum",
       "noQuorum": "No hay quórum",
       "figures": "{present} de {eligible} con voto, sin delegaciones | {present} de {eligible} con voto, {delegated} por delegación | {present} de {eligible} con voto, {delegated} por delegación",
@@ -5475,6 +5505,7 @@
     "allStatuses": "Todos los estados",
     "allKinds": "Todos los tipos",
     "clearFilters": "Quitar filtros",
+    "filteredCount": "{shown} de {count} documento | {shown} de {count} documentos",
     "editRecord": "Editar la ficha",
     "editRecordOf": "Editar la ficha de {title}",
     "recordLoadError": "No se ha podido cargar el documento.",
@@ -5724,7 +5755,7 @@
     "followingHint": "Siguiendo el debate: te lleva a lo que se debate. Si te alejas o abres otro documento, deja de seguirlo.",
     "live": "En debate",
     "noVote": "Sin votar",
-    "positionNone": "Sin respuesta",
+    "positionNone": "Sin responder",
     "proponentNone": "Sin proponente",
     "moreMembers": "+{count}: {names}",
     "otherPresenters": "Otros proponentes",
@@ -5738,6 +5769,8 @@
     "rowCount": "{count} punto en la hoja | {count} puntos en la hoja",
     "amendmentCount": "{count} enmienda | {count} enmiendas",
     "openAmendments": "{count} enmienda de «{title}» | {count} enmiendas de «{title}»",
+    "ownAmendmentCount": "{count} tuya | {count} tuyas",
+    "openOwnAmendments": "Tu enmienda de «{title}» | Tus {count} enmiendas de «{title}»",
     "preview": {
       "document": "Vista previa",
       "documentAria": "Vista previa de «{title}»",
@@ -5818,10 +5851,11 @@
       "noMatches": "Ningún cambio coincide con los filtros"
     },
     "columns": {
-      "number": "Nº",
+      "number": "N.º",
       "item": "Punto",
       "proponent": "Proponente",
       "treated": "Tratado",
+      "treatedAmendment": "Tratada",
       "result": "Resultado",
       "votes": "Votaciones",
       "speakers": "Intervinientes",
@@ -5891,6 +5925,8 @@
     "panel": {
       "itemTitle": "Punto de la hoja",
       "amendmentTitle": "Enmienda de la hoja",
+      "amendmentOf": "Enmienda de {author} a «{document}»",
+      "amendmentTo": "Enmienda a «{document}»",
       "close": "Cerrar",
       "observations": "Observaciones",
       "observationsHint": "Las ven y editan quienes leen la hoja. Se guarda quién escribió cada versión.",
@@ -5977,8 +6013,8 @@
         "unvoted": "Sin votación"
       },
       "search": "Buscar en la hoja",
-      "searchGeneral": "Nº, punto, documento o interviniente",
-      "searchGeneralPublic": "Nº, punto o documento",
+      "searchGeneral": "N.º, punto, documento o interviniente",
+      "searchGeneralPublic": "N.º, punto o documento",
       "searchAmendments": "Código o quién la presenta",
       "viewsGeneral": "Qué puntos ver",
       "viewsAmendments": "Qué enmiendas ver",
@@ -6004,6 +6040,10 @@
           "label": "Tu respuesta",
           "item": "Pendientes de tu respuesta"
         }
+      },
+      "own": {
+        "label": "Mis enmiendas",
+        "item": "Solo las que presento"
       },
       "button": "Filtros",
       "buttonActive": "Filtros. En uso: {count}",
@@ -6068,10 +6108,6 @@
     },
     "results": {
       "title": "Resultado",
-      "assent": "Aprobada por asentimiento",
-      "vote": "Votación",
-      "withdraw": "Retirada",
-      "lapse": "Decaída",
       "reopen": "Reabrir la decisión",
       "voteTitle": "Votación de la enmienda {code}",
       "notProjected": "Se anota en el acta sin proyectarlo: la proyección sigue donde la tiene la Mesa.",
@@ -6129,7 +6165,7 @@
       }
     },
     "download": {
-      "button": "Descargar",
+      "button": "Documentación",
       "general": "Descargar la documentación de los puntos que muestra la lista",
       "amendments": "Descargar las enmiendas que muestra la lista"
     }
@@ -6686,7 +6722,7 @@
     },
     "expected": {
       "title": "Añadir documento esperado",
-      "description": "Crea el documento vacío para quien tiene que presentarlo. Lo verá en su inicio y lo preparará desde allí.",
+      "description": "Crea el documento vacío para quien tiene que presentarlo. Lo verá en su inicio quien entre por ese miembro, y lo preparará desde allí.",
       "item": "Punto del orden del día",
       "itemPlaceholder": "Elige el punto",
       "itemRequired": "Elige el punto del orden del día.",
@@ -6712,7 +6748,7 @@
     "deadline": {
       "title": "Cambiar plazo",
       "label": "Plazo interno",
-      "help": "Hora peninsular. Quien lo presenta verá el nuevo plazo.",
+      "help": "Hora peninsular. Quien entre por el miembro que lo presenta verá el nuevo plazo en su inicio.",
       "save": "Guardar plazo",
       "clear": "Quitar plazo",
       "saved": "Plazo de «{title}» actualizado",
@@ -6856,7 +6892,9 @@
     "announce": {
       "amendment": "Ahora se debate la enmienda {code}",
       "document": "Ahora se debate: {title}",
-      "speaker": "Hablando {name}"
+      "speaker": "Hablando {name}",
+      "message": "Aviso de la Mesa: {message}",
+      "outcome": "Enmienda {code}: {state}"
     },
     "loadFailed": "No podemos mostrar qué se está debatiendo ahora mismo. Lo volvemos a intentar enseguida; no hace falta recargar la página.",
     "attendance": {
@@ -6934,6 +6972,8 @@
       "widenBefore": "Incluir el párrafo anterior",
       "ownMissing": "Solo pueden presentar una transaccional quienes presentaron alguna de las enmiendas que combina y quienes presentan el documento: incluye una de tus enmiendas.",
       "widenAfter": "Incluir el párrafo siguiente",
+      "narrowBefore": "Quitar el primer párrafo incluido",
+      "narrowAfter": "Quitar el último párrafo incluido",
       "standIn": "{from} ya la sustituye la transaccional {to}: se combina {to} en su lugar.",
       "replacedTitle": "Ya la sustituye una transaccional",
       "replaced": "{from} ya la sustituye la transaccional {to}: combina {to} en su lugar.",
@@ -7077,7 +7117,8 @@
     "nav": {
       "label": "Moverse entre enmiendas",
       "finish": "Ver el resumen",
-      "amendment": "Enmienda {current} de {total}"
+      "amendment": "Enmienda {current} de {total}",
+      "short": "{current}/{total}"
     },
     "list": {
       "open": "Ver la lista",
@@ -7154,6 +7195,7 @@
       "accept": "Aceptar",
       "reject": "Rechazar",
       "rejectHelp": "Te opones: se debatirá y luego la votará la asamblea.",
+      "rejectHelpFormal": "Te opones: al ser de forma, queda rechazada sin debate; la Mesa puede reabrirla.",
       "transact": "Transaccionar",
       "transactHelp": "Quieres acordar otro texto con quien la presenta y proponerlo como transaccional.",
       "saveComment": "Guardar comentario",
@@ -7444,7 +7486,17 @@
       "by": "Lo hizo {actor}",
       "byIntranet": "Lo hizo la Intranet de CREUP",
       "bySystem": "Lo hizo la plataforma por sí sola",
-      "actedAsYou": "{admin} actuó como tú"
+      "actedAsYou": "{admin} actuó como tú",
+      "byOffice": {
+        "secretaria": "Lo hizo la Secretaría",
+        "presidencia": "Lo hizo la Presidencia",
+        "mesa": "Lo hizo la Mesa"
+      },
+      "byOfficeActor": {
+        "secretaria": "Lo hizo la Secretaría ({actor})",
+        "presidencia": "Lo hizo la Presidencia ({actor})",
+        "mesa": "Lo hizo la Mesa ({actor})"
+      }
     },
     "impersonatedBy": "Lo hizo {admin}, de la administración, actuando como tú",
     "impersonatedByFor": "Lo hizo {admin}, de la administración, actuando como {actor}",
@@ -7492,6 +7544,7 @@
       },
       "empty": "(vacío)",
       "note": "Nota: «{note}»",
+      "annulledResult": "Resultado anulado: «{result}»",
       "reason": "Motivo: «{reason}»",
       "roleSyncFailed": "No se pudo consultar la Intranet: el rol no se actualizó",
       "sync": "{created} nuevos, {updated} cambiados y {deactivated} desactivados",
@@ -7828,7 +7881,8 @@
           "agendaItemId": "Punto del orden del día",
           "proponentMemberId": "Quién lo presenta",
           "coProponentMemberIds": "Quiénes lo presentan también",
-          "dueAt": "Fecha límite interna"
+          "dueAt": "Fecha límite interna",
+          "reference": "Referencia oficial"
         },
         "headcount": {
           "call": "Convocatoria",
@@ -7853,6 +7907,8 @@
     "addHere": "Añadir nota aquí",
     "empty": "Todavía no tienes notas en este documento",
     "emptyHint": "Para anotar un fragmento, selecciónalo en el texto y elige «Añadir nota» en la barra que aparece encima.",
+    "emptyHintTouch": "Para anotar un fragmento, mantenlo pulsado en el texto hasta seleccionarlo y vuelve aquí: aparecerá «Añadir nota sobre la selección».",
+    "addOnSelection": "Añadir nota sobre la selección",
     "sections": {
       "general": "Sobre el documento",
       "placed": "Sobre el texto",
@@ -7888,6 +7944,7 @@
     "none": "Nadie todavía.",
     "list": "Han intervenido",
     "fromQueue": "Turno dado desde la sesión",
+    "details": "{label}: ver los detalles",
     "remove": "Quitar a {label}",
     "member": "Miembro",
     "memberPlaceholder": "Elige quién",

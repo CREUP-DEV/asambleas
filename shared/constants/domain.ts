@@ -516,6 +516,57 @@ export const FORM_CORRECTION_STATUSES = [
 export type FormCorrectionStatus = (typeof FORM_CORRECTION_STATUSES)[number];
 
 /**
+ * Who made a correction of form, as the record names them
+ * (`document_form_corrections.made_as`, text): the office, or a presenter.
+ */
+export const FORM_CORRECTION_AUTHORS = [
+  "secretaria",
+  "mesa",
+  "authorized",
+  "presenter",
+] as const;
+export type FormCorrectionAuthor = (typeof FORM_CORRECTION_AUTHORS)[number];
+
+/** A document version's kind (pgEnum `document_version_kind`, in this order). */
+export const DOCUMENT_VERSION_KINDS = [
+  "draft",
+  "base",
+  "consolidated",
+] as const;
+export type DocumentVersionKind = (typeof DOCUMENT_VERSION_KINDS)[number];
+
+/**
+ * What wrote a text when the platform did (`documents.generated`, text):
+ * only the acta de acuerdos, AGREEMENTS_RECORD.
+ */
+export const AGREEMENTS_RECORD = "agreements_record" as const;
+export const GENERATED_DOCUMENT_KINDS = [AGREEMENTS_RECORD] as const;
+export type GeneratedDocumentKind = (typeof GENERATED_DOCUMENT_KINDS)[number];
+
+/**
+ * Where an inclusion in a transactional stands (pgEnum
+ * `transactional_revision_status`, in this order): waiting for its parties,
+ * then (proposed by a member) for the Secretaría; applied, rejected by a
+ * party, or cancelled by whoever proposed it. The open ones are
+ * OPEN_REVISION_STATUSES, which the partial index
+ * `transactional_revisions_open_unique` also lists in its SQL.
+ */
+export const TRANSACTIONAL_REVISION_STATUSES = [
+  "pending_parties",
+  "pending_validation",
+  "applied",
+  "rejected",
+  "cancelled",
+] as const;
+export type TransactionalRevisionStatus =
+  (typeof TRANSACTIONAL_REVISION_STATUSES)[number];
+export const OPEN_REVISION_STATUSES = [
+  "pending_parties",
+  "pending_validation",
+] as const satisfies readonly TransactionalRevisionStatus[];
+export type OpenRevisionStatus = (typeof OPEN_REVISION_STATUSES)[number];
+
+/**
  * What a proposal on screen asks the room, besides approving its
  * amendments (the bloc, stored as null; user's decision of 2026-11-21): to
  * admit late amendments to debate («Se propone admitir a debate»), or not

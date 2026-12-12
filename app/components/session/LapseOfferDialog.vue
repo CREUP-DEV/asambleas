@@ -36,6 +36,20 @@ const candidates = computed(() =>
     .filter((amendment) => amendment !== undefined),
 );
 
+// «Seleccionar todas» ticks them in one go, on purpose (M-123/E-133): the
+// dialog still opens with nothing ticked.
+const allSelected = computed(
+  () =>
+    candidates.value.length > 0 &&
+    candidates.value.every((amendment) =>
+      selected.value.includes(amendment.id),
+    ),
+);
+function toggleAll(value: boolean | "indeterminate"): void {
+  selected.value =
+    value === true ? candidates.value.map((amendment) => amendment.id) : [];
+}
+
 function toggle(id: string, value: boolean | "indeterminate"): void {
   selected.value =
     value === true
@@ -72,41 +86,50 @@ async function submit(): Promise<void> {
           <legend class="text-highlighted mb-2 text-sm font-medium">
             {{ t("session.lapse.candidates") }}
           </legend>
+          <UCheckbox
+            v-if="candidates.length > 1"
+            :model-value="allSelected"
+            :label="t('session.admission.selectAll')"
+            :ui="{ root: 'min-h-11 items-center' }"
+            @update:model-value="toggleAll"
+          />
           <ul class="border-default divide-default divide-y rounded-lg border">
-            <li
-              v-for="amendment in candidates"
-              :key="amendment.id"
-              class="flex flex-wrap items-center gap-2 px-3 py-2"
-            >
-              <UCheckbox
-                :model-value="selected.includes(amendment.id)"
-                :aria-label="
-                  t('session.lapse.select', {
-                    code: session.label(amendment.id),
-                  })
-                "
-                @update:model-value="(value) => toggle(amendment.id, value)"
-              />
-              <span class="font-semibold">{{
-                session.label(amendment.id)
-              }}</span>
-              <CommonMemberBadge
-                v-for="author in amendment.authors"
-                :key="author.id"
-                :member="author"
-              />
-              <!-- Lapsing it withdraws a pending transactional over it. -->
-              <p
-                v-if="session.transactionalsOver.line(amendment)"
-                class="text-default flex w-full items-start gap-1.5 text-xs"
+            <!-- The whole row ticks it, not just the 16 px box (M-123,
+                 E-133): a label around the checkbox. -->
+            <li v-for="amendment in candidates" :key="amendment.id">
+              <label
+                class="flex min-h-11 cursor-pointer flex-wrap items-center gap-2 px-3 py-2"
               >
-                <UIcon
-                  name="i-lucide-git-merge"
-                  class="text-warning mt-px size-3.5 shrink-0"
-                  aria-hidden="true"
+                <UCheckbox
+                  :model-value="selected.includes(amendment.id)"
+                  :aria-label="
+                    t('session.lapse.select', {
+                      code: session.label(amendment.id),
+                    })
+                  "
+                  @update:model-value="(value) => toggle(amendment.id, value)"
                 />
-                {{ session.transactionalsOver.line(amendment) }}
-              </p>
+                <span class="font-semibold">{{
+                  session.label(amendment.id)
+                }}</span>
+                <CommonMemberBadge
+                  v-for="author in amendment.authors"
+                  :key="author.id"
+                  :member="author"
+                />
+                <!-- Lapsing it withdraws a pending transactional over it. -->
+                <span
+                  v-if="session.transactionalsOver.line(amendment)"
+                  class="text-default flex w-full items-start gap-1.5 text-xs"
+                >
+                  <UIcon
+                    name="i-lucide-git-merge"
+                    class="text-warning mt-px size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{ session.transactionalsOver.line(amendment) }}
+                </span>
+              </label>
             </li>
           </ul>
         </fieldset>

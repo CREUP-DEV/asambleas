@@ -298,6 +298,43 @@ export function liveAmendmentState(
   }
 }
 
+/** States that still wait for an outcome. */
+const LIVE_OPEN_STATES: ReadonlySet<LiveAmendmentState> = new Set([
+  "debating",
+  "pending",
+  "late",
+]);
+
+/**
+ * The outcome the amendment in debate just reached, for the one line screen
+ * readers hear (ACC-ENM-10): approved by assent or as a formal one,
+ * incorporated, withdrawn, lapsed, transacted, turned down, inadmissible…,
+ * which only change its badge. Its new state when the same amendment moves
+ * from an open state to a final one; null for another amendment, a move
+ * between open states, or when the vote on screen is about it (a vote of its
+ * own, or a bloc or alternatives naming it), since that vote's line already
+ * said the result.
+ */
+export function liveDebatedOutcome(
+  previous: { id: string; state: LiveAmendmentState } | null,
+  current: { id: string; state: LiveAmendmentState } | null,
+  vote: Pick<
+    VoteDto,
+    "subjectType" | "subjectId" | "blocAmendmentIds" | "options"
+  > | null,
+): LiveAmendmentState | null {
+  if (!previous || !current || previous.id !== current.id) return null;
+  if (!LIVE_OPEN_STATES.has(previous.state)) return null;
+  if (LIVE_OPEN_STATES.has(current.state)) return null;
+  const id = current.id;
+  const voted =
+    vote !== null &&
+    ((vote.subjectType === "amendment" && vote.subjectId === id) ||
+      (vote.blocAmendmentIds ?? []).includes(id) ||
+      (vote.options ?? []).some((option) => option.amendmentIds.includes(id)));
+  return voted ? null : current.state;
+}
+
 /**
  * The amendments the whole room can read, in the console's order (text
  * order, grouped by the main presenter's answer once the document's answers

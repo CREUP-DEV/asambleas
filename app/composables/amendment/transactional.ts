@@ -214,6 +214,28 @@ export function widenedEdit(
 }
 
 /**
+ * The text after giving back the outermost paragraph taken in (E-162), the
+ * rest of what was written kept: the paragraph the narrower seed no longer
+ * holds goes, provided it is still the first or the last block of the
+ * edited text under its own id. Null when that is not so (it was merged
+ * into another, or nothing would be left), or when the narrower passage
+ * does not drop exactly one paragraph.
+ */
+export function narrowedEdit(
+  previous: Pick<TransactionalSeed, "passage">,
+  narrower: Pick<TransactionalSeed, "passage">,
+  edited: Block[],
+): Block[] | null {
+  const kept = new Set(narrower.passage.map((block) => block.id));
+  const dropped = previous.passage.filter((block) => !kept.has(block.id));
+  if (dropped.length !== 1 || edited.length < 2) return null;
+  const id = dropped[0]!.id;
+  if (edited[0]!.id === id) return edited.slice(1);
+  if (edited.at(-1)!.id === id) return edited.slice(0, -1);
+  return null;
+}
+
+/**
  * Whether two block lists hold the same text and formatting, ids left out
  * (sameBlockContent). Tells whether the author has edited the starting text.
  */

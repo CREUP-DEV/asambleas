@@ -1,7 +1,7 @@
 import type { DocumentStatus } from "~~/shared/constants/domain";
 import type { Milestones } from "~~/shared/utils/calendar";
 import { presentationDeadlineAt } from "~~/shared/utils/documentDeadline";
-import { documentAmendable, documentVoted } from "./amendments";
+import { documentAmendable, documentVoted } from "./documentGates";
 import { presentationClosed, type PresentationItem } from "./documents";
 
 /**

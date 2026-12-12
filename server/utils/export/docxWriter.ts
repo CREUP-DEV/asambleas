@@ -28,6 +28,10 @@ import {
 } from "../../../shared/constants/cellFills";
 import type { Block, Mark } from "../../../shared/types/content";
 import {
+  clampHeadingLevel,
+  clampListLevel,
+} from "../../../shared/types/content";
+import {
   formatListNumber,
   markerOf,
   orderedListNumbers,
@@ -43,13 +47,16 @@ import {
   type CellSideLook,
 } from "../../../shared/utils/content/tables";
 import {
+  BRAND_RED,
   CONTACT,
+  CONTENT_WIDTH,
+  LINK_BLUE,
   LOGOS,
-  PAGE_WIDTH,
+  QUOTE_GREY,
   TEMPLATE_MARGINS,
   type ExportBrand,
 } from "./brand";
-import { CREUP_RED, type ExportImage } from "./content";
+import type { ExportImage } from "./content";
 import { DEFAULT_LOCALE } from "../../../shared/constants/locales";
 import { toIntlLocale } from "../../../shared/utils/dates";
 
@@ -81,7 +88,10 @@ export interface DocxDocumentData {
   images?: Record<string, ExportImage>;
 }
 
-const RED = CREUP_RED.slice(1);
+/** The template's colours as Word writes them: hex without the `#`. */
+const RED = BRAND_RED.slice(1);
+const LINK = LINK_BLUE.slice(1).toUpperCase();
+const QUOTE = QUOTE_GREY.slice(1).toUpperCase();
 /** Points to twentieths of a point. */
 const twips = (points: number) => Math.round(points * 20);
 /** Points to pixels at 96 dpi, the unit of docx's image sizes. */
@@ -89,7 +99,7 @@ const pixels = (points: number) => Math.round((points * 96) / 72);
 /** Font sizes go in half points. */
 const half = (points: number) => Math.round(points * 2);
 
-const CONTENT_WIDTH_PT = PAGE_WIDTH - TEMPLATE_MARGINS[0] - TEMPLATE_MARGINS[2];
+const CONTENT_WIDTH_PT = CONTENT_WIDTH;
 /**
  * Lists as CREUP's Word documents write them, and the PDF (user's reports
  * of 2026-11-26): each item's marker and first line stand in, 18 pt more
@@ -181,7 +191,7 @@ function markedRuns(
       italics: style.italics || has("italic") || undefined,
       underline: has("underline") || link ? {} : undefined,
       strike: has("strike") || undefined,
-      color: link ? "1155CC" : style.color,
+      color: link ? LINK : style.color,
     });
     if (link) children.push(new ExternalHyperlink({ link, children: runs }));
     else children.push(...runs);
@@ -303,7 +313,7 @@ function blockParagraph(
     });
   }
   if (block.type === "heading") {
-    const level = Math.min(Math.max(block.level ?? 1, 1), 4);
+    const level = clampHeadingLevel(block.level);
     return new Paragraph({
       heading: HEADINGS[level - 1],
       alignment: align,
@@ -319,7 +329,7 @@ function blockParagraph(
     });
   }
   if (block.type === "list_item") {
-    const level = Math.min(Math.max(block.level ?? 0, 0), 8);
+    const level = clampListLevel(block.level);
     if (block.list === "ordered") {
       const n = numbers.get(block.id) ?? 1;
       return new Paragraph({
@@ -423,7 +433,7 @@ function bodyOf(
                 const background = fill
                   ? CELL_FILLS[fill].hex
                   : header
-                    ? CREUP_RED
+                    ? BRAND_RED
                     : null;
                 const color = fill
                   ? cellFillTextColour(fill).slice(1).toUpperCase()
@@ -621,7 +631,7 @@ export async function buildDocumentDocx(
           basedOn: "Normal",
           next: "Normal",
           quickFormat: true,
-          run: { italics: true, color: "3D3D3D" },
+          run: { italics: true, color: QUOTE },
           paragraph: { indent: { left: twips(18), right: twips(18) } },
         },
         {

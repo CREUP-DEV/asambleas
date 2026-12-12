@@ -16,7 +16,10 @@ import { requireCan } from "../../../utils/domain/actor";
 import { removeAllSigningFiles } from "../../../utils/domain/agreementsSignedFile";
 import { throwAssemblyMutationError } from "../../../utils/domain/assemblies";
 import { recordAudit } from "../../../utils/domain/audit";
-import { removeConvocationPdf } from "../../../utils/domain/convocation";
+import {
+  previousConvocationFiles,
+  removeConvocationPdf,
+} from "../../../utils/domain/convocation";
 import { removeImageFiles } from "../../../utils/domain/documentImages";
 import {
   assemblyDocumentFiles,
@@ -109,7 +112,7 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
     .where(eq(seatingPlans.assemblyId, assembly.id));
 
   try {
-    const files = await db.transaction(async (tx) => {
+    const { files, convocations } = await db.transaction(async (tx) => {
       // The row first (FOR UPDATE, which a sync's KEY SHARE waits for), then
       // the copy's state as committed by then.
       await tx
@@ -134,6 +137,9 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
       // Read before the rows cascade: their files stay on disk otherwise
       // (DAT-3).
       const files = await assemblyDocumentFiles(tx, assembly.id);
+      // The convocatorias it replaced, kept on disk (UXS-15): only its
+      // events say where, and they cascade too.
+      const convocations = await previousConvocationFiles(tx, assembly.id);
       const deleted = await tx
         .delete(assemblies)
         .where(
@@ -163,10 +169,12 @@ export default defineEventHandler(async (event): Promise<{ success: true }> => {
           ...trace,
         },
       });
-      return files;
+      return { files, convocations };
     });
-    // Its signed convocatoria, if any, has nobody pointing to it any more.
+    // Its signed convocatoria, if any, and the ones it replaced have nobody
+    // pointing to them any more.
     await removeConvocationPdf(assembly.convocationFileUrl);
+    for (const fileUrl of convocations) await removeConvocationPdf(fileUrl);
     if (seating) await removeSeatingPlanImages(seating.id);
     await removeAssemblyPackages(assembly.id);
     // Its documents' PDFs, images and signing PDFs, best effort, once

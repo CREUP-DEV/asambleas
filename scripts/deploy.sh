@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Verifies the tree (pnpm verify) while it builds the production image, pushes
-# the image to GHCR once both pass and rolls it out on the VPS: database dump,
-# migrations, optional RBAC seed, app recreate, health wait, NGINX reload and
-# old image cleanup. With DEPLOY_SKIP_BUILD=1 it builds nothing: it rolls out
-# the image CI pushed for this commit (.github/workflows/verify.yml, `image`,
-# which builds the last commit of each push to main), after the same local
-# verify. A tag GHCR already has is never pushed again: for a committed tree
-# that image is rolled out instead, as with DEPLOY_SKIP_BUILD=1.
-# Usage: bash ./scripts/deploy.sh [--seed] [--allow-dirty]   (settings in the local .env, see DEPLOYMENT.md)
+# Verifies the tree (pnpm verify) and rolls out the production image on the
+# VPS: database dump, migrations, optional RBAC seed, app recreate, health
+# wait, NGINX reload and old image cleanup. By default it builds nothing: it
+# rolls out the image CI pushes for this commit (.github/workflows/verify.yml,
+# `image`, which builds the last commit of each push to main), waiting for CI
+# while the local verify runs (user's decision of 2026-12-12, as the web
+# project's deploy.sh). With --build (--allow-dirty for a tree with
+# uncommitted changes) it builds the image here during verify and pushes it
+# once both pass. A tag
+# GHCR already has is never pushed again: for a committed tree that image is
+# rolled out instead.
+# Usage: bash ./scripts/deploy.sh [--build] [--seed] [--allow-dirty]   (settings in the local .env, see DEPLOYMENT.md)
 set -euo pipefail
 
 # Settings, the build context and git all live at the repository root,
@@ -17,26 +20,29 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 usage() {
   cat <<'EOF'
 Usage:
-  bash ./scripts/deploy.sh                verify, build, push and roll out the current tree
-                                  (a commit whose tag GHCR already has is not built
-                                  again: that image is rolled out)
+  bash ./scripts/deploy.sh                verify and roll out the image CI pushed for this
+                                  commit, waiting for CI if it is still building it.
+                                  The tree must be clean and HEAD on origin/main; CI
+                                  only builds the last commit of each push.
+  bash ./scripts/deploy.sh --build        verify and build the image here, push it and roll
+                                  it out (a commit whose tag GHCR already has is not
+                                  built again: that image is rolled out)
   bash ./scripts/deploy.sh --seed         also run the RBAC seed (first deploy, or a new
                                   permission key or system role). It puts back
                                   every default grant, including ones removed by hand.
-  bash ./scripts/deploy.sh --allow-dirty  build a tree with uncommitted changes, tagged
-                                  <commit>-dirty-<UTC date>
+  bash ./scripts/deploy.sh --allow-dirty  --build for a tree with uncommitted changes,
+                                  tagged <commit>-dirty-<UTC date>
 
 Environment:
-  DEPLOY_SKIP_VERIFY=1        skip `pnpm verify` (lint, format, types, i18n, tests);
-                              DEPLOY_SKIP_BUILD=1 does not skip it
+  DEPLOY_SKIP_VERIFY=1        skip `pnpm verify` (lint, format, types, i18n, tests)
   DEPLOY_REVERIFY=1           run `pnpm verify` even when it already passed on
                               this exact tree
-  DEPLOY_BUILD_AFTER_VERIFY=1 build the image after verify instead of during it
-                              (both share the CPU: for a test that fails under load)
-  DEPLOY_SKIP_BUILD=1         deploy IMAGE without building it: by default the image
-                              CI pushed to GHCR for this commit (a committed tree
-                              only; CI builds the last commit of each push to
-                              main); stops if GHCR does not have it yet
+  DEPLOY_BUILD_AFTER_VERIFY=1 --build: build the image after verify instead of
+                              during it (both share the CPU: for a test that
+                              fails under load)
+  DEPLOY_IMAGE_WAIT=<seconds> how long to wait for CI's image (default 900)
+  IMAGE=... / IMAGE_TAG=...   roll out that image from GHCR (a redeploy), never
+                              waited for; with --build, the tag to build
   DEPLOY_ALLOW_IN_SESSION=1   deploy while an assembly is in session without
                               being asked, here or in the VPS re-check before
                               migrating (required when stdin is not a terminal)
@@ -341,8 +347,8 @@ registry_image_state() {
   rm -f "$err"
 }
 
-# DEPLOY_SKIP_BUILD=1 (or a build whose tag GHCR already has): the VPS pulls
-# IMAGE from GHCR, so GHCR must have it.
+# An image from GHCR (the default, or a build whose tag GHCR already has): the
+# VPS pulls IMAGE from GHCR, so GHCR must have it.
 # $1: "warn" (before verify: CI may still be building it) or "require".
 REGISTRY_CHECKED=false
 check_registry_image() {
@@ -369,16 +375,118 @@ check_registry_image() {
     printf '       an earlier commit of the same push never gets one. Check that the commit is pushed\n' >&2
     printf '       and was the last of its push, that the run finished green and that the package gives\n' >&2
     printf '       this repository write access (DEPLOYMENT.md). Then run this again (verify is not\n' >&2
-    printf '       repeated on the same tree), or build the image here without DEPLOY_SKIP_BUILD=1.\n' >&2
+    printf '       repeated on the same tree), or build the image here with --build.\n' >&2
   fi
   exit 1
+}
+
+# The state of CI's push run for commit $1, from GitHub's API (the repository
+# is public, so no token): none (no run: an earlier commit of a push, which CI
+# never builds, or a push GitHub has not picked up yet), running, success,
+# failed, or unknown (the API could not be asked, e.g. past its hourly limit
+# for anonymous callers). As the web project's deploy.sh does.
+ci_run_state() {
+  local json total status conclusion
+  if ! json="$(curl -fsS --max-time 15 \
+    "https://api.github.com/repos/${CI_REPOSITORY}/actions/runs?event=push&head_sha=$1" 2>/dev/null)"; then
+    echo unknown
+    return
+  fi
+  total="$(grep -o '"total_count": *[0-9]*' <<<"$json" | head -n 1 | grep -o '[0-9]*$')"
+  if [ -z "$total" ]; then
+    echo unknown
+    return
+  fi
+  if [ "$total" = 0 ]; then
+    echo none
+    return
+  fi
+  # The newest run comes first (a re-run included).
+  status="$(grep -o '"status": *"[a-z_]*"' <<<"$json" | head -n 1 | grep -o '"[a-z_]*"$' | tr -d '"')"
+  conclusion="$(grep -o '"conclusion": *\("[a-z_]*"\|null\)' <<<"$json" | head -n 1 | sed 's/.*: *//' | tr -d '"')"
+  if [ "$status" != completed ]; then
+    echo running
+  elif [ "$conclusion" = success ]; then
+    echo success
+  else
+    echo failed
+  fi
+}
+
+# The default deploy: the image CI builds for HEAD (.github/workflows/verify.yml,
+# job `image`). Returns once GHCR has it; while CI is still running, waits for
+# it up to DEPLOY_IMAGE_WAIT seconds. Stops at once when it will never come: no
+# CI run for the commit, a failed one, or one that passed without pushing it.
+# A named IMAGE or IMAGE_TAG is never waited for: GHCR must have it.
+CI_POLL_SECONDS=15
+wait_for_ci_image() {
+  [ "$REGISTRY_CHECKED" = false ] || return 0
+  if [ "$IMAGE_GIVEN" = true ]; then
+    check_registry_image require
+    return 0
+  fi
+  local started=$SECONDS next_ci=0 state=unknown announced=false
+  while :; do
+    registry_image_state
+    case "$REGISTRY_STATE" in
+      present)
+        REGISTRY_CHECKED=true
+        printf '    %s is in GHCR\n' "$IMAGE"
+        return 0
+        ;;
+      unknown)
+        check_registry_image require
+        ;;
+    esac
+
+    # GitHub's API at most once a minute: anonymous callers get 60 requests an hour.
+    if [ "$SECONDS" -ge "$next_ci" ]; then
+      next_ci=$((SECONDS + 60))
+      state="$(ci_run_state "$head_sha")"
+      case "$state" in
+        none)
+          # A push GitHub has not picked up yet looks the same for a few
+          # seconds; only the tip of origin/main can be one.
+          if [ "$head_sha" != "$(git rev-parse origin/main)" ] || [ $((SECONDS - started)) -ge 90 ]; then
+            printf 'ERROR: CI has no run for %s, so it will never have an image: CI builds only the last commit of each push to main. Deploy that commit, or build this one here with --build\n' "${head_sha:0:8}" >&2
+            exit 1
+          fi
+          ;;
+        failed)
+          printf 'ERROR: CI failed for %s (GitHub, Actions, Verify), so it has no image: fix it and push, or build here with --build\n' "${head_sha:0:8}" >&2
+          exit 1
+          ;;
+        success)
+          # The image is pushed before the run ends; check once more in case it just landed.
+          registry_image_state
+          if [ "$REGISTRY_STATE" = present ]; then
+            REGISTRY_CHECKED=true
+            printf '    %s is in GHCR\n' "$IMAGE"
+            return 0
+          fi
+          printf 'ERROR: CI passed for %s but GHCR has no %s: look at the run'"'"'s image job (the package must give this repository write access, DEPLOYMENT.md), or build here with --build\n' "${head_sha:0:8}" "$IMAGE" >&2
+          exit 1
+          ;;
+      esac
+    fi
+
+    if [ $((SECONDS - started)) -ge "$DEPLOY_IMAGE_WAIT" ]; then
+      printf 'ERROR: %s is still not in GHCR after %ss (CI: %s); run this again later, or build here with --build\n' "$IMAGE" "$DEPLOY_IMAGE_WAIT" "$state" >&2
+      exit 1
+    fi
+    if [ "$announced" = false ]; then
+      log "Wait for CI to push $IMAGE (CI: $state; up to ${DEPLOY_IMAGE_WAIT}s, Ctrl-C stops)"
+      announced=true
+    fi
+    sleep "$CI_POLL_SECONDS"
+  done
 }
 
 # Tags are immutable: the VPS pulls with --policy missing, and CI and this
 # script may build the same commit with different settings (the repository's
 # variables, this .env). So a build whose tag GHCR already has is not pushed
 # again: with a committed tree the image there is deployed instead (CI built
-# it, or an earlier run of this script), the same way as DEPLOY_SKIP_BUILD=1.
+# it, or an earlier run of this script), as without --build.
 # A dirty tree's own tag carries the time and is never checked; one named
 # with IMAGE or IMAGE_TAG that GHCR has stops, since the image there is not
 # this tree. Sets USE_REGISTRY_IMAGE.
@@ -715,8 +823,10 @@ remote_deploy() {
 
 RUN_SEED=false
 ALLOW_DIRTY=false
+BUILD_LOCAL=false
 for arg in "$@"; do
   case "$arg" in
+    --build) BUILD_LOCAL=true ;;
     --seed) RUN_SEED=true ;;
     --allow-dirty) ALLOW_DIRTY=true ;;
     -h | --help)
@@ -788,20 +898,40 @@ case "$BUILD_SITE_URL" in
     ;;
 esac
 
+CI_REPOSITORY="${CI_REPOSITORY:-CREUP-DEV/asambleas}"
+DEPLOY_IMAGE_WAIT="${DEPLOY_IMAGE_WAIT:-900}"
+if ! [[ "$DEPLOY_IMAGE_WAIT" =~ ^[0-9]+$ ]]; then
+  printf 'ERROR: DEPLOY_IMAGE_WAIT must be a whole number of seconds, got %s\n' "$DEPLOY_IMAGE_WAIT" >&2
+  exit 1
+fi
+if [ -n "${DEPLOY_SKIP_BUILD:-}" ]; then
+  printf 'WARNING: DEPLOY_SKIP_BUILD is no longer read: deploying CI'"'"'s image is the default, --build builds here\n' >&2
+fi
 # Building a tree with uncommitted changes (another session's half-done work,
 # say) must be a decision: the -dirty-<date> tag keeps it apart for rollbacks.
-if [ "$DIRTY" = true ] && [ "${DEPLOY_SKIP_BUILD:-}" != 1 ]; then
+# CI builds commits, never this tree's uncommitted changes, so --allow-dirty
+# builds here.
+if [ "$ALLOW_DIRTY" = true ]; then
+  BUILD_LOCAL=true
+fi
+if [ "$DIRTY" = true ] && [ "$IMAGE_GIVEN" = false ]; then
   if [ "$ALLOW_DIRTY" != true ]; then
-    printf 'ERROR: uncommitted changes (git status); commit them, or pass --allow-dirty to deploy them as %s\n' "$IMAGE" >&2
+    printf 'ERROR: uncommitted changes (git status): CI'"'"'s image is the commit, not this tree. Commit and push them, or pass --allow-dirty to build them here as %s\n' "$IMAGE" >&2
     exit 1
   fi
-  printf 'WARNING: uncommitted changes; deploying them as %s\n' "$IMAGE" >&2
+  printf 'WARNING: uncommitted changes; building them here as %s\n' "$IMAGE" >&2
 fi
-# CI builds commits, never this tree's uncommitted changes, and a local verify
-# of them would not be the check of what goes out.
-if [ "$DIRTY" = true ] && [ "${DEPLOY_SKIP_BUILD:-}" = 1 ] && [ "$IMAGE_GIVEN" = false ]; then
-  printf 'ERROR: uncommitted changes: DEPLOY_SKIP_BUILD=1 deploys the image CI built for a commit; commit and push them, or build this tree here (without DEPLOY_SKIP_BUILD, with --allow-dirty)\n' >&2
-  exit 1
+# CI's image is the commit's, so the default deploy needs that commit on
+# origin/main; told before verify, not after minutes of it.
+if [ "$BUILD_LOCAL" = false ] && [ "$IMAGE_GIVEN" = false ]; then
+  require_command curl
+  if ! git fetch --quiet origin main </dev/null; then
+    printf 'WARNING: git fetch origin main failed; checking against the origin/main this clone last saw\n' >&2
+  fi
+  if ! git merge-base --is-ancestor HEAD origin/main 2>/dev/null; then
+    printf 'ERROR: %s is not on origin/main, so CI never builds it: push it to main first, or build it here with --build\n' "${head_sha:0:8}" >&2
+    exit 1
+  fi
 fi
 
 confirm_no_session
@@ -825,26 +955,26 @@ verify() {
 
 trap stop_build EXIT
 
-# Before both paths: the build pushes, and DEPLOY_SKIP_BUILD=1 asks GHCR for
-# an image of a package that may be private.
+# Before both paths: a local build pushes, and the default asks GHCR for an
+# image of a package that may be private.
 if [ -n "${GHCR_USERNAME:-}" ] && [ -n "${GHCR_TOKEN:-}" ]; then
   log "GHCR login"
   printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 fi
 
-if [ "${DEPLOY_SKIP_BUILD:-}" != 1 ]; then
+if [ "$BUILD_LOCAL" = true ]; then
   check_tag_unused
 fi
 
-if [ "${DEPLOY_SKIP_BUILD:-}" = 1 ] || [ "$USE_REGISTRY_IMAGE" = true ]; then
-  log "Skip build: deploy $IMAGE from GHCR"
-  # Verify still runs here, so a missing image only warns now: CI often is
-  # still building it right after the push, and verify takes minutes.
+if [ "$BUILD_LOCAL" = false ] || [ "$USE_REGISTRY_IMAGE" = true ]; then
+  log "No build here: deploy $IMAGE from GHCR"
+  # Verify runs while CI builds the image: right after the push CI usually
+  # is still at it, so a missing image only warns now and is waited for after.
   if [ "$VERIFY" = true ]; then
     check_registry_image warn
     verify
   fi
-  check_registry_image require
+  wait_for_ci_image
 else
   if [ "$VERIFY" = true ] && [ "${DEPLOY_BUILD_AFTER_VERIFY:-}" = 1 ]; then
     verify

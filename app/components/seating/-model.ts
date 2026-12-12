@@ -695,3 +695,29 @@ export function affectsSeating(
     (event) => event.type === "poll" || event.entityType === "seating",
   );
 }
+
+/**
+ * A plan read again with the previous read's layout object when the
+ * layout's token (`layoutUpdatedAt`) did not move: a read that only brings
+ * new images or seats taken leaves the walk and the seat positions as they
+ * were, so what Sala derives from the layout alone is not worked out again
+ * (SAL-6). Anything else is the new read's.
+ */
+export function keepSeatingLayout(
+  previous: SeatingPlanDto | null | undefined,
+  next: SeatingPlanDto,
+): SeatingPlanDto {
+  if (
+    !previous?.layout ||
+    !next.layout ||
+    !next.layoutUpdatedAt ||
+    previous.layoutUpdatedAt !== next.layoutUpdatedAt ||
+    previous.layout === next.layout ||
+    // The token alone would do; the content too, should anything have
+    // changed the object on screen.
+    JSON.stringify(previous.layout) !== JSON.stringify(next.layout)
+  ) {
+    return next;
+  }
+  return { ...next, layout: previous.layout };
+}

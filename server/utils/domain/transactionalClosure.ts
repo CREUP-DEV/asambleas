@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import type { db } from "../../db";
+import type { Executor, Tx } from "../../db/types";
 import { amendmentSources, amendments, events } from "../../db/schema";
 import type {
   AcceptanceDecision,
@@ -45,9 +45,6 @@ import {
  * transactionals over the amendment and their other sources in the same
  * ordered pass (restoreLockIds), then their acceptances.
  */
-
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** transactional id -> its source ids, from `amendment_sources` rows. */
 export function buildSourceMap(

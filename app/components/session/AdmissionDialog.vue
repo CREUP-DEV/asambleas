@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import type { AmendmentDto, VoteInput } from "~~/shared/types/api";
 import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
 import {
@@ -440,7 +441,7 @@ async function submit(): Promise<void> {
             v-model="note"
             :rows="2"
             autoresize
-            :maxlength="2000"
+            :maxlength="NOTE_MAX_LENGTH"
             class="w-full"
           />
         </UFormField>

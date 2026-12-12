@@ -357,6 +357,16 @@ const failed = computed(
 );
 const file = computed(() => status.value?.file ?? null);
 const isPart = computed(() => asked.value !== null);
+/** The footer holds the summary and the state of the ZIP, when there is any. */
+const showFooter = computed(
+  () =>
+    Boolean(summary.value) ||
+    incomplete.value ||
+    empty.value ||
+    building.value ||
+    (ready.value && Boolean(file.value)) ||
+    failed.value,
+);
 
 const progressValue = computed(() => {
   const progress = status.value?.progress;
@@ -450,7 +460,10 @@ function setMode(value: AmendmentMode): void {
               placeholder: t('assembly.package.documentsSearch'),
             }"
             :filter-fields="['label', 'description']"
-            :ui="{ content: 'min-w-80', value: 'whitespace-normal text-start' }"
+            :ui="{
+              content: 'min-w-[min(20rem,calc(100vw-2rem))]',
+              value: 'whitespace-normal text-start',
+            }"
             class="w-full"
             :aria-label="
               selectMenuLabel(
@@ -462,7 +475,7 @@ function setMode(value: AmendmentMode): void {
             "
             data-testid="package-documents"
           >
-            <span class="truncate">{{ documentsShown }}</span>
+            <span class="line-clamp-2 break-words">{{ documentsShown }}</span>
           </USelectMenu>
         </UFormField>
 
@@ -500,7 +513,7 @@ function setMode(value: AmendmentMode): void {
             :search-input="{ placeholder: t('assembly.package.authorsSearch') }"
             :filter-fields="['label', 'acronym', 'description']"
             :ui="{
-              content: 'min-w-80',
+              content: 'min-w-[min(20rem,calc(100vw-2rem))]',
               itemLabel: 'whitespace-normal break-words font-medium',
               itemDescription: 'whitespace-normal break-words text-muted',
             }"
@@ -515,8 +528,10 @@ function setMode(value: AmendmentMode): void {
             "
             data-testid="package-authors"
           >
-            <span v-if="authorsShown" class="truncate">{{ authorsShown }}</span>
-            <span v-else class="text-dimmed truncate">{{
+            <span v-if="authorsShown" class="line-clamp-2 break-words">{{
+              authorsShown
+            }}</span>
+            <span v-else class="text-dimmed line-clamp-2 break-words">{{
               t("assembly.package.authorsPlaceholder")
             }}</span>
           </USelectMenu>
@@ -529,6 +544,16 @@ function setMode(value: AmendmentMode): void {
           :disabled="asking"
         />
 
+        <span class="sr-only" role="status" aria-live="polite">
+          {{ announcement }}
+        </span>
+      </div>
+    </template>
+
+    <!-- What the choice gives and the download stay in view below the
+         options, however far they scroll (M-138). -->
+    <template v-if="showFooter" #footer>
+      <div class="w-full space-y-3" data-testid="package-footer">
         <div v-if="summary && !incomplete" class="text-muted space-y-1 text-sm">
           <p data-testid="package-summary">{{ summaryText }}</p>
           <p v-if="summary.dropped > 0">
@@ -676,10 +701,6 @@ function setMode(value: AmendmentMode): void {
             @click="request"
           />
         </div>
-
-        <span class="sr-only" role="status" aria-live="polite">
-          {{ announcement }}
-        </span>
       </div>
     </template>
   </UModal>

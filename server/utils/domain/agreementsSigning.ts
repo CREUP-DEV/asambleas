@@ -7,6 +7,7 @@ import {
   SIGNING_PREPARED_MISMATCH_REASON,
   SIGNING_UNSIGNED_REASON,
 } from "~~/shared/constants/errorReasons";
+import type { EventType } from "~~/shared/constants/activity";
 import type {
   AgreementsRecordDto,
   AgreementsRecordSigningDto,
@@ -26,7 +27,7 @@ import {
   intranetAuthHeaders,
   intranetUrl,
 } from "../members/intranet";
-import { isTooLarge, readCapped } from "../seating/intranet";
+import { isTooLarge, readCapped } from "../core/cappedRead";
 import { sniffImageFormat } from "../seating/images";
 import { assertOptimisticLock, STALE_WRITE_DATA } from "../optimisticLock";
 import type { Actor } from "./actor";
@@ -248,7 +249,7 @@ export interface SigningSubject {
   /** The closing the PDF adds after the text; null when it has its own. */
   closing: { name: string; office: string | null; formula: string } | null;
   signature: SignatureSource;
-  events: { prepared: string; signed: string; removed: string };
+  events: { prepared: EventType; signed: EventType; removed: EventType };
 }
 
 const RECORD_EVENTS: SigningSubject["events"] = {
@@ -572,7 +573,7 @@ export async function removeSigned(
   actor: Actor,
   assembly: AssemblyRow,
   document: DocumentRow,
-  eventType: string,
+  eventType: EventType,
   updatedAt: string,
 ): Promise<void> {
   const removed = await db.transaction(async (tx) => {

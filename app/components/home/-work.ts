@@ -27,6 +27,7 @@ import type {
   MeWorkProponentDto,
   MeWorkReviewDto,
 } from "~~/shared/types/api";
+import { isPastDeadline } from "~~/shared/utils/calendar";
 import { dedupeNews } from "~~/shared/utils/notices";
 import { compareAmendmentCodes } from "~/composables/amendment/workspace";
 import { assemblyPath } from "~/composables/assembly/-sections";
@@ -126,6 +127,12 @@ export interface HomeWorkTask {
   /** The deadline has passed and the document was not presented. */
   overdue: boolean;
   /**
+   * Only for `amendment_draft`: when the document's amendment window
+   * closes, and whether it already did (then sending it makes it late). A
+   * neutral line, never `overdue` (UXM-11). Absent otherwise.
+   */
+  amendmentsClose?: { at: string; past: boolean };
+  /**
    * Where it is done: the document editor, the document workspace (with
    * the amendment open), the presenter's review of the amendments, or the
    * consolidated text (a voted document to sign), or the acta de acuerdos'
@@ -217,6 +224,21 @@ const TASK_RANK: Record<HomeWorkTaskKind, number> = {
   amendment_draft: 4,
 };
 
+/**
+ * The close of the amendment window of a draft (UXM-11): a neutral line,
+ * «Si la envías ahora llegará fuera de plazo» once it passed (isPastDeadline).
+ * Never for a correction, which is exempt.
+ */
+function draftWindowClose(
+  kind: HomeWorkTaskKind,
+  entry: MeWorkAmendmentDto,
+  now: number,
+): Pick<HomeWorkTask, "amendmentsClose"> {
+  const at = entry.amendment.amendmentsCloseAt;
+  if (kind !== "amendment_draft" || !at || time(at) === null) return {};
+  return { amendmentsClose: { at, past: isPastDeadline(at, now) } };
+}
+
 function acceptanceTask(entry: MeWorkAcceptanceDto): HomeWorkTask {
   return {
     key: `acceptance-${entry.transactional.id}`,
@@ -247,7 +269,8 @@ export function homeWorkTasks(work: MeWorkDto, now: number): HomeWorkTask[] {
   for (const entry of work.documents) {
     const kind = homeWorkDocumentTask(entry);
     if (!kind) continue;
-    const due = time(entry.document.dueAt);
+    const dueAt = entry.document.dueAt;
+    const due = time(dueAt);
     tasks.push({
       key: `document-${entry.document.id}`,
       kind,
@@ -258,8 +281,9 @@ export function homeWorkTasks(work: MeWorkDto, now: number): HomeWorkTask[] {
       counts: null,
       note:
         kind === "document_correction" ? entry.document.correctionNote : null,
-      dueAt: entry.document.dueAt,
-      overdue: due !== null && due < now,
+      dueAt,
+      // The deadline's own minute is on time, as everywhere (isPastDeadline).
+      overdue: due !== null && isPastDeadline(due, now),
       target: "edit",
     });
   }
@@ -316,6 +340,7 @@ export function homeWorkTasks(work: MeWorkDto, now: number): HomeWorkTask[] {
         kind === "amendment_correction" ? entry.amendment.correctionNote : null,
       dueAt: null,
       overdue: false,
+      ...draftWindowClose(kind, entry, now),
       target: "document",
     });
   }
@@ -493,9 +518,17 @@ export interface HomeWorkNews {
    * sign again, the acta de acuerdos' page for that one, or the document's
    * own page for one nothing votes (document_signature_voided,
    * `signedOnDocument`); the assembly's settings, where its copy in
-   * Drive is, for the notice of that copy failing.
+   * Drive is, for the notice of that copy failing; the agenda, for a
+   * withdrawn document told to the authors of its amendments
+   * (MeWorkNewsDto.amendedDocument), who may not open it.
    */
-  target: "document" | "review" | "consolidated" | "agreements" | "drive";
+  target:
+    | "document"
+    | "review"
+    | "consolidated"
+    | "agreements"
+    | "drive"
+    | "agenda";
   /**
    * The Admin who did it while acting as the user's account (the user did
    * not decide it), by name; null otherwise.
@@ -536,6 +569,7 @@ const NEWS_OFFICE_SENTENCES: ReadonlySet<string> = new Set([
   "home.news.document.published",
   "home.work.updates.document_withdrawn",
   "home.work.updates.document_postponed",
+  "home.news.document.withdrawnAmended",
 ]);
 
 /**
@@ -706,8 +740,14 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
             : "neutral";
       // Not the member's amendment: it co-presents the document, and reads
       // the main presenter's answers in the review, without answering.
+      // A formal one its presenter rejects is rejected at once, with no
+      // debate: never «la votará igualmente» (UXM-10).
+      const sentence =
+        value === "reject" && news.amendment?.kind === "formal"
+          ? "home.news.position.rejectFormal"
+          : `home.news.position.${value}`;
       return make(
-        `home.news.position.${value}`,
+        sentence,
         tone,
         who,
         phrase,
@@ -876,6 +916,18 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
         ? make("home.news.document.approvedPending", "success")
         : make("home.news.document.approved", "success");
     case "document_status_changed":
+      // Withdrawn, told to the authors of its amendments, who may not open
+      // it: the agenda says «Retirado» (MeWorkNewsDto.amendedDocument).
+      if (news.amendedDocument && news.value === "withdrawn") {
+        return make(
+          "home.news.document.withdrawnAmended",
+          "neutral",
+          null,
+          phrase,
+          {},
+          "agenda",
+        );
+      }
       if (news.value === "withdrawn" || news.value === "postponed") {
         return make(`home.work.updates.document_${news.value}`);
       }
@@ -1159,6 +1211,9 @@ export function homeWorkNewsPath(
 ): string {
   if (item.target === "agreements") {
     return assemblyPath(item.assembly.slug, "agreements");
+  }
+  if (item.target === "agenda") {
+    return assemblyPath(item.assembly.slug, "agenda");
   }
   if (item.target === "drive" || !item.document) {
     return `${assemblyPath(item.assembly.slug, "settings")}#${DRIVE_SETTINGS_ANCHOR}`;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import type { ProponentPosition } from "~~/shared/constants/domain";
 import { amendmentRule } from "~~/shared/utils/positions";
 import type {
@@ -204,7 +205,11 @@ const items = computed(() =>
             t("amendment.position.descriptions.acceptIncorporate"),
             ...acceptConsequences.value,
           ].join(" ")
-        : t(`amendment.position.descriptions.${value}`),
+        : // A formal one rejected by its presenter is rejected at once,
+          // with no debate (rejectedByAnswer, UXM-10).
+          value === "reject" && props.amendment.kind === "formal"
+          ? t("amendment.position.descriptions.rejectFormal")
+          : t(`amendment.position.descriptions.${value}`),
     value,
   })),
 );
@@ -354,15 +359,34 @@ const laterText = computed(() => {
     : t("amendment.position.later", { member: presenter.value });
 });
 
-function startEditing(): void {
+// The focus follows the form (ACC-ENM-9): to the chosen answer when it
+// opens, back to «Responder» (or the title, once it can no longer be
+// answered) when it closes.
+const titleEl = useTemplateRef<HTMLElement>("titleEl");
+const editButton = useTemplateRef<{ $el?: HTMLElement }>("editButton");
+const formEl = useTemplateRef<HTMLFormElement>("formEl");
+
+async function startEditing(): Promise<void> {
   reset();
   seen.value = props.amendment.position?.updatedAt ?? null;
   editing.value = true;
+  await nextTick();
+  const radios = formEl.value?.querySelectorAll<HTMLElement>('[role="radio"]');
+  const checked = [...(radios ?? [])].find(
+    (radio) => radio.getAttribute("aria-checked") === "true",
+  );
+  (checked ?? radios?.[0])?.focus();
+}
+
+async function focusAfterForm(): Promise<void> {
+  await nextTick();
+  (editButton.value?.$el ?? titleEl.value)?.focus();
 }
 
 function cancel(): void {
   editing.value = false;
   reset();
+  void focusAfterForm();
 }
 
 const transactQuestion = useTransactAnswer();
@@ -456,6 +480,11 @@ async function save(): Promise<void> {
     });
     emit("updated", updated);
     afterTransact(updated, transacting);
+    // Writing the transactional, or opening the one on its way, takes the
+    // focus elsewhere.
+    if (transacting?.action !== "draft" && transacting?.action !== "open") {
+      void focusAfterForm();
+    }
   } catch (error) {
     api.notifyError(error, "amendment.position.saveFailed");
     if (api.isConflict(error)) {
@@ -464,6 +493,7 @@ async function save(): Promise<void> {
       editing.value = false;
       reset();
       emit("conflict");
+      void focusAfterForm();
     }
   } finally {
     saving.value = false;
@@ -473,20 +503,14 @@ async function save(): Promise<void> {
 
 <template>
   <section class="flex flex-col gap-3" :aria-labelledby="titleId">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 :id="titleId" class="text-highlighted text-sm font-semibold">
-        {{ t("amendment.position.title") }}
-      </h3>
-      <UButton
-        v-if="canEdit && !answerFirst"
-        icon="i-lucide-reply"
-        color="neutral"
-        variant="outline"
-        size="xs"
-        :label="editLabel"
-        @click="startEditing"
-      />
-    </div>
+    <h3
+      :id="titleId"
+      ref="titleEl"
+      tabindex="-1"
+      class="text-highlighted text-sm font-semibold outline-none"
+    >
+      {{ t("amendment.position.title") }}
+    </h3>
 
     <template v-if="!editing">
       <!-- Who answered, what and when. -->
@@ -535,17 +559,27 @@ async function save(): Promise<void> {
         {{ t(nextKey) }}
       </p>
 
+      <!-- After the answer given, not before it (E-065): the main action
+           on a presenter's first answer, a quiet one otherwise. -->
       <UButton
-        v-if="answerFirst"
+        v-if="canEdit"
+        ref="editButton"
         class="self-start"
         icon="i-lucide-reply"
-        size="sm"
+        :color="answerFirst ? 'primary' : 'neutral'"
+        :variant="answerFirst ? 'solid' : 'outline'"
+        :size="answerFirst ? 'sm' : 'xs'"
         :label="editLabel"
         @click="startEditing"
       />
     </template>
 
-    <form v-else class="flex flex-col gap-3" @submit.prevent="save">
+    <form
+      v-else
+      ref="formEl"
+      class="flex flex-col gap-3"
+      @submit.prevent="save"
+    >
       <p v-if="clashText" class="text-muted flex items-start gap-1.5 text-sm">
         <UIcon
           name="i-lucide-layers"
@@ -578,7 +612,7 @@ async function save(): Promise<void> {
           :rows="3"
           autoresize
           class="w-full"
-          :maxlength="2000"
+          :maxlength="NOTE_MAX_LENGTH"
           :placeholder="t('amendment.position.commentPlaceholder')"
         />
       </UFormField>

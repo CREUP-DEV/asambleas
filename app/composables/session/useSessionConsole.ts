@@ -64,6 +64,7 @@ import {
   ITEM_VOTE_CHANGED_REASON,
   ROLL_CALL_HEADCOUNT_CHANGED_REASON,
   ROLL_CALL_MISMATCH_REASON,
+  VOTE_HEADCOUNT_CHANGED_REASON,
 } from "~~/shared/constants/errorReasons";
 import { useAlternativesVoteText } from "../vote/useAlternativesVoteText";
 import type {
@@ -111,10 +112,12 @@ import {
   sessionAssentPlan,
   sessionBlocToggle,
   sessionCleanVote,
+  sessionVoteExpectedHeadcount,
+  sessionWithExpectedHeadcount,
   consoleConnectionState,
   sessionConnectionState,
   sessionApprovalImpact,
-  sessionConsolidatedPreview,
+  sessionPreviewMemo,
   sessionErrorData,
   isVoteTie,
   sessionFinalVoteBlockers,
@@ -366,9 +369,13 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   if (getCurrentScope()) onScopeDispose(liveFollower.dispose);
   const liveFetch = useAsyncData(
     () => `session-live-${param.value}`,
-    () =>
+    // The signal: a refresh that replaces this read stops its download
+    // (REC-9), here and in the document's and the amendments' reads.
+    (_app, { signal }) =>
       api
-        .get<LiveStateDto>(`${assemblyUrl.value}/live-state`)
+        .get<LiveStateDto>(`${assemblyUrl.value}/live-state`, undefined, {
+          signal,
+        })
         .then((state) => liveFollower.fetched(state) ?? state),
   );
   const { status: liveStatus, refresh: refreshLive } = liveFetch;
@@ -506,9 +513,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
 
   const documentFetch = useAsyncData(
     () => `session-document-${documentId.value ?? "none"}`,
-    () =>
+    (_app, { signal }) =>
       documentUrl.value
-        ? api.get<DocumentDto>(documentUrl.value)
+        ? api.get<DocumentDto>(documentUrl.value, undefined, { signal })
         : Promise.resolve(null),
   );
   const {
@@ -534,13 +541,17 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
 
   const amendmentsFetch = useAsyncData(
     () => `session-amendments-${documentId.value ?? "none"}`,
-    async (): Promise<SessionAmendmentsDto | null> => {
+    async (_app, { signal }): Promise<SessionAmendmentsDto | null> => {
       // Tagged with the document it was fetched for: the DTO carries no
       // document id, and an empty list would say nothing either.
       const forDocument = documentId.value;
       const url = documentUrl.value;
       if (!forDocument || !url) return null;
-      const dto = await api.get<DocumentAmendmentsDto>(`${url}/amendments`);
+      const dto = await api.get<DocumentAmendmentsDto>(
+        `${url}/amendments`,
+        undefined,
+        { signal },
+      );
       return { ...dto, documentId: forDocument };
     },
   );
@@ -627,8 +638,15 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
   const finalVoteBlockers = computed(() =>
     sessionFinalVoteBlockers(amendments.value),
   );
+  // Worked out again only when the approved text can have changed (MES-5).
+  const previewOf = sessionPreviewMemo();
   const preview = computed(() =>
-    sessionConsolidatedPreview(base.value, amendments.value, wordings.value),
+    previewOf(
+      base.value,
+      document.value?.baseVersion?.id ?? null,
+      amendments.value,
+      wordings.value,
+    ),
   );
   /** Passages the Mesa still has to word before the final vote. */
   const pendingPassages = computed(() =>
@@ -1019,16 +1037,35 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
    * force; `notifyError` words the refusal. So does one called from a
    * headcount that is no longer the latest
    * (ROLL_CALL_HEADCOUNT_CHANGED_REASON): the reload shows the form the new
-   * count, which offers to call it.
+   * count, which offers to call it. And a counted vote whose base changed
+   * before this console heard of it (VOTE_HEADCOUNT_CHANGED_REASON, CON-3):
+   * the form shows the new count, and recording again takes it.
    */
   function refreshOnRollCallMismatch(error: unknown): void {
     const { reason } = errorPayload(error);
     if (
       reason === ROLL_CALL_MISMATCH_REASON ||
-      reason === ROLL_CALL_HEADCOUNT_CHANGED_REASON
+      reason === ROLL_CALL_HEADCOUNT_CHANGED_REASON ||
+      reason === VOTE_HEADCOUNT_CHANGED_REASON
     ) {
       void headcounts.refresh();
     }
+  }
+  /**
+   * A counted vote with the headcount its form shows (CON-3,
+   * sessionWithExpectedHeadcount): the server refuses it if another count
+   * became the base meanwhile.
+   */
+  function withSeenHeadcount<T extends VoteInput>(vote: T): T {
+    return sessionWithExpectedHeadcount(vote, voteHeadcount.value);
+  }
+  /** The same for a vote between alternatives, whose body is not a VoteInput. */
+  function alternativesSeenHeadcount(input: {
+    method: VoteInput["method"];
+    ballots?: VoteBallotInput[];
+  }): { expectedHeadcountId?: string | null } {
+    const expected = sessionVoteExpectedHeadcount(input, voteHeadcount.value);
+    return expected === undefined ? {} : { expectedHeadcountId: expected };
   }
 
   // Agenda item votes: the votes on agenda items themselves (a
@@ -2034,7 +2071,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         id,
         updatedAt: byId.value.get(id)?.updatedAt ?? "",
       })),
-      vote,
+      vote: withSeenHeadcount(vote),
       project: inControl.value,
     };
     try {
@@ -2167,6 +2204,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
               : {}),
           }
         : {}),
+      ...alternativesSeenHeadcount(input),
       project: inControl.value,
     };
     try {
@@ -2737,7 +2775,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     // it closes (focusAfterVote).
     return runOutcome(
       amendment,
-      { action: "vote", vote: input },
+      { action: "vote", vote: withSeenHeadcount(input) },
       { place: voteDialog.place },
     );
   }
@@ -3071,7 +3109,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     try {
       const result = await track("admission", () =>
         api.send<AmendmentAdmissionDto>(documentApi("/amendments/admission"), {
-          body,
+          body: body.vote
+            ? { ...body, vote: withSeenHeadcount(body.vote) }
+            : body,
         }),
       );
       refreshUnlessLive(refreshAmendments);
@@ -3340,7 +3380,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     const asksScreen = body.project !== false && inControl.value;
     try {
       const { projected, ...updated } = await track("final-vote", () =>
-        api.send<FinalVoteResultDto>(documentApi("/final-vote"), { body }),
+        api.send<FinalVoteResultDto>(documentApi("/final-vote"), {
+          body: { ...body, vote: withSeenHeadcount(body.vote) },
+        }),
       );
       storeDocument(updated);
       refreshUnlessLive(refreshAgenda, refreshAmendments);
@@ -3432,6 +3474,49 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     }
   }
 
+  /**
+   * The Mesa records that the presenter withdraws the document on the
+   * console in the room (POST .../withdraw, 2026-12-12), after a question:
+   * only a published one without its final vote, in session
+   * (roomWithdrawalRefusal). The Mesa has no undo: the Secretaría publishes
+   * it again. The authors of its amendments read it in «Avisos».
+   */
+  async function withdrawDocument(): Promise<boolean> {
+    const current = document.value;
+    if (!current || current.id !== documentId.value) return false;
+    if (busy.value["document-withdraw"] || !requireInSession()) return false;
+    const confirmed = await confirm({
+      title: t("session.agenda.withdraw.title"),
+      description: t("session.agenda.withdraw.description", {
+        title: current.title,
+      }),
+      confirmLabel: t("session.agenda.withdraw.confirm"),
+      confirmIcon: "i-lucide-file-x",
+      confirmColor: "warning",
+    });
+    if (!confirmed) return false;
+    try {
+      const updated = await track("document-withdraw", () =>
+        api.send<DocumentDto>(documentApi("/withdraw"), {
+          method: "POST",
+          body: { updatedAt: current.updatedAt },
+        }),
+      );
+      storeDocument(updated);
+      refreshUnlessLive(refreshAgenda, refreshAmendments);
+      toast.add({
+        title: t("session.toasts.documentWithdrawn"),
+        color: "success",
+        icon: "i-lucide-file-x",
+      });
+      return true;
+    } catch (error) {
+      api.notifyError(error, "session.errors.withdrawDocument");
+      onConflict(error);
+      return false;
+    }
+  }
+
   // Agenda item votes ---------------------------------------------------------------
 
   /**
@@ -3457,7 +3542,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     if (!requireInSession()) return { ok: false, tie: false };
     const body: ItemVoteBody = {
       question: input.question.trim(),
-      vote: sessionCleanVote(input.vote),
+      vote: withSeenHeadcount(sessionCleanVote(input.vote)),
       ...(input.expectedLatestVoteId !== undefined
         ? { expectedLatestVoteId: input.expectedLatestVoteId }
         : {}),
@@ -3479,7 +3564,8 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         ),
       );
       storeItemVote(result.vote);
-      void refreshItemVotes();
+      // The echo of its own `vote` event reads the list again (MES-3).
+      refreshUnlessLive(refreshItemVotes);
       const approved = result.vote.result === "approved";
       toast.add({
         id: `session-item-vote-${result.vote.id}`,
@@ -3555,7 +3641,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
         ),
       );
       storeItemVote(updated);
-      void refreshItemVotes();
+      refreshUnlessLive(refreshItemVotes);
       toast.add({
         id: `session-item-vote-void-${updated.id}`,
         title: t("session.toasts.itemVoteVoided"),
@@ -3813,6 +3899,7 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     setPosition,
     finalVote,
     annulFinalVote,
+    withdrawDocument,
     recordItemVote,
     voidItemVote,
     setVoteUnanimity,

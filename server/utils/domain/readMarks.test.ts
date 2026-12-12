@@ -1,6 +1,82 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { H3Event } from "h3";
 import { readStateOf } from "~~/shared/utils/readMarks";
-import { documentRevision } from "./readMarks";
+import {
+  amendmentReads,
+  amendments,
+  documentReads,
+  documents,
+} from "../../db/schema";
+import type { Actor } from "./actor";
+import { documentRevision, setReadMarks } from "./readMarks";
+
+// setReadMarks (REC-18): a transaction whose reads answer per table, and
+// count how often each table is read.
+const reads = vi.hoisted(() => new Map<unknown, number>());
+const answers = vi.hoisted(() => new Map<unknown, unknown[]>());
+vi.mock("../../db", () => {
+  const tx = {
+    select: () => ({
+      from: (table: unknown) => ({
+        where: async () => {
+          reads.set(table, (reads.get(table) ?? 0) + 1);
+          return answers.get(table) ?? [];
+        },
+      }),
+    }),
+    insert: () => ({
+      values: () => ({ onConflictDoUpdate: async () => undefined }),
+    }),
+    delete: () => ({ where: async () => undefined }),
+  };
+  return {
+    db: { transaction: async (run: (t: typeof tx) => unknown) => run(tx) },
+  };
+});
+vi.mock("../auth/requireAuth", () => ({
+  getAuthUserWithRole: vi.fn(),
+  requireAuth: vi.fn(),
+}));
+vi.mock("./presenters", () => ({ loadCoProponentIds: async () => new Map() }));
+vi.mock("./audit", () => ({ recordAudit: async () => undefined }));
+
+describe("setReadMarks", () => {
+  it("reads what can be marked once, and answers the marks after the write", async () => {
+    reads.clear();
+    answers.set(documents, [
+      {
+        id: "d1",
+        baseVersionId: "v1",
+        fileUrl: null,
+        generated: null,
+        proponentMemberId: null,
+      },
+    ]);
+    answers.set(amendments, [
+      { id: "a1", documentId: "d1", status: "submitted", revision: "r1" },
+    ]);
+    answers.set(documentReads, [{ id: "d1", revision: "v1|" }]);
+    answers.set(amendmentReads, []);
+    const actor = { user: { id: "u1" }, memberId: null } as unknown as Actor;
+
+    const dto = await setReadMarks(
+      {} as H3Event,
+      actor,
+      { id: "as1" },
+      {
+        documentIds: ["d1"],
+        read: true,
+      },
+    );
+
+    expect(reads.get(documents)).toBe(1);
+    expect(reads.get(amendments)).toBe(1);
+    expect(dto.documents).toEqual([{ id: "d1", state: "read", own: false }]);
+    expect(dto.amendments).toEqual([
+      { id: "a1", documentId: "d1", state: "unread", own: false, open: true },
+    ]);
+  });
+});
 
 describe("documentRevision", () => {
   it("follows a document's base version and its PDF", () => {

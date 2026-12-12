@@ -6,6 +6,7 @@ import {
 } from "~/composables/amendment/transactional";
 import { useTransactionalProgressText } from "~/composables/amendment/useTransactionalProgressText";
 import { amendmentAuthorsInOrder } from "~/composables/amendment/workspace";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * Compact amendment card with its outcome: label, presenting members (the
@@ -208,7 +209,8 @@ const sources = computed(() =>
     </p>
     <p
       v-if="showJustification && amendment.justification"
-      class="text-default line-clamp-4 text-sm whitespace-pre-line"
+      class="content-font text-default line-clamp-4 text-sm whitespace-pre-line"
+      :lang="CONTENT_LANG"
     >
       {{ amendment.justification }}
     </p>

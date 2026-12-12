@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { databaseName, isScratchDatabase as isScratch } from "../../testing/db";
 import type { Block } from "~~/shared/types/content";
 import type { Actor } from "./actor";
 
@@ -53,23 +54,6 @@ const REVISION = Buffer.from(
 
 /** Nitro's `assets:server` (server/assets), where the PDF's fonts and logos are. */
 const SERVER_ASSETS = fileURLToPath(new URL("../../assets", import.meta.url));
-
-/** The database's name in DATABASE_URL, or null when it has none. */
-function databaseName(): string | null {
-  const url = process.env.DATABASE_URL;
-  if (!url) return null;
-  try {
-    return decodeURIComponent(new URL(url).pathname.replace(/^\//, "")) || null;
-  } catch {
-    return null;
-  }
-}
-
-function isScratch(name: string | null): name is string {
-  // A whole segment of the name (`drive_scratch`, `creup_test`), never
-  // a word that only contains it (`creup_latest`).
-  return name !== null && /(^|[_-])(scratch|test)([_-]|$)/i.test(name);
-}
 
 const blocks = (prefix: string): Block[] => [
   {

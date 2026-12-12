@@ -157,8 +157,13 @@ const roomView = computed(
 const viewQuery = computed(() =>
   roomView.value ? { ...ROOM_VIEW_QUERY } : undefined,
 );
-function read<T>(url: string): Promise<T> {
-  return api.get<T>(url, viewQuery.value);
+/**
+ * A read of the screen. The live state's, the document's and the
+ * amendments' pass the signal useAsyncData hands them, so a refresh that
+ * replaces one stops its download (REC-9).
+ */
+function read<T>(url: string, signal?: AbortSignal): Promise<T> {
+  return api.get<T>(url, viewQuery.value, { signal });
 }
 
 /** Gone for this screen: deleted, or not visible to the signed-in user. */
@@ -214,10 +219,13 @@ const liveFollower = followLiveState({
   },
 });
 onScopeDispose(liveFollower.dispose);
-const liveFetch = await useAsyncData(
+// The live state, the agenda, the turns and the headcounts depend only on
+// the assembly: read together, awaited once below (NAV-5); the document
+// and its amendments, which need the live state, after them.
+const liveFetch = useAsyncData(
   () => `projection-live-${param.value}`,
-  () =>
-    read<LiveStateDto>(`${assemblyUrl.value}/live-state`).then(
+  (_app, { signal }) =>
+    read<LiveStateDto>(`${assemblyUrl.value}/live-state`, signal).then(
       (state) => liveFollower.fetched(state) ?? state,
     ),
 );
@@ -228,10 +236,9 @@ const {
 } = keepLastGoodData(liveFetch, {
   isGone,
 });
-liveFollower.fetched(live.value ?? null);
 const refreshLive = liveFetch.refresh;
 
-const agendaFetch = await useAsyncData(
+const agendaFetch = useAsyncData(
   () => `projection-agenda-${param.value}`,
   () => read<AgendaDto>(`${assemblyUrl.value}/agenda`),
 );
@@ -247,7 +254,7 @@ const agenda = agendaWithTitles(fetchedAgenda, () => t("agenda.hiddenTitle"));
 const refreshAgenda = agendaFetch.refresh;
 
 // Speaking turns. A 404 (no such endpoint, or hidden) shows nothing.
-const speakersFetch = await useAsyncData(
+const speakersFetch = useAsyncData(
   () => `projection-speakers-${param.value}`,
   () => read<SpeakersDto>(`${assemblyUrl.value}/speakers`).catch(nullIfGone),
 );
@@ -259,7 +266,7 @@ const {
 const refreshSpeakers = speakersFetch.refresh;
 
 // The Mesa's headcounts, public. A 404 shows nothing.
-const headcountsFetch = await useAsyncData(
+const headcountsFetch = useAsyncData(
   () => `projection-headcounts-${param.value}`,
   () =>
     read<HeadcountsDto>(`${assemblyUrl.value}/headcounts`).catch(nullIfGone),
@@ -271,6 +278,9 @@ const {
 } = keepLastGoodData(headcountsFetch, { isGone });
 const refreshHeadcounts = headcountsFetch.refresh;
 
+await Promise.all([liveFetch, agendaFetch, speakersFetch, headcountsFetch]);
+liveFollower.fetched(live.value ?? null);
+
 // From the kept live state, so a failed live-state refresh does not switch
 // the document fetches to "none".
 const documentId = computed(() => live.value?.documentId ?? null);
@@ -279,11 +289,11 @@ const documentUrl = computed(() =>
     ? `${assemblyUrl.value}/documents/${encodeURIComponent(documentId.value)}`
     : null,
 );
-const documentFetch = await useAsyncData(
+const documentFetch = useAsyncData(
   () => `projection-document-${documentId.value ?? "none"}`,
-  () =>
+  (_app, { signal }) =>
     documentUrl.value
-      ? read<DocumentDto>(documentUrl.value).catch(nullIfGone)
+      ? read<DocumentDto>(documentUrl.value, signal).catch(nullIfGone)
       : Promise.resolve(null),
 );
 // Reset when the Mesa moves to another document: the previous one must not
@@ -306,13 +316,14 @@ const documentLoading = computed(
 );
 const refreshDocument = documentFetch.refresh;
 
-const amendmentsFetch = await useAsyncData(
+const amendmentsFetch = useAsyncData(
   () => `projection-amendments-${documentId.value ?? "none"}`,
-  () =>
+  (_app, { signal }) =>
     documentUrl.value
-      ? read<DocumentAmendmentsDto>(`${documentUrl.value}/amendments`).catch(
-          nullIfGone,
-        )
+      ? read<DocumentAmendmentsDto>(
+          `${documentUrl.value}/amendments`,
+          signal,
+        ).catch(nullIfGone)
       : Promise.resolve(null),
 );
 const {
@@ -321,6 +332,7 @@ const {
   failed: amendmentsFailed,
 } = keepLastGoodData(amendmentsFetch, { isGone, resetOn: documentId });
 const refreshAmendments = amendmentsFetch.refresh;
+await Promise.all([documentFetch, amendmentsFetch]);
 
 /**
  * A live batch of the document reads only the amendments it changed when
@@ -834,12 +846,11 @@ function centerCurrent(box: HTMLElement | null): void {
     boxRect.top +
     box.scrollTop -
     (box.clientHeight - rect.height) / 2;
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   box.scrollTo({
     top: Math.max(0, top),
     // A list placed for the first time (the screen opening, or another
     // mode's list) goes there at once; moving on in it glides.
-    behavior: placed.has(box) && !reduce ? "smooth" : "auto",
+    behavior: placed.has(box) ? motionScrollBehavior() : "auto",
   });
   placed.add(box);
 }
@@ -1237,12 +1248,9 @@ function scrollToFirstChange(box: HTMLElement): void {
     anchorTop + line * 2 - blockTop <= box.clientHeight
       ? blockTop
       : anchorTop - line * 1.5;
-  const reduceMotion = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   box.scrollTo({
     top: Math.max(0, top),
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior: motionScrollBehavior(),
   });
 }
 

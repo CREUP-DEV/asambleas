@@ -439,6 +439,35 @@ describe("planDrive", () => {
     ).toEqual(["Enmiendas", "Forma", "Transaccionales"]);
   });
 
+  it("copies a published candidacy like any other document (plan-drive §6, decision 7)", () => {
+    // Candidacies go to Drive (user's decision of 2026-12-04) by the same
+    // rules: what the package publishes, under its item, its own PDF name.
+    // The platform keeps no retention period for them, so none reaches
+    // the copy either.
+    const candidacy = document({
+      id: "cand",
+      agendaItemId: "item-2",
+      title: "Candidatura a la Presidencia",
+      reference: null,
+      kind: "candidacy",
+      format: "file",
+      storedFile: "c.pdf",
+      fileUrl: "/api/uploads/documents/c.pdf",
+      fileName: "Candidatura a la Presidencia.pdf",
+      baseVersionId: null,
+      amended: false,
+      amendments: [],
+    });
+    const plan = drivePlan(source({ documents: [document(), candidacy] }));
+    expect(
+      plan.files.find((file) => file.slot === "document:cand:file"),
+    ).toMatchObject({
+      folder: "item:item-2",
+      name: "Candidatura a la Presidencia.pdf",
+      mimeType: PDF_MIME,
+    });
+  });
+
   it("copies the acta de acuerdos as one file per format, never a «[CONSOLIDADO]»", () => {
     const record = (plan: DrivePlan) =>
       plan.files

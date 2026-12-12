@@ -25,6 +25,7 @@ const {
   NEWS_PRESENTER_CANDIDATES,
   NEWS_PRESENTER_TYPES,
   NEWS_RUN_MS,
+  amendedNewsStands,
   awaitsMainPresenterAnswer,
   groupNewsRuns,
   isAutomaticAnswer,
@@ -583,6 +584,28 @@ describe("isNewsEvent", () => {
     payload,
   });
 
+  it("tells the authors of its amendments only that a document was withdrawn", () => {
+    const status = (to: string) => ({
+      entityType: "document",
+      type: "document_status_changed",
+      payload: { from: "published", to, by: "moderator" },
+    });
+    const amended = { ...none, amended: true };
+    expect(isNewsEvent(status("withdrawn"), amended)).toBe(true);
+    expect(isNewsEvent(status("postponed"), amended)).toBe(false);
+    expect(
+      isNewsEvent(
+        { entityType: "document", type: "document_published", payload: {} },
+        amended,
+      ),
+    ).toBe(false);
+    expect(isNewsEvent(status("withdrawn"), none)).toBe(false);
+    // The presenters keep every status change.
+    expect(isNewsEvent(status("postponed"), { ...none, presented: true })).toBe(
+      true,
+    );
+  });
+
   it("tells the presenters and authors a presenter's answer", () => {
     const answer = onAmendment("position_changed", { position: "accept" });
     expect(isNewsEvent(answer, { ...none, answered: true })).toBe(true);
@@ -776,6 +799,39 @@ describe("isNewsEvent", () => {
       isNewsEvent(
         { ...published, type: "document_updated" },
         { ...none, presented: true },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("amendedNewsStands", () => {
+  const published = new Date("2026-12-01T10:00:00Z");
+  const after = new Date("2026-12-14T18:00:00+01:00");
+  const before = new Date("2026-12-10T18:00:00+01:00");
+
+  it("stands while the agenda still names the withdrawn document", () => {
+    expect(
+      amendedNewsStands({ status: "withdrawn", publishedAt: published }, after),
+    ).toBe(true);
+  });
+
+  it("not once the document is no longer withdrawn", () => {
+    expect(
+      amendedNewsStands({ status: "published", publishedAt: published }, after),
+    ).toBe(false);
+  });
+
+  it("not for one withdrawn before it was published", () => {
+    expect(
+      amendedNewsStands({ status: "withdrawn", publishedAt: null }, after),
+    ).toBe(false);
+  });
+
+  it("not in an assembly that ended before WITHDRAWN_KEEPS_NUMBER_FROM", () => {
+    expect(
+      amendedNewsStands(
+        { status: "withdrawn", publishedAt: published },
+        before,
       ),
     ).toBe(false);
   });

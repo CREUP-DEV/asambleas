@@ -33,18 +33,22 @@ const { send, notifyError, errorStatus, isConflict } = useApi();
 const file = ref<File | null>(null);
 const uploading = ref(false);
 const statusMessage = ref("");
+/**
+ * Why the file was refused (not a PDF, too large, with how to reduce it),
+ * written under the drop zone until the next file, rather than in a toast
+ * that goes by itself (UXS-14).
+ */
+const fileError = ref("");
 
 function reject(key: string): void {
-  toast.add({
-    title: t("document.file.error"),
-    description: t(key),
-    color: "error",
-    icon: "i-lucide-circle-alert",
-  });
+  fileError.value = t(key);
 }
 
 watch(file, (selected) => {
-  if (selected) void upload(selected);
+  if (selected) {
+    fileError.value = "";
+    void upload(selected);
+  }
 });
 
 async function upload(selected: File): Promise<void> {
@@ -148,6 +152,18 @@ async function upload(selected: File): Promise<void> {
       :preview="false"
       class="min-h-36 w-full"
     />
+    <p
+      v-if="fileError"
+      class="text-error flex items-start gap-1.5 text-sm"
+      role="alert"
+    >
+      <UIcon
+        name="i-lucide-circle-alert"
+        class="mt-0.5 size-4 shrink-0"
+        aria-hidden="true"
+      />
+      <span>{{ fileError }}</span>
+    </p>
 
     <p class="text-muted flex min-h-5 items-center gap-2 text-sm" role="status">
       <UIcon

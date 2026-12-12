@@ -683,6 +683,7 @@ onBeforeUnmount(() => {
           icon="i-lucide-external-link"
           class="max-sm:min-h-11"
           :label="t('document.pdfPages.open')"
+          :aria-label="`${t('document.pdfPages.open')} ${t('document.file.opensNewTab')}`"
         />
         <UButton
           v-if="failed"

@@ -3,9 +3,6 @@
     "title": "CREUP Assemblies",
     "description": "Internal assembly management platform of the Coordinadora de Representantes de Estudiantes de Universidades Públicas"
   },
-  "hero": {
-    "cta": "View Assemblies"
-  },
   "common": {
     "loadingDocument": "Loading the document…",
     "save": "Save",
@@ -50,7 +47,7 @@
         "inadmissible": "Inadmissible"
       },
       "position": {
-        "pending": "No position yet",
+        "pending": "No answer yet",
         "accept": "Accepts",
         "reject": "Rejects",
         "transact": "Proposes a compromise amendment"
@@ -110,6 +107,8 @@
       "itemIsContainer": "In this item, members submit documents: each one is voted on in its own sub-item.",
       "itemTakesNoVote": "This item cannot take a vote of its own right now.",
       "itemVoteChanged": "Another vote was recorded on this item meanwhile. Check it before recording this one.",
+      "voteHeadcountChanged": "A new headcount was saved meanwhile. Check the vote against it and record it again.",
+      "headcountTaken": "Someone else on the Mesa saved a headcount meanwhile. Check it before saving this one.",
       "electionAssentRefused": "A venue is chosen by assent only when it is the only one standing.",
       "signingPreparedMismatch": "This PDF is not the one prepared for signing: download the latest prepared PDF, sign it without changing it and upload it again.",
       "signingUnsigned": "The PDF carries no digital signature.",
@@ -150,6 +149,8 @@
       "empty": "There is no content to show.",
       "markerCount": "{count} amendment on this paragraph. See it | {count} amendments on this paragraph. See them",
       "markerOverlap": "Some amendments overlap",
+      "markersLabel": "Amendments by paragraph",
+      "fromAmendment": "From amendment {label}",
       "previewUnavailable": "The changes cannot be shown",
       "previewUnavailableDescription": "The operations of this amendment no longer match the base text of the document.",
       "omitted": "Text left out",
@@ -363,10 +364,7 @@
     }
   },
   "nav": {
-    "home": "Home",
-    "assemblies": "Assemblies",
-    "admin": "Admin",
-    "dashboard": "Dashboard"
+    "home": "Home"
   },
   "accessibility": {
     "skipToNavigation": "Skip to navigation",
@@ -397,17 +395,6 @@
     },
     "textAlignHint": "Applies to document text and to the PDFs you download.",
     "textAlignPreview": "This is how document and amendment text will look. When justified, every line fills the width of the column except the last one in the paragraph; when aligned to the left, each line ends where its last word does."
-  },
-  "language": {
-    "toggle": "Change language",
-    "openMenu": "Open language selector"
-  },
-  "roles": {
-    "admin": "Administrator",
-    "secretaria": "Secretariat",
-    "moderador": "Moderator",
-    "asociado": "Associate",
-    "invitado": "Guest"
   },
   "permissions": {
     "descriptions": {
@@ -447,7 +434,6 @@
     "startTime": "Start time",
     "endTime": "End time",
     "datePlaceholder": "dd/mm/yyyy → dd/mm/yyyy",
-    "dateRangeShort": "{start} → {end}",
     "location": "Venue",
     "locationPlaceholder": "City",
     "noAssemblies": "No assemblies",
@@ -473,11 +459,6 @@
       "AGO": "AGO",
       "AGE": "AGE",
       "AGET": "AGET"
-    },
-    "statuses": {
-      "draft": "Draft",
-      "provisional": "Provisional",
-      "definitive": "Final"
     },
     "agenda": {
       "title": "Agenda",
@@ -1117,7 +1098,7 @@
       "cancel": "Cancel",
       "error": "The file could not be imported",
       "invalidFile": "The file is not a valid Word document (.docx).",
-      "tooLarge": "The file is larger than the 15 MB limit.",
+      "tooLarge": "The file is larger than the 15 MB limit. Images are usually the cause: compress them in Word or use smaller ones, and upload it again.",
       "warnings": {
         "tracked_changes": "The file has tracked changes that were neither accepted nor rejected. Check that the imported text is the final one.",
         "comments": "The file has comments. Comments are not imported.",
@@ -1156,7 +1137,7 @@
       "uploaded": "PDF uploaded",
       "error": "The PDF could not be uploaded",
       "invalidType": "Only PDF files are accepted.",
-      "tooLarge": "The file is larger than the 20 MB limit.",
+      "tooLarge": "The file is larger than the 20 MB limit. Shrink it with your PDF reader's reduce file size option, or scan it again at a lower resolution.",
       "versions": {
         "title": "Previous version ({count}) | Previous versions ({count})",
         "description": "PDFs the document had published before the current one. Only the Secretariat sees them.",
@@ -1197,6 +1178,9 @@
     },
     "metadata": {
       "heading": "Document details",
+      "referenceRenumbered": "Once saved, it is no longer {reference} and gets the next reference of the new kind.",
+      "referenceCleared": "Once saved, it is no longer {reference}: this kind has no official reference.",
+      "referenceAssigned": "Once saved, it gets the next official reference of this kind.",
       "unsavedHint": "The details have unsaved changes.",
       "title": "Title",
       "summary": "Summary",
@@ -1714,7 +1698,12 @@
       "transactedIn": "Merged into {list}",
       "mainAuthor": "main",
       "moreAuthors": "and 1 more | and {count} more",
-      "proposedIn": "In the proposed compromise amendment {list} | In the proposed compromise amendments {list}"
+      "proposedIn": "In the proposed compromise amendment {list} | In the proposed compromise amendments {list}",
+      "answer": {
+        "reject": "The document's presenter rejects it.",
+        "rejectAdmitted": "The document's presenter rejects it. The assembly will still vote on it.",
+        "transact": "The document's presenter wants to agree a compromise text on it."
+      }
     },
     "list": {
       "label": "Amendments in text order",
@@ -1784,6 +1773,9 @@
       "hideDetails": "Hide details",
       "history": "History",
       "paragraph": "paragraph {n}",
+      "listItem": "item {item}",
+      "tableRow": "table · row {n}",
+      "tableNRow": "table {table} · row {n}",
       "changes": "Proposed changes",
       "globalReplace": "Replaces “{find}” with “{replace}” throughout the text",
       "occurrences": "one occurrence | {count} occurrences",
@@ -1805,7 +1797,7 @@
       "sources": "Source amendments:",
       "transactedIn": "Included in:",
       "submitted": "Amendment sent to the Secretariat",
-      "submittedLate": "It arrived late: the Secretariat will review it and the Mesa will decide whether to admit it.",
+      "submittedLate": "It arrived late: the Secretariat will review it and the assembly will decide whether to consider it.",
       "submitFailed": "The amendment could not be submitted",
       "withdrawCoauthors": "You also withdraw it on behalf of {names}.",
       "withdrawConfirm": "Withdraw this amendment? It will not be debated.",
@@ -1852,8 +1844,9 @@
       },
       "descriptions": {
         "pending": "There is no answer yet.",
-        "accept": "Accepted. The assembly will then vote on it.",
+        "accept": "Accepted. In the session the Mesa will propose approving it by assent; if anyone objects, the assembly will vote on it.",
         "reject": "Not accepted. The assembly will debate it and vote on it.",
+        "rejectFormal": "Not accepted and, being a formal amendment, it is rejected without debate. The Mesa can reopen it.",
         "transact": "An agreed text is sought with the amendment's authors.",
         "acceptIncorporate": "Accepted and incorporated into the text without a vote. It can be changed until the final vote.",
         "acceptWithdraws": "Compromise amendment {list} is withdrawn; it comes back if the answer is changed before the final vote. | Compromise amendments {list} are withdrawn; they come back if the answer is changed before the final vote.",
@@ -2050,6 +2043,9 @@
       "lapsedByInadmission": "The assembly did not admit the late amendment it grouped ({codes})",
       "lapsedByFinalVote": "Lapsed when the document's final vote was recorded, as the Secretariat had not validated it",
       "restoredByFinalVoteAnnulment": "The document's final vote was annulled: it is awaiting validation again",
+      "previousStatus": "Previous status: {status}",
+      "voteAnnulled": "Vote annulled",
+      "voteAnnulledCounts": "The vote ({counts}) is annulled",
       "sourceDroppedDetail": "Not admitted: {source}. The compromise amendment carries on with the others",
       "replacedBy": "Replaced by {label}",
       "validatedPublished": "Published at the same time: the whole assembly can see it",
@@ -2148,7 +2144,7 @@
       "onBehalfRequired": "Choose the member presenting the amendment.",
       "memberSearch": "Search member",
       "lateTitle": "Amendment period closed",
-      "lateWarning": "It will arrive late: the Mesa will decide whether to admit it.",
+      "lateWarning": "It will arrive late: the assembly will decide whether to consider it.",
       "noMember": "Your account is not linked to any member",
       "noMemberDescription": "Only members can submit amendments. Contact the Secretariat if you think this is a mistake.",
       "saveDraft": "Save draft",
@@ -2157,7 +2153,7 @@
       "saveFailed": "The amendment could not be saved",
       "authorsFailed": "The draft could not be opened: its authors could not be loaded",
       "submitted": "Amendment sent to the Secretariat",
-      "submittedLate": "It arrived late: the Secretariat will review it and the Mesa will decide whether to admit it.",
+      "submittedLate": "It arrived late: the Secretariat will review it and the assembly will decide whether to consider it.",
       "submitFailed": "The amendment could not be submitted",
       "onBehalfOnlyHint": "Your account does not submit amendments of its own: choose the member on whose behalf you are entering it.",
       "sync": {
@@ -2270,7 +2266,8 @@
       "format_shape": "A formatting change is not stated properly.",
       "format_image": "The format of an image cannot be changed.",
       "duplicate_format": "It changes the format of the same paragraph twice.",
-      "marks_out_of_range": "A format falls outside the text it changes."
+      "marks_out_of_range": "A format falls outside the text it changes.",
+      "ops_too_large": "There are too many changes to save together. Split them into several amendments."
     },
     "lateState": {
       "awaiting": "Waiting for the assembly to decide whether to consider it",
@@ -2496,6 +2493,14 @@
         "since": "No access since {date}",
         "filterHelp": "Accounts the Intranet has deleted. They cannot sign in to the platform until the Intranet has them again.",
         "noneRevoked": "No account has lost access",
+        "extraOnly": "With extra permissions",
+        "noneExtra": "No account has extra permissions",
+        "reviewOnly": "To review after the last AGO",
+        "reviewHelp": "Accounts with a Mesa role or extra permissions granted before the {assembly} ended. Nothing expires by itself: change the role or remove the permissions of anyone who no longer holds the office.",
+        "reviewNone": "No AGO has ended yet: there is nothing to review.",
+        "reviewNotice": "One account keeps a Mesa role or extra permissions granted before the {assembly} ended. | {count} accounts keep a Mesa role or extra permissions granted before the {assembly} ended.",
+        "reviewAction": "Review",
+        "noneReview": "No accounts to review",
         "showAll": "Show all accounts",
         "roleLocked": "This account has no access, so its role cannot be changed."
       },
@@ -2550,6 +2555,7 @@
     },
     "intro": "Manage who can access the platform, what each role can do and which members present documents and amendments.",
     "sections": "Administration sections",
+    "activityCardDescription": "Everything done on the platform: who did what and when, and the impersonations.",
     "forbidden": "You do not have permission to open this section. If you need it, ask the Secretariat.",
     "loadFailed": "The data could not be loaded",
     "loading": "Loading",
@@ -2566,6 +2572,7 @@
       "title": "Members",
       "description": "Member councils, sectorial associations and Extended Executive Committee offices that submit documents and amendments. They are synced from the Intranet, which deactivates those no longer listed there; you can add other members here.",
       "sync": "Sync with the Intranet",
+      "more": "More",
       "syncing": "Syncing with the Intranet…",
       "syncDoneTitle": "Sync complete",
       "syncDone": "{created} new, {updated} updated and {deactivated} deactivated.",
@@ -2868,6 +2875,7 @@
       "rolesPlaceholder": "No roles",
       "frequencyLabel": "Frequency of “{notice}”",
       "kindSwitchLabel": "Send “{notice}”",
+      "kindSwitchShort": "Send this notice",
       "noRoles": "On, but with no roles: it reaches nobody.",
       "save": "Save",
       "discard": "Discard changes",
@@ -2969,12 +2977,14 @@
           "sample": "text with new formatting",
           "text": "text whose formatting an amendment changes; the change follows in small print"
         },
-        "code": "The superscript code names the amendment behind each change. See the annex."
+        "code": "The superscript code names the amendment behind each change. See the annex.",
+        "generatedAt": "Generated on {date}."
       },
       "conflicts": "Approved amendments that could not be incorporated because they clash with others or no longer fit the text: {codes}.",
       "mesaCode": "Mesa",
       "annex": {
         "title": "Annex: amendments",
+        "internalUse": "This annex names the CEA offices that present amendments: for internal use only.",
         "empty": "No amendments were submitted.",
         "code": "Code",
         "authors": "Submitted by",
@@ -3061,17 +3071,7 @@
       "index": "Contents"
     }
   },
-  "validation": {
-    "required": "This field is required",
-    "titleRequired": "Title is required",
-    "contentRequired": "Content is required",
-    "justificationRequired": "Justification is required"
-  },
   "errors": {
-    "notFound": "Page not found",
-    "forbidden": "You do not have permission to perform this action",
-    "serverError": "Server error. Please try again.",
-    "conflict": "This record has been modified by another user. Please reload the page.",
     "page": {
       "notFound": {
         "title": "Page not found",
@@ -3399,7 +3399,9 @@
         },
         "amendment_draft": {
           "text": "It is still a draft. When it is ready, send it to the Secretariat.",
-          "action": "Open"
+          "action": "Open",
+          "closes": "Amendments close: {date}.",
+          "closed": "The amendment deadline passed on {date}. If you send it now, it will arrive late."
         },
         "proponent_review": {
           "transactionals": "1 compromise amendment awaits your approval | {count} compromise amendments await your approval",
@@ -3452,7 +3454,8 @@
       "position": {
         "accept": "{who} accepted {amendment}.",
         "reject": "{who} rejected {amendment}. The assembly will still vote on it.",
-        "transact": "{who} proposes a compromise amendment on {amendment}.",
+        "rejectFormal": "{who} rejected {amendment}: being a formal amendment, it is rejected without debate.",
+        "transact": "{who} wants to agree a compromise text on {amendment}.",
         "pending": "{who} withdrew their answer to {amendment}: it is pending again.",
         "autoAccept": "Accepted automatically: {amendment}. Formal amendments are accepted without waiting for an answer.",
         "autoPending": "The automatic acceptance of {amendment} is withdrawn: it is no longer formal and waits for an answer again."
@@ -3547,6 +3550,7 @@
         "correction": "The Secretariat asks you to correct the document. Send it again once it is ready.",
         "approved": "The assembly approved the document's final text.",
         "approvedPending": "The assembly approved the document, with passages pending reconciliation.",
+        "withdrawnAmended": "The document has been withdrawn: your amendments to it will not be debated.",
         "rejected": "The assembly rejected the document's final text.",
         "other": "There are changes to the document.",
         "signAgain": {
@@ -3718,6 +3722,8 @@
     },
     "move": {
       "group": "Move the item",
+      "menu": "Move",
+      "menuOf": "Move item {number}: {title}",
       "up": "Move item {number} up: {title}",
       "down": "Move item {number} down: {title}",
       "indent": "Make item {number} a sub-item of the previous one: {title}",
@@ -3747,6 +3753,7 @@
       "titleHiddenHelp": "This item carries the title of a document you cannot see, so you cannot change its title or description here.",
       "tooLong": "At most {max} characters",
       "create": "Create item",
+      "createAndAddAnother": "Create and add another",
       "saveError": "The item could not be saved"
     },
     "document": {
@@ -3826,7 +3833,7 @@
         "file": "Uploaded PDF",
         "fileDescription": "Cannot be amended."
       },
-      "expectedFrom": "{member} will see it on their home page to prepare it. | {member} will see it on their home pages to prepare it.",
+      "expectedFrom": "Whoever signs in for {member} will see it on their home page to prepare it. | Whoever signs in for {member} will see it on their home page to prepare it.",
       "openDocument": "Open",
       "presentingAs": "You are submitting it on behalf of",
       "source": {
@@ -4032,6 +4039,7 @@
     "agendaTitle": "Agenda",
     "agendaEmpty": "The agenda has no items yet.",
     "signedAt": "{location}, {date}.",
+    "signedOn": "{date}.",
     "signature": "The CREUP Executive Secretariat",
     "annexTitle": "Annex: deadlines and procedures",
     "annexIntro": "This assembly's deadlines and what to do at each one.",
@@ -4104,6 +4112,7 @@
     "amended": {
       "empty": "Choose an amendment",
       "emptyDescription": "Pick an amendment from the list to see it on the full text.",
+      "emptyDescriptionTab": "Pick one in the “{tab}” tab to see it on the full text.",
       "showing": "Changes from {label}, shown on the full text.",
       "overlaps": "Overlaps with:",
       "invalid": "This amendment no longer fits the published text."
@@ -4256,7 +4265,8 @@
       "transactional": "Propose a compromise amendment",
       "withAmendments": "Download with amendments",
       "withAmendmentsHint": "A ZIP with the text and its published amendments, one PDF each. You can choose which.",
-      "annotatedHint": "A PDF with the approved amendments marked in the text and an annex of all of them."
+      "annotatedHint": "A PDF with the approved amendments marked in the text and an annex of all of them.",
+      "amendSelection": "Amend the selection"
     },
     "corrections": {
       "title": "The Secretariat asks you to correct an amendment | The Secretariat asks you to correct {count} amendments",
@@ -4332,6 +4342,8 @@
     "forbidden": "Only the Mesa can use the session console",
     "forbiddenHint": "You can follow the session live on the projection screen.",
     "notInSession": "The session is not open",
+    "notInSessionAsk": "Until the Secretariat opens it, nothing is projected or recorded. Meanwhile you can go over the agenda and the amendments.",
+    "closedNotice": "The assembly is closed: nothing is projected or recorded.",
     "notInSessionHint": "Until you open it with “Open the assembly session”, nothing is projected or recorded: not the debate, the votes, the headcounts or the speaking turns. Meanwhile you can go over the agenda and the amendments.",
     "control": {
       "yours": "You control the projection",
@@ -4397,7 +4409,15 @@
       "final": "Approved",
       "rejected": "Rejected",
       "inDebate": "Under debate",
-      "debateItemShort": "Put the item under debate"
+      "debateItemShort": "Put the item under debate",
+      "late": "Late",
+      "lateHint": "It arrived late: the assembly has to agree to consider it before debating it.",
+      "withdraw": {
+        "action": "Record the withdrawal",
+        "title": "Record the withdrawal of the document?",
+        "description": "Whoever submits “{title}” withdraws it in the room. It will not be debated or voted on, and neither will its amendments. To bring it back, the Secretaría will have to publish it again.",
+        "confirm": "Record the withdrawal"
+      }
     },
     "queue": {
       "title": "Amendments",
@@ -4407,7 +4427,8 @@
       "amendmentCount": {
         "total": "{count} amendment | {count} amendments",
         "undecided": "{count} undecided",
-        "approved": "{count} approved"
+        "approved": "{count} approved",
+        "unanswered": "{count} unanswered"
       },
       "hideDecided": "Hide decided",
       "assentAccepted": "Approve presenter-accepted amendments by assent ({count})",
@@ -4515,6 +4536,7 @@
       "finalApprovedPending": "Text approved, pending reconciliation",
       "finalRejected": "Final text rejected",
       "finalAnnulled": "Final vote annulled",
+      "documentWithdrawn": "Withdrawal of the document recorded",
       "validated": "Amendment validated and published | {count} amendments validated and published",
       "validatedLate": "It was submitted late: the assembly still has to decide whether to consider it. | {count} were submitted late: the assembly still has to decide whether to consider them.",
       "published": "Amendment published | {count} amendments published",
@@ -4539,6 +4561,7 @@
       "acceptance": "The answer could not be recorded",
       "finalVote": "The final vote could not be recorded",
       "annulFinalVote": "The final vote could not be annulled",
+      "withdrawDocument": "The withdrawal of the document could not be recorded",
       "validate": "The amendment could not be validated",
       "publish": "The amendment could not be published",
       "itemVote": "The item vote could not be recorded",
@@ -5052,6 +5075,7 @@
       "noMatch": "Nobody matches the search.",
       "personFor": "Name of the person for {member}",
       "spokenCount": "No speeches | 1 speech | {count} speeches",
+      "alreadyWaiting": "Already waiting for the floor: {who} | Already waiting for the floor: {who}",
       "groups": {
         "asociado": "Member councils",
         "sectorial": "Sectorial associations",
@@ -5068,6 +5092,7 @@
       "reorder": "Reorder",
       "reorderDone": "Done",
       "moveUp": "Move {who} up",
+      "moveToTop": "Move to the top",
       "moveDown": "Move {who} down",
       "more": "More options for {who}",
       "done": "Already spoken ({count})",
@@ -5128,6 +5153,11 @@
         "save": "The headcount could not be saved"
       },
       "changedElsewhere": "Someone else on the Mesa has changed the headcount. It has been reloaded.",
+      "taken": {
+        "title": "There is already another new headcount",
+        "description": "It was saved while this form was open. Make sure it is not this same headcount before saving it.",
+        "acknowledge": "Save this one too"
+      },
       "quorum": "Quorum reached",
       "noQuorum": "No quorum",
       "figures": "{present} of {eligible} with a vote, no proxies | {present} of {eligible} with a vote, {delegated} by proxy | {present} of {eligible} with a vote, {delegated} by proxy",
@@ -5475,6 +5505,7 @@
     "allStatuses": "All statuses",
     "allKinds": "All types",
     "clearFilters": "Clear filters",
+    "filteredCount": "{shown} of {count} document | {shown} of {count} documents",
     "editRecord": "Edit details",
     "editRecordOf": "Edit the details of {title}",
     "recordLoadError": "The document could not be loaded.",
@@ -5724,7 +5755,7 @@
     "followingHint": "Following the debate: it takes you to whatever is being debated. If you move away or open another document, it stops following.",
     "live": "Under debate",
     "noVote": "Not voted on",
-    "positionNone": "Awaiting reply",
+    "positionNone": "No answer yet",
     "proponentNone": "No presenter",
     "moreMembers": "+{count}: {names}",
     "otherPresenters": "Other presenters",
@@ -5738,6 +5769,8 @@
     "rowCount": "{count} item on the sheet | {count} items on the sheet",
     "amendmentCount": "{count} amendment | {count} amendments",
     "openAmendments": "{count} amendment to “{title}” | {count} amendments to “{title}”",
+    "ownAmendmentCount": "{count} by you | {count} by you",
+    "openOwnAmendments": "Your amendment to “{title}” | Your {count} amendments to “{title}”",
     "preview": {
       "document": "Preview",
       "documentAria": "Preview of “{title}”",
@@ -5822,6 +5855,7 @@
       "item": "Item",
       "proponent": "Presenter",
       "treated": "Dealt with",
+      "treatedAmendment": "Dealt with",
       "result": "Result",
       "votes": "Votes",
       "speakers": "Speakers",
@@ -5891,6 +5925,8 @@
     "panel": {
       "itemTitle": "Sheet item",
       "amendmentTitle": "Sheet amendment",
+      "amendmentOf": "Amendment by {author} to “{document}”",
+      "amendmentTo": "Amendment to “{document}”",
       "close": "Close",
       "observations": "Observations",
       "observationsHint": "Everyone who reads the sheet sees and edits them. Who wrote each version is recorded.",
@@ -6005,6 +6041,10 @@
           "item": "Awaiting your answer"
         }
       },
+      "own": {
+        "label": "My amendments",
+        "item": "Only the ones I submit"
+      },
       "button": "Filters",
       "buttonActive": "Filters. In use: {count}",
       "any": "Any",
@@ -6068,10 +6108,6 @@
     },
     "results": {
       "title": "Result",
-      "assent": "Approved by assent",
-      "vote": "Vote",
-      "withdraw": "Withdrawn",
-      "lapse": "Lapsed",
       "reopen": "Reopen the decision",
       "voteTitle": "Vote on amendment {code}",
       "notProjected": "It is recorded in the minutes without being projected: the projection stays where the Mesa has it.",
@@ -6129,7 +6165,7 @@
       }
     },
     "download": {
-      "button": "Download",
+      "button": "Documents",
       "general": "Download the documents for the items shown in the list",
       "amendments": "Download the amendments shown in the list"
     }
@@ -6686,7 +6722,7 @@
     },
     "expected": {
       "title": "Add expected document",
-      "description": "Create the empty document for whoever has to submit it. They will find it on their home page and prepare it from there.",
+      "description": "Create the empty document for whoever has to submit it. Whoever signs in for that member will find it on their home page and prepare it from there.",
       "item": "Agenda item",
       "itemPlaceholder": "Choose the item",
       "itemRequired": "Choose the agenda item.",
@@ -6712,7 +6748,7 @@
     "deadline": {
       "title": "Change deadline",
       "label": "Internal deadline",
-      "help": "Spanish mainland time. The presenter will see the new deadline.",
+      "help": "Spanish mainland time. Whoever signs in for the presenting member will see the new deadline on their home page.",
       "save": "Save deadline",
       "clear": "Remove deadline",
       "saved": "Deadline for “{title}” updated",
@@ -6856,7 +6892,9 @@
     "announce": {
       "amendment": "Amendment {code} is now under debate",
       "document": "Now under debate: {title}",
-      "speaker": "Now speaking: {name}"
+      "speaker": "Now speaking: {name}",
+      "message": "Notice from the Mesa: {message}",
+      "outcome": "Amendment {code}: {state}"
     },
     "loadFailed": "We cannot show what is being debated right now. We will try again shortly; there is no need to reload the page.",
     "attendance": {
@@ -6934,6 +6972,8 @@
       "widenBefore": "Include the previous paragraph",
       "ownMissing": "Only the authors of one of the amendments it combines and the document's presenters may submit a compromise amendment: include one of your amendments.",
       "widenAfter": "Include the next paragraph",
+      "narrowBefore": "Remove the first paragraph included",
+      "narrowAfter": "Remove the last paragraph included",
       "standIn": "{from} is already replaced by compromise amendment {to}: {to} is combined instead.",
       "replacedTitle": "A compromise amendment already replaces it",
       "replaced": "{from} is already replaced by compromise amendment {to}: combine {to} instead.",
@@ -7077,7 +7117,8 @@
     "nav": {
       "label": "Move between amendments",
       "finish": "See the summary",
-      "amendment": "Amendment {current} of {total}"
+      "amendment": "Amendment {current} of {total}",
+      "short": "{current}/{total}"
     },
     "list": {
       "open": "See the list",
@@ -7154,6 +7195,7 @@
       "accept": "Accept",
       "reject": "Reject",
       "rejectHelp": "You oppose it: it will be debated and then the assembly will vote on it.",
+      "rejectHelpFormal": "You oppose it: being a formal amendment, it is rejected without debate; the Mesa can reopen it.",
       "transact": "Propose a compromise amendment",
       "transactHelp": "You want to agree on another text with the amendment's author and propose it as a compromise amendment.",
       "saveComment": "Save comment",
@@ -7444,7 +7486,17 @@
       "by": "Done by {actor}",
       "byIntranet": "Done by the CREUP Intranet",
       "bySystem": "Done by the platform on its own",
-      "actedAsYou": "{admin} acted as you"
+      "actedAsYou": "{admin} acted as you",
+      "byOffice": {
+        "secretaria": "Done by the Secretariat",
+        "presidencia": "Done by the Presidency",
+        "mesa": "Done by the Mesa"
+      },
+      "byOfficeActor": {
+        "secretaria": "Done by the Secretariat ({actor})",
+        "presidencia": "Done by the Presidency ({actor})",
+        "mesa": "Done by the Mesa ({actor})"
+      }
     },
     "impersonatedBy": "Done by {admin}, an administrator, acting as you",
     "impersonatedByFor": "Done by {admin}, an administrator, acting as {actor}",
@@ -7492,6 +7544,7 @@
       },
       "empty": "(empty)",
       "note": "Note: “{note}”",
+      "annulledResult": "Annulled result: “{result}”",
       "reason": "Reason: “{reason}”",
       "roleSyncFailed": "The Intranet could not be reached: the role was not updated",
       "sync": "{created} new, {updated} changed and {deactivated} deactivated",
@@ -7828,7 +7881,8 @@
           "agendaItemId": "Agenda item",
           "proponentMemberId": "Main presenter",
           "coProponentMemberIds": "Co-presenters",
-          "dueAt": "Internal deadline"
+          "dueAt": "Internal deadline",
+          "reference": "Official reference"
         },
         "headcount": {
           "call": "Call",
@@ -7853,6 +7907,8 @@
     "addHere": "Add a note here",
     "empty": "You have no notes on this document yet",
     "emptyHint": "To annotate a passage, select it in the text and choose “Add note” in the bar that appears above it.",
+    "emptyHintTouch": "To annotate a passage, press and hold it in the text until it is selected, then come back here: “Add a note on the selection” will appear.",
+    "addOnSelection": "Add a note on the selection",
     "sections": {
       "general": "About the document",
       "placed": "On the text",
@@ -7888,6 +7944,7 @@
     "none": "Nobody yet.",
     "list": "Have spoken",
     "fromQueue": "Floor given from the session",
+    "details": "{label}: see details",
     "remove": "Remove {label}",
     "member": "Member",
     "memberPlaceholder": "Choose who",

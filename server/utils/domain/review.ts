@@ -37,6 +37,7 @@ import type {
   ReviewQueueDto,
   ReviewValidatedDto,
 } from "~~/shared/types/api";
+import { amendmentWindow, deadlineCutoff } from "~~/shared/utils/calendar";
 import { usesReviewQueue } from "~~/shared/utils/permissionRules";
 import { buildAssemblySlug, formatAssemblyLabel } from "~~/shared/utils/slug";
 import { canManageDocuments, canReviewAmendments, type Actor } from "./actor";
@@ -447,6 +448,8 @@ async function loadWorkAmendments(
       proponentMemberId: documents.proponentMemberId,
       submittedByUserId: documents.submittedByUserId,
       assemblyId: documents.assemblyId,
+      amendmentsOpenAt: documents.amendmentsOpenAt,
+      amendmentsCloseAt: documents.amendmentsCloseAt,
     })
     .from(amendments)
     .innerJoin(
@@ -494,6 +497,18 @@ async function loadWorkAmendments(
       : Promise.resolve([]),
     loadCoProponentIds([...new Set(rows.map((row) => row.documentId))]),
   ]);
+  // The close of the amendment window of a plain draft (UXM-11).
+  const milestones = await loadMilestonesByAssembly([
+    ...new Set(
+      rows
+        .filter((row) => showsAmendmentWindow(row))
+        .map((row) => row.assemblyId),
+    ),
+  ]);
+  const closesAtOf = (row: (typeof rows)[number]): Date | null =>
+    showsAmendmentWindow(row)
+      ? amendmentWindow(row, milestones.get(row.assemblyId) ?? {}).closesAt
+      : null;
 
   return rows
     .filter((row) =>
@@ -529,8 +544,33 @@ async function loadWorkAmendments(
         late: row.late,
         admission: row.admission,
         updatedAt: row.updatedAt.toISOString(),
+        ...withClosesAt(closesAtOf(row)),
       },
     }));
+}
+
+/**
+ * Whether a work-list amendment carries the close of its document's amendment
+ * window (UXM-11), as its presentation reads it (amendmentWindow): only a
+ * plain draft. A correction is exempt, and a transactional is never judged
+ * late (submitAmendment presents it with `late: false`).
+ */
+export function showsAmendmentWindow(row: {
+  status: string;
+  kind: string;
+  correctionRequestedAt: Date | null;
+  correctionNote: string | null;
+}): boolean {
+  return (
+    row.status === "draft" &&
+    row.kind !== "transactional" &&
+    row.correctionRequestedAt === null &&
+    row.correctionNote === null
+  );
+}
+
+function withClosesAt(at: Date | null): { amendmentsCloseAt?: string } {
+  return at ? { amendmentsCloseAt: at.toISOString() } : {};
 }
 
 /** Per assembly counts of `rows` grouped by assemblyId. */
@@ -594,7 +634,12 @@ async function loadWorkReview(
             and(
               eq(documents.status, "draft"),
               isNotNull(documents.dueAt),
-              lt(documents.dueAt, now),
+              // isPastDeadline: the deadline's own minute is on time.
+              lt(documents.dueAt, deadlineCutoff(now)),
+              // Not one sent back for a correction: the tracking counts it
+              // under «Corrección», never as overdue (trackingBucket, MAN-6).
+              isNull(documents.correctionNote),
+              isNull(documents.correctionRequestedAt),
             ),
           )
         : empty,

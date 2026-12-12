@@ -45,6 +45,31 @@ export function parseAmendSelection(
   };
 }
 
+/**
+ * A document's page under an assembly's base path (localized, as
+ * `useCurrentAssembly().basePath` or `localePath(assemblyPath(slug))`), or
+ * one of its subpages; the slug is always encoded (ARQ-24).
+ */
+export function documentPagePath(
+  basePath: string,
+  slug: string,
+  page?: "editar" | "revisar" | "consolidado",
+): string {
+  const path = `${basePath}/documentos/${encodeURIComponent(slug)}`;
+  return page ? `${path}/${page}` : path;
+}
+
+/** `?enmienda=<id>`: the page opens with that amendment open. */
+export const DOCUMENT_AMENDMENT_QUERY = "enmienda";
+
+/** A document's page (or its review) with one amendment open. */
+export function openAmendmentPath(
+  documentPath: string,
+  amendmentId: string,
+): string {
+  return `${documentPath}?${DOCUMENT_AMENDMENT_QUERY}=${encodeURIComponent(amendmentId)}`;
+}
+
 /** `?enmiendas=sin-leer`: the amendments the account still has to read. */
 export const DOCUMENT_AMENDMENTS_QUERY = "enmiendas";
 export const DOCUMENT_AMENDMENTS_UNREAD = "sin-leer";

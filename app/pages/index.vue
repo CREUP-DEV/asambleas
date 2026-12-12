@@ -14,10 +14,7 @@ import {
 } from "~/components/home/-work";
 import { assemblyWallClock } from "~~/shared/utils/dates";
 import { welcomeAudience } from "~/components/shell/-welcome";
-import {
-  assemblyPath,
-  projectionPath,
-} from "~/components/shell/Navigation.vue";
+import { assemblyPath, projectionPath } from "~/composables/assembly/-sections";
 
 /**
  * Home: what the signed-in user has to do (GET /api/me/work: expected
@@ -111,6 +108,22 @@ const loading = computed(
 
 // Work ------------------------------------------------------------------
 
+/**
+ * The tab shown again reads the work list again (UXM-8): a transactional
+ * presented meanwhile asks for the user's answer, and an old tab of Inicio
+ * would not say so. At most once a minute, and never over a read in
+ * flight.
+ */
+const WORK_REFRESH_MS = 60_000;
+let workReadAt = Date.now();
+const visibility = useDocumentVisibility();
+watch(visibility, (state) => {
+  if (state !== "visible" || workStatus.value === "pending") return;
+  if (Date.now() - workReadAt < WORK_REFRESH_MS) return;
+  workReadAt = Date.now();
+  void refreshWork();
+});
+
 const tasks = computed(() =>
   work.value ? homeWorkTasks(work.value, now.value) : [],
 );
@@ -189,17 +202,33 @@ const displayName = computed(() => me.value?.name?.trim() ?? "");
 
 // The hour on the assemblies' clock (Europe/Madrid), whatever the device
 // or the UI's language says.
-const greetingKey = computed(() => {
+// Each key written whole, so a search finds it (ARQ-37).
+const GREETING_KEYS = {
+  morning: {
+    named: "home.greeting.morning",
+    anonymous: "home.greeting.morningAnonymous",
+  },
+  afternoon: {
+    named: "home.greeting.afternoon",
+    anonymous: "home.greeting.afternoonAnonymous",
+  },
+  evening: {
+    named: "home.greeting.evening",
+    anonymous: "home.greeting.eveningAnonymous",
+  },
+} as const;
+
+const greetingKeys = computed(() => {
   const { hour } = assemblyWallClock(now.value);
-  if (hour >= 6 && hour < 14) return "home.greeting.morning";
-  if (hour >= 14 && hour < 21) return "home.greeting.afternoon";
-  return "home.greeting.evening";
+  if (hour >= 6 && hour < 14) return GREETING_KEYS.morning;
+  if (hour >= 14 && hour < 21) return GREETING_KEYS.afternoon;
+  return GREETING_KEYS.evening;
 });
 
 const greeting = computed(() =>
   displayName.value
-    ? t(greetingKey.value, { name: displayName.value })
-    : t(`${greetingKey.value}Anonymous`),
+    ? t(greetingKeys.value.named, { name: displayName.value })
+    : t(greetingKeys.value.anonymous),
 );
 
 const today = computed(() => formatDate(now.value, { locale: locale.value }));
@@ -221,7 +250,9 @@ const today = computed(() => formatDate(now.value, { locale: locale.value }));
     <template #body>
       <div class="mx-auto flex w-full max-w-4xl flex-col gap-6 lg:gap-8">
         <header>
-          <h2 class="text-highlighted text-2xl font-bold sm:text-3xl">
+          <h2
+            class="text-highlighted text-xl font-bold text-balance sm:text-3xl"
+          >
             {{ greeting }}
           </h2>
           <p class="text-muted mt-1 text-sm first-letter:uppercase">
@@ -258,7 +289,7 @@ const today = computed(() => formatDate(now.value, { locale: locale.value }));
               <p class="text-highlighted text-xl font-semibold">
                 {{ assemblyLabel(assembly) }}
               </p>
-              <p class="text-muted mt-0.5 text-sm">
+              <p class="text-toned mt-0.5 text-sm">
                 {{ assembly.location }}
               </p>
             </div>

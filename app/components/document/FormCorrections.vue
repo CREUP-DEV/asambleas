@@ -474,10 +474,14 @@ function when(value: string | null): string {
       @submit.prevent="submit"
     >
       <ClientOnly>
+        <!-- On a wide screen, centred in a box like the reader's (52rem
+             of text and the marks' room), so «pág. N» stays near the lines
+             (E-153). -->
         <LazyContentBlockEditor
           :key="editorKey"
           ref="editorRef"
           v-model="draft"
+          class="lg:mx-auto lg:w-full lg:max-w-[58.75rem]"
           amend
           table-look
           outline

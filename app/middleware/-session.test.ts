@@ -1,14 +1,71 @@
 import { describe, expect, it } from "vitest";
 import {
   SESSION_RECHECK_INTERVAL_MS,
+  cookieLocaleRedirect,
   isLoginPath,
   localeOfPath,
   safeRedirectPath,
   sessionFailureAction,
   shouldCheckSession,
+  startBackgroundSessionCheck,
 } from "./-session";
 
 const NOW = 1_800_000_000_000;
+
+describe("startBackgroundSessionCheck (NAV-6)", () => {
+  function setup(check: () => Promise<unknown>) {
+    const state = { inFlight: false };
+    const lastCheckedAt = { value: NOW - 10 * 60_000 };
+    let expired = 0;
+    const start = () =>
+      startBackgroundSessionCheck({
+        state,
+        check,
+        lastCheckedAt,
+        now: NOW,
+        onExpired: () => {
+          expired += 1;
+        },
+      });
+    return { state, lastCheckedAt, start, expired: () => expired };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("stamps the time as it starts and checks once at a time", async () => {
+    let calls = 0;
+    const run = setup(async () => {
+      calls += 1;
+    });
+    expect(run.start()).toBe(true);
+    expect(run.lastCheckedAt.value).toBe(NOW);
+    expect(run.start()).toBe(false);
+    await settle();
+    expect(calls).toBe(1);
+    expect(run.state.inFlight).toBe(false);
+    expect(run.expired()).toBe(0);
+  });
+
+  it("a 401 says the session expired", async () => {
+    const run = setup(() =>
+      Promise.reject(Object.assign(new Error("401"), { statusCode: 401 })),
+    );
+    run.start();
+    await settle();
+    expect(run.expired()).toBe(1);
+  });
+
+  it("any other failure keeps the verdict and asks again next time", async () => {
+    const before = NOW - 10 * 60_000;
+    const run = setup(() =>
+      Promise.reject(Object.assign(new Error("down"), { statusCode: 503 })),
+    );
+    run.start();
+    await settle();
+    expect(run.expired()).toBe(0);
+    expect(run.lastCheckedAt.value).toBe(before);
+    expect(run.state.inFlight).toBe(false);
+  });
+});
 
 function check(overrides: Partial<Parameters<typeof shouldCheckSession>[0]>) {
   return shouldCheckSession({
@@ -94,6 +151,38 @@ describe("localeOfPath", () => {
     expect(localeOfPath("/asambleas", codes, "es")).toBe("es");
     expect(localeOfPath("/", codes, "es")).toBe("es");
     expect(localeOfPath("/enmiendas", codes, "es")).toBe("es");
+  });
+});
+
+describe("cookieLocaleRedirect", () => {
+  const codes = ["es", "en", "val"];
+  const redirect = (path: string, cookie: unknown) =>
+    cookieLocaleRedirect({
+      path,
+      cookie,
+      localeCodes: codes,
+      defaultLocale: "es",
+    });
+
+  it("opens an unprefixed path in the language the cookie chose", () => {
+    expect(redirect("/login", "en")).toBe("en");
+    expect(redirect("/asambleas/80-ago", "val")).toBe("val");
+    expect(redirect("/enmiendas", "en")).toBe("en");
+  });
+
+  it("leaves prefixed paths, the root and the projection alone", () => {
+    expect(redirect("/en/login", "en")).toBeNull();
+    expect(redirect("/val/asambleas", "en")).toBeNull();
+    expect(redirect("/", "en")).toBeNull();
+    expect(redirect("/proyeccion/80-ago", "en")).toBeNull();
+  });
+
+  it("ignores a default, missing or unknown cookie", () => {
+    expect(redirect("/login", "es")).toBeNull();
+    expect(redirect("/login", undefined)).toBeNull();
+    expect(redirect("/login", null)).toBeNull();
+    expect(redirect("/login", "fr")).toBeNull();
+    expect(redirect("/login", ["en"])).toBeNull();
   });
 });
 

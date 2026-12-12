@@ -1,32 +1,12 @@
-import { eq } from "drizzle-orm";
-import { db } from "../../db";
-import { members } from "../../db/schema";
 import type {
   DocumentPresenceBody,
   DocumentPresenceDto,
-  MemberRef,
 } from "../../../shared/types/api";
 import { leavePresence, listPresence, touchPresence } from "../live/presence";
+import { loadMemberRef } from "../members/refs";
 import type { DocumentRouteContext } from "./documents";
 import { requireTextEditor } from "./documents";
 import { presenceForViewer } from "./documentPresenceView";
-
-async function loadMemberRef(
-  memberId: string | null,
-): Promise<MemberRef | null> {
-  if (!memberId) return null;
-  const [row] = await db
-    .select({
-      id: members.id,
-      acronym: members.acronym,
-      name: members.name,
-      kind: members.kind,
-    })
-    .from(members)
-    .where(eq(members.id, memberId))
-    .limit(1);
-  return row ?? null;
-}
 
 /**
  * Heartbeat of an open draft editor: records this tab (or drops it when

@@ -29,15 +29,23 @@ const entrySchema = z.strictObject({
   delegateId: entityIdSchema.nullable().optional(),
 });
 
-/** POST /api/assemblies/[assembly]/headcounts (HeadcountBody). */
-export const headcountBodySchema = z.strictObject({
+/** What a new count and a correction both carry. */
+const headcountFieldsSchema = z.strictObject({
   entries: z.array(entrySchema).max(HEADCOUNT_MAX_ENTRIES),
   guests: z.array(userIdSchema).max(HEADCOUNT_MAX_ENTRIES).optional(),
   note: noteSchema,
 });
 
+/**
+ * POST /api/assemblies/[assembly]/headcounts (HeadcountBody). Only a new
+ * count carries `expectedLatestId` (CON-8); a correction refuses it.
+ */
+export const headcountBodySchema = headcountFieldsSchema.extend({
+  expectedLatestId: entityIdSchema.nullable().optional(),
+});
+
 /** PUT /api/assemblies/[assembly]/headcounts/[headcount]. */
-export const headcountUpdateBodySchema = headcountBodySchema.extend({
+export const headcountUpdateBodySchema = headcountFieldsSchema.extend({
   updatedAt: updatedAtSchema,
 });
 

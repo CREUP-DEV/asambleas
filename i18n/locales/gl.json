@@ -3,9 +3,6 @@
     "title": "Asembleas CREUP",
     "description": "Plataforma interna de xestión de asembleas da Coordinadora de Representantes de Estudantes de Universidades Públicas"
   },
-  "hero": {
-    "cta": "Ver Asembleas"
-  },
   "common": {
     "loadingDocument": "Cargando o documento…",
     "save": "Gardar",
@@ -50,7 +47,7 @@
         "inadmissible": "Inadmitida"
       },
       "position": {
-        "pending": "Sen posición",
+        "pending": "Sen responder",
         "accept": "Acepta",
         "reject": "Rexeita",
         "transact": "Propón transaccional"
@@ -110,6 +107,8 @@
       "itemIsContainer": "Neste punto presentan documentos os membros: cada un vótase no seu propio subpunto.",
       "itemTakesNoVote": "Este punto non admite agora unha votación propia.",
       "itemVoteChanged": "Mentres tanto rexistrouse outra votación deste punto. Revísaa antes de rexistrar esta.",
+      "voteHeadcountChanged": "Mentres tanto gardouse un reconto de presentes novo. Revisa a votación con el e volve rexistrala.",
+      "headcountTaken": "Mentres tanto outra persoa da Mesa gardou un reconto. Revísao antes de gardar este.",
       "electionAssentRefused": "Por asentimento só se elixe unha sede cando é a única que se presenta.",
       "signingPreparedMismatch": "O PDF non é o que se preparou para asinar: descarga o último preparado, asínao sen modificalo e vólveo subir.",
       "signingUnsigned": "O PDF non leva ningunha sinatura dixital.",
@@ -150,6 +149,8 @@
       "empty": "Non hai contido que amosar.",
       "markerCount": "{count} emenda sobre este parágrafo. Vela | {count} emendas sobre este parágrafo. Velas",
       "markerOverlap": "Hai emendas que se superpoñen",
+      "markersLabel": "Emendas por parágrafo",
+      "fromAmendment": "Da emenda {label}",
       "previewUnavailable": "Non se poden amosar os cambios",
       "previewUnavailableDescription": "As operacións desta emenda xa non encaixan co texto base do documento.",
       "omitted": "Texto omitido",
@@ -363,10 +364,7 @@
     }
   },
   "nav": {
-    "home": "Inicio",
-    "assemblies": "Asembleas",
-    "admin": "Administración",
-    "dashboard": "Panel"
+    "home": "Inicio"
   },
   "accessibility": {
     "skipToNavigation": "Ir ao menú principal",
@@ -397,17 +395,6 @@
     },
     "textAlignHint": "Aplícase ao texto dos documentos e aos PDF que descargues.",
     "textAlignPreview": "Así se verá o texto de documentos e emendas. Xustificado, cada liña ocupa todo o ancho da columna agás a última do parágrafo; aliñado á esquerda, cada liña remata onde acaba a súa última palabra."
-  },
-  "language": {
-    "toggle": "Cambiar idioma",
-    "openMenu": "Abrir selector de idioma"
-  },
-  "roles": {
-    "admin": "Administrador",
-    "secretaria": "Secretaría",
-    "moderador": "Moderador",
-    "asociado": "Asociado",
-    "invitado": "Convidado"
   },
   "permissions": {
     "descriptions": {
@@ -447,7 +434,6 @@
     "startTime": "Hora de inicio",
     "endTime": "Hora de fin",
     "datePlaceholder": "dd/mm/aaaa → dd/mm/aaaa",
-    "dateRangeShort": "{start} → {end}",
     "location": "Lugar",
     "locationPlaceholder": "Cidade",
     "noAssemblies": "Non hai asembleas",
@@ -473,11 +459,6 @@
       "AGO": "AGO",
       "AGE": "AGE",
       "AGET": "AGET"
-    },
-    "statuses": {
-      "draft": "Borrador",
-      "provisional": "Provisional",
-      "definitive": "Definitivo"
     },
     "agenda": {
       "title": "Orde do día",
@@ -1117,7 +1098,7 @@
       "cancel": "Cancelar",
       "error": "Non se puido importar o ficheiro",
       "invalidFile": "O ficheiro non é un documento de Word (.docx) válido.",
-      "tooLarge": "O ficheiro supera o límite de 15 MB.",
+      "tooLarge": "O ficheiro supera o límite de 15 MB. Adoita deberse ás imaxes: comprímeas en Word ou usa imaxes máis pequenas, e volve subilo.",
       "warnings": {
         "tracked_changes": "O ficheiro ten cambios co control de cambios sen aceptar nin rexeitar. Revisa que o texto importado sexa o definitivo.",
         "comments": "O ficheiro ten comentarios. Os comentarios non se importan.",
@@ -1156,7 +1137,7 @@
       "uploaded": "PDF subido",
       "error": "Non se puido subir o PDF",
       "invalidType": "Só se admiten ficheiros PDF.",
-      "tooLarge": "O ficheiro supera o límite de 20 MB.",
+      "tooLarge": "O ficheiro supera o límite de 20 MB. Redúceo coa opción de reducir o tamaño do teu lector de PDF, ou volve escanealo a menos resolución.",
       "versions": {
         "title": "Versión anterior ({count}) | Versións anteriores ({count})",
         "description": "PDF que o documento tivo publicados antes do actual. Só os ve a Secretaría.",
@@ -1197,6 +1178,9 @@
     },
     "metadata": {
       "heading": "Datos do documento",
+      "referenceRenumbered": "Ao gardar, deixa de ser {reference} e recibe a seguinte referencia do novo tipo.",
+      "referenceCleared": "Ao gardar, deixa de ser {reference}: este tipo non leva referencia oficial.",
+      "referenceAssigned": "Ao gardar, recibe a seguinte referencia oficial deste tipo.",
       "unsavedHint": "Hai cambios sen gardar nos datos.",
       "title": "Título",
       "summary": "Resumo",
@@ -1714,7 +1698,12 @@
       "transactedIn": "Transaccionada en {list}",
       "mainAuthor": "principal",
       "moreAuthors": "e 1 máis | e {count} máis",
-      "proposedIn": "Na transaccional proposta {list} | Nas transaccionais propostas {list}"
+      "proposedIn": "Na transaccional proposta {list} | Nas transaccionais propostas {list}",
+      "answer": {
+        "reject": "Quen presenta o documento rexéitaa.",
+        "rejectAdmitted": "Quen presenta o documento rexéitaa. A asemblea votaraa igualmente.",
+        "transact": "Quen presenta o documento quere acordar un texto transaccional sobre ela."
+      }
     },
     "list": {
       "label": "Emendas na orde do texto",
@@ -1784,6 +1773,9 @@
       "hideDetails": "Agochar detalles",
       "history": "Historial",
       "paragraph": "parágrafo {n}",
+      "listItem": "apartado {item}",
+      "tableRow": "táboa · fila {n}",
+      "tableNRow": "táboa {table} · fila {n}",
       "changes": "Cambios propostos",
       "globalReplace": "Substitúe «{find}» por «{replace}» en todo o texto",
       "occurrences": "unha aparición | {count} aparicións",
@@ -1805,7 +1797,7 @@
       "sources": "Emendas de orixe:",
       "transactedIn": "Incluída en:",
       "submitted": "Emenda enviada á Secretaría",
-      "submittedLate": "Chegou fóra de prazo: a Secretaría revisaraa e a Mesa decidirá se a admite.",
+      "submittedLate": "Chegou fóra de prazo: a Secretaría revisaraa e a asemblea decidirá se a trata.",
       "submitFailed": "Non se puido presentar a emenda",
       "withdrawCoauthors": "Tamén a retiras en nome de {names}.",
       "withdrawConfirm": "Retirar esta emenda? Non se debaterá.",
@@ -1852,8 +1844,9 @@
       },
       "descriptions": {
         "pending": "Aínda non hai resposta.",
-        "accept": "Acéptase. Despois votaraa a asemblea.",
+        "accept": "Acéptase. Na sesión a Mesa propoñerá aprobala por asentimento; se alguén se opón, votaraa a asemblea.",
         "reject": "Non se acepta. Debateraa e votaraa a asemblea.",
+        "rejectFormal": "Non se acepta e, por ser de forma, queda rexeitada sen debate. A Mesa pode reabrila.",
         "transact": "Búscase un texto acordado con quen a presenta.",
         "acceptIncorporate": "Acéptase e incorpórase ao texto sen votación. Pódese cambiar ata a votación final.",
         "acceptWithdraws": "Retírase a transaccional {list}; volve se se cambia a resposta antes da votación final. | Retíranse as transaccionais {list}; volven se se cambia a resposta antes da votación final.",
@@ -2050,6 +2043,9 @@
       "lapsedByInadmission": "A asemblea non admitiu a emenda fóra de prazo que agrupaba ({codes})",
       "lapsedByFinalVote": "Decaeu ao rexistrarse a votación final do documento sen que a Secretaría a validase",
       "restoredByFinalVoteAnnulment": "Anulouse a votación final do documento: volve estar pendente de validar",
+      "previousStatus": "Estado anterior: {status}",
+      "voteAnnulled": "Votación anulada",
+      "voteAnnulledCounts": "Anúlase a votación ({counts})",
       "sourceDroppedDetail": "Non admitida: {source}. A transaccional segue coas demais",
       "replacedBy": "Substitúea {label}",
       "validatedPublished": "Publicada á vez: xa a ve toda a asemblea",
@@ -2148,7 +2144,7 @@
       "onBehalfRequired": "Indica o membro que presenta a emenda.",
       "memberSearch": "Buscar membro",
       "lateTitle": "Prazo de emendas pechado",
-      "lateWarning": "Chegará fóra de prazo: a Mesa decidirá se a admite.",
+      "lateWarning": "Chegará fóra de prazo: a asemblea decidirá se a trata.",
       "noMember": "A túa conta non está vinculada a ningún membro",
       "noMemberDescription": "Só os membros poden presentar emendas. Contacta coa Secretaría se cres que é un erro.",
       "saveDraft": "Gardar borrador",
@@ -2157,7 +2153,7 @@
       "saveFailed": "Non se puido gardar a emenda",
       "authorsFailed": "Non se puido abrir o borrador: non se puido ler quen o presenta",
       "submitted": "Emenda enviada á Secretaría",
-      "submittedLate": "Chegou fóra de prazo: a Secretaría revisaraa e a Mesa decidirá se a admite.",
+      "submittedLate": "Chegou fóra de prazo: a Secretaría revisaraa e a asemblea decidirá se a trata.",
       "submitFailed": "Non se puido presentar a emenda",
       "onBehalfOnlyHint": "A túa conta non presenta emendas propias: escolle o membro en cuxo nome a rexistras.",
       "sync": {
@@ -2270,7 +2266,8 @@
       "format_shape": "Un cambio de formato non está ben indicado.",
       "format_image": "Non se pode cambiar o formato dunha imaxe.",
       "duplicate_format": "Cambia dúas veces o formato do mesmo parágrafo.",
-      "marks_out_of_range": "Un formato queda fóra do texto que cambia."
+      "marks_out_of_range": "Un formato queda fóra do texto que cambia.",
+      "ops_too_large": "Son demasiados cambios para gardalos xuntos. Repárteos en varias emendas."
     },
     "lateState": {
       "awaiting": "Pendente de que a asemblea decida tratala",
@@ -2496,6 +2493,14 @@
         "since": "Sen acceso desde o {date}",
         "filterHelp": "Contas que a Intranet borrou. Non poden entrar na plataforma ata que a Intranet volva telas.",
         "noneRevoked": "Ningunha conta perdeu o acceso",
+        "extraOnly": "Con permisos extra",
+        "noneExtra": "Ningunha conta ten permisos extra",
+        "reviewOnly": "Por revisar despois da última AGO",
+        "reviewHelp": "Contas cun rol da Mesa ou con permisos extra concedidos antes de que rematase a {assembly}. Nada caduca só: cambia o rol ou quita os permisos a quen xa non lle corresponda.",
+        "reviewNone": "Aínda non rematou ningunha AGO: non hai nada que revisar.",
+        "reviewNotice": "Unha conta conserva un rol da Mesa ou permisos extra concedidos antes de que rematase a {assembly}. | {count} contas conservan un rol da Mesa ou permisos extra concedidos antes de que rematase a {assembly}.",
+        "reviewAction": "Revisar",
+        "noneReview": "Non hai contas por revisar",
         "showAll": "Ver todas as contas",
         "roleLocked": "Esta conta non ten acceso, así que o seu rol non se pode cambiar."
       },
@@ -2550,6 +2555,7 @@
     },
     "intro": "Xestiona quen accede á plataforma, que pode facer cada rol e que membros presentan documentos e emendas.",
     "sections": "Seccións de administración",
+    "activityCardDescription": "Todo o que se fixo na plataforma: quen, que e cando, e as suplantacións.",
     "forbidden": "Non tes permiso para abrir esta sección. Se o necesitas, pídello á Secretaría.",
     "loadFailed": "Non se puideron cargar os datos",
     "loading": "Cargando",
@@ -2566,6 +2572,7 @@
       "title": "Membros",
       "description": "Consellos asociados, sectoriais e cargos da Comisión Executiva Ampliada que presentan documentos e emendas. Sincronízanse coa Intranet, que dá de baixa os que xa non figuran nela; aquí podes dar de alta outros membros.",
       "sync": "Sincronizar coa Intranet",
+      "more": "Máis",
       "syncing": "Sincronizando coa Intranet…",
       "syncDoneTitle": "Sincronización completada",
       "syncDone": "{created} novos, {updated} actualizados e {deactivated} desactivados.",
@@ -2868,6 +2875,7 @@
       "rolesPlaceholder": "Ningún rol",
       "frequencyLabel": "Frecuencia de «{notice}»",
       "kindSwitchLabel": "Enviar «{notice}»",
+      "kindSwitchShort": "Enviar este aviso",
       "noRoles": "Activado, pero sen ningún rol: non lle chega a ninguén.",
       "save": "Gardar",
       "discard": "Descartar cambios",
@@ -2969,12 +2977,14 @@
           "sample": "texto con outro formato",
           "text": "texto ao que unha emenda lle cambia o formato; o cambio vai a continuación, en letra pequena"
         },
-        "code": "O código en superíndice indica a emenda que introduce cada cambio. Consulta o anexo."
+        "code": "O código en superíndice indica a emenda que introduce cada cambio. Consulta o anexo.",
+        "generatedAt": "Xerado o {date}."
       },
       "conflicts": "Emendas aprobadas que non se puideron incorporar porque chocan con outras ou xa non encaixan no texto: {codes}.",
       "mesaCode": "Mesa",
       "annex": {
         "title": "Anexo: emendas",
+        "internalUse": "Este anexo identifica os cargos da CEA que presentan emendas: é de uso interno.",
         "empty": "Non se presentaron emendas.",
         "code": "Código",
         "authors": "Presentada por",
@@ -3061,17 +3071,7 @@
       "index": "Índice"
     }
   },
-  "validation": {
-    "required": "Este campo é obrigatorio",
-    "titleRequired": "O título é obrigatorio",
-    "contentRequired": "O contido é obrigatorio",
-    "justificationRequired": "A xustificación é obrigatoria"
-  },
   "errors": {
-    "notFound": "Páxina non atopada",
-    "forbidden": "Non tes permisos para realizar esta acción",
-    "serverError": "Erro do servidor. Téntao de novo.",
-    "conflict": "Outra persoa usuaria modificou o rexistro. Recarga a páxina.",
     "page": {
       "notFound": {
         "title": "Páxina non atopada",
@@ -3399,7 +3399,9 @@
         },
         "amendment_draft": {
           "text": "Está en borrador. Cando estea lista, envíaa á Secretaría.",
-          "action": "Abrir"
+          "action": "Abrir",
+          "closes": "Peche de emendas: {date}.",
+          "closed": "O prazo de emendas rematou o {date}. Se a envías agora, chegará fóra de prazo."
         },
         "proponent_review": {
           "transactionals": "1 transaccional agarda a túa aprobación | {count} transaccionais agardan a túa aprobación",
@@ -3452,7 +3454,8 @@
       "position": {
         "accept": "{who} aceptou {amendment}.",
         "reject": "{who} rexeitou {amendment}. A asemblea votaraa igualmente.",
-        "transact": "{who} propón unha transaccional sobre {amendment}.",
+        "rejectFormal": "{who} rexeitou {amendment}: ao ser de forma, queda rexeitada sen debate.",
+        "transact": "{who} quere acordar un texto transaccional sobre {amendment}.",
         "pending": "{who} retirou a súa resposta a {amendment}: volve estar pendente.",
         "autoAccept": "Aceptouse automaticamente {amendment}: as emendas de forma acéptanse sen agardar resposta.",
         "autoPending": "Retírase a aceptación automática de {amendment}: xa non é de forma e volve agardar resposta."
@@ -3547,6 +3550,7 @@
         "correction": "A Secretaría pídeche que corrixas o documento. Cando o teñas, volve envialo.",
         "approved": "A asemblea aprobou o texto final do documento.",
         "approvedPending": "A asemblea aprobou o documento, con pasaxes pendentes de conciliar.",
+        "withdrawnAmended": "Retirouse o documento: as túas emendas a el non se debaterán.",
         "rejected": "A asemblea rexeitou o texto final do documento.",
         "other": "Hai cambios no documento.",
         "signAgain": {
@@ -3718,6 +3722,8 @@
     },
     "move": {
       "group": "Mover o punto",
+      "menu": "Mover",
+      "menuOf": "Mover o punto {number}: {title}",
       "up": "Subir o punto {number}: {title}",
       "down": "Baixar o punto {number}: {title}",
       "indent": "Converter o punto {number} en subpunto do anterior: {title}",
@@ -3747,6 +3753,7 @@
       "titleHiddenHelp": "Este punto leva o título dun documento que non podes ver, así que aquí non podes cambiar o seu título nin a súa descrición.",
       "tooLong": "Como máximo {max} caracteres",
       "create": "Crear punto",
+      "createAndAddAnother": "Crear e engadir outro",
       "saveError": "Non se puido gardar o punto"
     },
     "document": {
@@ -3826,7 +3833,7 @@
         "file": "PDF subido",
         "fileDescription": "Non se pode emendar."
       },
-      "expectedFrom": "{member} verao na súa páxina de inicio para preparalo. | {member} poderán velo na súa páxina de inicio para preparalo.",
+      "expectedFrom": "Quen entre por {member} verao na súa páxina de inicio para preparalo. | Quen entre por {member} verao na súa páxina de inicio para preparalo.",
       "openDocument": "Abrir",
       "presentingAs": "Preséntalo en nome de",
       "source": {
@@ -4032,6 +4039,7 @@
     "agendaTitle": "Orde do día",
     "agendaEmpty": "A orde do día aínda non ten puntos.",
     "signedAt": "{location}, a {date}.",
+    "signedOn": "A {date}.",
     "signature": "A Secretaría Executiva de CREUP",
     "annexTitle": "Anexo: prazos e procedementos",
     "annexIntro": "Datas límite desta asemblea e como actuar en cada unha.",
@@ -4104,6 +4112,7 @@
     "amended": {
       "empty": "Escolle unha emenda",
       "emptyDescription": "Selecciona unha emenda da lista para vela sobre o texto completo.",
+      "emptyDescriptionTab": "Escolle unha na lapela «{tab}» para vela sobre o texto completo.",
       "showing": "Cambios de {label} sobre o texto completo.",
       "overlaps": "Superponse con:",
       "invalid": "Esta emenda xa non encaixa co texto publicado."
@@ -4256,7 +4265,8 @@
       "transactional": "Propoñer unha transaccional",
       "withAmendments": "Descargar con emendas",
       "withAmendmentsHint": "Un ZIP co texto e as súas emendas publicadas, unha por PDF. Podes escoller cales.",
-      "annotatedHint": "Un PDF coas emendas aprobadas marcadas no texto e un anexo con todas."
+      "annotatedHint": "Un PDF coas emendas aprobadas marcadas no texto e un anexo con todas.",
+      "amendSelection": "Facer emenda sobre a selección"
     },
     "corrections": {
       "title": "A Secretaría pídeche que corrixas unha emenda | A Secretaría pídeche que corrixas {count} emendas",
@@ -4332,6 +4342,8 @@
     "forbidden": "Só a Mesa pode usar a consola de sesión",
     "forbiddenHint": "Podes seguir a sesión en directo desde a proxección.",
     "notInSession": "A sesión non está aberta",
+    "notInSessionAsk": "Ata que a Secretaría a abra non se proxecta nin se rexistra nada. Mentres tanto, podes repasar a orde do día e as emendas.",
+    "closedNotice": "A asemblea está pechada: non se proxecta nin se rexistra nada.",
     "notInSessionHint": "Ata que a abras con «Abrir a sesión da asemblea» non se proxecta nin se rexistra nada: nin o que se debate, nin votacións, nin recontos, nin quendas de palabra. Mentres tanto, podes repasar a orde do día e as emendas.",
     "control": {
       "yours": "Controlas a proxección",
@@ -4397,7 +4409,15 @@
       "final": "Aprobado",
       "rejected": "Rexeitado",
       "inDebate": "En debate",
-      "debateItemShort": "Poñer en debate o punto"
+      "debateItemShort": "Poñer en debate o punto",
+      "late": "Fóra de prazo",
+      "lateHint": "Chegou fóra de prazo: a asemblea ten que acordar tratalo antes de debatelo.",
+      "withdraw": {
+        "action": "Rexistrar a retirada",
+        "title": "Rexistrar a retirada do documento?",
+        "description": "Quen presenta «{title}» retírao na sala. Non se debaterá nin se votará, e as súas emendas tampouco. Para recuperalo, a Secretaría terá que volver publicalo.",
+        "confirm": "Rexistrar a retirada"
+      }
     },
     "queue": {
       "title": "Emendas",
@@ -4407,7 +4427,8 @@
       "amendmentCount": {
         "total": "{count} emenda | {count} emendas",
         "undecided": "{count} por decidir",
-        "approved": "{count} aprobada | {count} aprobadas"
+        "approved": "{count} aprobada | {count} aprobadas",
+        "unanswered": "{count} sen resposta"
       },
       "hideDecided": "Agochar decididas",
       "assentAccepted": "Aprobar por asentimento as aceptadas ({count})",
@@ -4515,6 +4536,7 @@
       "finalApprovedPending": "Texto aprobado, pendente de conciliar",
       "finalRejected": "Texto final rexeitado",
       "finalAnnulled": "Votación final anulada",
+      "documentWithdrawn": "Retirada do documento rexistrada",
       "validated": "Emenda validada e publicada | {count} emendas validadas e publicadas",
       "validatedLate": "Chegou fóra de prazo: falta que a asemblea decida tratala. | {count} chegaron fóra de prazo: falta que a asemblea decida tratalas.",
       "published": "Emenda publicada | {count} emendas publicadas",
@@ -4539,6 +4561,7 @@
       "acceptance": "Non se puido rexistrar a resposta",
       "finalVote": "Non se puido rexistrar a votación final",
       "annulFinalVote": "Non se puido anular a votación final",
+      "withdrawDocument": "Non se puido rexistrar a retirada do documento",
       "validate": "Non se puido validar a emenda",
       "publish": "Non se puido publicar a emenda",
       "itemVote": "Non se puido rexistrar a votación do punto",
@@ -5052,6 +5075,7 @@
       "noMatch": "Ninguén coincide coa busca.",
       "personFor": "Nome da persoa de {member}",
       "spokenCount": "Sen intervencións | 1 intervención | {count} intervencións",
+      "alreadyWaiting": "Xa agarda quenda: {who} | Xa agardan quenda: {who}",
       "groups": {
         "asociado": "Asociados",
         "sectorial": "Sectoriais",
@@ -5068,6 +5092,7 @@
       "reorder": "Cambiar orde",
       "reorderDone": "Feito",
       "moveUp": "Subir {who}",
+      "moveToTop": "Subir ao principio",
       "moveDown": "Baixar {who}",
       "more": "Máis opcións para {who}",
       "done": "Xa falaron ({count})",
@@ -5128,6 +5153,11 @@
         "save": "Non se puido gardar o reconto"
       },
       "changedElsewhere": "Outra persoa da Mesa cambiou o reconto. Recargouse.",
+      "taken": {
+        "title": "Xa hai outro reconto novo",
+        "description": "Gardouse mentres tiñas aberto este formulario. Comproba que non sexa este mesmo antes de gardalo.",
+        "acknowledge": "Gardar este tamén"
+      },
       "quorum": "Hai quórum",
       "noQuorum": "Non hai quórum",
       "figures": "{present} de {eligible} con voto, sen delegacións | {present} de {eligible} con voto, {delegated} por delegación | {present} de {eligible} con voto, {delegated} por delegación",
@@ -5475,6 +5505,7 @@
     "allStatuses": "Todos os estados",
     "allKinds": "Todos os tipos",
     "clearFilters": "Quitar filtros",
+    "filteredCount": "{shown} de {count} documento | {shown} de {count} documentos",
     "editRecord": "Editar a ficha",
     "editRecordOf": "Editar a ficha de {title}",
     "recordLoadError": "Non se puido cargar o documento.",
@@ -5724,7 +5755,7 @@
     "followingHint": "Seguindo o debate: lévate ao que se debate. Se te afastas ou abres outro documento, deixa de seguilo.",
     "live": "En debate",
     "noVote": "Sen votar",
-    "positionNone": "Sen resposta",
+    "positionNone": "Sen responder",
     "proponentNone": "Sen proponente",
     "moreMembers": "+{count}: {names}",
     "otherPresenters": "Outros proponentes",
@@ -5738,6 +5769,8 @@
     "rowCount": "{count} punto na folla | {count} puntos na folla",
     "amendmentCount": "{count} emenda | {count} emendas",
     "openAmendments": "{count} emenda de «{title}» | {count} emendas de «{title}»",
+    "ownAmendmentCount": "{count} túa | {count} túas",
+    "openOwnAmendments": "A túa emenda de «{title}» | As túas {count} emendas de «{title}»",
     "preview": {
       "document": "Vista previa",
       "documentAria": "Vista previa de «{title}»",
@@ -5822,6 +5855,7 @@
       "item": "Punto",
       "proponent": "Proponente",
       "treated": "Tratado",
+      "treatedAmendment": "Tratada",
       "result": "Resultado",
       "votes": "Votacións",
       "speakers": "Intervenientes",
@@ -5891,6 +5925,8 @@
     "panel": {
       "itemTitle": "Punto da folla",
       "amendmentTitle": "Emenda da folla",
+      "amendmentOf": "Emenda de {author} a «{document}»",
+      "amendmentTo": "Emenda a «{document}»",
       "close": "Pechar",
       "observations": "Observacións",
       "observationsHint": "Venas e edítanas as persoas que len a folla. Gárdase quen escribiu cada versión.",
@@ -6005,6 +6041,10 @@
           "item": "Pendentes da túa resposta"
         }
       },
+      "own": {
+        "label": "As miñas emendas",
+        "item": "Só as que presento"
+      },
       "button": "Filtros",
       "buttonActive": "Filtros. En uso: {count}",
       "any": "Calquera",
@@ -6068,10 +6108,6 @@
     },
     "results": {
       "title": "Resultado",
-      "assent": "Aprobada por asentimento",
-      "vote": "Votación",
-      "withdraw": "Retirada",
-      "lapse": "Decaída",
       "reopen": "Reabrir a decisión",
       "voteTitle": "Votación da emenda {code}",
       "notProjected": "Anótase na acta sen proxectalo: a proxección segue onde a ten a Mesa.",
@@ -6129,7 +6165,7 @@
       }
     },
     "download": {
-      "button": "Descargar",
+      "button": "Documentación",
       "general": "Descargar a documentación dos puntos que amosa a lista",
       "amendments": "Descargar as emendas que amosa a lista"
     }
@@ -6686,7 +6722,7 @@
     },
     "expected": {
       "title": "Engadir documento esperado",
-      "description": "Crea o documento baleiro para quen ten que presentalo. Verao no seu inicio e preparárao desde alí.",
+      "description": "Crea o documento baleiro para quen ten que presentalo. Verao no seu inicio quen entre por ese membro, e preparárao desde alí.",
       "item": "Punto da orde do día",
       "itemPlaceholder": "Escolle o punto",
       "itemRequired": "Escolle o punto da orde do día.",
@@ -6712,7 +6748,7 @@
     "deadline": {
       "title": "Cambiar prazo",
       "label": "Prazo interno",
-      "help": "Hora peninsular. Quen o presenta verá o novo prazo.",
+      "help": "Hora peninsular. Quen entre polo membro que o presenta verá o novo prazo no seu inicio.",
       "save": "Gardar prazo",
       "clear": "Quitar prazo",
       "saved": "Prazo de «{title}» actualizado",
@@ -6856,7 +6892,9 @@
     "announce": {
       "amendment": "Agora debátese a emenda {code}",
       "document": "Agora debátese: {title}",
-      "speaker": "Falando {name}"
+      "speaker": "Falando {name}",
+      "message": "Aviso da Mesa: {message}",
+      "outcome": "Emenda {code}: {state}"
     },
     "loadFailed": "Non podemos amosar que se está a debater agora mesmo. Tentámolo de novo axiña; non fai falta recargar a páxina.",
     "attendance": {
@@ -6934,6 +6972,8 @@
       "widenBefore": "Incluír o parágrafo anterior",
       "ownMissing": "Só poden presentar unha transaccional quen presentou algunha das emendas que combina e quen presenta o documento: inclúe unha das túas emendas.",
       "widenAfter": "Incluír o parágrafo seguinte",
+      "narrowBefore": "Quitar o primeiro parágrafo incluído",
+      "narrowAfter": "Quitar o último parágrafo incluído",
       "standIn": "A transaccional {to} xa substitúe {from}: combínase {to} no seu lugar.",
       "replacedTitle": "Xa a substitúe unha transaccional",
       "replaced": "A transaccional {to} xa substitúe {from}: combina {to} no seu lugar.",
@@ -7077,7 +7117,8 @@
     "nav": {
       "label": "Moverse entre emendas",
       "finish": "Ver o resumo",
-      "amendment": "Emenda {current} de {total}"
+      "amendment": "Emenda {current} de {total}",
+      "short": "{current}/{total}"
     },
     "list": {
       "open": "Ver a lista",
@@ -7154,6 +7195,7 @@
       "accept": "Aceptar",
       "reject": "Rexeitar",
       "rejectHelp": "Oposte: debaterase e despois votaraa a asemblea.",
+      "rejectHelpFormal": "Oposte: ao ser de forma, queda rexeitada sen debate; a Mesa pode reabrila.",
       "transact": "Transaccionar",
       "transactHelp": "Queres acordar outro texto con quen a presenta e propoñelo como transaccional.",
       "saveComment": "Gardar comentario",
@@ -7444,7 +7486,17 @@
       "by": "Fíxoo {actor}",
       "byIntranet": "Fíxoo a Intranet de CREUP",
       "bySystem": "Fíxoo a plataforma por si soa",
-      "actedAsYou": "{admin} actuou como ti"
+      "actedAsYou": "{admin} actuou como ti",
+      "byOffice": {
+        "secretaria": "Fíxoo a Secretaría",
+        "presidencia": "Fíxoo a Presidencia",
+        "mesa": "Fíxoo a Mesa"
+      },
+      "byOfficeActor": {
+        "secretaria": "Fíxoo a Secretaría ({actor})",
+        "presidencia": "Fíxoo a Presidencia ({actor})",
+        "mesa": "Fíxoo a Mesa ({actor})"
+      }
     },
     "impersonatedBy": "Fíxoo {admin}, da administración, actuando como ti",
     "impersonatedByFor": "Fíxoo {admin}, da administración, actuando como {actor}",
@@ -7492,6 +7544,7 @@
       },
       "empty": "(baleiro)",
       "note": "Nota: «{note}»",
+      "annulledResult": "Resultado anulado: «{result}»",
       "reason": "Motivo: «{reason}»",
       "roleSyncFailed": "Non se puido consultar a Intranet: o rol non se actualizou",
       "sync": "{created} novos, {updated} cambiados e {deactivated} desactivados",
@@ -7828,7 +7881,8 @@
           "agendaItemId": "Punto da orde do día",
           "proponentMemberId": "Quen o presenta",
           "coProponentMemberIds": "Quen máis o presenta",
-          "dueAt": "Data límite interna"
+          "dueAt": "Data límite interna",
+          "reference": "Referencia oficial"
         },
         "headcount": {
           "call": "Convocatoria",
@@ -7853,6 +7907,8 @@
     "addHere": "Engadir nota aquí",
     "empty": "Aínda non tes notas neste documento",
     "emptyHint": "Para anotar un fragmento, selecciónao no texto e escolle «Engadir nota» na barra que aparece enriba.",
+    "emptyHintTouch": "Para anotar un fragmento, mantelo premido no texto ata seleccionalo e volve aquí: aparecerá «Engadir nota sobre a selección».",
+    "addOnSelection": "Engadir nota sobre a selección",
     "sections": {
       "general": "Sobre o documento",
       "placed": "Sobre o texto",
@@ -7888,6 +7944,7 @@
     "none": "Ninguén aínda.",
     "list": "Interviñeron",
     "fromQueue": "Quenda dada desde a sesión",
+    "details": "{label}: ver os detalles",
     "remove": "Quitar {label}",
     "member": "Membro",
     "memberPlaceholder": "Escolle quen",

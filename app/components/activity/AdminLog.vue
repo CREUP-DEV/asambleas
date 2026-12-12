@@ -54,13 +54,35 @@ function actorRole(item: ActivityItemDto): string | null {
   return typeof actor?.role === "string" && actor.role ? actor.role : null;
 }
 
+/**
+ * On a phone what happened comes first (M-114): when and who go under the
+ * action instead of filling the screen in two columns of their own, and the
+ * source and the IP hide («Datos técnicos» keeps them). CSS only, from sm
+ * every column is back.
+ */
 const columns = computed<TableColumn<ActivityItemDto>[]>(() => [
-  { id: "at", header: t("activity.admin.columns.at") },
-  { id: "actor", header: t("activity.admin.columns.actor") },
+  {
+    id: "at",
+    header: t("activity.admin.columns.at"),
+    meta: shownFromWidth("sm"),
+  },
+  {
+    id: "actor",
+    header: t("activity.admin.columns.actor"),
+    meta: shownFromWidth("sm"),
+  },
   { id: "action", header: t("activity.admin.columns.action") },
   { id: "target", header: t("activity.admin.columns.target") },
-  { id: "source", header: t("activity.admin.columns.source") },
-  { id: "ip", header: t("activity.admin.columns.ip") },
+  {
+    id: "source",
+    header: t("activity.admin.columns.source"),
+    meta: shownFromWidth("sm"),
+  },
+  {
+    id: "ip",
+    header: t("activity.admin.columns.ip"),
+    meta: shownFromWidth("sm"),
+  },
 ]);
 
 function userLink(userId: string): RouteLocationRaw {
@@ -82,6 +104,9 @@ function technical(item: ActivityItemDto): string {
       target: { type: item.target.type, id: item.target.id },
       impersonationId: item.impersonationId,
       payload: item.payload,
+      // The source and the IP have their columns, hidden on a phone (M-114).
+      source: item.source,
+      ipAddress: item.access?.ipAddress ?? null,
       userAgent: item.access?.userAgent ?? null,
     },
     null,
@@ -191,6 +216,38 @@ function technical(item: ActivityItemDto): string {
           <p class="text-dimmed text-xs">
             {{ categoryLabel(row.original.category) }}
           </p>
+          <!-- On a phone, when and who (their columns show from sm). -->
+          <p class="text-muted text-xs break-words sm:hidden">
+            <time :datetime="row.original.at" class="tabular-nums">{{
+              dateTime(row.original.at)
+            }}</time>
+            ·
+            <ULink
+              v-if="row.original.actor"
+              :to="userLink(row.original.actor.id)"
+              class="text-default hover:text-primary focus-visible:outline-primary rounded-sm font-medium hover:underline focus-visible:outline-2"
+              :aria-label="
+                t('activity.admin.showUser', { user: row.original.actor.name })
+              "
+              >{{ row.original.actor.name }}</ULink
+            >
+            <template v-else>{{ actorLabel(row.original) }}</template>
+          </p>
+          <p
+            v-if="row.original.impersonatedBy"
+            class="text-muted flex items-start gap-1 text-xs break-words sm:hidden"
+          >
+            <UIcon
+              name="i-lucide-venetian-mask"
+              class="text-warning mt-px size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            {{
+              t("activity.admin.viaImpersonation", {
+                admin: row.original.impersonatedBy.name,
+              })
+            }}
+          </p>
           <p
             v-for="(detail, i) in details(row.original)"
             :key="i"
@@ -203,7 +260,7 @@ function technical(item: ActivityItemDto): string {
           </p>
           <details class="mt-1 text-xs">
             <summary
-              class="text-dimmed hover:text-default focus-visible:outline-primary cursor-pointer rounded-sm focus-visible:outline-2"
+              class="text-dimmed hover:text-default focus-visible:outline-primary inline-flex min-h-6 cursor-pointer items-center rounded-sm py-1 focus-visible:outline-2"
             >
               {{ t("activity.admin.technical") }}
             </summary>

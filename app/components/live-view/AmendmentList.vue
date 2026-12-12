@@ -36,9 +36,25 @@ const counts = computed(() => liveAmendmentCounts(props.rows));
  * by a transactional (naming it), incorporated without a vote, and what a
  * transactional replaced or still waits for.
  */
-function note(row: LiveAmendmentRow): string {
-  const found = liveAmendmentNote(row, props.rows);
-  return found ? t(found.key, found.params ?? {}) : "";
+const notes = computed(() => {
+  const byId = new Map<string, { text: string; ids: string[] }>();
+  for (const row of props.rows) {
+    const found = liveAmendmentNote(row, props.rows);
+    if (!found) continue;
+    byId.set(row.amendment.id, {
+      text: t(found.key, found.params ?? {}),
+      ids: liveNoteMentions(row.amendment),
+    });
+  }
+  return byId;
+});
+
+/**
+ * The row's note, worked out once per list (`notes`) and not on every
+ * render, with the codes it may name (VIS-5).
+ */
+function note(row: LiveAmendmentRow): { text: string; ids: string[] } | null {
+  return notes.value.get(row.amendment.id) ?? null;
 }
 
 function title(row: LiveAmendmentRow): string {
@@ -128,8 +144,8 @@ function title(row: LiveAmendmentRow): string {
               <!-- Inside the row's button: its codes stay text. -->
               <p v-if="note(row)" class="text-default mt-0.5 text-sm">
                 <AmendmentLinkedText
-                  :text="note(row)"
-                  :ids="liveNoteMentions(row.amendment)"
+                  :text="note(row)!.text"
+                  :ids="note(row)!.ids"
                   inert
                 />
               </p>

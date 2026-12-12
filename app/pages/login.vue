@@ -87,8 +87,10 @@ definePageMeta({
   layout: false,
 });
 
+// No layout, so no titleTemplate: the tab names the app itself, and follows
+// the language when it changes (E-005).
 useHead({
-  title: t("auth.signIn"),
+  title: () => `${t("auth.signIn")} | ${t("shell.appName")}`,
 });
 </script>
 

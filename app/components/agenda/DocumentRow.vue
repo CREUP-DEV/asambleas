@@ -84,10 +84,17 @@ const SENTENCE_COLORS: Record<string, string> = {
 </script>
 
 <template>
+  <!-- Compact, the badges stay beside the title while it keeps 14rem, so the
+       read mark alone never takes a line of its own (M-027). -->
   <div
-    class="border-default hover:bg-elevated/50 focus-within:bg-elevated/50 group relative flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+    class="border-default hover:bg-elevated/50 focus-within:bg-elevated/50 group relative flex rounded-md border px-3 py-2 sm:items-center sm:justify-between"
+    :class="
+      compact
+        ? 'flex-row flex-wrap items-start gap-x-3 gap-y-2'
+        : 'flex-col gap-2 sm:flex-row'
+    "
   >
-    <div class="min-w-0 space-y-1">
+    <div class="min-w-0 space-y-1" :class="{ 'flex-[1_1_14rem]': compact }">
       <NuxtLink
         :to="props.to"
         class="text-highlighted focus-visible:outline-primary block min-w-0 font-medium after:absolute after:inset-0 after:rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -98,7 +105,7 @@ const SENTENCE_COLORS: Record<string, string> = {
               ? 'i-lucide-file-text'
               : 'i-lucide-file-pen-line'
           "
-          class="text-muted me-1 inline size-4 align-middle"
+          class="text-muted me-1 inline-block size-4 align-middle"
           aria-hidden="true"
         />
         <span>{{ document.title }}</span>
@@ -151,7 +158,7 @@ const SENTENCE_COLORS: Record<string, string> = {
       :document="document"
       :edit-to="editTo"
       :to="props.to"
-      class="pointer-events-none relative z-[1] sm:justify-end [&>:is(a,button,[title])]:pointer-events-auto"
+      class="pointer-events-none relative z-[1] min-h-6 sm:justify-end [&>:is(a,button,[title])]:pointer-events-auto"
     />
     <div
       v-else

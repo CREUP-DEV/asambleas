@@ -5,7 +5,7 @@ import {
   PRESENCE_TTL_MS,
   leavePresence,
   listPresence,
-  resetPresence,
+  resetPresenceForTests,
   touchPresence,
 } from "./presence";
 
@@ -18,7 +18,7 @@ const editor = (userId: string, tabId: string, unsaved = false) => ({
 });
 
 describe("draft editor presence", () => {
-  beforeEach(() => resetPresence());
+  beforeEach(() => resetPresenceForTests());
 
   it("lists the other tabs, never the caller's own", () => {
     touchPresence("doc", editor("ana", "tab-ana-1"), 1_000);

@@ -14,6 +14,8 @@ import {
   releaseHeaderDraft,
   syncHeaderDrafts,
 } from "~/components/agreements-record/-headerDrafts";
+import { affectsAgreementsRecord } from "~/composables/assembly/-liveFilters";
+import { cancelStaleRead } from "~/composables/fetch/cancelStaleRead";
 
 /**
  * The acta de acuerdos (document:manage; user's decisions of 2026-11-21):
@@ -43,25 +45,42 @@ useHead({
 
 const allowed = computed(() => can(PERMISSION_KEYS.DOCUMENT_MANAGE));
 
-const {
-  data: record,
-  pending,
-  error,
-  refresh,
-} = await useReadFetch<AgreementsRecordDto>(
+const recordKey = computed(
+  () => `agreements-record-${assembly.value?.id ?? "none"}`,
+);
+const recordFetch = await useReadFetch<AgreementsRecordDto>(
   () => `${apiBase.value}/agreements-record`,
   {
-    key: computed(() => `agreements-record-${assembly.value?.id ?? "none"}`),
+    key: recordKey,
     immediate: allowed.value,
     dedupe: "defer",
   },
 );
+const { data: record, pending, error, status } = recordFetch;
 
-// Every vote may change an agreement: read it again once a burst settles
-// (the server writes the document a moment after the change).
+/**
+ * The record again, never joining a read already on its way (REC-8): one
+ * that left before a vote, or before a correction refused here, would show
+ * the record from before it. A burst shares one run (liveRefresh).
+ */
+function refresh(): Promise<void> {
+  return current.liveRefresh(recordKey.value, () =>
+    recordFetch.refresh({ dedupe: "cancel" }),
+  );
+}
+
+/** A write's answer is on screen: a read on its way must not undo it. */
+function replaceStaleRead(): void {
+  cancelStaleRead({ status, refresh: recordFetch.refresh });
+}
+
+// A vote, a decision, the agenda, a document (the record itself) or the
+// assembly may change an agreement (affectsAgreementsRecord, what the
+// server's writer follows): read it again once a burst settles (the server
+// writes the document a moment after the change).
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-const stopLive = onLive(() => {
-  if (!allowed.value) return;
+const stopLive = onLive((events) => {
+  if (!allowed.value || !affectsAgreementsRecord(events)) return;
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
@@ -106,6 +125,7 @@ async function create(): Promise<void> {
       `${apiBase.value}/agreements-record`,
       { method: "POST", body: { agendaItemId: itemChoice.value } },
     );
+    replaceStaleRead();
     toast.add({
       title: t("agreementsRecord.created"),
       color: "success",
@@ -154,6 +174,7 @@ async function sendText(
       `${apiBase.value}/agreements-record/texts`,
       { method: "PUT", body },
     );
+    replaceStaleRead();
     toast.add({
       title: record.value?.document?.outdated
         ? t("agreementsRecord.savedPending")

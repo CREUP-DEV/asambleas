@@ -5,6 +5,7 @@ import type {
   HeadcountsDto,
   VoteInput,
 } from "~~/shared/types/api";
+import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import type { AssemblySettings } from "~~/shared/constants/domain";
 import type { AdmissionChoice } from "./-queue";
 import {
@@ -284,7 +285,7 @@ function submit() {
             :rows="2"
             autoresize
             :maxrows="6"
-            :maxlength="2000"
+            :maxlength="NOTE_MAX_LENGTH"
             :disabled="props.busy"
             class="w-full"
           />

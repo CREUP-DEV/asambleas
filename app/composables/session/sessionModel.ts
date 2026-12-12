@@ -31,7 +31,10 @@ import type {
 import { isUnpublishedDocumentStatus } from "~~/shared/constants/domain";
 import { isPublicDocumentStatus } from "~~/shared/utils/agendaSubmissions";
 import {
-  amendmentAcceptBlocked,
+  AMENDMENT_REOPENABLE_STATUSES,
+  admissionEligible,
+} from "~~/shared/utils/amendmentStateRules";
+import {
   amendmentMainAuthor,
   compareAmendments,
 } from "~/composables/amendment/workspace";
@@ -78,6 +81,7 @@ import {
 } from "~~/shared/utils/content/transactionalSeed";
 import { findOverlaps } from "~~/shared/utils/content/overlaps";
 import { rollCallVoters } from "~~/shared/utils/rollCall";
+import { withHeadcountPresent } from "~~/shared/utils/headcount";
 import {
   ballotKeysOf,
   computeVoteOutcome,
@@ -147,13 +151,11 @@ export function sessionFinalVoteBlockingIds(error: unknown): string[] {
 
 // Amendment state ------------------------------------------------------------
 
-/** Statuses an amendment can be reopened from (see the outcome endpoint). */
-export const SESSION_REOPENABLE: AmendmentStatus[] = [
-  "approved",
-  "rejected",
-  "withdrawn",
-  "lapsed",
-];
+/**
+ * Statuses an amendment can be reopened from: the outcome endpoint's own
+ * list (shared/utils/amendmentStateRules.ts).
+ */
+export const SESSION_REOPENABLE = AMENDMENT_REOPENABLE_STATUSES;
 
 /**
  * Whether the outcome endpoint would reopen it: a status it reopens from
@@ -593,22 +595,19 @@ export function isSessionUndecided(amendment: AmendmentDto): boolean {
 export type SessionAdmissionDecision = "admitted" | "inadmissible";
 
 /**
- * Whether the server accepts `decision` for the amendment (mirrors the
- * admission endpoint): any undecided amendment can be declared inadmissible,
- * on time or late; admitting covers late ones still pending and re-admits
- * those declared inadmissible. Nothing the Secretaría has not validated yet
- * is offered: it checks every amendment before the Mesa decides on it.
+ * Whether the server accepts `decision` for the amendment (the admission
+ * endpoint's own admissionEligible, shared/utils/amendmentStateRules.ts):
+ * any undecided amendment can be declared inadmissible, on time or late;
+ * admitting covers late ones still pending and re-admits those declared
+ * inadmissible. Nothing the Secretaría has not validated yet is offered: it
+ * checks every amendment before the Mesa decides on it.
  */
 export function isSessionAdmissionEligible(
   amendment: AmendmentDto,
   decision: SessionAdmissionDecision,
 ): boolean {
   if (isSessionAwaitingValidation(amendment)) return false;
-  if (decision === "inadmissible") return amendment.status === "submitted";
-  return (
-    (amendment.status === "submitted" && amendment.admission !== "admitted") ||
-    amendment.status === "inadmissible"
-  );
+  return admissionEligible(amendment, decision);
 }
 
 /**
@@ -769,18 +768,19 @@ export function isSessionDebatable(amendment: AmendmentDto): boolean {
  * - null: nothing to offer, now or later from here;
  * - `waitsPublication`: open to the Mesa but still private, so no answer can
  *   be recorded until the Secretaría publishes it: the console shows the
- *   answer disabled, with that reason;
- * - `acceptBlocked`: accepting is refused while it is private under the
- *   "incorporate" rule (amendmentAcceptBlocked).
+ *   answer disabled, with that reason.
+ * Whatever is offered can be accepted: a private amendment is only answered
+ * by who `can.position` lets see it, so the document's rule never blocks
+ * the acceptance here (the old `acceptBlocked` was always false where it
+ * was read). The rule is kept in the signature for the callers.
  */
 export interface SessionPositionMenu {
   waitsPublication: boolean;
-  acceptBlocked: boolean;
 }
 
 export function sessionPositionMenu(
   amendment: AmendmentDto,
-  rule: AcceptedAmendmentRule,
+  _rule: AcceptedAmendmentRule,
   voted: boolean,
 ): SessionPositionMenu | null {
   if (voted) return null;
@@ -795,20 +795,16 @@ export function sessionPositionMenu(
   // The server lets the main presenter answer what it sees: a validated,
   // private amendment when an office of the CEA presents the document
   // (`can.position`), which may then be accepted.
-  const acceptBlocked =
-    amendmentAcceptBlocked(amendment, rule) && !amendment.can.position;
   if (amendment.publishedAt === null && !amendment.can.position) {
     // Validated, admitted and accepted by every main author, only private:
     // the Mesa sees why it cannot answer it yet.
     const reached =
       isSessionOpen(amendment) && sessionMissingAcceptances(amendment) === 0;
     return reached && (amendment.can.position || amendment.can.moderate)
-      ? { waitsPublication: true, acceptBlocked }
+      ? { waitsPublication: true }
       : null;
   }
-  return amendment.can.position
-    ? { waitsPublication: false, acceptBlocked }
-    : null;
+  return amendment.can.position ? { waitsPublication: false } : null;
 }
 
 /**
@@ -989,6 +985,12 @@ export function sessionQueueCounts(list: AmendmentDto[]): {
   undecided: number;
   approved: number;
   awaitingValidation: number;
+  /**
+   * Undecided ones the main presenter can answer now and has not (UXS-20),
+   * as «Sin responder» in the control sheet: no answer, or set back to
+   * pending; a private one that waits to be published does not count.
+   */
+  unanswered: number;
 } {
   const awaiting = list.filter(isSessionAwaitingValidation);
   const listed = list.filter(
@@ -1002,6 +1004,14 @@ export function sessionQueueCounts(list: AmendmentDto[]): {
     approved: listed.filter((amendment) => amendment.status === "approved")
       .length,
     awaitingValidation: awaiting.length,
+    unanswered: listed.filter(
+      (amendment) =>
+        amendment.status === "submitted" &&
+        (amendment.position?.position ?? "pending") === "pending" &&
+        // The rule only decides whether «La acepta» is offered.
+        sessionPositionMenu(amendment, "vote", false)?.waitsPublication ===
+          false,
+    ).length,
   };
 }
 
@@ -1544,15 +1554,19 @@ export function sessionSpeakers(turns: SpeakingTurnDto[]): SessionSpeakers {
 /**
  * The place a waiting turn moves to, one step up (-1) or down (1): its
  * 0-based index among the waiting turns, which is what the console sends
- * as `position`. Null when it cannot move that way.
+ * as `position`. Null when it cannot move that way. `pending`, the place
+ * a move still under way takes it to, counts as where it is: clicks made
+ * while the PUT goes add up to one target (SAL-2).
  */
 export function sessionTurnMoveIndex(
   waiting: SpeakingTurnDto[],
   id: string,
   step: 1 | -1,
+  pending?: number,
 ): number | null {
-  const index = waiting.findIndex((turn) => turn.id === id);
-  if (index === -1) return null;
+  const at = waiting.findIndex((turn) => turn.id === id);
+  if (at === -1) return null;
+  const index = pending ?? at;
   const target = index + step;
   return target >= 0 && target < waiting.length ? target : null;
 }
@@ -2098,6 +2112,36 @@ export function sessionConsolidatedPreview(
 }
 
 /**
+ * sessionConsolidatedPreview, worked out again only when what it depends
+ * on changed (MES-5): the base version (by id, or by the blocks themselves
+ * without one), exactly what it applies (approvedInputs: the approved
+ * amendments with text, by id and changes, in approval order) and the
+ * Mesa's wordings. Every reload of the document or the list builds new
+ * arrays with the same content: those give back the same preview, so
+ * nothing that reads it runs again.
+ */
+export function sessionPreviewMemo(): (
+  base: Block[],
+  baseId: string | null,
+  list: AmendmentDto[],
+  wordings?: readonly PassageWordingInput[],
+) => SessionConsolidatedPreview {
+  let last: {
+    base: Block[] | string;
+    key: string;
+    value: SessionConsolidatedPreview;
+  } | null = null;
+  return (base, baseId, list, wordings = []) => {
+    const baseKey = baseId ?? base;
+    const key = JSON.stringify([approvedInputs(list), wordings]);
+    if (last && last.base === baseKey && last.key === key) return last.value;
+    const value = sessionConsolidatedPreview(base, list, wordings);
+    last = { base: baseKey, key, value };
+    return value;
+  };
+}
+
+/**
  * What approving an undecided amendment does to the approved text
  * (approvalImpact): the passage it would share with approved ones, as it
  * reads now and as it would read. Null when it meets none.
@@ -2269,21 +2313,19 @@ export function sessionEmptyVote(
 }
 
 /**
- * The vote the server will count: with majorities on the members present and
- * the field left empty (null or left out), the latest headcount's `present`,
- * as fillPresent does on the server (server/utils/domain/headcounts.ts); a
- * typed figure, zero included, stays. Assent carries no counts. Without a
- * headcount (none yet, or not loaded) nothing is filled.
+ * The vote the server will count: the server's own rule,
+ * withHeadcountPresent (shared/utils/headcount.ts, which fillPresent uses
+ * too; ARQ-29). With majorities on the members present and the field left
+ * empty, the latest headcount's `present`; a typed figure, zero included,
+ * stays. Assent carries no counts. Without a headcount (none yet, or not
+ * loaded) nothing is filled.
  */
 export function sessionFillPresent(
   vote: VoteInput,
   headcount: { present: number } | null | undefined,
   settings: Pick<AssemblySettings, "denominator">,
 ): VoteInput {
-  if (vote.method === "assent" || !headcount) return vote;
-  return settings.denominator === "present" && vote.present == null
-    ? { ...vote, present: headcount.present }
-    : vote;
+  return withHeadcountPresent(vote, headcount, settings);
 }
 
 /**
@@ -2534,6 +2576,35 @@ export function sessionCleanVote(vote: VoteInput): VoteInput {
   const note = vote.note?.trim();
   if (note) clean.note = note;
   return clean;
+}
+
+/**
+ * The headcount a counted vote's form shows, as `expectedHeadcountId`
+ * (CON-3): its id, or null when none was taken; undefined (nothing sent,
+ * nothing checked) while the console has not read the counts, for assent
+ * and for a registered vote with ballots, which `rollCallHeadcountId`
+ * covers. The server only checks it when the latest count is the base.
+ */
+export function sessionVoteExpectedHeadcount(
+  vote: Pick<VoteInput, "method" | "ballots">,
+  headcount: { id: string } | null | undefined,
+): string | null | undefined {
+  if (headcount === undefined || vote.method === "assent") return undefined;
+  if (vote.method === "roll_call" && (vote.ballots?.length ?? 0) > 0) {
+    return undefined;
+  }
+  return headcount?.id ?? null;
+}
+
+/** The vote with `expectedHeadcountId` when it carries one. */
+export function sessionWithExpectedHeadcount<T extends VoteInput>(
+  vote: T,
+  headcount: { id: string } | null | undefined,
+): T {
+  const expected = sessionVoteExpectedHeadcount(vote, headcount);
+  return expected === undefined
+    ? vote
+    : { ...vote, expectedHeadcountId: expected };
 }
 
 // Agenda item votes ----------------------------------------------------------

@@ -14,8 +14,10 @@ import {
 } from "~/utils/agendaTree";
 
 /**
- * What the Secretaría does with one agenda item, as buttons with their text
- * in view: "Editar", "Añadir subpunto", "Añadir documentos" and "Eliminar".
+ * What the Secretaría does with one agenda item: "Editar", "Añadir subpunto",
+ * "Añadir documentos" and "Eliminar". On the item's page (`menu`) only
+ * "Editar" is a button and the rest go under a "Más" with its text (UXS-17),
+ * and so in each item of the agenda's organize mode (M-029).
  * It owns their dialogs and requests, and reloads the shared agenda after
  * each one, so a page only mounts it with the item's tree node.
  *
@@ -37,10 +39,11 @@ import {
  *
  * Item managers (assembly.can.manage) get the item actions and document
  * managers (document:manage) the documents; with neither, nothing renders.
- * `compact` is for the organize mode of the agenda, one bar per item.
+ * `compact` gives every action as a small button of its own.
  * `menu` is for the item's page, beside its title (user's decision of
- * 2026-11-20): "Editar" as a button and the rest in "Más", or a lone
- * "Añadir varios documentos" for a document manager alone.
+ * 2026-11-20), and for each item of the agenda in organize mode (M-029):
+ * "Editar" as a button and the rest in "Más", "Eliminar" in a group of its
+ * own, or a lone "Añadir varios documentos" for a document manager alone.
  * Emits `deleted` once the item is gone, before the agenda reloads.
  */
 const props = withDefaults(

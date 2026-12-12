@@ -1,5 +1,4 @@
 import type { PermissionKey } from "~~/shared/constants/permissions";
-import { SYSTEM_ROLES, isReadOnlyRole } from "~~/shared/constants/roles";
 
 /**
  * Role and permission checks for the UI, built on `useMe` (GET /api/me).
@@ -17,14 +16,8 @@ export const usePermissions = () => {
 
   const hasPermission = (key: PermissionKey) => can(key);
 
-  const isSecretaria = computed(
-    () => roleName.value === SYSTEM_ROLES.SECRETARIA,
-  );
-  const isAsociado = computed(() => roleName.value === SYSTEM_ROLES.ASOCIADO);
-  /** Otro or Invitado: the account only reads. */
-  const isReadOnly = computed(() => isReadOnlyRole(roleName.value));
-  const isModerador = computed(() => roleName.value === SYSTEM_ROLES.MODERADOR);
-
+  // No helper by role name: what a screen shows follows a permission
+  // (hasPermission) or a server flag (`can.*`), never the role's name.
   return {
     permissions,
     roleName,
@@ -33,9 +26,5 @@ export const usePermissions = () => {
     hasPermission,
     clear,
     isAdmin,
-    isSecretaria,
-    isAsociado,
-    isReadOnly,
-    isModerador,
   };
 };

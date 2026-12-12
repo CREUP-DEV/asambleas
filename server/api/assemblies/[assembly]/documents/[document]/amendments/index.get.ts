@@ -10,11 +10,13 @@ import {
   loadAmendmentDocumentContext,
 } from "../../../../../../utils/domain/amendments";
 import { requireViewer } from "../../../../../../utils/domain/roomView";
+import { markJsonEtag } from "../../../../../../utils/core/jsonEtag";
 
 /**
  * Amendments the actor can see, with their relations. With `?ids=a,b` (at
  * most PARTIAL_AMENDMENTS_MAX), only those and the ones whose DTO reads
- * them, plus the ids no longer there (PartialDocumentAmendmentsDto).
+ * them, plus the ids no longer there (PartialDocumentAmendmentsDto). With
+ * a weak ETag: an unchanged answer is a 304 (markJsonEtag, REC-12).
  */
 export default defineEventHandler(
   async (
@@ -27,6 +29,8 @@ export default defineEventHandler(
     if (ids === null) {
       throw createError({ statusCode: 400, message: "Parámetros no válidos" });
     }
+    // An unchanged answer goes back as a 304 (REC-12).
+    markJsonEtag(event);
     return ids
       ? listDocumentAmendmentsByIds(ctx, ids)
       : listDocumentAmendments(ctx);

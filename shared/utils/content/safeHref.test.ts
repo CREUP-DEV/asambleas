@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { escapeHtml } from "./escapeHtml";
 import { isSafeHref } from "./safeHref";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -57,5 +58,26 @@ describe("isSafeHref", () => {
       .filter(([file]) => /[\\/](render|formula)\.ts$/.test(file))
       .map(([, chain]) => chain);
     expect(chains).toEqual([]);
+  });
+});
+
+describe("escapeHtml (ARQ-33)", () => {
+  it("escapes the five characters, in one leaf module", () => {
+    expect(escapeHtml(`<a href="x">Tom & 'Jerry'</a>`)).toBe(
+      "&lt;a href=&quot;x&quot;&gt;Tom &amp; &#39;Jerry&#39;&lt;/a&gt;",
+    );
+    // No imports: escaping never pulls a renderer in.
+    expect(reached("shared/utils/content/escapeHtml.ts").size).toBe(1);
+  });
+
+  it("is the one copy the renderer, the formulas and the emails use", () => {
+    for (const file of [
+      "shared/utils/content/render.ts",
+      "shared/utils/content/formula.ts",
+      "server/utils/notifications/template.ts",
+    ]) {
+      const source = readFileSync(join(root, file), "utf8");
+      expect(source, file).not.toMatch(/function escapeHtml\(/);
+    }
   });
 });

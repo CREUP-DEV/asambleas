@@ -98,6 +98,7 @@ import {
 import type { SheetFilterGroup } from "~/components/control-sheet/Toolbar.vue";
 import type { PackagePreset } from "~/components/export/-packageFilters";
 import { agendaItemPath } from "~/composables/document/agendaReturn";
+import { openAmendmentPath } from "~/composables/document/documentLinks";
 import { provideAmendmentLinks } from "~/composables/amendment/amendmentLinks";
 import type { RowPanelTarget } from "~/components/control-sheet/RowPanel.vue";
 import { numberedAgendaTitle } from "~/utils/agendaTree";
@@ -116,6 +117,12 @@ import { mapInBatches } from "~/utils/batches";
 import { intlLocale } from "~/utils/format";
 import { holdEarlyLive } from "~/composables/assembly/-liveWiring";
 import { followLiveState } from "~/composables/live/-liveState";
+import {
+  keepLastGoodData,
+  onlyForKey,
+  useStaleDataNotice,
+} from "~/composables/fetch/lastGoodData";
+import { trailingRefresh } from "~/composables/fetch/trailingRefresh";
 
 /**
  * The control sheet of the assembly (hoja de control), for the Mesa, the
@@ -149,7 +156,9 @@ const api = useApi();
 const toast = useToast();
 const route = useRoute();
 const router = useRouter();
-const { can } = useMe();
+const { can, member: meMember } = useMe();
+/** The reader's member: «Mis enmiendas» filters by it (UXM-13). */
+const ownMemberId = computed(() => meMember.value?.id ?? null);
 const {
   assembly,
   apiBase,
@@ -505,6 +514,18 @@ const documentNeighbours = computed(() => {
     next: index >= 0 && index < list.length - 1 ? list[index + 1]! : null,
   };
 });
+/** What each arrow says, in its tooltip and to screen readers (ARQ-26). */
+const neighbourLabels = computed(() => {
+  const { previous, next } = documentNeighbours.value;
+  return {
+    previous: previous
+      ? t("controlSheet.document.previous", { title: previous.title })
+      : t("controlSheet.document.previousNone"),
+    next: next
+      ? t("controlSheet.document.next", { title: next.title })
+      : t("controlSheet.document.nextNone"),
+  };
+});
 
 // Amendments of the chosen document ---------------------------------------------
 
@@ -586,10 +607,16 @@ const amendmentRows = computed(() => {
     { byAnswer: true },
     new Set(sheet.value?.treated?.amendmentIds ?? []),
   );
-  if (!presentingSelected.value) return rows;
+  const memberId = ownMemberId.value;
+  const presenting = presentingSelected.value;
+  if (!presenting && memberId === null) return rows;
   return rows.map((row) => ({
     ...row,
-    awaitsAnswer: awaitsPresenterAnswer(row, true),
+    ...(presenting ? { awaitsAnswer: awaitsPresenterAnswer(row, true) } : {}),
+    // «Mis enmiendas» (UXM-13).
+    own:
+      memberId !== null &&
+      row.amendment.authors.some((author) => author.id === memberId),
   }));
 });
 
@@ -724,10 +751,16 @@ const generalState = computed(() => {
 });
 const amendmentState = computed(() => {
   const parsed = parseAmendmentSheetQuery(route.query);
-  // «Por responder» only on a document the reader presents.
-  const state = presentingSelected.value
-    ? parsed
-    : { ...parsed, filters: { ...parsed.filters, mine: false } };
+  // «Por responder» only on a document the reader presents; «Mis
+  // enmiendas» only for a reader with a member.
+  const state = {
+    ...parsed,
+    filters: {
+      ...parsed.filters,
+      mine: presentingSelected.value && parsed.filters.mine,
+      own: ownMemberId.value !== null && parsed.filters.own,
+    },
+  };
   if (internal.value) return state;
   const hidden =
     INTERNAL_SORT_KEYS.has(state.sort.key) ||
@@ -747,7 +780,7 @@ const POSITION_LEAD_LABELS: Record<PositionLead, string> = {
   accept: "common.status.position.accept",
   transact: "common.status.position.transact",
   reject: "common.status.position.reject",
-  pending: "common.status.position.pending",
+  // Pending or not given: one «Sin responder» (E-095).
   none: "controlSheet.positionNone",
 };
 
@@ -925,6 +958,16 @@ const amendmentGroups = computed<SheetFilterGroup[]>(() => {
       selected: filters.mine ? ["mine"] : [],
     });
   }
+  // «Mis enmiendas»: what the reader's member wrote, kept from one
+  // document to the next (UXM-13).
+  if (ownMemberId.value !== null) {
+    groups.push({
+      key: "own",
+      label: t("controlSheet.filters.own.label"),
+      items: [{ value: "own", label: t("controlSheet.filters.own.item") }],
+      selected: filters.own ? ["own"] : [],
+    });
+  }
   return groups;
 });
 
@@ -946,6 +989,7 @@ function onAmendmentFilter(key: string, values: string[]): void {
   else if (key === "positions") filters.positions = values as PositionLead[];
   else if (key === "votes") filters.votes = values as VoteFilter[];
   else if (key === "mine") filters.mine = values.length > 0;
+  else if (key === "own") filters.own = values.length > 0;
   setAmendments(amendmentSort.value, filters);
 }
 
@@ -1531,12 +1575,15 @@ function onVoteChanged(vote: VoteDto | null): void {
 /**
  * The Mesa's latest headcount, the base of a vote on the members present
  * (undefined until it loads, null when there is none), for those who
- * record votes on items.
+ * record votes on items. Only the row's panel records votes, so it is read
+ * while one is open, and again with each count meanwhile (HOJ-8).
  */
 const headcounts = useHeadcounts({
   baseUrl: apiBase,
   key: computed(() => String(route.params.assembly ?? "")),
-  enabled: computed(() => canEdit.value || canModerate.value),
+  enabled: computed(
+    () => panelOpen.value && (canEdit.value || canModerate.value),
+  ),
 });
 const voteContext = computed<ItemVoteContext>(() => ({
   status: assembly.value?.status ?? "draft",
@@ -1669,6 +1716,8 @@ function trailLabel(step: AgendaTrailStep): string {
  */
 async function openDocumentAmendments(
   document: SheetRowDocument,
+  /** «N tuyas» (UXM-13): with «Mis enmiendas» on. */
+  own = false,
 ): Promise<void> {
   const option = documentOptions.value.find(
     (entry) => entry.id === document.id,
@@ -1682,6 +1731,7 @@ async function openDocumentAmendments(
       ...route.query,
       ...tabQuery("amendments"),
       [DOCUMENT_QUERY]: option.slug,
+      ...(own ? { [SHEET_QUERY.own]: "si" } : {}),
     },
   });
   scrollToTabs();
@@ -1750,8 +1800,10 @@ function documentPath(document: SheetRowDocument): string {
 function amendmentPath(amendment: AmendmentDto): string {
   const document = selectedDocument.value;
   if (!document) return sectionPath("documentos");
-  const base = sectionPath(`documentos/${encodeURIComponent(document.slug)}`);
-  return `${base}?enmienda=${encodeURIComponent(amendment.id)}`;
+  return openAmendmentPath(
+    sectionPath(`documentos/${encodeURIComponent(document.slug)}`),
+    amendment.id,
+  );
 }
 
 // The floating preview -------------------------------------------------------
@@ -1990,7 +2042,10 @@ function refreshSheet(events?: readonly LiveEventDto[]): void {
   ) {
     void refreshAmendmentsTrailing();
   }
-  if (previewFetchId.value && (!events || affectsSheetPreview(events))) {
+  if (
+    previewFetchId.value &&
+    (!events || affectsSheetPreview(events, previewFetchId.value))
+  ) {
     void refreshPreviewTrailing();
   }
 }
@@ -2023,7 +2078,9 @@ const refreshLiveTrailing = trailingRefresh(() =>
 // With any batch that came while the page loaded (registerLive).
 registerLive((events) => {
   headcounts.onLive(events);
-  if (affectsControlSheet(events)) refreshSheet(events);
+  if (affectsControlSheet(events, sheet.value?.can.internal ?? true)) {
+    refreshSheet(events);
+  }
   // A move of the Mesa came pushed (onLiveState) unless no push covered it.
   if (
     affectsLiveDebate(events) &&
@@ -2069,10 +2126,7 @@ function scrollToRow(id: string, behavior: "smooth" | "auto" = "smooth"): void {
   void nextTick(() => {
     const row = shownRow(id);
     if (!row) return;
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const smooth = behavior === "smooth" && !reduce;
+    const smooth = behavior === "smooth" && !prefersReducedMotion();
     row.scrollIntoView({
       block: "center",
       behavior: smooth ? "smooth" : "auto",
@@ -2818,6 +2872,9 @@ const failed = computed(() => Boolean(sheetFetch.error.value) && !sheet.value);
             @open="openItem"
             @sort="onGeneralSort"
             @amendments="openDocumentAmendments"
+            @own-amendments="
+              (document) => openDocumentAmendments(document, true)
+            "
             @preview="openDocumentPreview"
           />
         </template>
@@ -2832,161 +2889,142 @@ const failed = computed(() => Boolean(sheetFetch.error.value) && !sheet.value);
           variant="outline"
         />
         <template v-else>
-          <div class="flex max-w-3xl flex-wrap items-end gap-2">
-            <UFormField
-              ref="documentField"
-              :label="t('controlSheet.document.label')"
-              class="min-w-0 flex-1 basis-64"
-            >
-              <USelectMenu
-                v-model="selectedDocumentId"
-                :items="selectItems"
-                value-key="value"
+          <!-- From lg the selector and where the document sits share a row,
+               so the rows start higher up (E-091). -->
+          <div
+            class="space-y-6 lg:grid lg:grid-cols-[minmax(0,36rem)_minmax(0,1fr)] lg:items-end lg:gap-x-6 lg:space-y-0"
+          >
+            <div class="flex max-w-3xl flex-wrap items-end gap-2">
+              <UFormField
+                ref="documentField"
+                :label="t('controlSheet.document.label')"
+                class="min-w-0 flex-1 basis-64"
+              >
+                <USelectMenu
+                  v-model="selectedDocumentId"
+                  :items="selectItems"
+                  value-key="value"
+                  :aria-label="
+                    selectMenuLabel(
+                      t('controlSheet.document.label'),
+                      selectItems,
+                      selectedDocumentId,
+                    )
+                  "
+                  :search-input="
+                    labelledSearch(t('controlSheet.document.search'))
+                  "
+                  :ui="{
+                    value: 'whitespace-normal text-start',
+                    itemLabel: 'whitespace-normal',
+                    content: 'max-h-[min(60vh,32rem)]',
+                  }"
+                  class="w-full"
+                />
+              </UFormField>
+              <UButton
+                v-if="selectedDocument"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-scan-eye"
+                :label="t('controlSheet.preview.selected')"
+                :ui="{ label: 'max-sm:sr-only' }"
                 :aria-label="
-                  selectMenuLabel(
-                    t('controlSheet.document.label'),
-                    selectItems,
-                    selectedDocumentId,
-                  )
+                  t('controlSheet.preview.documentAria', {
+                    title: selectedDocument.title,
+                  })
                 "
-                :search-input="
-                  labelledSearch(t('controlSheet.document.search'))
-                "
-                :ui="{
-                  value: 'whitespace-normal text-start',
-                  itemLabel: 'whitespace-normal',
-                }"
-                class="w-full"
+                @click="openDocumentPreview(selectedDocument)"
               />
-            </UFormField>
-            <UButton
-              v-if="selectedDocument"
-              color="neutral"
-              variant="outline"
-              icon="i-lucide-scan-eye"
-              :label="t('controlSheet.preview.selected')"
-              :ui="{ label: 'max-sm:sr-only' }"
-              :aria-label="
-                t('controlSheet.preview.documentAria', {
-                  title: selectedDocument.title,
-                })
-              "
-              @click="openDocumentPreview(selectedDocument)"
-            />
-            <!-- The documents before and after, without opening the list. At
+              <!-- The documents before and after, without opening the list. At
                  either end the arrow says so but stays focusable
                  (aria-disabled), so the focus and its tooltip stay (E-135). -->
-            <div v-if="documentOptions.length > 1" class="flex gap-1">
-              <UTooltip
-                :text="
-                  documentNeighbours.previous
-                    ? t('controlSheet.document.previous', {
-                        title: documentNeighbours.previous.title,
-                      })
-                    : t('controlSheet.document.previousNone')
-                "
-              >
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  icon="i-lucide-chevron-left"
-                  :aria-disabled="!documentNeighbours.previous || undefined"
-                  :aria-label="
-                    documentNeighbours.previous
-                      ? t('controlSheet.document.previous', {
-                          title: documentNeighbours.previous.title,
-                        })
-                      : t('controlSheet.document.previousNone')
-                  "
-                  data-testid="sheet-document-previous"
-                  @click="
-                    documentNeighbours.previous &&
-                    (selectedDocumentId = documentNeighbours.previous.id)
-                  "
-                />
-              </UTooltip>
-              <UTooltip
-                :text="
-                  documentNeighbours.next
-                    ? t('controlSheet.document.next', {
-                        title: documentNeighbours.next.title,
-                      })
-                    : t('controlSheet.document.nextNone')
-                "
-              >
-                <UButton
-                  color="neutral"
-                  variant="outline"
-                  icon="i-lucide-chevron-right"
-                  :aria-disabled="!documentNeighbours.next || undefined"
-                  :aria-label="
-                    documentNeighbours.next
-                      ? t('controlSheet.document.next', {
-                          title: documentNeighbours.next.title,
-                        })
-                      : t('controlSheet.document.nextNone')
-                  "
-                  data-testid="sheet-document-next"
-                  @click="
-                    documentNeighbours.next &&
-                    (selectedDocumentId = documentNeighbours.next.id)
-                  "
-                />
-              </UTooltip>
+              <div v-if="documentOptions.length > 1" class="flex gap-1">
+                <UTooltip :text="neighbourLabels.previous">
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-chevron-left"
+                    :aria-disabled="!documentNeighbours.previous || undefined"
+                    :aria-label="neighbourLabels.previous"
+                    data-testid="sheet-document-previous"
+                    @click="
+                      documentNeighbours.previous &&
+                      (selectedDocumentId = documentNeighbours.previous.id)
+                    "
+                  />
+                </UTooltip>
+                <UTooltip :text="neighbourLabels.next">
+                  <UButton
+                    color="neutral"
+                    variant="outline"
+                    icon="i-lucide-chevron-right"
+                    :aria-disabled="!documentNeighbours.next || undefined"
+                    :aria-label="neighbourLabels.next"
+                    data-testid="sheet-document-next"
+                    @click="
+                      documentNeighbours.next &&
+                      (selectedDocumentId = documentNeighbours.next.id)
+                    "
+                  />
+                </UTooltip>
+              </div>
             </div>
-          </div>
-          <!--
+            <!--
               Where the document is in the agenda, and who answers its
               amendments: its main presenter.
             -->
-          <dl
-            v-if="selectedDocument"
-            class="grid grid-cols-1 gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr] sm:items-center"
-          >
-            <template v-if="selectedTrail.length > 0">
-              <dt class="text-muted">
-                {{ t("controlSheet.documentItem") }}
-              </dt>
-              <dd>
-                <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-                  <li
-                    v-for="(step, index) in selectedTrail"
-                    :key="step.id"
-                    class="flex items-center gap-1.5"
-                  >
-                    <UIcon
-                      v-if="index > 0"
-                      name="i-lucide-chevron-right"
-                      class="text-dimmed size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <ULink
-                      :to="agendaItemPath(sectionPath(), step)"
-                      class="text-default underline-offset-2 hover:underline"
-                      >{{ trailLabel(step) }}</ULink
+            <dl
+              v-if="selectedDocument"
+              class="grid grid-cols-1 gap-x-3 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr] sm:items-center"
+            >
+              <template v-if="selectedTrail.length > 0">
+                <dt class="text-muted">
+                  {{ t("controlSheet.documentItem") }}
+                </dt>
+                <dd>
+                  <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    <li
+                      v-for="(step, index) in selectedTrail"
+                      :key="step.id"
+                      class="flex items-center gap-1.5"
                     >
-                  </li>
-                </ol>
+                      <UIcon
+                        v-if="index > 0"
+                        name="i-lucide-chevron-right"
+                        class="text-dimmed size-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <ULink
+                        :to="agendaItemPath(sectionPath(), step)"
+                        class="text-default underline-offset-2 hover:underline"
+                        >{{ trailLabel(step) }}</ULink
+                      >
+                    </li>
+                  </ol>
+                </dd>
+              </template>
+              <dt class="text-muted">
+                {{ t("controlSheet.documentPresenter") }}
+              </dt>
+              <dd class="flex flex-wrap items-center gap-2">
+                <ControlSheetMemberTags
+                  :main="
+                    selectedDocument.proponent
+                      ? [selectedDocument.proponent]
+                      : []
+                  "
+                  :others="selectedDocument.coProponents"
+                  :members="membersById"
+                  :label="t('controlSheet.documentPresenter')"
+                  :others-title="t('controlSheet.otherPresenters')"
+                />
+                <span v-if="!selectedDocument.proponent" class="text-dimmed">{{
+                  t("controlSheet.proponentNone")
+                }}</span>
               </dd>
-            </template>
-            <dt class="text-muted">
-              {{ t("controlSheet.documentPresenter") }}
-            </dt>
-            <dd class="flex flex-wrap items-center gap-2">
-              <ControlSheetMemberTags
-                :main="
-                  selectedDocument.proponent ? [selectedDocument.proponent] : []
-                "
-                :others="selectedDocument.coProponents"
-                :members="membersById"
-                :label="t('controlSheet.documentPresenter')"
-                :others-title="t('controlSheet.otherPresenters')"
-              />
-              <span v-if="!selectedDocument.proponent" class="text-dimmed">{{
-                t("controlSheet.proponentNone")
-              }}</span>
-            </dd>
-          </dl>
+            </dl>
+          </div>
           <div
             v-if="amendmentsFetch.pending.value && !amendmentsData"
             class="space-y-3"

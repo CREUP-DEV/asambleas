@@ -81,7 +81,13 @@ describe("reads", () => {
       join(appDir, "composables", "api", "useApi.ts"),
       "utf8",
     );
+    // `get` reads with readRequestOptions, which adds the delay (and the
+    // caller's abort signal, REC-9).
     const get = source.match(/function get<T>\([\s\S]*?\n {2}\}/);
-    expect(get?.[0]).toContain("...READ_FETCH_OPTIONS");
+    expect(get?.[0]).toContain("readRequestOptions(");
+    const options = source.match(
+      /function readRequestOptions\([\s\S]*?\r?\n\}\r?\n/,
+    );
+    expect(options?.[0]).toContain("...READ_FETCH_OPTIONS");
   });
 });

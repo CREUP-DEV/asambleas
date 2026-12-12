@@ -1,12 +1,11 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
-import type { db } from "../../db";
+import type { Tx } from "../../db/types";
 import { amendments, documents } from "../../db/schema";
 import type { Milestones } from "~~/shared/utils/calendar";
 import type { Actor } from "./actor";
 import { clearLateOnExtension } from "./amendments";
 import type { resolveAssembly } from "./resolvers";
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type AssemblyRow = Awaited<ReturnType<typeof resolveAssembly>>;
 
 /**

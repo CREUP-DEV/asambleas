@@ -5,10 +5,7 @@ import {
   usesReviewQueue,
   validatesDocuments,
 } from "~~/shared/utils/permissionRules";
-import {
-  DEFAULT_ASSEMBLY_SETTINGS,
-  type MilestoneKey,
-} from "~~/shared/constants/domain";
+import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import type {
   AmendmentDto,
   CorrectionBody,
@@ -31,7 +28,10 @@ import {
   refetchesAfterWrite,
   reviewWatchedIdsWhile,
 } from "~/components/review/-live";
-import { sentAfterDeadline } from "~~/shared/utils/documentDeadline";
+import {
+  keepLastGoodData,
+  useStaleDataNotice,
+} from "~/composables/fetch/lastGoodData";
 
 /**
  * The Secretaría's validation inbox (GET .../review): presented documents;
@@ -188,7 +188,7 @@ const memberFilterItems = computed(() => {
   const add = (member: MemberRef | null | undefined) => {
     if (member && !seen.has(member.id)) {
       seen.set(member.id, {
-        label: `${member.acronym} · ${member.name}`,
+        label: memberLabel(member),
         acronym: member.acronym,
       });
     }
@@ -489,21 +489,15 @@ function documentBusyFor(id: string): "publish" | "correction" | null {
   return documentBusy.value?.id === id ? documentBusy.value.action : null;
 }
 
-function milestoneAt(key: MilestoneKey): string | null {
-  return (
-    assembly.value?.milestones.find((milestone) => milestone.key === key)?.at ??
-    null
-  );
-}
-
 /**
- * Sent after its deadline (`documentDeadlineKey`: reports have their own,
- * `reports_close`): marked late, so the Secretaría and the Mesa know. The
- * card adds that the assembly has to agree to treat it, except for a
- * report (`lateNeedsAssembly`).
+ * Came in after its deadline (`documentDeadlineKey`: reports have their
+ * own, `reports_close`), as the server reads it (DocumentSummaryDto.late,
+ * UXS-5): marked late, so the Secretaría and the Mesa know. The card adds
+ * that the assembly has to agree to treat it, except for a report
+ * (`lateNeedsAssembly`).
  */
 function sentLate(document: DocumentSummaryDto): boolean {
-  return sentAfterDeadline(document, milestoneAt);
+  return document.late;
 }
 
 // Several documents at once --------------------------------------------------
@@ -612,7 +606,9 @@ async function confirmBulkPublish() {
 </script>
 
 <template>
-  <div v-if="assembly" class="space-y-6">
+  <div v-if="assembly" class="mx-auto w-full max-w-4xl space-y-6">
+    <!-- The reading measure of /revisar for the same task: the diffs and
+         justifications keep to about 100 characters a line (E-101). -->
     <CommonEmptyState
       v-if="!allowed"
       icon="i-lucide-shield-x"

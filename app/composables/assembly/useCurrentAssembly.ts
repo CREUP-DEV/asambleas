@@ -12,6 +12,8 @@ import { APP_TIME_ZONE, intlLocale, toDate } from "~/utils/format";
 import type { DateInput } from "~/utils/format";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { shouldRefetchAgenda, shouldRefetchAssembly } from "./-liveFilters";
+import { assemblyPath } from "./-sections";
+import { CURRENT_ASSEMBLY_STATE_KEY } from "./-stateKeys";
 import {
   holdWhileHydrating,
   keyedTrailingRefresh,
@@ -142,7 +144,7 @@ export const CURRENT_ASSEMBLY_KEY: InjectionKey<CurrentAssemblyContext> =
   Symbol("current-assembly");
 
 /** useState key holding the current assembly for the layout and others. */
-export const CURRENT_ASSEMBLY_STATE_KEY = "current-assembly";
+export { CURRENT_ASSEMBLY_STATE_KEY };
 
 export interface ProvideCurrentAssemblyOptions {
   /** The fetched DTO (the `data` ref of useFetch). */
@@ -189,9 +191,7 @@ export function provideCurrentAssembly(
     () =>
       `/api/assemblies/${encodeURIComponent(assembly.value?.id ?? options.routeParam())}`,
   );
-  const basePath = computed(() =>
-    localePath(`/asambleas/${encodeURIComponent(slug.value)}`),
-  );
+  const basePath = computed(() => localePath(assemblyPath(slug.value)));
   const sectionPath = (section?: string) =>
     section ? `${basePath.value}/${section}` : basePath.value;
 
@@ -346,9 +346,7 @@ export function useCurrentAssembly(): CurrentAssemblyContext {
   );
   const assembly = computed(() => shared.value);
   const slug = computed(() => shared.value?.slug ?? "");
-  const basePath = computed(() =>
-    localePath(`/asambleas/${encodeURIComponent(slug.value)}`),
-  );
+  const basePath = computed(() => localePath(assemblyPath(slug.value)));
   return {
     assembly,
     stale: readonly(ref(false)),
@@ -569,6 +567,20 @@ export function useAssemblyAgenda() {
       result.refresh({ dedupe: "cancel" }),
     );
   });
+  /**
+   * The agenda again, never joining a read already on its way (REC-8): after
+   * a write of the page (ItemManageBar, a new document, a conflict) a read
+   * that left before it would bring back what the write replaced. It shares
+   * the key's run with the live batches (liveRefresh): with one on its way
+   * it waits for it and reads once more. Nuxt's refresh options are taken
+   * and ignored (the console passes `dedupe: "cancel"`): it always replaces.
+   */
+  const refresh: (options?: {
+    dedupe?: "cancel" | "defer";
+  }) => Promise<void> = () =>
+    liveRefresh(agendaFetchKey(assembly.value?.id), () =>
+      result.refresh({ dedupe: "cancel" }),
+    );
   const agenda = {
     data,
     stale,
@@ -576,7 +588,7 @@ export function useAssemblyAgenda() {
     pending: result.pending,
     status: result.status,
     error: result.error,
-    refresh: result.refresh,
+    refresh,
     execute: result.execute,
     clear: result.clear,
   };

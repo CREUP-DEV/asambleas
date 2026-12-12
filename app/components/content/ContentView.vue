@@ -14,6 +14,8 @@ import {
 import type { PageMapStart } from "~~/shared/types/api";
 import { headingAtReadingLine, scrollParent } from "~/utils/outline";
 import { CONTENT_LANG, tagUiLabels, uiLanguageTag } from "./-contentLang";
+import { pageBubbleAllowed } from "./-pageBubble";
+import { markerStep, markersInTextOrder } from "./-markers";
 
 export type ContentViewMode = "plain" | "diff" | "provenance" | "clean";
 
@@ -83,6 +85,11 @@ const props = withDefaults(
     selected?: string[];
     /** Gutter markers per block id. */
     markers?: Record<string, BlockMarker>;
+    /**
+     * Where a marker's block is («3. Devolución · párrafo 2»), at the start
+     * of its name, so a marker says which paragraph it is about (ACC-ENM-14).
+     */
+    markerName?: (blockId: string) => string | null;
     interactive?: boolean;
     /** Gutter markers as buttons also when the text is not interactive. */
     markerButtons?: boolean;
@@ -100,6 +107,18 @@ const props = withDefaults(
      * `page`, for the text's «Página X de N».
      */
     pages?: ContentPages | null;
+    /**
+     * The bubble «3 de 37» while the text scrolls (with `pages`, and only
+     * with a fine pointer); false where «Página X de N» already floats
+     * over the text (M-136).
+     */
+    bubble?: boolean;
+    /**
+     * The gutter's room at the start of the text even without markers, so
+     * the text keeps its place when the view changes to one without them
+     * (M-041).
+     */
+    gutter?: boolean;
   }>(),
   {
     blocks: undefined,
@@ -109,11 +128,14 @@ const props = withDefaults(
     focus: null,
     selected: () => [],
     markers: undefined,
+    markerName: undefined,
     interactive: false,
     markerButtons: false,
     headings: true,
     pending: () => [],
     pages: null,
+    bubble: true,
+    gutter: false,
   },
 );
 
@@ -141,6 +163,7 @@ const blockHintId = useId();
 
 const containerEl = useTemplateRef<HTMLElement>("containerEl");
 const contentEl = useTemplateRef<HTMLElement>("contentEl");
+const gutterEl = useTemplateRef<HTMLElement>("gutterEl");
 
 /**
  * Temml loads only for a text that holds a formula (formula.ts): until then
@@ -215,6 +238,35 @@ const markerEntries = computed(() =>
   Object.entries(props.markers ?? {}).filter(([, marker]) => marker.count > 0),
 );
 const hasMarkers = computed(() => markerEntries.value.length > 0);
+/** The placed markers in the order of the text, for Tab and the arrows. */
+const placedMarkers = computed(() =>
+  markersInTextOrder(markerEntries.value, positions.value),
+);
+const markerButtonsShown = computed(
+  () => props.interactive || props.markerButtons,
+);
+
+// The gutter is one stop of the Tab key, a vertical toolbar: the arrows,
+// Home and End move between its markers (E-050), so the text's links and
+// the list come right after it.
+const activeMarker = ref<string | null>(null);
+const rovingMarker = computed(() => {
+  const ids = placedMarkers.value.map(([id]) => id);
+  return activeMarker.value && ids.includes(activeMarker.value)
+    ? activeMarker.value
+    : (ids[0] ?? null);
+});
+
+function onGutterKeydown(event: KeyboardEvent): void {
+  const ids = placedMarkers.value.map(([id]) => id);
+  const next = markerStep(ids, rovingMarker.value, event.key);
+  if (!next) return;
+  event.preventDefault();
+  activeMarker.value = next;
+  gutterEl.value
+    ?.querySelector<HTMLElement>(`[data-marker-block="${CSS.escape(next)}"]`)
+    ?.focus();
+}
 
 /** The blocks the view shows, in order (read after each render). */
 const viewIds = shallowRef<string[]>([]);
@@ -269,20 +321,61 @@ function readViewIds(root: HTMLElement): void {
   }
 }
 
-function markerLabel(marker: BlockMarker): string {
+function markerLabel(marker: BlockMarker, blockId: string): string {
   const count = t(
     "common.content.markerCount",
     { count: marker.count },
     marker.count,
   );
-  return marker.overlap
+  const label = marker.overlap
     ? `${count}. ${t("common.content.markerOverlap")}`
     : count;
+  // Which paragraph it is about, first (ACC-ENM-14).
+  const place = props.markerName?.(blockId);
+  return place ? `${place}: ${label}` : label;
 }
 
 // DOM decoration ----------------------------------------------------------------
 // v-html replaces the nodes whenever the HTML changes, so focusability, the
 // selection highlight and provenance colours are applied after each render.
+
+/**
+ * A provenance fragment followed by its code (`<sup class="cx-ref">`): the
+ * fragment stays text, so a link inside it stays a link and it reads by
+ * sentences, and with `interactive` the code after it is the button, named
+ * «De la enmienda 12» (ACC-ENM-13). A click on the fragment still opens the
+ * amendment. False when the fragment has no code, to decorate it as before.
+ */
+function decorateReference(element: HTMLElement, id: string): boolean {
+  const next = element.classList.contains("cx-prov")
+    ? element.nextElementSibling
+    : null;
+  if (!(next instanceof HTMLElement) || !next.classList.contains("cx-ref")) {
+    return false;
+  }
+  element.removeAttribute("tabindex");
+  element.removeAttribute("role");
+  element.removeAttribute("aria-label");
+  if (props.interactive) {
+    next.dataset.amendmentId = id;
+    next.tabIndex = 0;
+    next.setAttribute("role", "button");
+    next.removeAttribute("aria-hidden");
+    next.setAttribute(
+      "aria-label",
+      t("common.content.fromAmendment", {
+        label: props.label?.(id) || next.textContent?.trim() || "",
+      }),
+    );
+  } else {
+    delete next.dataset.amendmentId;
+    next.removeAttribute("tabindex");
+    next.removeAttribute("role");
+    next.removeAttribute("aria-label");
+    next.setAttribute("aria-hidden", "true");
+  }
+  return true;
+}
 
 function decorate(): void {
   const root = contentEl.value;
@@ -324,7 +417,10 @@ function decorate(): void {
   root
     .querySelectorAll<HTMLElement>("[data-amendment-id]:not([data-block-id])")
     .forEach((element) => {
+      // The code after a fragment is decorated with its fragment, below.
+      if (element.classList.contains("cx-ref")) return;
       const id = element.dataset.amendmentId ?? "";
+      if (decorateReference(element, id)) return;
       const label =
         props.interactive &&
         props.label &&
@@ -548,13 +644,23 @@ function schedulePage(): void {
 // after it stops. Visual only: the text's bar says the page to screen
 // readers (ContentPageIndicator).
 
-const bubble = reactive({ visible: false, top: 0, right: 0 });
+const bubbleAt = reactive({ visible: false, top: 0, right: 0 });
 let bubbleTimer: ReturnType<typeof setTimeout> | undefined;
 let bubbleDue = false;
 
 function placeBubble(): void {
   const root = contentEl.value;
   if (!root || !props.pages?.total) return;
+  if (
+    !pageBubbleAllowed(
+      props.bubble,
+      typeof window.matchMedia === "function"
+        ? (query) => window.matchMedia(query)
+        : undefined,
+    )
+  ) {
+    return;
+  }
   const parent = scrollParent(root);
   const scroller = parent ?? document.scrollingElement;
   if (!scroller) return;
@@ -565,12 +671,12 @@ function placeBubble(): void {
     : { top: 0, right: window.innerWidth, height: window.innerHeight };
   // The thumb's share of the track, kept clear of both ends.
   const travel = Math.max(0, box.height - 56);
-  bubble.top = box.top + 12 + (scroller.scrollTop / range) * travel;
-  bubble.right = Math.max(0, window.innerWidth - box.right) + 20;
-  bubble.visible = true;
+  bubbleAt.top = box.top + 12 + (scroller.scrollTop / range) * travel;
+  bubbleAt.right = Math.max(0, window.innerWidth - box.right) + 20;
+  bubbleAt.visible = true;
   clearTimeout(bubbleTimer);
   bubbleTimer = setTimeout(() => {
-    bubble.visible = false;
+    bubbleAt.visible = false;
   }, 1200);
 }
 
@@ -737,14 +843,11 @@ function scrollToBlock(
     `[data-block-id="${CSS.escape(blockId)}"]`,
   );
   if (!element) return;
-  const reduceMotion = window.matchMedia?.(
-    "(prefers-reduced-motion: reduce)",
-  ).matches;
   const start = options.align === "start";
   const takesFocus = start || options.focus === true;
   element.scrollIntoView({
     block: start ? "start" : "center",
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior: motionScrollBehavior(),
   });
   if (takesFocus && !selectableBlocks.value) {
     element.tabIndex = -1;
@@ -776,7 +879,7 @@ defineExpose({
     ref="containerEl"
     class="cx-view relative min-w-0"
     :class="{
-      'cx-has-gutter': hasMarkers,
+      'cx-has-gutter': hasMarkers || gutter,
       'cx-has-pages': hasPages,
       'cx-interactive': interactive,
       'cx-selectable': selectableBlocks,
@@ -797,11 +900,24 @@ defineExpose({
         </span>
       </template>
     </div>
-    <div v-if="hasMarkers && html" class="cx-gutter">
-      <template v-for="[id, marker] in markerEntries" :key="id">
+    <!-- With buttons, one stop of Tab: a vertical toolbar whose arrows,
+         Home and End move between the markers, in the order of the text
+         (E-050, ACC-ENM-14). -->
+    <div
+      v-if="hasMarkers && html"
+      ref="gutterEl"
+      class="cx-gutter"
+      :role="markerButtonsShown ? 'toolbar' : undefined"
+      :aria-orientation="markerButtonsShown ? 'vertical' : undefined"
+      :aria-label="
+        markerButtonsShown ? t('common.content.markersLabel') : undefined
+      "
+      @keydown="markerButtonsShown ? onGutterKeydown($event) : undefined"
+    >
+      <template v-for="[id, marker] in placedMarkers" :key="id">
         <template v-if="positions[id] !== undefined">
           <button
-            v-if="interactive || markerButtons"
+            v-if="markerButtonsShown"
             type="button"
             class="cx-marker"
             :class="{ 'cx-marker--overlap': marker.overlap }"
@@ -809,9 +925,11 @@ defineExpose({
               top: `${positions[id].top}px`,
               height: `${positions[id].height}px`,
             }"
-            :aria-label="markerLabel(marker)"
-            :title="markerLabel(marker)"
+            :tabindex="id === rovingMarker ? 0 : -1"
+            :aria-label="markerLabel(marker, id)"
+            :title="markerLabel(marker, id)"
             :data-marker-block="id"
+            @focus="activeMarker = id"
             @click="onMarkerClick(id, $event)"
           >
             <span class="cx-marker-count" aria-hidden="true">{{
@@ -827,8 +945,8 @@ defineExpose({
               top: `${positions[id].top}px`,
               height: `${positions[id].height}px`,
             }"
-            :aria-label="markerLabel(marker)"
-            :title="markerLabel(marker)"
+            :aria-label="markerLabel(marker, id)"
+            :title="markerLabel(marker, id)"
           >
             <span class="cx-marker-count" aria-hidden="true">{{
               marker.count
@@ -864,9 +982,9 @@ defineExpose({
           leave-active-class="motion-safe:transition-opacity motion-safe:duration-300"
         >
           <div
-            v-if="bubble.visible && currentPage !== null && pages?.total"
+            v-if="bubbleAt.visible && currentPage !== null && pages?.total"
             class="bg-inverted text-inverted pointer-events-none fixed z-50 rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap shadow-md"
-            :style="{ top: `${bubble.top}px`, right: `${bubble.right}px` }"
+            :style="{ top: `${bubbleAt.top}px`, right: `${bubbleAt.right}px` }"
             aria-hidden="true"
             data-testid="page-bubble"
           >

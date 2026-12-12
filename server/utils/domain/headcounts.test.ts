@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
-import { ROLL_CALL_HEADCOUNT_CHANGED_REASON } from "~~/shared/constants/errorReasons";
+import {
+  HEADCOUNT_TAKEN_REASON,
+  ROLL_CALL_HEADCOUNT_CHANGED_REASON,
+  VOTE_HEADCOUNT_CHANGED_REASON,
+} from "~~/shared/constants/errorReasons";
 import type { HeadcountDto, VoteInput } from "~~/shared/types/api";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
 import { db } from "../../db";
@@ -19,11 +23,13 @@ import {
   attendedGuests,
   attendedMemberIds,
   fillPresent,
+  headcountSeenHolds,
   headcountSnapshot,
   headcountVersions,
   headcountsForReader,
   loadAttendance,
   loadHeadcountHistory,
+  recordHeadcount,
   requireAttendanceReader,
   updateHeadcount,
   withHeadcount,
@@ -59,6 +65,68 @@ const vote: VoteInput = {
   against: 8,
   abstentions: 3,
 };
+
+describe("fillPresent with the count the form showed (CON-3)", () => {
+  it("refuses when another count would be the base, and drops the token otherwise", () => {
+    const refusal = (() => {
+      try {
+        fillPresent(
+          { ...vote, expectedHeadcountId: "count-0" },
+          latest,
+          DEFAULT_ASSEMBLY_SETTINGS,
+        );
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      data: { reason: VOTE_HEADCOUNT_CHANGED_REASON },
+    });
+    expect(
+      fillPresent(
+        { ...vote, expectedHeadcountId: "count-1" },
+        latest,
+        DEFAULT_ASSEMBLY_SETTINGS,
+      ),
+    ).toEqual({ vote: { ...vote, present: 30 }, headcountId: "count-1" });
+  });
+
+  it("refuses a form that showed no count once one is taken", () => {
+    expect(() =>
+      fillPresent(
+        { ...vote, expectedHeadcountId: null },
+        latest,
+        DEFAULT_ASSEMBLY_SETTINGS,
+      ),
+    ).toThrow();
+    expect(
+      fillPresent(
+        { ...vote, expectedHeadcountId: null },
+        null,
+        DEFAULT_ASSEMBLY_SETTINGS,
+      ),
+    ).toEqual({ vote, headcountId: null });
+  });
+
+  it("never refuses a vote that takes nothing from the count", () => {
+    const stale = { ...vote, expectedHeadcountId: "count-0" };
+    expect(
+      fillPresent({ ...stale, present: 28 }, latest, DEFAULT_ASSEMBLY_SETTINGS),
+    ).toEqual({ vote: { ...vote, present: 28 }, headcountId: "count-1" });
+    expect(fillPresent(stale, latest, { denominator: "valid_votes" })).toEqual({
+      vote,
+      headcountId: "count-1",
+    });
+    expect(
+      fillPresent(
+        { method: "assent", expectedHeadcountId: "count-0" },
+        latest,
+        DEFAULT_ASSEMBLY_SETTINGS,
+      ),
+    ).toEqual({ vote: { method: "assent" }, headcountId: null });
+  });
+});
 
 describe("fillPresent", () => {
   it("fills the members present from the latest count by default", () => {
@@ -183,6 +251,81 @@ describe("withHeadcount", () => {
     // The page words it from the reason: no `messageKey` comes with it.
     expect((refusal as { data: object }).data).not.toHaveProperty("messageKey");
     expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("refuses a vote based on a count that is no longer the latest (CON-3)", async () => {
+    const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
+    const refusal = await withHeadcount(
+      "asm",
+      { ...vote, expectedHeadcountId: "count-1" },
+      DEFAULT_ASSEMBLY_SETTINGS,
+      tx,
+    ).catch((error: unknown) => error);
+    expect(refusal).toMatchObject({
+      statusCode: 409,
+      data: { reason: VOTE_HEADCOUNT_CHANGED_REASON },
+    });
+  });
+
+  it("records a vote whose form showed the latest count, without the token", async () => {
+    const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
+    await expect(
+      withHeadcount(
+        "asm",
+        { ...vote, expectedHeadcountId: "count-2" },
+        DEFAULT_ASSEMBLY_SETTINGS,
+        tx,
+      ),
+    ).resolves.toEqual({
+      vote: { ...vote, present: 31 },
+      headcountId: "count-2",
+    });
+  });
+
+  it("records a new count only when no other was saved since the form opened (CON-8)", async () => {
+    vi.mocked(canModerate).mockReturnValue(true);
+    const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
+    const inTx = (async (run: (tx: never) => unknown) => run(tx)) as never;
+    // One transaction per attempt below; nothing leaks into later tests.
+    vi.mocked(db.transaction)
+      .mockImplementationOnce(inTx)
+      .mockImplementationOnce(inTx);
+    const assembly = {
+      id: "asm",
+      status: "in_session",
+      type: "AGO",
+    } as unknown as AssemblyRow;
+    const actor = { user: { id: "u1" } } as unknown as Actor;
+    const events = vi.mocked(recordEvent).mock.calls.length;
+    for (const expectedLatestId of ["count-1", null]) {
+      const refusal = await recordHeadcount(actor, assembly, {
+        entries: [],
+        expectedLatestId,
+      }).catch((error: unknown) => error);
+      expect(refusal).toMatchObject({
+        statusCode: 409,
+        data: { reason: HEADCOUNT_TAKEN_REASON },
+      });
+    }
+    expect(vi.mocked(recordEvent).mock.calls.length).toBe(events);
+  });
+});
+
+describe("headcountSeenHolds", () => {
+  it("checks nothing without a token", () => {
+    expect(headcountSeenHolds(undefined, { id: "count-2" })).toBe(true);
+    expect(headcountSeenHolds(undefined, null)).toBe(true);
+  });
+
+  it("holds while the latest is the count seen, or none was and none is", () => {
+    expect(headcountSeenHolds("count-2", { id: "count-2" })).toBe(true);
+    expect(headcountSeenHolds(null, null)).toBe(true);
+  });
+
+  it("fails on another count, a first one, or one gone", () => {
+    expect(headcountSeenHolds("count-1", { id: "count-2" })).toBe(false);
+    expect(headcountSeenHolds(null, { id: "count-1" })).toBe(false);
+    expect(headcountSeenHolds("count-1", null)).toBe(false);
   });
 });
 

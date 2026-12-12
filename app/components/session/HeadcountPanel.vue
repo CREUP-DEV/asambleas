@@ -415,10 +415,53 @@ function freshForm(target: HeadcountDto | null): void {
   baseline.value = snapshot();
 }
 
+/**
+ * The latest count when the form for a new one opened (CON-8): null for
+ * none; undefined for a correction, or while the list was not read (then
+ * nothing is checked). Sent as `expectedLatestId`: another count saved
+ * since, heard live or refused by the server, shows one notice and keeps
+ * «Guardar» off; «Guardar este también» takes it as seen and saves.
+ */
+const seenLatestId = ref<string | null | undefined>(undefined);
+/** The server refused the new count: another was saved meanwhile. */
+const serverTaken = ref(false);
+const takenMeanwhile = computed(
+  () =>
+    !editing.value &&
+    seenLatestId.value !== undefined &&
+    (serverTaken.value || (latest.value?.id ?? null) !== seenLatestId.value),
+);
+/** The list is read again before «Guardar este también» saves. */
+const checkingTaken = ref(false);
+/**
+ * «Guardar este también»: the Mesa has seen the other count and stores this
+ * one too. Refused, and the list read after the refusal does not show the
+ * other count (that read failed), it is read again first; if it still does
+ * not, saving sends the same id and the server refuses again, so the form
+ * is never stuck.
+ */
+async function acknowledgeTaken(): Promise<void> {
+  if (checkingTaken.value || saving.value) return;
+  if (serverTaken.value && (latest.value?.id ?? null) === seenLatestId.value) {
+    checkingTaken.value = true;
+    try {
+      await headcounts.refresh();
+    } finally {
+      checkingTaken.value = false;
+    }
+  }
+  seenLatestId.value = latest.value?.id ?? null;
+  serverTaken.value = false;
+  await save();
+}
+
 function start(target: HeadcountDto | null): void {
   editing.value = target;
   filter.value = "";
   onlyExpected.value = false;
+  seenLatestId.value =
+    target === null && dto.value ? (latest.value?.id ?? null) : undefined;
+  serverTaken.value = false;
   freshForm(target);
   const saved = readDraft();
   if (saved && saved.targetId === (target?.id ?? null)) {
@@ -579,18 +622,50 @@ function delegateDescription(id: string): string | undefined {
 /** The menu item that clears a delegation (reka-ui refuses an empty value). */
 const NO_DELEGATION = "none";
 
+/** A delegate as a menu item: its acronym, «(fuera)» when not in the room. */
+function delegateItem(id: string) {
+  return {
+    label: form.value[id]?.present
+      ? acronym(id)
+      : t("session.headcount.delegateOut", { member: acronym(id) }),
+    value: id,
+    description: delegateDescription(id),
+  };
+}
+
 /** Items of a member's delegation menu: none, then those it may delegate to. */
 function delegateItems(memberId: string) {
   return [
     { label: t("session.headcount.noDelegation"), value: NO_DELEGATION },
-    ...delegateOptions(form.value, memberId, voterOrder.value).map((id) => ({
-      label: form.value[id]?.present
-        ? acronym(id)
-        : t("session.headcount.delegateOut", { member: acronym(id) }),
-      value: id,
-      description: delegateDescription(id),
-    })),
+    ...delegateOptions(form.value, memberId, voterOrder.value).map(
+      delegateItem,
+    ),
   ];
+}
+
+/**
+ * The delegation menu whose list is open. Only that one works out every
+ * option; a closed one needs just its choice, to show it and to name it to
+ * a screen reader. Each tick re-renders every absent voter's menu, and
+ * working out all the options of each one cost tens of ms a click (SAL-10).
+ */
+const openDelegateMenu = ref<string | null>(null);
+function setDelegateMenuOpen(memberId: string, open: boolean): void {
+  if (open) openDelegateMenu.value = memberId;
+  else if (openDelegateMenu.value === memberId) openDelegateMenu.value = null;
+}
+/** None, and the delegate chosen if any: what a closed menu needs. */
+function chosenDelegateItems(memberId: string) {
+  const chosen = form.value[memberId]?.delegateId;
+  return [
+    { label: t("session.headcount.noDelegation"), value: NO_DELEGATION },
+    ...(chosen ? [delegateItem(chosen)] : []),
+  ];
+}
+function shownDelegateItems(memberId: string) {
+  return openDelegateMenu.value === memberId
+    ? delegateItems(memberId)
+    : chosenDelegateItems(memberId);
 }
 
 function chooseDelegate(memberId: string, value: unknown): void {
@@ -619,7 +694,8 @@ const saving = computed(() =>
   ),
 );
 const canSave = computed(
-  () => !saving.value && tally.value.problems.size === 0,
+  () =>
+    !saving.value && tally.value.problems.size === 0 && !takenMeanwhile.value,
 );
 
 async function save(): Promise<void> {
@@ -632,7 +708,17 @@ async function save(): Promise<void> {
   const target = editing.value;
   const result = target
     ? await headcounts.correct(target, body)
-    : await headcounts.add(body);
+    : await headcounts.add(
+        seenLatestId.value === undefined
+          ? body
+          : { ...body, expectedLatestId: seenLatestId.value },
+      );
+  // Another count was saved meanwhile: the form keeps its marks and says
+  // so (one notice); saving again, once seen, stores this one too.
+  if (result === "taken") {
+    serverTaken.value = true;
+    return;
+  }
   if (result === true) {
     open.value = false;
     writeDraft(null);
@@ -842,6 +928,25 @@ async function save(): Promise<void> {
             :title="t('session.headcount.rebased')"
             :description="rebasedClashes"
           />
+          <UAlert
+            v-if="takenMeanwhile"
+            role="alert"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-copy"
+            :title="t('session.headcount.taken.title')"
+            :description="t('session.headcount.taken.description')"
+            :actions="[
+              {
+                label: t('session.headcount.taken.acknowledge'),
+                color: 'neutral',
+                variant: 'outline',
+                size: 'sm',
+                loading: checkingTaken || saving,
+                onClick: () => void acknowledgeTaken(),
+              },
+            ]"
+          />
 
           <div class="flex flex-wrap items-end gap-2">
             <UFormField
@@ -922,13 +1027,14 @@ async function save(): Promise<void> {
               :id="'headcount-group-' + group.key"
               class="text-highlighted text-sm font-semibold"
             >
-              {{ t("session.headcount.groups." + group.key) }}
+              {{ t(`session.headcount.groups.${group.key}`) }}
               <span class="text-muted font-normal tabular-nums">
                 · {{ groupCount(group.members) }}
               </span>
             </h3>
+            <!-- Two columns on a phone: one was ten screens of tiles (M-083). -->
             <ul
-              class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2"
+              class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
             >
               <li v-for="member in group.members" :key="member.id">
                 <SessionMemberTile
@@ -951,7 +1057,7 @@ async function save(): Promise<void> {
                       <USelectMenu
                         v-if="member.voting && !form[member.id]?.present"
                         :model-value="form[member.id]?.delegateId ?? undefined"
-                        :items="delegateItems(member.id)"
+                        :items="shownDelegateItems(member.id)"
                         value-key="value"
                         :ui="MEMBER_MENU_UI"
                         :filter-fields="MEMBER_MENU_FILTER_FIELDS"
@@ -964,7 +1070,7 @@ async function save(): Promise<void> {
                             t('session.headcount.delegateOf', {
                               member: member.acronym,
                             }),
-                            delegateItems(member.id),
+                            chosenDelegateItems(member.id),
                             form[member.id]?.delegateId || undefined,
                             t('session.headcount.noDelegation'),
                           )
@@ -977,6 +1083,9 @@ async function save(): Promise<void> {
                         class="w-full"
                         @update:model-value="
                           (value) => chooseDelegate(member.id, value)
+                        "
+                        @update:open="
+                          (open) => setDelegateMenuOpen(member.id, open)
                         "
                       />
                       <p
@@ -1039,7 +1148,7 @@ async function save(): Promise<void> {
               {{ t("session.headcount.groups.guest") }}
             </h3>
             <ul
-              class="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2"
+              class="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]"
             >
               <li v-for="guest in shownGuests" :key="guest.userId">
                 <SessionMemberTile

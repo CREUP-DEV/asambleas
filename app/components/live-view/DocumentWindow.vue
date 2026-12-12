@@ -270,19 +270,34 @@ useEventListener(box, "keydown", (event: KeyboardEvent) => {
 useEventListener(box, "pointerdown", (event: PointerEvent) => {
   if (event.target === box.value) letGo();
 });
+/** Where the reader left the text, read once per frame at most (VIS-3). */
+let anchorFrame = 0;
+function readReaderAnchor(): void {
+  anchorFrame = 0;
+  if (following.value || !content.value || !box.value) return;
+  readerAnchor.value = readViewAnchor(
+    content.value,
+    isFile.value ? "page" : "block",
+    box.value.getBoundingClientRect().top,
+  );
+}
 useEventListener(
   box,
   "scroll",
   () => {
-    if (following.value || !content.value || !box.value) return;
-    readerAnchor.value = readViewAnchor(
-      content.value,
-      isFile.value ? "page" : "block",
-      box.value.getBoundingClientRect().top,
-    );
+    if (!anchorFrame) anchorFrame = requestAnimationFrame(readReaderAnchor);
   },
   { passive: true },
 );
+// Closing before that frame: read now, while the text is still there.
+watch(open, (isOpen) => {
+  if (isOpen || !anchorFrame) return;
+  cancelAnimationFrame(anchorFrame);
+  readReaderAnchor();
+});
+onBeforeUnmount(() => {
+  if (anchorFrame) cancelAnimationFrame(anchorFrame);
+});
 </script>
 
 <template>
@@ -378,10 +393,13 @@ useEventListener(
           @click="goToProjected"
         />
       </template>
-      <!-- On a phone only its arrow, so the footer keeps to one row. -->
+      <!-- On a phone only its arrow, so the footer keeps to one row.
+           Prefetched only when touched or focused, never because it
+           shows (NAV-4). -->
       <UButton
         v-if="path"
         :to="path"
+        prefetch-on="interaction"
         color="neutral"
         variant="outline"
         size="lg"

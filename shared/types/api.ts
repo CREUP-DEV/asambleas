@@ -24,8 +24,12 @@ import type {
   DocumentFormat,
   DocumentKind,
   DocumentStatus,
+  DocumentVersionKind,
+  FormCorrectionAuthor,
   FormCorrectionStatus,
+  GeneratedDocumentKind,
   LiveBlocPurpose,
+  OpenRevisionStatus,
   Majority,
   MemberKind,
   MemberSource,
@@ -437,6 +441,15 @@ export interface MeWorkNewsDto {
    */
   asPresenter?: boolean;
   /**
+   * A `document_status_changed` row to `withdrawn` that reaches the member
+   * as an author of amendments to the document, which it does not present
+   * (2026-12-12): told while the document stays withdrawn, if it had been
+   * published and its agenda still lists it (not in an assembly that ended
+   * before WITHDRAWN_KEEPS_NUMBER_FROM). The member may not read a withdrawn document, so the row
+   * leads to the agenda, where its item says «Retirado». Absent otherwise.
+   */
+  amendedDocument?: boolean;
+  /**
    * It reaches the account as the Mesa's (session:moderate), about an
    * amendment of the assembly: validated by the Secretaría
    * (amendment_validated, not for an account that validates amendments), a
@@ -542,6 +555,14 @@ export interface MeWorkAmendmentDto {
     late: boolean;
     admission: AdmissionStatus;
     updatedAt: IsoDate;
+    /**
+     * A plain draft, not a correction nor a transactional (never presented
+     * late; showsAmendmentWindow): when the amendment window of its
+     * document closes (amendmentWindow), past or not; the home page says
+     * it in a neutral line, never as overdue (UXM-11). Absent otherwise,
+     * and when the window has no close.
+     */
+    amendmentsCloseAt?: IsoDate;
   };
 }
 
@@ -1052,6 +1073,13 @@ export interface DocumentSummaryDto {
   submittedAt: IsoDate | null;
   /** Internal deadline set by the Secretaría for expected documents. */
   dueAt: IsoDate | null;
+  /**
+   * Came in after its kind's deadline: sent late, or published late by the
+   * Secretaría without being sent when it was not an expected document
+   * (documentCameLate, UXS-5). Unless it is a report, the assembly has to
+   * agree to treat it (lateNeedsAssembly).
+   */
+  late: boolean;
   /** Text or PDF is present (a placeholder created by the Secretaría has none). */
   hasContent: boolean;
   /**
@@ -1093,7 +1121,7 @@ export interface PendingPassageDto {
 export interface VersionDto {
   id: string;
   number: number;
-  kind: "draft" | "base" | "consolidated";
+  kind: DocumentVersionKind;
   blocks: Block[];
   contentHash: string;
   /**
@@ -1198,12 +1226,11 @@ export interface DocumentCapabilities {
   conciliate: "direct" | "propose" | null;
 }
 
-/** Who made a correction of form, as the record names them. */
-export type FormCorrectionAuthor =
-  | "secretaria"
-  | "mesa"
-  | "authorized"
-  | "presenter";
+/**
+ * Who made a correction of form, as the record names them: declared once in
+ * shared/constants/domain.ts (FORM_CORRECTION_AUTHORS, ARQ-28).
+ */
+export type { FormCorrectionAuthor };
 
 /**
  * A correction of form to the approved text (GET .../form-corrections):
@@ -1335,7 +1362,7 @@ export interface DocumentDto extends DocumentSummaryDto {
    * What wrote the text when the platform did: the acta de acuerdos, read as
    * its version in force since nothing amends it. Null for any other.
    */
-  generated: "agreements_record" | null;
+  generated: GeneratedDocumentKind | null;
   /**
    * The acta de acuerdos or an approved acta: its signed PDF, once uploaded
    * for the text in force; it leads the document and replaces the
@@ -1749,7 +1776,7 @@ export type AmendmentReviewState =
  */
 export interface TransactionalRevisionDto {
   id: string;
-  status: "pending_parties" | "pending_validation";
+  status: OpenRevisionStatus;
   addedSourceIds: string[];
   ops: AmendmentOp[];
   justification: string;
@@ -2025,6 +2052,14 @@ export interface VoteInput {
    * taken meanwhile, so the Mesa calls the new voters.
    */
   rollCallHeadcountId?: string;
+  /**
+   * The latest headcount the form showed, null for none (CON-3): when the
+   * vote takes its members present from the latest count (majorities on
+   * those present, no figure typed) and that count is another, 409
+   * `vote_headcount_changed` and nothing stored. Left out (a page of an
+   * earlier release), nothing is checked; never with assent or ballots.
+   */
+  expectedHeadcountId?: string | null;
   majority?: Majority;
   note?: string | null;
   /**
@@ -2397,6 +2432,8 @@ export interface AlternativesVoteBody {
   ballots?: VoteBallotInput[];
   /** As VoteInput's: the headcount the roll call was called from. */
   rollCallHeadcountId?: string;
+  /** As VoteInput's: the headcount the form showed (CON-3). */
+  expectedHeadcountId?: string | null;
   /**
    * What a win does to the winning option's amendments: approve them (the
    * default), or keep them undecided and only reject the others.
@@ -2784,6 +2821,12 @@ export interface HeadcountBody {
   /** The accounts with the role Invitado in the room. */
   guests?: string[];
   note?: string | null;
+  /**
+   * A new count only (CON-8): the latest count when the form opened, null
+   * for none. 409 `headcount_taken`, nothing stored, when another was saved
+   * since; left out, nothing is checked.
+   */
+  expectedLatestId?: string | null;
 }
 
 /**
@@ -2791,7 +2834,10 @@ export interface HeadcountBody {
  * corrects a count. Eligibility and the threshold stay those of the moment
  * it was taken. Returns HeadcountsDto.
  */
-export interface HeadcountUpdateBody extends HeadcountBody {
+export interface HeadcountUpdateBody extends Omit<
+  HeadcountBody,
+  "expectedLatestId"
+> {
   updatedAt: IsoDate;
 }
 
@@ -3094,6 +3140,13 @@ export interface ControlSheetDocumentDto {
    * holding it back: positionBlocker); 0 otherwise.
    */
   awaitingAnswer?: number;
+  /**
+   * Of the amendments the reader sees, those its member signs, main author
+   * or co-author («Mis enmiendas», UXM-13): what «General» counts beside
+   * the document and opens in «Enmiendas» with that filter. 0 for an
+   * account with no member. Absent reads as 0.
+   */
+  ownAmendments?: number;
 }
 
 /**
@@ -3732,6 +3785,58 @@ export interface LiveEventDto {
   documentId?: string;
 }
 
+// Session and exports (ARQ-48) ----------------------------------------------
+
+/**
+ * GET /api/auth/session, for the global auth middleware: whether the request
+ * is signed in. `user` is the effective user (the account acted as while an
+ * Admin impersonates it, `impersonating`); the rest comes from GET /api/me.
+ */
+export interface SessionDto {
+  authenticated: true;
+  impersonating: boolean;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+    university: string | null;
+    initials: string | null;
+    role: string | null;
+    isAdmin: boolean;
+  } | null;
+}
+
+/** Where a PDF export stands (GET /api/exports/[jobId]/status). */
+export type ExportJobStatus = "pending" | "processing" | "done" | "failed";
+
+/** GET /api/exports/[jobId]/status. */
+export interface ExportJobStatusDto {
+  jobId: string;
+  status: ExportJobStatus;
+}
+
+/** The answer of a request that queues a PDF export: the job to ask about. */
+export interface ExportJobDto {
+  jobId: string;
+}
+
+// Admin roles ---------------------------------------------------------------
+
+/** A role of GET /api/admin/roles (`data`), by name. */
+export interface RoleDto {
+  id: string;
+  name: string;
+  description: string | null;
+  /** A role of the platform (SYSTEM_ROLES): it cannot be renamed nor deleted. */
+  isSystem: boolean;
+}
+
+/** GET /api/admin/roles. */
+export interface RolesDto {
+  data: RoleDto[];
+}
+
 // Admin users ---------------------------------------------------------------
 
 /**
@@ -3942,8 +4047,19 @@ export interface ActivityItemDto {
   category: ActivityCategory;
   /** audit_log.source; "user" for events and impersonations. */
   source: AuditSource;
-  /** Who did it (the account acted as, when impersonated); null for the system or the intranet. */
+  /**
+   * Who did it (the account acted as, when impersonated); null for the
+   * system or the intranet. For an office's act whose cargo the reader may
+   * not see it is the generic "CEA" (GENERIC_EXECUTIVE_MEMBER_ID), kept for
+   * older clients: `actorOffice` says who, and the timeline prints the
+   * office alone (officeActNamesActor).
+   */
   actor: ActivityActorDto | null;
+  /**
+   * The office an event was done as (eventActorOffice, SEG-6: «Lo hizo la
+   * Secretaría»), on "Mi actividad". Absent or null otherwise.
+   */
+  actorOffice?: ActorOffice | null;
   /**
    * The real Admin when it was done while acting as `actor`. Only filled
    * for the account acted as and for Admins; everyone else sees null.

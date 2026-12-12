@@ -45,6 +45,7 @@ import type {
   MeWorkAssemblyRef,
   MeWorkNewsDto,
 } from "~~/shared/types/api";
+import { keepsAgendaNumber } from "~~/shared/utils/agendaNumbering";
 import { compareAmendmentCodes } from "~~/shared/utils/amendmentOrder";
 import { moderates, reviewsAmendments } from "~~/shared/utils/permissionRules";
 import {
@@ -115,6 +116,11 @@ import {
  * - For the presenters of a document (main and co-presenters): what the
  *   Secretaría, the Mesa or the assembly settled about it
  *   (NEWS_DOCUMENT_TYPES), with no amendment.
+ * - For the authors of a document's amendments who do not present it: its
+ *   withdrawal (isAmendedDocumentNews, NewsScope.amended), of one that had
+ *   been published and while its agenda item still names it «Retirado»
+ *   (amendedNewsStands), leading to the agenda (`amendedDocument`): they
+ *   may not read a withdrawn document.
  * - For the presenters of a document (main and co-presenters), about the
  *   amendments to it they did not write (isPresenterNews): each new one,
  *   once, from the first event that let them read it (amendment_validated
@@ -351,6 +357,43 @@ export interface NewsScope {
   overOwn: boolean;
   /** With `overOwn`, the member's amendments that transactional groups. */
   ownSourceIds: readonly string[];
+  /**
+   * A document the member wrote amendments to and does not present: only
+   * its withdrawal is news (isAmendedDocumentNews). Absent reads as false.
+   */
+  amended?: boolean;
+}
+
+/**
+ * What the authors of a document's amendments are told about the document
+ * itself (NewsScope.amended, 2026-12-12): that it was withdrawn, whoever
+ * recorded it (the Mesa in the room, `by: "moderator"`, or the
+ * Secretaría), since their amendments will not be debated. Only while its
+ * agenda item still names it (amendedNewsStands, loadWorkNews).
+ */
+export function isAmendedDocumentNews(
+  type: string,
+  payload: Record<string, unknown>,
+): boolean {
+  return type === "document_status_changed" && payload.to === "withdrawn";
+}
+
+/**
+ * Whether a withdrawal told to the authors of a document's amendments
+ * (isAmendedDocumentNews) still stands: the document stays withdrawn and
+ * its agenda item still names it, «Retirado» (keepsAgendaNumber, DOC-6),
+ * where the notice leads them, since they may not read it. Not for a
+ * document withdrawn before it was published, nor in an assembly that
+ * ended before WITHDRAWN_KEEPS_NUMBER_FROM, whose agenda drops it.
+ */
+export function amendedNewsStands(
+  document: { status: string; publishedAt: Date | string | null },
+  assemblyEndDate: Date | string,
+): boolean {
+  return (
+    document.status === "withdrawn" &&
+    keepsAgendaNumber(document, assemblyEndDate)
+  );
 }
 
 /**
@@ -369,8 +412,9 @@ export function isNewsEvent(
   const { type, payload } = event;
   if (event.entityType === "document") {
     return (
-      scope.presented &&
-      (NEWS_DOCUMENT_TYPES as readonly string[]).includes(type)
+      (scope.presented &&
+        (NEWS_DOCUMENT_TYPES as readonly string[]).includes(type)) ||
+      (scope.amended === true && isAmendedDocumentNews(type, payload))
     );
   }
   if (event.entityType !== "amendment") return false;
@@ -1284,6 +1328,8 @@ export interface NewsAssembly {
   ref: MeWorkAssemblyRef;
   settings: AssemblySettings;
   status: AssemblyStatus;
+  /** Whether its agenda still names a withdrawn document (amendedNewsStands). */
+  endDate: Date;
 }
 
 /**
@@ -1471,6 +1517,8 @@ async function readMemberScope(memberId: string, inAssemblies: SQL) {
       .select({
         id: amendments.id,
         documentId: amendments.documentId,
+        // A draft never reached the document (NewsScope.amended).
+        status: amendments.status,
         positionsPublishedAt: documents.positionsPublishedAt,
         positionsDebateStartedAt: documents.positionsDebateStartedAt,
       })
@@ -1562,6 +1610,14 @@ export async function loadWorkNews(
   const answeredIds = new Set(answered.map((row) => row.id));
   const authoredIds = new Set(authored.map((row) => row.id));
   const overOwnIds = new Set(overOwn.map((row) => row.id));
+  // Documents the member presented amendments to (drafts aside) and does
+  // not present (NewsScope.amended).
+  const amendedIds = new Set(
+    authored
+      .filter((row) => row.status !== "draft")
+      .map((row) => row.documentId)
+      .filter((id) => !presentedIds.has(id)),
+  );
   const watchDocumentIds = [
     ...new Set([
       ...presentedIds,
@@ -1657,6 +1713,18 @@ export async function loadWorkNews(
       )!,
     );
   }
+  // The documents the member wrote amendments to and does not present:
+  // only their withdrawal (isAmendedDocumentNews).
+  if (amendedIds.size > 0) {
+    scopes.push(
+      and(
+        eq(events.entityType, "document"),
+        eq(events.type, "document_status_changed"),
+        sql`${events.payload}->>'to' = 'withdrawn'`,
+        inArray(events.entityId, [...amendedIds]),
+      )!,
+    );
+  }
   // The presenters' scope over the amendments they did not write, read
   // apart with its own room (NEWS_PRESENTER_CANDIDATES), and only the
   // arrival each can have for this reader (isPresenterCandidate).
@@ -1749,6 +1817,7 @@ export async function loadWorkNews(
       authored: authoredIds.has(row.entityId),
       overOwn: overOwnIds.has(row.entityId),
       ownSourceIds: ownSourcesOf.get(row.entityId) ?? [],
+      amended: row.entityType === "document" && amendedIds.has(row.entityId),
     };
     const role = newsRowRole(row, scope, mesa, { answeredIds, authoredIds });
     if (role) return [{ ...row, ...role, signing: false }];
@@ -1821,6 +1890,8 @@ export async function loadWorkNews(
         slug: documents.slug,
         title: documents.title,
         status: documents.status,
+        // A withdrawal told to the authors of its amendments (amendedRow).
+        publishedAt: documents.publishedAt,
         proponentMemberId: documents.proponentMemberId,
         submittedByUserId: documents.submittedByUserId,
         positionsPublishedAt: documents.positionsPublishedAt,
@@ -1856,9 +1927,21 @@ export async function loadWorkNews(
     return amendment ? documentById.get(amendment.documentId) : undefined;
   };
 
+  // A withdrawal told to the authors of the document's amendments
+  // (NewsScope.amended): they may not read a withdrawn document, so it is
+  // told only while its agenda item still names it, «Retirado», and leads
+  // to the agenda (amendedNewsStands).
+  const amendedRow = (row: { entityType: string; entityId: string }) =>
+    isDocumentNews(row) && amendedIds.has(row.entityId);
   const visible = candidates.filter((row) => {
     const document = documentOf(row);
-    if (document === undefined || !canSeeDocument(actor, document)) {
+    if (document === undefined) return false;
+    if (!row.signing && amendedRow(row)) {
+      const assembly = assemblyById.get(row.assemblyId);
+      if (!assembly || !amendedNewsStands(document, assembly.endDate)) {
+        return false;
+      }
+    } else if (!canSeeDocument(actor, document)) {
       return false;
     }
     if (row.signing) {
@@ -2117,6 +2200,7 @@ export async function loadWorkNews(
       impersonatedBy: impersonatedByFor(self, row, impersonators),
       ...(isAutomaticAnswer(row.type, row.payload) ? { automatic: true } : {}),
       ...(row.presenter ? { asPresenter: true } : {}),
+      ...(!row.signing && amendedRow(row) ? { amendedDocument: true } : {}),
       ...(row.mesa !== null ? { asMesa: true } : {}),
       ...(row.signing && document.generated === "agreements_record"
         ? { agreementsRecord: true }

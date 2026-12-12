@@ -36,14 +36,19 @@ function pick(id: string): void {
 
 <template>
   <UPopover v-model:open="open" :content="{ align: 'start' }">
+    <!-- Only its icon on a phone, where it floats over the lines being
+         read (M-045); its name stays for screen readers. -->
     <UButton
       color="primary"
-      size="sm"
+      size="md"
       icon="i-lucide-list-tree"
       class="shadow-lg ring-2 ring-(--ui-bg) hover:bg-[color-mix(in_oklab,var(--ui-primary)_75%,var(--ui-bg))] active:bg-[color-mix(in_oklab,var(--ui-primary)_75%,var(--ui-bg))] aria-expanded:bg-[color-mix(in_oklab,var(--ui-primary)_75%,var(--ui-bg))]"
-      :label="t('common.content.outline.button')"
       :aria-label="t('common.content.outline.label')"
-    />
+    >
+      <span class="max-sm:sr-only">{{
+        t("common.content.outline.button")
+      }}</span>
+    </UButton>
 
     <template #content>
       <div

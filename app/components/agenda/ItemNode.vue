@@ -1,72 +1,24 @@
 <script lang="ts">
-import type { InjectionKey, Ref } from "vue";
-import type { DocumentKind } from "~~/shared/constants/domain";
-import type { AgendaItemDto, DocumentSummaryDto } from "~~/shared/types/api";
+import type { AgendaItemDto } from "~~/shared/types/api";
 import type { AgendaMove, AgendaTreeNode } from "~/utils/agendaTree";
 import {
   agendaItemAnchor,
   agendaItemPath,
 } from "~/composables/document/agendaReturn";
 import { memberSubmissionKinds } from "~/composables/document/documentKinds";
+import {
+  AGENDA_TREE_CONTEXT,
+  useAgendaTree,
+  type AgendaTreeContext,
+} from "~/composables/agenda/useAgendaTree";
 
-/** What the agenda page shares with every (recursive) item node. */
-export interface AgendaTreeContext {
-  /** The actor manages the assembly (edit, move, delete items). */
-  manage: Readonly<Ref<boolean>>;
-  /**
-   * The page is in "Organizar orden del día" mode: the editing controls
-   * (move, add, edit, delete) show on every item. Off,
-   * the agenda stays a clean list of items and documents.
-   */
-  organizing: Readonly<Ref<boolean>>;
-  /**
-   * Whether the sub-items of an item are folded (hidden). Always false in
-   * organize mode, which shows the whole tree.
-   */
-  isCollapsed: (itemId: string) => boolean;
-  /** Folds or unfolds the sub-items of an item. */
-  toggleFold: (itemId: string) => void;
-  /** The actor creates documents as a manager anywhere. */
-  canCreateDocument: Readonly<Ref<boolean>>;
-  /** The actor may present a document as a member right now. */
-  canSubmitDocument: Readonly<Ref<boolean>>;
-  /**
-   * Whether members may still present a document of this kind, by its own
-   * deadline (usePresentationDeadlines).
-   */
-  kindOpen: (kind: DocumentKind) => boolean;
-  /** Item with a request in flight. */
-  busyId: Readonly<Ref<string | null>>;
-  documentsFor: (itemId: string) => DocumentSummaryDto[];
-  documentPath: (document: DocumentSummaryDto) => string;
-  /** Where the presenter prepares their own draft, if they can. */
-  documentEditPath: (document: DocumentSummaryDto) => string | null;
-  /**
-   * Opens a document's record in a side panel (DocumentRecordDialog), for
-   * whoever manages documents; offered in organize mode only. Absent: no
-   * such button.
-   */
-  editRecord?: (document: DocumentSummaryDto) => void;
-  canMove: (itemId: string, move: AgendaMove) => boolean;
-  move: (itemId: string, move: AgendaMove) => void;
-  /**
-   * No longer used: editing, adding a sub-item, deleting and who presents
-   * under an item belong to AgendaItemManageBar and the item form. Optional
-   * so a page may stop providing them.
-   */
-  canDelete?: (itemId: string) => boolean;
-  edit?: (item: AgendaItemDto) => void;
-  addChild?: (node: AgendaTreeNode<AgendaItemDto>) => void;
-  remove?: (node: AgendaTreeNode<AgendaItemDto>) => void;
-  toggleSubmissions?: (item: AgendaItemDto, value: boolean) => void;
-  newDocument: (
-    node: AgendaTreeNode<AgendaItemDto>,
-    mode: "manager" | "member",
-  ) => void;
-}
-
-export const AGENDA_TREE_CONTEXT: InjectionKey<AgendaTreeContext> =
-  Symbol("agenda-tree");
+/**
+ * Transitional (ARQ-13): the tree's context lives in
+ * `~/composables/agenda/useAgendaTree` (`provideAgendaTree`,
+ * `useAgendaTree`); these re-exports stay only for branches written before
+ * the move.
+ */
+export { AGENDA_TREE_CONTEXT, type AgendaTreeContext };
 
 /** DOM id of an item's heading (focus target and anchor). */
 export { agendaItemAnchor };
@@ -87,9 +39,11 @@ export function agendaChildrenId(itemId: string): string {
  * An item whose only document is called the same shows one row: its title
  * opens the document and carries its status and amendment count
  * (mergedAgendaDocument), with a small link to the item's page when it has
- * sub-items. The editing controls (move, add document and the item's
- * actions as buttons with their text: AgendaItemManageBar) appear only while
- * the page is in organize mode, which shows every item unfolded and item
+ * sub-items, and the whole card opens it (E-027). Sub-items with none of
+ * their own are rows of one list rather than cards (`row`, E-035). The
+ * editing controls (move, one «Mover» menu on a phone; add document; and
+ * the item's actions, «Editar» and «Más»: AgendaItemManageBar) appear only
+ * while the page is in organize mode, which shows every item unfolded and item
  * and document apart, and says what members present under each item and,
  * to managers, which items are voted by themselves ("Se vota el punto").
  * An item that is not in the agenda for everyone yet (`unlisted`) shows a
@@ -102,15 +56,17 @@ defineOptions({ name: "AgendaItemNode" });
 
 const props = defineProps<{
   node: AgendaTreeNode<AgendaItemDto>;
+  /**
+   * A sub-item without sub-items of its own, among siblings that have none
+   * either, outside organize mode: one row of its parent's list instead of
+   * a card of its own (E-035).
+   */
+  row?: boolean;
 }>();
 
 const { t } = useI18n();
 
-const context = inject(AGENDA_TREE_CONTEXT);
-if (!context) {
-  throw new Error("AgendaItemNode needs the agenda tree context");
-}
-const ctx = context;
+const ctx = useAgendaTree();
 
 const item = computed(() => props.node.item);
 const busy = computed(() => ctx.busyId.value === item.value.id);
@@ -141,6 +97,20 @@ const moveLabel = (move: AgendaMove) =>
     number: numberText.value,
     title: item.value.title,
   });
+
+/**
+ * On a phone the four moves go in one «Mover» menu, each with its name:
+ * four small buttons side by side moved the wrong item at the first touch
+ * (M-029).
+ */
+const moveMenuItems = computed(() =>
+  MOVES.map((entry) => ({
+    label: t(`agenda.move.${entry.move}Short`),
+    icon: entry.icon,
+    disabled: !ctx.canMove(item.value.id, entry.move),
+    onSelect: () => ctx.move(item.value.id, entry.move),
+  })),
+);
 
 const organizing = computed(() => ctx.organizing.value);
 const showItemControls = computed(() => organizing.value && ctx.manage.value);
@@ -198,13 +168,34 @@ const containerLabel = computed(() => {
           .join(", "),
       });
 });
+
+/**
+ * Sub-items shown as rows of one list (E-035): only when none of them has
+ * sub-items of its own, and never in organize mode, which keeps a card per
+ * item for its controls.
+ */
+const childRows = computed(
+  () =>
+    !organizing.value &&
+    props.node.children.length > 0 &&
+    props.node.children.every((child) => child.children.length === 0),
+);
 </script>
 
 <template>
-  <li class="space-y-3" :data-agenda-item="item.id">
+  <li :class="{ 'space-y-3': !row }" :data-agenda-item="item.id">
+    <!-- With its only document merged in, the whole card (or row) opens it,
+         like a document row: the title's link covers it, and what has its
+         own action stays above (E-027). -->
     <div
-      class="border-default bg-default rounded-lg border p-3 sm:p-4"
-      :class="{ 'ring-primary/40 ring-2': busy }"
+      :class="[
+        row
+          ? 'px-3 py-2.5 sm:px-4'
+          : 'border-default bg-default rounded-lg border p-3 sm:p-4',
+        merged && 'hover:bg-elevated/50 focus-within:bg-elevated/50 relative',
+        busy && 'ring-primary/40 ring-2',
+        busy && row && 'ring-inset',
+      ]"
       :aria-busy="busy || undefined"
     >
       <!-- The title keeps 14rem: below that, what follows it wraps under it -->
@@ -222,7 +213,8 @@ const containerLabel = computed(() => {
           <NuxtLink
             v-if="merged"
             :to="ctx.documentPath(merged)"
-            class="focus-visible:outline-primary rounded-sm break-words hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+            class="focus-visible:outline-primary rounded-sm break-words after:absolute after:inset-0 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+            :class="{ 'after:rounded-lg': !row }"
             data-testid="agenda-merged-document"
           >
             {{ item.title }}
@@ -246,7 +238,7 @@ const containerLabel = computed(() => {
           color="neutral"
           variant="link"
           size="xs"
-          class="px-0"
+          class="relative z-[1] px-0"
           trailing-icon="i-lucide-arrow-right"
           :label="t('agenda.item.open')"
           :aria-label="
@@ -258,9 +250,12 @@ const containerLabel = computed(() => {
           data-testid="agenda-merged-item-link"
         />
 
+        <!-- As tall as the title's first line, so the read mark sits
+             beside it (E-034); a click on a plain badge or a gap opens the
+             document. -->
         <AgendaDocumentBadges
           v-if="merged"
-          class="max-w-full"
+          class="pointer-events-none relative z-[1] min-h-5 max-w-full sm:min-h-6 [&>:is(a,button,[title])]:pointer-events-auto"
           :document="merged"
           :edit-to="ctx.documentEditPath(merged)"
           :to="ctx.documentPath(merged)"
@@ -269,6 +264,7 @@ const containerLabel = computed(() => {
         <UButton
           v-if="showMemberSubmit"
           size="sm"
+          class="relative z-[1]"
           icon="i-lucide-file-up"
           :label="t('agenda.actions.submitDocument')"
           :aria-label="
@@ -283,7 +279,7 @@ const containerLabel = computed(() => {
 
       <p
         v-if="item.description"
-        class="text-muted mt-1 text-sm whitespace-pre-line"
+        class="text-muted mt-1 max-w-prose text-sm whitespace-pre-line"
       >
         {{ item.description }}
       </p>
@@ -293,9 +289,32 @@ const containerLabel = computed(() => {
         v-if="showItemControls || showAddDocument"
         class="border-default mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3"
       >
+        <UDropdownMenu
+          v-if="showItemControls"
+          :items="moveMenuItems"
+          :content="{ align: 'start' }"
+        >
+          <UButton
+            color="neutral"
+            variant="outline"
+            size="sm"
+            icon="i-lucide-move"
+            trailing-icon="i-lucide-chevron-down"
+            class="sm:hidden"
+            :label="t('agenda.move.menu')"
+            :aria-label="
+              t('agenda.move.menuOf', {
+                number: numberText,
+                title: item.title,
+              })
+            "
+            :data-agenda-move-menu="item.id"
+          />
+        </UDropdownMenu>
         <UFieldGroup
           v-if="showItemControls"
           size="xs"
+          class="max-sm:hidden"
           :aria-label="t('agenda.move.group')"
           role="group"
         >
@@ -348,7 +367,7 @@ const containerLabel = computed(() => {
             v-if="showAddDocument && !item.auto"
             color="neutral"
             variant="outline"
-            size="xs"
+            size="sm"
             icon="i-lucide-file-plus"
             :label="t('agenda.actions.newDocument')"
             :aria-label="
@@ -359,8 +378,9 @@ const containerLabel = computed(() => {
             "
             @click="ctx.newDocument(node, 'manager')"
           />
-          <!-- Editar, Añadir subpunto, Añadir documentos, Eliminar -->
-          <AgendaItemManageBar :item="node" compact />
+          <!-- «Editar» in view, the rest («Añadir subpunto», «Añadir varios
+               documentos», «Eliminar» in a group of its own) in «Más» (M-029) -->
+          <AgendaItemManageBar :item="node" menu />
         </div>
       </div>
 
@@ -385,12 +405,13 @@ const containerLabel = computed(() => {
                 <UButton
                   color="neutral"
                   variant="ghost"
-                  size="xs"
+                  size="sm"
                   icon="i-lucide-file-cog"
+                  class="max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center"
                   :aria-label="
                     t('documents.editRecordOf', { title: document.title })
                   "
-                  @click="ctx.editRecord(document)"
+                  @click="ctx.editRecord?.(document)"
                 />
               </UTooltip>
             </template>
@@ -424,12 +445,18 @@ const containerLabel = computed(() => {
       v-if="node.children.length > 0"
       v-show="!collapsed"
       :id="agendaChildrenId(item.id)"
-      class="border-default ms-2 space-y-3 border-s ps-3 sm:ms-4 sm:ps-4"
+      class="border-default ms-2 sm:ms-4"
+      :class="
+        childRows
+          ? 'bg-default divide-default divide-y overflow-hidden rounded-lg border'
+          : 'space-y-3 border-s ps-3 sm:ps-4'
+      "
     >
       <AgendaItemNode
         v-for="child in node.children"
         :key="child.item.id"
         :node="child"
+        :row="childRows"
       />
     </ol>
   </li>

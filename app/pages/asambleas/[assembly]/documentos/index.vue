@@ -11,6 +11,13 @@ import {
   documentPresenterMembers,
   isDocumentPresenter,
 } from "~/composables/document/documentPresenters";
+import {
+  documentListQueryPatch,
+  NO_DOCUMENT_LIST_FILTERS,
+  parseDocumentListQuery,
+  patchQuery,
+  type DocumentListFilters,
+} from "~/composables/document/documentListQuery";
 
 /**
  * Every document of the assembly in agenda order, with search and filters.
@@ -67,11 +74,51 @@ const itemTitles = computed(
     new Map((agenda.value?.items ?? []).map((item) => [item.id, item.title])),
 );
 
-const search = ref("");
-const status = ref<string>("all");
-const kind = ref<string>("all");
-const onlyMine = ref(false);
-const onlyLeft = ref(false);
+// The filters live in the URL (documentListQuery), so «Atrás» from a
+// document brings the list back as it was left (CLI-7). Replaced, never
+// pushed: each change is no new entry of the history.
+const route = useRoute();
+const router = useRouter();
+const queryFilters = computed(() => parseDocumentListQuery(route.query));
+function writeFilters(filters: Partial<DocumentListFilters>): void {
+  void router.replace({
+    query: patchQuery(route.query, documentListQueryPatch(filters)),
+  });
+}
+function queryFilter<K extends keyof DocumentListFilters>(key: K) {
+  return computed<DocumentListFilters[K]>({
+    get: () => queryFilters.value[key],
+    set: (value) =>
+      writeFilters({ [key]: value } as Partial<DocumentListFilters>),
+  });
+}
+const status = queryFilter("status");
+const kind = queryFilter("kind");
+const onlyMine = queryFilter("onlyMine");
+const onlyLeft = queryFilter("onlyLeft");
+
+// The search box answers at once; the URL follows when typing rests, and a
+// change of the URL from elsewhere (Atrás) fills the box. `searchWritten`
+// tells the echo of its own write apart.
+const search = ref(queryFilters.value.search);
+const searchTyped = refDebounced(search, 300);
+let searchWritten: string | null = null;
+watch(searchTyped, (value) => {
+  const next = value.trim();
+  if (next === queryFilters.value.search.trim()) return;
+  searchWritten = next;
+  writeFilters({ search: next });
+});
+watch(
+  () => queryFilters.value.search.trim(),
+  (value) => {
+    if (value === searchWritten) {
+      searchWritten = null;
+      return;
+    }
+    if (value !== search.value.trim()) search.value = value;
+  },
+);
 
 const marks = useReadMarks();
 const isLeft = (document: DocumentSummaryDto) =>
@@ -157,7 +204,10 @@ const filtered = computed<DocumentSummaryDto[]>(() => {
   const query = normalized(search.value.trim());
   return (agenda.value?.documents ?? []).filter((document) => {
     if (onlyMine.value && !isMine(document)) return false;
-    if (onlyLeft.value && !isLeft(document)) return false;
+    // A link with `pendiente=si` waits for the marks before it narrows.
+    if (onlyLeft.value && !marksWaiting.value && !isLeft(document)) {
+      return false;
+    }
     if (
       status.value !== "all" &&
       statusKeys.value.get(document.id) !== status.value
@@ -209,6 +259,23 @@ const filtering = computed(
 );
 
 /**
+ * The line under the title: the total, or «3 de 12 documentos» while
+ * something narrows the list. The line follows the list at once; a polite
+ * status apart says how many are left (ACC-9) and, while something narrows
+ * the list, waits for a pause, so each keystroke is not read out.
+ */
+const countLine = computed(() =>
+  filtering.value
+    ? t(
+        "documents.filteredCount",
+        { shown: filtered.value.length, count: total.value },
+        total.value,
+      )
+    : t("agenda.documentsCount", total.value),
+);
+const countLineShown = refDebounced(countLine, 400);
+
+/**
  * On a phone the search and «Solo lo que me queda por leer» stay in view
  * and the rest fold behind «Filtros», so the list starts high.
  */
@@ -222,11 +289,10 @@ const foldedActive = computed(
 );
 
 function resetFilters() {
+  // The box empties at once; the pending debounce then finds nothing new.
   search.value = "";
-  status.value = "all";
-  kind.value = "all";
-  onlyMine.value = false;
-  onlyLeft.value = false;
+  if (queryFilters.value.search.trim()) searchWritten = "";
+  writeFilters(NO_DOCUMENT_LIST_FILTERS);
 }
 
 /** Whoever manages documents edits their record from the list. */
@@ -259,15 +325,21 @@ function documentEditPath(document: DocumentSummaryDto): string | null {
 </script>
 
 <template>
-  <div v-if="assembly" class="space-y-6">
+  <div v-if="assembly" class="mx-auto w-full max-w-5xl space-y-6">
+    <!-- A list: a measure of its own, so a row's badges stay near its title
+         (E-028) -->
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0 space-y-1">
         <h2 class="text-highlighted text-xl font-semibold">
           {{ t("documents.title") }}
         </h2>
-        <p class="text-muted text-sm">
-          {{ t("agenda.documentsCount", total) }}
+        <!-- Seen at once; what is read out waits for typing to rest. -->
+        <p class="text-muted text-sm" aria-hidden="true">
+          {{ countLine }}
         </p>
+        <span class="sr-only" role="status">
+          {{ filtering ? countLineShown : countLine }}
+        </span>
       </div>
       <!-- Only their icons below sm, their names still read out, so they
            stay on the title's line. -->
@@ -489,8 +561,9 @@ function documentEditPath(document: DocumentSummaryDto): string | null {
               <UButton
                 color="neutral"
                 variant="ghost"
-                size="xs"
+                size="sm"
                 icon="i-lucide-file-cog"
+                class="max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center"
                 :aria-label="
                   t('documents.editRecordOf', { title: document.title })
                 "

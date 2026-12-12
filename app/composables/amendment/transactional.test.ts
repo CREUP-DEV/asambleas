@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { amendmentDto } from "~~/shared/testing/dtos";
 import type {
   AcceptanceDto,
   AmendmentDto,
@@ -36,6 +37,7 @@ import {
   transactionalSourceEligible,
   transactionalStandIn,
   widenedEdit,
+  narrowedEdit,
   presentsOriginal,
   transactionalSourceLimit,
   transactionalSourcesInOrder,
@@ -79,57 +81,7 @@ const party = (
   recordedBy: "party",
 });
 
-function amendment(
-  id: string,
-  ops: AmendmentOp[],
-  extra: Partial<AmendmentDto> = {},
-): AmendmentDto {
-  return {
-    id,
-    documentId: "doc",
-    number: null,
-    code: null,
-    kind: "partial",
-    status: "submitted",
-    admission: "admitted",
-    late: false,
-    ops,
-    globalReplace: null,
-    justification: "",
-    positionKey: 0,
-    changeKinds: [],
-    authors: [],
-    mainAuthorId: null,
-    submittedAt: null,
-    validatedAt: null,
-    publishedAt: null,
-    reviewState: "published",
-    correctionNote: null,
-    decidedAt: null,
-    approvalMethod: null,
-    outcomeNote: null,
-    outcomeVote: null,
-    position: null,
-    sourceIds: [],
-    transactionalIds: [],
-    acceptances: [],
-    updatedAt: "2026-11-01T10:00:00.000Z",
-    can: {
-      edit: false,
-      submit: false,
-      withdraw: false,
-      accept: false,
-      position: false,
-      moderate: false,
-      review: false,
-      validate: false,
-      publish: false,
-      unvalidate: false,
-      revise: false,
-    },
-    ...extra,
-  };
-}
+const amendment = amendmentDto;
 
 const replace = (
   blockId: string,
@@ -1790,6 +1742,47 @@ describe("taking in text around the passage (2026-11-20)", () => {
     ]);
     // Nothing more to take in: nothing changes.
     expect(widenedEdit(wide, wide, written)).toBeNull();
+  });
+
+  it("gives back the outermost paragraph taken in, keeping the rest (E-162)", () => {
+    const narrow = transactionalComposerSeed(base, [source], newId);
+    const wide = transactionalComposerSeed(base, [source], newId, {
+      before: 1,
+      after: 1,
+    });
+    const before = transactionalComposerSeed(base, [source], newId, {
+      before: 0,
+      after: 1,
+    });
+    const written = [
+      { ...wide.seed[0]!, text: "Primero, retocado." },
+      { ...wide.seed[1]!, text: "Texto reescrito." },
+      wide.seed[2]!,
+    ];
+    expect(
+      narrowedEdit(wide, before, written)?.map((b) => [b.id, b.text]),
+    ).toEqual([
+      ["b2", "Texto reescrito."],
+      ["b3", "Tercer párrafo con más contenido."],
+    ]);
+    const after = transactionalComposerSeed(base, [source], newId, {
+      before: 1,
+      after: 0,
+    });
+    expect(narrowedEdit(wide, after, written)?.map((b) => b.id)).toEqual([
+      "b1",
+      "b2",
+    ]);
+    // Merged into its neighbour: its id is no longer at the edge.
+    expect(
+      narrowedEdit(wide, before, [
+        { ...wide.seed[1]!, text: "Todo en uno." },
+        wide.seed[2]!,
+      ]),
+    ).toBeNull();
+    // Dropping two at once, or everything, is refused.
+    expect(narrowedEdit(wide, narrow, written)).toBeNull();
+    expect(narrowedEdit(before, narrow, [before.seed[1]!])).toBeNull();
   });
 });
 

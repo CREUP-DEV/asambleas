@@ -109,7 +109,7 @@ vi.mock("../members/intranet", () => ({
   intranetUrl: () => "",
 }));
 vi.mock("../core/sharp", () => ({ loadSharp: vi.fn() }));
-vi.mock("../seating/intranet", () => ({
+vi.mock("../core/cappedRead", () => ({
   isTooLarge: () => false,
   readCapped: vi.fn(),
 }));

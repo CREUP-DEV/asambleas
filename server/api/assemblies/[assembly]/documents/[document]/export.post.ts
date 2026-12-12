@@ -14,13 +14,14 @@ import {
 } from "../../../../../utils/export/rules";
 import { formatAssemblyOrdinal } from "~~/shared/utils/slug";
 import { documentExportSchema } from "~~/shared/utils/schemas/export";
+import type { ExportJobDto } from "~~/shared/types/api";
 
 /**
  * Queues a clean or annotated PDF of a visible document. The worker checks
  * visibility again when it renders, with the data as it is then. The
  * request is recorded as `export.request` (enqueueExport).
  */
-export default defineEventHandler(async (event): Promise<{ jobId: string }> => {
+export default defineEventHandler(async (event): Promise<ExportJobDto> => {
   const { actor, assembly, document } = await resolveDocumentRoute(event);
   const body = await readBodyWith(event, documentExportSchema, { empty: {} });
 

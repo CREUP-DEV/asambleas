@@ -5,8 +5,8 @@ import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 /**
  * Administration home: one card per section the user may open. Each one
  * opens by permission (users, roles, members, calendar rules, statistics,
- * email notifications); an Admin
- * sees them all.
+ * email notifications); an Admin sees them all, and also the activity log,
+ * which no permission key opens.
  */
 definePageMeta({
   middleware: ["admin"],
@@ -23,7 +23,7 @@ definePageMeta({
 
 const { t } = useI18n();
 const localePath = useLocalePath();
-const { can } = useMe();
+const { can, isAdmin } = useMe();
 
 useHead({ title: () => t("admin.title") });
 
@@ -76,6 +76,15 @@ const sections = computed(() =>
       description: t("admin.notifications.cardDescription"),
       icon: "i-lucide-mail",
       to: localePath("/admin/notificaciones"),
+    },
+    {
+      // Admins only, by their real role, as in the sidebar (E-120).
+      key: "activity",
+      visible: isAdmin.value,
+      label: t("shell.nav.activity"),
+      description: t("admin.activityCardDescription"),
+      icon: "i-lucide-scroll-text",
+      to: localePath("/admin/actividad"),
     },
   ].filter((section) => section.visible),
 );

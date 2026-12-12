@@ -2,6 +2,7 @@
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { previewAmendment } from "~~/shared/utils/content/consolidate";
 import { validateOps } from "~~/shared/utils/content/ops";
+import { createLastResultCache } from "./-lastResult";
 
 /**
  * The changes of one amendment over the base version, in diff mode: the
@@ -35,18 +36,35 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const hasOps = computed(() => props.ops.length > 0);
-const invalid = computed(
-  () => hasOps.value && validateOps(props.base, props.ops).length > 0,
-);
-const annotated = computed(() =>
-  hasOps.value && !invalid.value
-    ? previewAmendment(
+/**
+ * The check and the preview, kept while the base, the operations (by
+ * content), the amendment and the context stay the same: a reload of the
+ * validation inbox brings equal operations as a new array, and gets the
+ * same preview back, so nothing is drawn again (VAL-5).
+ */
+const opsKey = computed(() => JSON.stringify(props.ops));
+const preview = createLastResultCache<{
+  invalid: boolean;
+  annotated: ReturnType<typeof previewAmendment>;
+}>();
+const result = computed(() =>
+  preview([props.base, opsKey.value, props.id, props.context], () => {
+    if (props.ops.length === 0) return { invalid: false, annotated: [] };
+    if (validateOps(props.base, props.ops).length > 0) {
+      return { invalid: true, annotated: [] };
+    }
+    return {
+      invalid: false,
+      annotated: previewAmendment(
         props.base,
         { id: props.id, ops: props.ops },
         Math.max(0, props.context),
-      )
-    : [],
+      ),
+    };
+  }),
 );
+const invalid = computed(() => hasOps.value && result.value.invalid);
+const annotated = computed(() => result.value.annotated);
 </script>
 
 <template>

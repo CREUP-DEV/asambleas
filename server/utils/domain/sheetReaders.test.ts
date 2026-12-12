@@ -11,8 +11,33 @@ vi.mock("../auth/rbac", () => ({
   isAdmin: (name: string | null | undefined) => name === "Admin",
 }));
 
-const { awaitingAnswerCounts, groupSheetNotes } =
+const { awaitingAnswerCounts, groupSheetNotes, ownAmendmentCounts } =
   await import("./sheetReaders");
+
+describe("ownAmendmentCounts", () => {
+  const signed = (documentId: string, ...memberIds: string[]) => ({
+    documentId,
+    authors: memberIds.map((memberId) => ({ memberId })),
+  });
+
+  it("counts by document the amendments the member signs, co-author too", () => {
+    const counts = ownAmendmentCounts(
+      [
+        signed("d1", "m1"),
+        signed("d1", "m2", "m1"),
+        signed("d1", "m2"),
+        signed("d2", "m3"),
+      ],
+      "m1",
+    );
+    expect(counts.get("d1")).toBe(2);
+    expect(counts.has("d2")).toBe(false);
+  });
+
+  it("counts nothing for an account with no member", () => {
+    expect(ownAmendmentCounts([signed("d1", "m1")], null).size).toBe(0);
+  });
+});
 
 const DAY = new Date("2026-11-20T10:00:00Z");
 

@@ -187,7 +187,7 @@ export const SYMBOLS_FAMILY = "LiberationSans";
  * symbols, number forms, arrows, mathematical operators, box drawing,
  * geometric shapes): pdfSerial.test.ts checks it against every file. Not
  * U+2010 and U+2011, which pdfText spells as «-» first, nor ⇒ (U+21D2),
- * which no bundled font draws: it stays a box.
+ * which Liberation Sans lacks: it goes to MATH_FAMILY (MATH_RANGES).
  */
 const SYMBOL_RANGES: readonly (readonly [number, number])[] = [
   [0x2015, 0x2015],
@@ -266,27 +266,142 @@ const SYMBOLS_SOURCE = SYMBOL_RANGES.map(([first, last]) =>
 /** A code point that goes in SYMBOLS_FAMILY (exported for the tests). */
 export const SYMBOLS = new RegExp(`[${SYMBOLS_SOURCE}]`, "u");
 
+/**
+ * The family of the mathematical sign font (pdfmake.ts registers MathJax's
+ * Main font under it, SIL OFL 1.1): the signs neither Raleway cut nor
+ * Liberation Sans draws (⇒, ⇐, ⇔, ∀, ∃, ∈, ⊂, ∧, ∨...).
+ */
+export const MATH_FAMILY = "MathJaxMain";
+
+/**
+ * The code points MathJax_Main draws in its regular and bold files (its
+ * italics are the regular file, its bold italics the bold one: arrows and
+ * operators stand upright) and neither Raleway cut nor Liberation Sans
+ * does, from U+2000 to U+2BFF, less the spaces (U+2003-200A) and the
+ * combining arrow (U+20D7): pdfSerial.test.ts checks it against every file.
+ */
+const MATH_RANGES: readonly (readonly [number, number])[] = [
+  [0x210f, 0x210f],
+  [0x2111, 0x2111],
+  [0x2118, 0x2118],
+  [0x211c, 0x211c],
+  [0x2135, 0x2135],
+  [0x2196, 0x2199],
+  [0x21a6, 0x21a6],
+  [0x21a9, 0x21aa],
+  [0x21bc, 0x21bd],
+  [0x21c0, 0x21c1],
+  [0x21cc, 0x21cc],
+  // ⇐ ⇑ ⇒ ⇓ ⇔ ⇕
+  [0x21d0, 0x21d5],
+  [0x2200, 0x2200],
+  [0x2203, 0x2203],
+  [0x2205, 0x2205],
+  [0x2207, 0x2209],
+  [0x220b, 0x220b],
+  [0x2213, 0x2213],
+  [0x2216, 0x2218],
+  [0x221d, 0x221d],
+  [0x2220, 0x2220],
+  [0x2223, 0x2223],
+  [0x2225, 0x2225],
+  [0x2227, 0x2228],
+  [0x222a, 0x222a],
+  [0x223c, 0x223c],
+  [0x2240, 0x2240],
+  [0x2243, 0x2243],
+  [0x2245, 0x2245],
+  [0x224d, 0x224d],
+  [0x2250, 0x2250],
+  [0x226a, 0x226b],
+  [0x227a, 0x227b],
+  [0x2282, 0x2283],
+  [0x2286, 0x2287],
+  [0x228e, 0x228e],
+  [0x2291, 0x2299],
+  [0x22a2, 0x22a5],
+  [0x22a8, 0x22a8],
+  [0x22c4, 0x22c6],
+  [0x22c8, 0x22c8],
+  [0x22ee, 0x22ef],
+  [0x22f1, 0x22f1],
+  [0x2308, 0x230b],
+  [0x2322, 0x2323],
+  [0x25b3, 0x25b3],
+  [0x25b9, 0x25b9],
+  [0x25bd, 0x25bd],
+  [0x25c3, 0x25c3],
+  [0x25ef, 0x25ef],
+  [0x2661, 0x2662],
+  [0x266d, 0x266f],
+  [0x27e8, 0x27e9],
+  [0x27f5, 0x27fa],
+  [0x27fc, 0x27fc],
+  [0x2a3f, 0x2a3f],
+  [0x2aaf, 0x2ab0],
+];
+
+/** MATH_RANGES as a character class's contents (none is special there). */
+const MATH_SOURCE = MATH_RANGES.map(([first, last]) =>
+  first === last
+    ? String.fromCodePoint(first)
+    : `${String.fromCodePoint(first)}-${String.fromCodePoint(last)}`,
+).join("");
+/** A code point that goes in MATH_FAMILY (exported for the tests). */
+export const MATH_SIGNS = new RegExp(`[${MATH_SOURCE}]`, "u");
+
+/**
+ * The line height a MATH_FAMILY run asks for, as CSS reads it (the line
+ * box `lineHeight × fontSize` high, the font centred in it). MathJax_Main
+ * declares a line 0.06 em high (ascent 30, descent 30 per 1000): laid out
+ * by its own metrics, a line holding only such signs (a table cell with
+ * «⇒») would be flattened and its glyph drawn over the line above. With
+ * this the run's box is 1.17 em, under Raleway's 1.174 em, so a line that
+ * mixes it with Raleway keeps its height and its baseline.
+ */
+export const MATH_LINE_HEIGHT = 1.17;
+
 /** A code point that goes in a family other than Raleway. */
-const FALLBACK = new RegExp(`[${LATIN_EXT_SOURCE}${SYMBOLS_SOURCE}]`, "u");
+const FALLBACK = new RegExp(
+  `[${LATIN_EXT_SOURCE}${SYMBOLS_SOURCE}${MATH_SOURCE}]`,
+  "u",
+);
 const FALLBACK_RUNS = new RegExp(
-  `([${LATIN_EXT_SOURCE}]+|[${SYMBOLS_SOURCE}]+)`,
+  `([${LATIN_EXT_SOURCE}]+|[${SYMBOLS_SOURCE}]+|[${MATH_SOURCE}]+)`,
   "u",
 );
 
-type TextRun = string | { text: string; font: string };
+type TextRun =
+  | string
+  | { text: string; font: string }
+  | {
+      text: string;
+      font: typeof MATH_FAMILY;
+      lineHeight: number;
+      lineHeightMode: "css";
+    };
 
 /**
  * `text` cut where it switches between Raleway and the families that draw
  * what it lacks: the plain parts as strings, the others in
- * RALEWAY_EXT_FAMILY (latin-ext letters) or SYMBOLS_FAMILY (signs). A word
- * cut so («Gda|ń|sk», «a|≥|b») stays one word on its line, and a justified
- * line opens no space inside it (pdfJustify.ts).
+ * RALEWAY_EXT_FAMILY (latin-ext letters), SYMBOLS_FAMILY (signs) or
+ * MATH_FAMILY (the signs only MathJax_Main draws, with MATH_LINE_HEIGHT). A
+ * word cut so («Gda|ń|sk», «a|≥|b») stays one word on its line, and a
+ * justified line opens no space inside it (pdfJustify.ts).
  */
 export function fallbackRuns(text: string): TextRun[] {
   return text
     .split(FALLBACK_RUNS)
     .map((part, index): TextRun => {
       if (index % 2 === 0) return part;
+      if (MATH_SIGNS.test(part)) {
+        return {
+          text: part,
+          font: MATH_FAMILY,
+          lineHeight: MATH_LINE_HEIGHT,
+          lineHeightMode: "css",
+        };
+      }
       const font = LATIN_EXT.test(part) ? RALEWAY_EXT_FAMILY : SYMBOLS_FAMILY;
       return { text: part, font };
     })

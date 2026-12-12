@@ -3,9 +3,6 @@
     "title": "Assemblees CREUP",
     "description": "Plataforma interna de gestió d'assemblees de la Coordinadora de Representants d'Estudiants d'Universitats Públiques"
   },
-  "hero": {
-    "cta": "Veure Assemblees"
-  },
   "common": {
     "loadingDocument": "Carregant el document…",
     "save": "Desa",
@@ -50,7 +47,7 @@
         "inadmissible": "Inadmesa"
       },
       "position": {
-        "pending": "Sense posició",
+        "pending": "Sense resposta",
         "accept": "Accepta",
         "reject": "Rebutja",
         "transact": "Proposa una transaccional"
@@ -110,6 +107,8 @@
       "itemIsContainer": "En aquest punt els membres presenten documents: cadascun es vota en el seu propi subpunt.",
       "itemTakesNoVote": "Aquest punt ara no admet una votació pròpia.",
       "itemVoteChanged": "Mentrestant s'ha registrat una altra votació d'aquest punt. Revisa-la abans de registrar aquesta.",
+      "voteHeadcountChanged": "Mentrestant s'ha desat un recompte de presents nou. Revisa la votació amb aquest recompte i torna a registrar-la.",
+      "headcountTaken": "Mentrestant una altra persona de la Mesa ha desat un recompte. Revisa'l abans de desar aquest.",
       "electionAssentRefused": "Per assentiment només s'elegeix una seu quan és l'única que es presenta.",
       "signingPreparedMismatch": "El PDF no és el que es va preparar per signar: descarrega l'últim preparat, signa'l sense modificar-lo i torna a pujar-lo.",
       "signingUnsigned": "El PDF no porta cap signatura digital.",
@@ -150,6 +149,8 @@
       "empty": "No hi ha contingut per mostrar.",
       "markerCount": "{count} esmena sobre aquest paràgraf. Veure-la | {count} esmenes sobre aquest paràgraf. Veure-les",
       "markerOverlap": "Hi ha esmenes que se superposen",
+      "markersLabel": "Esmenes per paràgraf",
+      "fromAmendment": "De l'esmena {label}",
       "previewUnavailable": "No es poden mostrar els canvis",
       "previewUnavailableDescription": "Les operacions d'aquesta esmena ja no encaixen amb el text base del document.",
       "omitted": "Text omès",
@@ -363,10 +364,7 @@
     }
   },
   "nav": {
-    "home": "Inici",
-    "assemblies": "Assemblees",
-    "admin": "Administració",
-    "dashboard": "Tauler"
+    "home": "Inici"
   },
   "accessibility": {
     "skipToNavigation": "Ves al menú principal",
@@ -397,17 +395,6 @@
     },
     "textAlignHint": "S'aplica al text dels documents i als PDF que descarreguis.",
     "textAlignPreview": "Així es veurà el text de documents i esmenes. Justificat, cada línia ocupa tota l'amplada de la columna excepte l'última del paràgraf; alineat a l'esquerra, cada línia acaba allà on acaba la seva última paraula."
-  },
-  "language": {
-    "toggle": "Canvia d'idioma",
-    "openMenu": "Obre el selector d'idioma"
-  },
-  "roles": {
-    "admin": "Administrador",
-    "secretaria": "Secretaria",
-    "moderador": "Moderador",
-    "asociado": "Associat",
-    "invitado": "Convidat"
   },
   "permissions": {
     "descriptions": {
@@ -447,7 +434,6 @@
     "startTime": "Hora d'inici",
     "endTime": "Hora de fi",
     "datePlaceholder": "dd/mm/aaaa → dd/mm/aaaa",
-    "dateRangeShort": "{start} → {end}",
     "location": "Lloc",
     "locationPlaceholder": "Ciutat",
     "noAssemblies": "No hi ha assemblees",
@@ -473,11 +459,6 @@
       "AGO": "AGO",
       "AGE": "AGE",
       "AGET": "AGET"
-    },
-    "statuses": {
-      "draft": "Esborrany",
-      "provisional": "Provisional",
-      "definitive": "Definitiu"
     },
     "agenda": {
       "title": "Ordre del dia",
@@ -1117,7 +1098,7 @@
       "cancel": "Cancel·la",
       "error": "No s'ha pogut importar el fitxer",
       "invalidFile": "El fitxer no és un document de Word (.docx) vàlid.",
-      "tooLarge": "El fitxer supera el límit de 15 MB.",
+      "tooLarge": "El fitxer supera el límit de 15 MB. Sol ser per les imatges: comprimeix-les a Word o fes-ne servir de més petites, i torna'l a pujar.",
       "warnings": {
         "tracked_changes": "El fitxer té canvis marcats amb el control de canvis que no s'han acceptat ni rebutjat. Revisa que el text importat sigui el definitiu.",
         "comments": "El fitxer té comentaris. Els comentaris no s'importen.",
@@ -1156,7 +1137,7 @@
       "uploaded": "PDF pujat",
       "error": "No s'ha pogut pujar el PDF",
       "invalidType": "Només s'admeten fitxers PDF.",
-      "tooLarge": "El fitxer supera el límit de 20 MB.",
+      "tooLarge": "El fitxer supera el límit de 20 MB. Redueix-lo amb l'opció de reduir la mida del teu lector de PDF, o torna'l a escanejar a menys resolució.",
       "versions": {
         "title": "Versió anterior ({count}) | Versions anteriors ({count})",
         "description": "Els PDF que el document havia tingut publicats abans de l'actual. Només els veu la Secretaria.",
@@ -1197,6 +1178,9 @@
     },
     "metadata": {
       "heading": "Dades del document",
+      "referenceRenumbered": "En desar, deixa de ser {reference} i rep la referència següent del nou tipus.",
+      "referenceCleared": "En desar, deixa de ser {reference}: aquest tipus no porta referència oficial.",
+      "referenceAssigned": "En desar, rep la referència oficial següent d'aquest tipus.",
       "unsavedHint": "Hi ha canvis sense desar a les dades.",
       "title": "Títol",
       "summary": "Resum",
@@ -1714,7 +1698,12 @@
       "transactedIn": "Transaccionada a {list}",
       "mainAuthor": "principal",
       "moreAuthors": "i 1 més | i {count} més",
-      "proposedIn": "A la transaccional proposada {list} | A les transaccionals proposades {list}"
+      "proposedIn": "A la transaccional proposada {list} | A les transaccionals proposades {list}",
+      "answer": {
+        "reject": "Qui presenta el document la rebutja.",
+        "rejectAdmitted": "Qui presenta el document la rebutja. L'assemblea la votarà igualment.",
+        "transact": "Qui presenta el document vol acordar un text transaccional sobre aquesta esmena."
+      }
     },
     "list": {
       "label": "Esmenes en l'ordre del text",
@@ -1784,6 +1773,9 @@
       "hideDetails": "Amaga els detalls",
       "history": "Historial",
       "paragraph": "paràgraf {n}",
+      "listItem": "apartat {item}",
+      "tableRow": "taula · fila {n}",
+      "tableNRow": "taula {table} · fila {n}",
       "changes": "Canvis proposats",
       "globalReplace": "Substitueix «{find}» per «{replace}» a tot el text",
       "occurrences": "una aparició | {count} aparicions",
@@ -1805,7 +1797,7 @@
       "sources": "Esmenes d'origen:",
       "transactedIn": "Inclosa a:",
       "submitted": "Esmena enviada a la Secretaria",
-      "submittedLate": "Ha arribat fora de termini: la Secretaria la revisarà i la Mesa decidirà si l'admet.",
+      "submittedLate": "Ha arribat fora de termini: la Secretaria la revisarà i l'assemblea decidirà si la tracta.",
       "submitFailed": "No s'ha pogut presentar l'esmena",
       "withdrawCoauthors": "La retires també en nom de {names}.",
       "withdrawConfirm": "Retirar aquesta esmena? No es debatrà.",
@@ -1852,8 +1844,9 @@
       },
       "descriptions": {
         "pending": "Encara no hi ha resposta.",
-        "accept": "S'accepta. Després la votarà l'assemblea.",
+        "accept": "S'accepta. A la sessió la Mesa proposarà aprovar-la per assentiment; si algú s'hi oposa, la votarà l'assemblea.",
         "reject": "No s'accepta. La debatrà i la votarà l'assemblea.",
+        "rejectFormal": "No s'accepta i, com que és de forma, queda rebutjada sense debat. La Mesa la pot reobrir.",
         "transact": "Es busca un text consensuat amb qui la presenta.",
         "acceptIncorporate": "S'accepta i s'incorpora al text sense votació. Es pot canviar fins a la votació final.",
         "acceptWithdraws": "Es retira la transaccional {list}; torna si es canvia la resposta abans de la votació final. | Es retiren les transaccionals {list}; tornen si es canvia la resposta abans de la votació final.",
@@ -2050,6 +2043,9 @@
       "lapsedByInadmission": "L'assemblea no va admetre l'esmena fora de termini que agrupava ({codes})",
       "lapsedByFinalVote": "Va decaure en registrar-se la votació final del document sense que la Secretaria l'hagués validada",
       "restoredByFinalVoteAnnulment": "Es va anul·lar la votació final del document: torna a estar pendent de validació",
+      "previousStatus": "Estat anterior: {status}",
+      "voteAnnulled": "Votació anul·lada",
+      "voteAnnulledCounts": "S'anul·la la votació ({counts})",
       "sourceDroppedDetail": "No admesa: {source}. La transaccional continua amb les altres",
       "replacedBy": "La substitueix {label}",
       "validatedPublished": "Publicada alhora: ja la veu tota l'assemblea",
@@ -2148,7 +2144,7 @@
       "onBehalfRequired": "Indica el membre que presenta l'esmena.",
       "memberSearch": "Cerca un membre",
       "lateTitle": "Termini d'esmenes tancat",
-      "lateWarning": "Arribarà fora de termini: la Mesa decidirà si l'admet.",
+      "lateWarning": "Arribarà fora de termini: l'assemblea decidirà si la tracta.",
       "noMember": "El teu compte no està vinculat a cap membre",
       "noMemberDescription": "Només els membres poden presentar esmenes. Contacta amb la Secretaria si creus que és un error.",
       "saveDraft": "Desa l'esborrany",
@@ -2157,7 +2153,7 @@
       "saveFailed": "No s'ha pogut desar l'esmena",
       "authorsFailed": "No s'ha pogut obrir l'esborrany: no s'ha pogut llegir qui el presenta",
       "submitted": "Esmena enviada a la Secretaria",
-      "submittedLate": "Ha arribat fora de termini: la Secretaria la revisarà i la Mesa decidirà si l'admet.",
+      "submittedLate": "Ha arribat fora de termini: la Secretaria la revisarà i l'assemblea decidirà si la tracta.",
       "submitFailed": "No s'ha pogut presentar l'esmena",
       "onBehalfOnlyHint": "El teu compte no presenta esmenes pròpies: tria el membre en nom del qual la registres.",
       "sync": {
@@ -2270,7 +2266,8 @@
       "format_shape": "Un canvi de format no està ben indicat.",
       "format_image": "No es pot canviar el format d'una imatge.",
       "duplicate_format": "Canvia dues vegades el format del mateix paràgraf.",
-      "marks_out_of_range": "Un format queda fora del text que canvia."
+      "marks_out_of_range": "Un format queda fora del text que canvia.",
+      "ops_too_large": "Són massa canvis per desar-los junts. Reparteix-los en diverses esmenes."
     },
     "lateState": {
       "awaiting": "Pendent que l'assemblea decideixi tractar-la",
@@ -2496,6 +2493,14 @@
         "since": "Sense accés des del {date}",
         "filterHelp": "Comptes que la Intranet ha esborrat. No poden entrar a la plataforma fins que la Intranet els torni a tenir.",
         "noneRevoked": "Cap compte no ha perdut l'accés",
+        "extraOnly": "Amb permisos extra",
+        "noneExtra": "Cap compte no té permisos extra",
+        "reviewOnly": "Per revisar després de l'última AGO",
+        "reviewHelp": "Comptes amb un rol de la Mesa o amb permisos extra concedits abans que acabés la {assembly}. Res no caduca sol: canvia el rol o treu els permisos a qui ja no li correspongui.",
+        "reviewNone": "Encara no ha acabat cap AGO: no hi ha res a revisar.",
+        "reviewNotice": "Un compte conserva un rol de la Mesa o permisos extra concedits abans que acabés la {assembly}. | {count} comptes conserven un rol de la Mesa o permisos extra concedits abans que acabés la {assembly}.",
+        "reviewAction": "Revisa",
+        "noneReview": "No hi ha comptes per revisar",
         "showAll": "Veure tots els comptes",
         "roleLocked": "Aquest compte no té accés, així que el seu rol no es pot canviar."
       },
@@ -2550,6 +2555,7 @@
     },
     "intro": "Gestiona qui accedeix a la plataforma, què pot fer cada rol i quins membres presenten documents i esmenes.",
     "sections": "Seccions d'administració",
+    "activityCardDescription": "Tot el que s'ha fet a la plataforma: qui, què i quan, i les suplantacions.",
     "forbidden": "No tens permís per obrir aquesta secció. Si el necessites, demana'l a la Secretaria.",
     "loadFailed": "No s'han pogut carregar les dades",
     "loading": "Carregant",
@@ -2566,6 +2572,7 @@
       "title": "Membres",
       "description": "Consells associats, sectorials i càrrecs de la Comissió Executiva Ampliada que presenten documents i esmenes. Se sincronitzen amb la Intranet, que dona de baixa els que ja no hi figuren; aquí pots donar d'alta altres membres.",
       "sync": "Sincronitza amb la Intranet",
+      "more": "Més",
       "syncing": "Sincronitzant amb la Intranet…",
       "syncDoneTitle": "Sincronització completada",
       "syncDone": "{created} nous, {updated} actualitzats i {deactivated} desactivats.",
@@ -2868,6 +2875,7 @@
       "rolesPlaceholder": "Cap rol",
       "frequencyLabel": "Freqüència de «{notice}»",
       "kindSwitchLabel": "Envia «{notice}»",
+      "kindSwitchShort": "Envia aquest avís",
       "noRoles": "Activat, però sense cap rol: no arriba a ningú.",
       "save": "Desa",
       "discard": "Descarta els canvis",
@@ -2969,12 +2977,14 @@
           "sample": "text amb un altre format",
           "text": "text al qual una esmena canvia el format; el canvi va a continuació, en lletra petita"
         },
-        "code": "El codi en superíndex indica l'esmena que introdueix cada canvi. Consulta l'annex."
+        "code": "El codi en superíndex indica l'esmena que introdueix cada canvi. Consulta l'annex.",
+        "generatedAt": "Generat el {date}."
       },
       "conflicts": "Esmenes aprovades que no s'han pogut incorporar perquè xoquen amb altres o ja no encaixen en el text: {codes}.",
       "mesaCode": "Mesa",
       "annex": {
         "title": "Annex: esmenes",
+        "internalUse": "Aquest annex identifica els càrrecs de la CEA que presenten esmenes: és d'ús intern.",
         "empty": "No s'han presentat esmenes.",
         "code": "Codi",
         "authors": "Presentada per",
@@ -3061,17 +3071,7 @@
       "index": "Índex"
     }
   },
-  "validation": {
-    "required": "Aquest camp és obligatori",
-    "titleRequired": "El títol és obligatori",
-    "contentRequired": "El contingut és obligatori",
-    "justificationRequired": "La justificació és obligatòria"
-  },
   "errors": {
-    "notFound": "Pàgina no trobada",
-    "forbidden": "No tens permisos per fer aquesta acció",
-    "serverError": "Error del servidor. Torna-ho a provar.",
-    "conflict": "Un altre usuari ha modificat el registre. Torna a carregar la pàgina.",
     "page": {
       "notFound": {
         "title": "Pàgina no trobada",
@@ -3399,7 +3399,9 @@
         },
         "amendment_draft": {
           "text": "És un esborrany. Quan estigui llesta, envia-la a la Secretaria.",
-          "action": "Obre"
+          "action": "Obre",
+          "closes": "Tancament d'esmenes: {date}.",
+          "closed": "El termini d'esmenes va acabar el {date}. Si l'envies ara, arribarà fora de termini."
         },
         "proponent_review": {
           "transactionals": "1 transaccional espera la teva aprovació | {count} transaccionals esperen la teva aprovació",
@@ -3452,7 +3454,8 @@
       "position": {
         "accept": "{who} va acceptar {amendment}.",
         "reject": "{who} va rebutjar {amendment}. L'assemblea la votarà igualment.",
-        "transact": "{who} proposa una transaccional sobre {amendment}.",
+        "rejectFormal": "{who} va rebutjar {amendment}: com que és de forma, queda rebutjada sense debat.",
+        "transact": "{who} vol acordar un text transaccional sobre {amendment}.",
         "pending": "{who} va retirar la seva resposta a {amendment}: torna a estar pendent.",
         "autoAccept": "S'ha acceptat automàticament {amendment}: les esmenes de forma s'accepten sense esperar resposta.",
         "autoPending": "Es retira l'acceptació automàtica de {amendment}: ja no és de forma i torna a esperar resposta."
@@ -3547,6 +3550,7 @@
         "correction": "La Secretaria et demana que corregeixis el document. Quan el tinguis, torna'l a enviar.",
         "approved": "L'assemblea ha aprovat el text final del document.",
         "approvedPending": "L'assemblea ha aprovat el document, amb passatges pendents de conciliar.",
+        "withdrawnAmended": "S'ha retirat el document: les teves esmenes no es debatran.",
         "rejected": "L'assemblea ha rebutjat el text final del document.",
         "other": "Hi ha canvis al document.",
         "signAgain": {
@@ -3718,6 +3722,8 @@
     },
     "move": {
       "group": "Mou el punt",
+      "menu": "Mou",
+      "menuOf": "Mou el punt {number}: {title}",
       "up": "Puja el punt {number}: {title}",
       "down": "Baixa el punt {number}: {title}",
       "indent": "Converteix el punt {number} en subpunt de l'anterior: {title}",
@@ -3747,6 +3753,7 @@
       "titleHiddenHelp": "Aquest punt porta el títol d'un document que no pots veure, així que aquí no en pots canviar el títol ni la descripció.",
       "tooLong": "Com a màxim {max} caràcters",
       "create": "Crea el punt",
+      "createAndAddAnother": "Crea'l i afegeix-ne un altre",
       "saveError": "No s'ha pogut desar el punt"
     },
     "document": {
@@ -3826,7 +3833,7 @@
         "file": "PDF pujat",
         "fileDescription": "No es pot esmenar."
       },
-      "expectedFrom": "{member} el veurà a la seva pàgina d'inici per preparar-lo. | {member} el veuran a la seva pàgina d'inici per preparar-lo.",
+      "expectedFrom": "Qui entri per {member} el veurà a la seva pàgina d'inici per preparar-lo. | Els qui entrin per {member} el veuran a la seva pàgina d'inici per preparar-lo.",
       "openDocument": "Obre",
       "presentingAs": "El presentes en nom de",
       "source": {
@@ -4032,6 +4039,7 @@
     "agendaTitle": "Ordre del dia",
     "agendaEmpty": "L'ordre del dia encara no té punts.",
     "signedAt": "{location}, {date}.",
+    "signedOn": "{date}.",
     "signature": "La Secretaria Executiva de la CREUP",
     "annexTitle": "Annex: terminis i procediments",
     "annexIntro": "Dates límit d'aquesta assemblea i com actuar en cadascuna.",
@@ -4104,6 +4112,7 @@
     "amended": {
       "empty": "Tria una esmena",
       "emptyDescription": "Selecciona una esmena de la llista per veure-la sobre el text complet.",
+      "emptyDescriptionTab": "Tria'n una a la pestanya «{tab}» per veure-la sobre el text complet.",
       "showing": "Canvis de {label} sobre el text complet.",
       "overlaps": "Es superposa amb:",
       "invalid": "Aquesta esmena ja no encaixa amb el text publicat."
@@ -4256,7 +4265,8 @@
       "transactional": "Proposa una transaccional",
       "withAmendments": "Descarrega amb esmenes",
       "withAmendmentsHint": "Un ZIP amb el text i les seves esmenes publicades, una per PDF. Pots triar quines.",
-      "annotatedHint": "Un PDF amb les esmenes aprovades marcades al text i un annex amb totes."
+      "annotatedHint": "Un PDF amb les esmenes aprovades marcades al text i un annex amb totes.",
+      "amendSelection": "Fes una esmena sobre la selecció"
     },
     "corrections": {
       "title": "La Secretaria et demana que corregeixis una esmena | La Secretaria et demana que corregeixis {count} esmenes",
@@ -4332,6 +4342,8 @@
     "forbidden": "Només la Mesa pot fer servir la consola de sessió",
     "forbiddenHint": "Pots seguir la sessió en directe des de la projecció.",
     "notInSession": "La sessió no està oberta",
+    "notInSessionAsk": "Fins que la Secretaria l'obri no es projecta ni es registra res. Mentrestant, pots repassar l'ordre del dia i les esmenes.",
+    "closedNotice": "L'assemblea està tancada: no es projecta ni es registra res.",
     "notInSessionHint": "Fins que l'obris amb «Obre la sessió de l'assemblea» no es projecta ni es registra res: ni el que es debat, ni votacions, ni recomptes, ni torns de paraula. Mentrestant, pots repassar l'ordre del dia i les esmenes.",
     "control": {
       "yours": "Controles la projecció",
@@ -4397,7 +4409,15 @@
       "final": "Aprovat",
       "rejected": "Rebutjat",
       "inDebate": "En debat",
-      "debateItemShort": "Posa a debat el punt"
+      "debateItemShort": "Posa a debat el punt",
+      "late": "Fora de termini",
+      "lateHint": "Va arribar fora de termini: l'assemblea ha d'acordar tractar-lo abans de debatre'l.",
+      "withdraw": {
+        "action": "Registra la retirada",
+        "title": "Vols registrar la retirada del document?",
+        "description": "Qui presenta «{title}» el retira a la sala. No es debatrà ni es votarà, ni tampoc les seves esmenes. Per recuperar-lo, la Secretaria l'haurà de tornar a publicar.",
+        "confirm": "Registra la retirada"
+      }
     },
     "queue": {
       "title": "Esmenes",
@@ -4407,7 +4427,8 @@
       "amendmentCount": {
         "total": "{count} esmena | {count} esmenes",
         "undecided": "{count} per decidir",
-        "approved": "{count} aprovada | {count} aprovades"
+        "approved": "{count} aprovada | {count} aprovades",
+        "unanswered": "{count} sense resposta"
       },
       "hideDecided": "Amaga les decidides",
       "assentAccepted": "Aprova per assentiment les acceptades ({count})",
@@ -4515,6 +4536,7 @@
       "finalApprovedPending": "Text aprovat, pendent de conciliar",
       "finalRejected": "Text final rebutjat",
       "finalAnnulled": "Votació final anul·lada",
+      "documentWithdrawn": "Retirada del document registrada",
       "validated": "Esmena validada i publicada | {count} esmenes validades i publicades",
       "validatedLate": "Va arribar fora de termini: falta que l'assemblea decideixi tractar-la. | {count} van arribar fora de termini: falta que l'assemblea decideixi tractar-les.",
       "published": "Esmena publicada | {count} esmenes publicades",
@@ -4539,6 +4561,7 @@
       "acceptance": "No s'ha pogut registrar la resposta",
       "finalVote": "No s'ha pogut registrar la votació final",
       "annulFinalVote": "No s'ha pogut anul·lar la votació final",
+      "withdrawDocument": "No s'ha pogut registrar la retirada del document",
       "validate": "No s'ha pogut validar l'esmena",
       "publish": "No s'ha pogut publicar l'esmena",
       "itemVote": "No s'ha pogut registrar la votació del punt",
@@ -5052,6 +5075,7 @@
       "noMatch": "Ningú no coincideix amb la cerca.",
       "personFor": "Nom de la persona de {member}",
       "spokenCount": "Sense intervencions | 1 intervenció | {count} intervencions",
+      "alreadyWaiting": "Ja espera torn: {who} | Ja esperen torn: {who}",
       "groups": {
         "asociado": "Associats",
         "sectorial": "Sectorials",
@@ -5068,6 +5092,7 @@
       "reorder": "Canvia l'ordre",
       "reorderDone": "Fet",
       "moveUp": "Mou {who} amunt",
+      "moveToTop": "Mou al principi de la llista",
       "moveDown": "Mou {who} avall",
       "more": "Més opcions per a {who}",
       "done": "Ja han parlat ({count})",
@@ -5128,6 +5153,11 @@
         "save": "No s'ha pogut desar el recompte"
       },
       "changedElsewhere": "Una altra persona de la Mesa ha canviat el recompte. S'ha tornat a carregar.",
+      "taken": {
+        "title": "Ja hi ha un altre recompte nou",
+        "description": "S'ha desat mentre tenies obert aquest formulari. Comprova que no sigui aquest mateix abans de desar-lo.",
+        "acknowledge": "Desa aquest també"
+      },
       "quorum": "Hi ha quòrum",
       "noQuorum": "No hi ha quòrum",
       "figures": "{present} de {eligible} amb vot, sense delegacions | {present} de {eligible} amb vot, {delegated} per delegació | {present} de {eligible} amb vot, {delegated} per delegació",
@@ -5475,6 +5505,7 @@
     "allStatuses": "Tots els estats",
     "allKinds": "Tots els tipus",
     "clearFilters": "Treu els filtres",
+    "filteredCount": "{shown} de {count} document | {shown} de {count} documents",
     "editRecord": "Edita la fitxa",
     "editRecordOf": "Edita la fitxa de {title}",
     "recordLoadError": "No s'ha pogut carregar el document.",
@@ -5738,6 +5769,8 @@
     "rowCount": "{count} punt al full | {count} punts al full",
     "amendmentCount": "{count} esmena | {count} esmenes",
     "openAmendments": "{count} esmena de «{title}» | {count} esmenes de «{title}»",
+    "ownAmendmentCount": "{count} teva | {count} teves",
+    "openOwnAmendments": "La teva esmena de «{title}» | Les teves {count} esmenes de «{title}»",
     "preview": {
       "document": "Previsualització",
       "documentAria": "Previsualització de «{title}»",
@@ -5822,6 +5855,7 @@
       "item": "Punt",
       "proponent": "Proponent",
       "treated": "Tractat",
+      "treatedAmendment": "Tractada",
       "result": "Resultat",
       "votes": "Votacions",
       "speakers": "Qui intervé",
@@ -5891,6 +5925,8 @@
     "panel": {
       "itemTitle": "Punt del full",
       "amendmentTitle": "Esmena del full",
+      "amendmentOf": "Esmena de {author} a «{document}»",
+      "amendmentTo": "Esmena a «{document}»",
       "close": "Tanca",
       "observations": "Observacions",
       "observationsHint": "Les veu i les edita qui llegeix el full. Es desa qui va escriure cada versió.",
@@ -6005,6 +6041,10 @@
           "item": "Pendents de la teva resposta"
         }
       },
+      "own": {
+        "label": "Les meves esmenes",
+        "item": "Només les que presento"
+      },
       "button": "Filtres",
       "buttonActive": "Filtres. En ús: {count}",
       "any": "Qualsevol",
@@ -6068,10 +6108,6 @@
     },
     "results": {
       "title": "Resultat",
-      "assent": "Aprovada per assentiment",
-      "vote": "Votació",
-      "withdraw": "Retirada",
-      "lapse": "Decaiguda",
       "reopen": "Reobre la decisió",
       "voteTitle": "Votació de l'esmena {code}",
       "notProjected": "S'anota a l'acta sense projectar-ho: la projecció continua on la té la Mesa.",
@@ -6129,7 +6165,7 @@
       }
     },
     "download": {
-      "button": "Descarrega",
+      "button": "Documentació",
       "general": "Descarrega la documentació dels punts que mostra la llista",
       "amendments": "Descarrega les esmenes que mostra la llista"
     }
@@ -6686,7 +6722,7 @@
     },
     "expected": {
       "title": "Afegeix un document esperat",
-      "description": "Crea el document buit per a qui l'ha de presentar. El veurà al seu inici i el prepararà des d'allà.",
+      "description": "Crea el document buit per a qui l'ha de presentar. El veurà al seu inici qui entri per aquest membre, i el prepararà des d'allà.",
       "item": "Punt de l'ordre del dia",
       "itemPlaceholder": "Tria el punt",
       "itemRequired": "Tria el punt de l'ordre del dia.",
@@ -6712,7 +6748,7 @@
     "deadline": {
       "title": "Canvia el termini",
       "label": "Termini intern",
-      "help": "Hora peninsular. Qui el presenta veurà el nou termini.",
+      "help": "Hora peninsular. Qui entri pel membre que el presenta veurà el nou termini al seu inici.",
       "save": "Desa el termini",
       "clear": "Treu el termini",
       "saved": "Termini de «{title}» actualitzat",
@@ -6856,7 +6892,9 @@
     "announce": {
       "amendment": "Ara es debat l'esmena {code}",
       "document": "Ara es debat: {title}",
-      "speaker": "Parla {name}"
+      "speaker": "Parla {name}",
+      "message": "Avís de la Mesa: {message}",
+      "outcome": "Esmena {code}: {state}"
     },
     "loadFailed": "No podem mostrar què s'està debatent ara mateix. Ho tornarem a provar de seguida; no cal recarregar la pàgina.",
     "attendance": {
@@ -6934,6 +6972,8 @@
       "widenBefore": "Inclou el paràgraf anterior",
       "ownMissing": "Només poden presentar una transaccional les persones que van presentar alguna de les esmenes que combina i les que presenten el document: inclou una de les teves esmenes.",
       "widenAfter": "Inclou el paràgraf següent",
+      "narrowBefore": "Treu el primer paràgraf inclòs",
+      "narrowAfter": "Treu l'últim paràgraf inclòs",
       "standIn": "La transaccional {to} ja substitueix {from}: es combina {to} en el seu lloc.",
       "replacedTitle": "Ja la substitueix una transaccional",
       "replaced": "La transaccional {to} ja substitueix {from}: combina {to} en el seu lloc.",
@@ -7077,7 +7117,8 @@
     "nav": {
       "label": "Moure's entre les esmenes",
       "finish": "Veure el resum",
-      "amendment": "Esmena {current} de {total}"
+      "amendment": "Esmena {current} de {total}",
+      "short": "{current}/{total}"
     },
     "list": {
       "open": "Veure la llista",
@@ -7154,6 +7195,7 @@
       "accept": "Accepta",
       "reject": "Rebutja",
       "rejectHelp": "T'hi oposes: es debatrà i després la votarà l'assemblea.",
+      "rejectHelpFormal": "T'hi oposes: com que és de forma, queda rebutjada sense debat; la Mesa la pot reobrir.",
       "transact": "Transacciona",
       "transactHelp": "Vols acordar un altre text amb qui la presenta i proposar-lo com a transaccional.",
       "saveComment": "Desa el comentari",
@@ -7444,7 +7486,17 @@
       "by": "Ho va fer {actor}",
       "byIntranet": "Ho va fer la Intranet de la CREUP",
       "bySystem": "Ho va fer la plataforma tota sola",
-      "actedAsYou": "{admin} va actuar com si fos tu"
+      "actedAsYou": "{admin} va actuar com si fos tu",
+      "byOffice": {
+        "secretaria": "Ho va fer la Secretaria",
+        "presidencia": "Ho va fer la Presidència",
+        "mesa": "Ho va fer la Mesa"
+      },
+      "byOfficeActor": {
+        "secretaria": "Ho va fer la Secretaria ({actor})",
+        "presidencia": "Ho va fer la Presidència ({actor})",
+        "mesa": "Ho va fer la Mesa ({actor})"
+      }
     },
     "impersonatedBy": "Ho va fer {admin}, de l'administració, actuant com si fos tu",
     "impersonatedByFor": "Ho va fer {admin}, de l'administració, actuant com si fos {actor}",
@@ -7492,6 +7544,7 @@
       },
       "empty": "(buit)",
       "note": "Nota: «{note}»",
+      "annulledResult": "Resultat anul·lat: «{result}»",
       "reason": "Motiu: «{reason}»",
       "roleSyncFailed": "No s'ha pogut consultar la Intranet: el rol no es va actualitzar",
       "sync": "{created} nous, {updated} canviats i {deactivated} desactivats",
@@ -7828,7 +7881,8 @@
           "agendaItemId": "Punt de l'ordre del dia",
           "proponentMemberId": "Qui el presenta",
           "coProponentMemberIds": "Qui més el presenta",
-          "dueAt": "Data límit interna"
+          "dueAt": "Data límit interna",
+          "reference": "Referència oficial"
         },
         "headcount": {
           "call": "Convocatòria",
@@ -7853,6 +7907,8 @@
     "addHere": "Afegeix una nota aquí",
     "empty": "Encara no tens notes en aquest document",
     "emptyHint": "Per anotar un fragment, selecciona'l al text i tria «Afegeix una nota» a la barra que apareix a sobre.",
+    "emptyHintTouch": "Per anotar un fragment, mantén-lo premut al text fins que quedi seleccionat i torna aquí: apareixerà «Afegeix una nota sobre la selecció».",
+    "addOnSelection": "Afegeix una nota sobre la selecció",
     "sections": {
       "general": "Sobre el document",
       "placed": "Sobre el text",
@@ -7888,6 +7944,7 @@
     "none": "Encara ningú.",
     "list": "Han intervingut",
     "fromQueue": "Torn donat des de la sessió",
+    "details": "{label}: veure els detalls",
     "remove": "Treu {label}",
     "member": "Membre",
     "memberPlaceholder": "Tria qui",

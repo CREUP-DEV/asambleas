@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { sessionElapsedSeconds } from "~/composables/session/sessionModel";
 import { turnClock, turnClockReserve } from "~/composables/session/turnClock";
+import { useServerClockOffset } from "~/composables/time/serverClock";
 
 /**
  * How long the current speaker has had the floor, ticking every second.
@@ -26,10 +27,16 @@ const props = defineProps<{
 const { t } = useI18n();
 // A scheduler rather than `interval`, which VueUse 15 drops.
 const now = useNow({ scheduler: (update) => useIntervalFn(update, 1000) });
+// The server's clock, not the device's: `startedAt` is the server's, and a
+// projection set minutes off would count the turn wrong (SAL-9).
+const serverOffset = useServerClockOffset();
 
 const clock = computed(() =>
   turnClock(
-    sessionElapsedSeconds(props.startedAt, now.value.getTime()),
+    sessionElapsedSeconds(
+      props.startedAt,
+      now.value.getTime() + serverOffset.value,
+    ),
     props.limitSeconds,
   ),
 );

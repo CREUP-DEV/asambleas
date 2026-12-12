@@ -272,7 +272,6 @@ const items = computed(() =>
             .filter(Boolean)
             .join(" ")
         : t(`amendment.position.descriptions.${value}`),
-    disabled: value === "accept" && Boolean(menu.value?.acceptBlocked),
   })),
 );
 

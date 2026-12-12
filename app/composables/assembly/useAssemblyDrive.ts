@@ -4,6 +4,7 @@ import type {
   AssemblyDrivePreviewDto,
 } from "~~/shared/types/api";
 import { errorPayload } from "../api/useApi";
+import { cancelStaleRead } from "../fetch/cancelStaleRead";
 import { driveRequestErrorKey, driveRequestErrorParams } from "./-drive";
 
 /** After «Sincronizar ahora», how often the panel asks how the copy went. */
@@ -117,7 +118,7 @@ export function useAssemblyDrive() {
   const manages = computed(() => assembly.value?.can.manage === true);
   const url = computed(() => `${apiBase.value}/drive`);
 
-  const { data, pending, error, refresh, execute } =
+  const { data, pending, error, status, refresh, execute } =
     useReadFetch<AssemblyDriveDto>(url, {
       key: computed(() => `assembly-drive-${apiBase.value}`),
       dedupe: "defer",
@@ -138,10 +139,24 @@ export function useAssemblyDrive() {
   const busy = ref<"bind" | "unbind" | "sync" | null>(null);
   const requests = useDriveFolderRequests();
 
+  /**
+   * The binding again after a conflict, never joining a read on its way (a
+   * poll), which may have left before the change that refused it (REC-8).
+   */
+  function reread(): void {
+    void refresh({ dedupe: "cancel" });
+  }
+
+  /** A write's answer on screen; a read on its way must not undo it. */
+  function written(result: AssemblyDriveDto): void {
+    data.value = result;
+    cancelStaleRead({ status, refresh });
+  }
+
   /** Toasts a refusal; a conflict reads the binding again. */
   function notify(failure: unknown, fallbackKey: string): void {
     requests.notify(failure, fallbackKey);
-    if (api.isConflict(failure)) void refresh();
+    if (api.isConflict(failure)) reread();
   }
 
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -176,10 +191,10 @@ export function useAssemblyDrive() {
     const result = outcome.drive;
     if (!result) {
       // Someone bound or unbound since: show what is there now.
-      if (outcome.conflict) void refresh();
+      if (outcome.conflict) reread();
       return false;
     }
-    data.value = result;
+    written(result);
     // The first copy is queued by the bind: follow it.
     pollUntilRan(result, SYNC_POLL_TIMES);
     return true;
@@ -228,7 +243,7 @@ export function useAssemblyDrive() {
         query: { boundAt },
       });
       stopPolling();
-      data.value = result;
+      written(result);
       toast.add({
         id: "assembly-drive-unbound",
         title: t("assembly.drive.unbound"),
@@ -249,7 +264,7 @@ export function useAssemblyDrive() {
     busy.value = "sync";
     try {
       const result = await api.send<AssemblyDriveDto>(`${url.value}/sync`);
-      data.value = result;
+      written(result);
       toast.add({
         id: "assembly-drive-sync",
         title: t("assembly.drive.syncRequested"),

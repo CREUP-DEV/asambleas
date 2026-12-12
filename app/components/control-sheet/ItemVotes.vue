@@ -499,7 +499,7 @@ async function setUnanimous(target: VoteDto, value: boolean): Promise<void> {
         </div>
       </template>
       <template #footer>
-        <div ref="recordFooter" class="flex w-full justify-end gap-2">
+        <div ref="recordFooter" class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"
@@ -530,7 +530,7 @@ async function setUnanimous(target: VoteDto, value: boolean): Promise<void> {
         />
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
+        <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton
             color="neutral"
             variant="outline"

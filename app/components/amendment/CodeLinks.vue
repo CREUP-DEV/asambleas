@@ -29,7 +29,16 @@ const { locale } = useI18n();
 const links = useAmendmentLinks();
 
 /** The list as the locale writes it, each element with its amendment. */
-const parts = computed(() => {
+type CodePart =
+  | { kind: "code"; id: string; text: string }
+  | { kind: "text"; id: null; text: string };
+
+const parts = computed<CodePart[]>(() => {
+  // One code alone, as every code of a note is: nothing to join (VIS-5).
+  if (props.ids.length === 1) {
+    const id = props.ids[0]!;
+    return [{ kind: "code" as const, id, text: props.labelOf(id) }];
+  }
   const labels = props.ids.map((id) => props.labelOf(id));
   let formatted: { type: string; value: string }[];
   try {

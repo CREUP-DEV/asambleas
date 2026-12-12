@@ -13,6 +13,10 @@ import {
 } from "./format";
 import { matchesNotAfter } from "./notAfter";
 import type { ListedErrorReason } from "../../constants/errorReasons";
+import {
+  AMENDMENT_MAX_OPS,
+  DOCUMENT_MAX_BLOCKS,
+} from "../../constants/content";
 
 /** A problem of one op (`index`, or -1 for the whole list). */
 export interface OpError {
@@ -73,6 +77,19 @@ export function validateOps(base: Block[], ops: AmendmentOp[]): OpError[] {
 
   if (ops.length === 0) {
     errors.push({ index: -1, reason: "empty" });
+  }
+  // What the body's schema refuses with a bare 400 (MOT-7), said here so
+  // the composer names it before sending: more operations than an
+  // amendment carries, or more new blocks than a document holds. Only the
+  // operations count, never the base, so a stored amendment does not turn
+  // invalid as its document grows; only one that added over 3,000 blocks in
+  // all (the old schema allowed it in pieces of 200; none is that large).
+  const insertedBlocks = ops.reduce(
+    (total, op) => total + (op.op === "insert" ? op.blocks.length : 0),
+    0,
+  );
+  if (ops.length > AMENDMENT_MAX_OPS || insertedBlocks > DOCUMENT_MAX_BLOCKS) {
+    errors.push({ index: -1, reason: "ops_too_large" });
   }
 
   ops.forEach((op, i) => {
@@ -213,6 +230,24 @@ export function changeKinds(ops: AmendmentOp[]): ChangeKind[] {
   return (["suppression", "addition", "modification"] as const).filter((k) =>
     kinds.has(k),
   );
+}
+
+/** The amendment template's three typologies. */
+export type AmendmentTypology = "suppression" | "addition" | "both";
+
+/**
+ * The typology the template asks for, from the operations: only removals
+ * are a suppression, only insertions an addition, anything else (text
+ * replaced, or formatting changed) both. Beside changeKinds, out of the
+ * package's PDF builder (ARQ-33).
+ */
+export function amendmentTypology(
+  ops: readonly AmendmentOp[],
+): AmendmentTypology {
+  const kinds = changeKinds([...ops]);
+  if (kinds.length === 1 && kinds[0] === "suppression") return "suppression";
+  if (kinds.length === 1 && kinds[0] === "addition") return "addition";
+  return "both";
 }
 
 /** Ids of every base block an amendment touches, in operation order. */

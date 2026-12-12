@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { toLocaleCode } from "~~/shared/constants/locales";
 import type { ExportVariant } from "~~/shared/constants/export";
+import type {
+  ExportJobDto,
+  ExportJobStatus,
+  ExportJobStatusDto,
+} from "~~/shared/types/api";
 
 /**
  * Asks the server for a document's PDF export, polls the job and offers
@@ -51,7 +56,6 @@ const props = withDefaults(
 );
 
 type ExportState = "idle" | "starting" | "polling" | "done" | "failed";
-type JobStatus = "pending" | "processing" | "done" | "failed";
 
 const POLL_FIRST_MS = 1_000;
 const POLL_MAX_MS = 5_000;
@@ -67,7 +71,7 @@ const { justifiedText } = useAccessibilityPreferences();
 const toast = useToast();
 
 const state = ref<ExportState>("idle");
-const jobStatus = ref<JobStatus | null>(null);
+const jobStatus = ref<ExportJobStatus | null>(null);
 const jobId = ref<string | null>(null);
 let pollTimer: ReturnType<typeof setTimeout> | undefined;
 let startedAt = 0;
@@ -162,7 +166,7 @@ function schedulePoll(delay: number, gen: number): void {
 async function poll(delay: number, gen: number): Promise<void> {
   if (gen !== generation || !jobId.value) return;
   try {
-    const result = await api.get<{ status: JobStatus }>(
+    const result = await api.get<ExportJobStatusDto>(
       `/api/exports/${encodeURIComponent(jobId.value)}/status`,
     );
     if (gen !== generation) return;
@@ -225,7 +229,7 @@ async function start(): Promise<void> {
       justified: justifiedText.value,
     };
     if (props.document && props.variant) body.variant = props.variant;
-    const result = await api.send<{ jobId: string }>(endpoint.value, { body });
+    const result = await api.send<ExportJobDto>(endpoint.value, { body });
     if (gen !== generation) return;
     jobId.value = result.jobId;
     state.value = "polling";

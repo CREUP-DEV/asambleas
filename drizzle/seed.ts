@@ -170,7 +170,12 @@ async function seedRbac(db: Db): Promise<void> {
   const assignments: { roleId: string; permissionId: string }[] = [];
   for (const [roleName, keys] of Object.entries(DEFAULT_ROLE_PERMISSIONS)) {
     const roleId = roleByName.get(roleName);
-    if (!roleId) continue;
+    if (!roleId) {
+      // Every system role is upserted above, so this means a role the
+      // database lost: say so instead of leaving it without grants.
+      console.warn(`  Role ${roleName} not found: its default grants skipped`);
+      continue;
+    }
     for (const key of keys) {
       const permissionId = permissionByKey.get(key);
       if (permissionId) assignments.push({ roleId, permissionId });

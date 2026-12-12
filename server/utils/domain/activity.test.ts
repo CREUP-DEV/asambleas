@@ -1778,6 +1778,71 @@ describe("executive areas in Mi actividad", () => {
     });
   });
 
+  describe("an office's act (SEG-6)", () => {
+    /** The Secretaría, whose account is linked to an area, validated it. */
+    const validated: Partial<Row> = {
+      ...answered,
+      action: "amendment_validated",
+      payload: {},
+    };
+    function withSecretaria(): Lookups {
+      const data = withAreas();
+      data.actorRoles.set(OTHER, SYSTEM_ROLES.SECRETARIA);
+      return data;
+    }
+
+    it("says the office instead of «CEA» to whoever may not see the cargos", () => {
+      const item = meItem(
+        testActor({ memberId: MEMBER }),
+        "member",
+        validated,
+        withSecretaria(),
+      );
+      // The generic «CEA» stays in `actor` for older clients; Timeline
+      // prints the office alone over it (officeActNamesActor).
+      expect(item?.actor?.id).toBe(GENERIC_EXECUTIVE_MEMBER_ID);
+      expect(item?.actorOffice).toBe("secretaria");
+      expect(JSON.stringify(item)).not.toContain("VPU");
+      expect(JSON.stringify(item)).not.toContain("Luis");
+    });
+
+    it("adds the office to the person and the cargo for whoever sees them", () => {
+      const item = meItem(
+        testActor({
+          memberId: MEMBER,
+          permissions: [PERMISSION_KEYS.AMENDMENT_REVIEW],
+        }),
+        "member",
+        validated,
+        withSecretaria(),
+      );
+      expect(item?.actor?.name).toBe("Luis");
+      expect(item?.actor?.member?.acronym).toBe("VPU");
+      expect(item?.actorOffice).toBe("secretaria");
+    });
+
+    it("reads the office recorded with the event first", () => {
+      const item = meItem(
+        testActor({ memberId: MEMBER }),
+        "member",
+        { ...validated, payload: { as: "mesa" } },
+        withSecretaria(),
+      );
+      expect(item?.actorOffice).toBe("mesa");
+    });
+
+    it("leaves a member's own kind of act as it was", () => {
+      const item = meItem(
+        testActor({ memberId: MEMBER }),
+        "member",
+        answered,
+        withSecretaria(),
+      );
+      expect(item?.actorOffice).toBeUndefined();
+      expect(item?.actor?.id).toBe(GENERIC_EXECUTIVE_MEMBER_ID);
+    });
+  });
+
   it("keeps the viewer's own name on its own acts", () => {
     const item = meItem(
       testActor({ memberId: MEMBER }),

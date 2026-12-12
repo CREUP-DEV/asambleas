@@ -15,7 +15,38 @@ vi.mock("../auth/rbac", () => ({
   isAdmin: (name: string | null | undefined) => name === "Admin",
 }));
 
-const { requireReviewQueue } = await import("./review");
+const { requireReviewQueue, showsAmendmentWindow } = await import("./review");
+
+// The home page's draft line (UXM-11): only a plain draft carries the close
+// of its document's amendment window.
+describe("showsAmendmentWindow", () => {
+  const draft = {
+    status: "draft",
+    kind: "partial",
+    correctionRequestedAt: null,
+    correctionNote: null,
+  };
+
+  it("carries it for a plain draft", () => {
+    expect(showsAmendmentWindow(draft)).toBe(true);
+  });
+
+  it("leaves out a transactional, never presented late", () => {
+    expect(showsAmendmentWindow({ ...draft, kind: "transactional" })).toBe(
+      false,
+    );
+  });
+
+  it("leaves out a correction and a presented amendment", () => {
+    expect(
+      showsAmendmentWindow({ ...draft, correctionRequestedAt: new Date() }),
+    ).toBe(false);
+    expect(showsAmendmentWindow({ ...draft, correctionNote: "Fix it" })).toBe(
+      false,
+    );
+    expect(showsAmendmentWindow({ ...draft, status: "submitted" })).toBe(false);
+  });
+});
 
 describe("requireReviewQueue", () => {
   it("lets document and amendment reviewers through, and an Admin", () => {

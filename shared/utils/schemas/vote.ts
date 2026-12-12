@@ -49,6 +49,17 @@ const ballotsSchema = z
   )
   .max(MAX_VOTE_BALLOTS);
 
+/**
+ * The headcount a counted vote's form showed (null: none), CON-3: optional,
+ * so a page of an earlier release, which does not send it, is not checked.
+ */
+const expectedHeadcountIdSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .nullable()
+  .optional();
+
 const noteSchema = z
   .string()
   .max(VOTE_NOTE_MAX_LENGTH)
@@ -73,6 +84,7 @@ export const voteInputSchema = z
     present: count.nullable().optional(),
     ballots: ballotsSchema.optional(),
     rollCallHeadcountId: z.string().min(1).max(64).optional(),
+    expectedHeadcountId: expectedHeadcountIdSchema,
     majority: z.enum(MAJORITIES).optional(),
     note: noteSchema,
     unanimous: z.boolean().optional(),
@@ -132,6 +144,7 @@ export const alternativesVoteBodySchema = z
     winnerOutcome: z.enum(ALTERNATIVES_WINNER_OUTCOMES).optional(),
     ballots: ballotsSchema.optional(),
     rollCallHeadcountId: z.string().min(1).max(64).optional(),
+    expectedHeadcountId: expectedHeadcountIdSchema,
     project: z.boolean().optional(),
   })
   .superRefine((body, ctx) => {

@@ -19,7 +19,9 @@ import { rowClickOpens } from "./-rowClick";
 /**
  * «General» of the control sheet: one row per agenda item it lists, under
  * the items they hang from. A table on large screens, a card per row below
- * them, both with the same fields. The row the Mesa has in debate is
+ * them, both with the same fields: only the one the width calls for is
+ * mounted (HOJ-4), and a cell both show is one component (ARQ-26:
+ * ControlSheetItemTitle and the cells of the folder). The row the Mesa has in debate is
  * marked (aria-current and a ring). «Tratado» only shows here, to every
  * reader (user's decision of 2026-11-19); the Mesa marks it in the row's
  * panel. Each document's title links to its page, and the eye beside it
@@ -71,20 +73,17 @@ const emit = defineEmits<{
   sort: [column: GeneralSortKey];
   /** Open this document's amendments in «Enmiendas». */
   amendments: [document: SheetRowDocument];
+  /** Open the reader's own amendments of it there (UXM-13). */
+  ownAmendments: [document: SheetRowDocument];
   /** Read this document in a floating window, without leaving the sheet. */
   preview: [document: SheetRowDocument];
 }>();
 
-/** How many amendments of the document «Enmiendas» lists, 0 if none. */
-const amendmentsOf = (document: SheetRowDocument) =>
-  props.amendmentCounts.get(document.id) ?? 0;
-
 /**
- * «N sin responder» beside a document the reader presents (user's decision
- * of 2026-11-21): its amendments waiting for its presenters' answer.
+ * Only the view the width calls for is mounted (HOJ-4): the table from lg,
+ * the cards below it. Each patch then touches one copy of the rows.
  */
-const awaitingOf = (document: SheetRowDocument | null) =>
-  document?.presenting ? document.awaitingAnswer : 0;
+const wide = useMediaQuery("(min-width: 1024px)");
 
 /** «Mis notas» of the row, when the column is there. */
 const notesOf = (row: GeneralSheetRow) =>
@@ -96,24 +95,6 @@ function treatedOf(row: GeneralSheetRow): TreatedBox {
   return pending === undefined
     ? { treated: itemTreatedControl(row).treated, saving: false }
     : { treated: pending, saving: true };
-}
-
-/**
- * The row's own document when the item is just that document (its
- * automatic sub-item, titled after it): the title links to it, and the
- * list under it does not repeat it.
- */
-function ownDocument(row: GeneralSheetRow): SheetRowDocument | null {
-  const [only] = row.documents;
-  return row.documents.length === 1 && only && only.title === row.title
-    ? only
-    : null;
-}
-
-/** The documents listed under the title: all but the row's own. */
-function listedDocuments(row: GeneralSheetRow): SheetRowDocument[] {
-  const own = ownDocument(row);
-  return own ? [] : row.documents;
 }
 
 const openIcon = computed(() =>
@@ -133,10 +114,6 @@ function openLabel(row: GeneralSheetRow): string {
     },
   );
 }
-
-/** «Vista previa de «Title»», for the eye beside a document's title. */
-const previewLabel = (document: SheetRowDocument) =>
-  t("controlSheet.preview.documentAria", { title: document.title });
 
 /** "3.1. Title" for the button that opens a row. */
 const rowLabel = (row: GeneralSheetRow) =>
@@ -164,18 +141,6 @@ const votesOf = (row: GeneralSheetRow) => {
     decidesShown: entry.decides && ownInForce > 1,
   }));
 };
-
-/** "Dentro de 14. Resoluciones", in the orders without headings. */
-function parentLine(row: GeneralSheetRow): string | null {
-  if (!props.flat || !row.parent) return null;
-  return t("controlSheet.filters.under", {
-    parent: numberedAgendaTitle(
-      row.parent.number,
-      row.parent.title,
-      t("agenda.unlisted.inText"),
-    ),
-  });
-}
 
 const ALL_COLUMNS: { key: GeneralSortKey; label: string; class: string }[] = [
   { key: "number", label: "controlSheet.columns.number", class: "w-24" },
@@ -236,7 +201,8 @@ const itemRows = computed(() =>
          which is positioned so it holds (and clips) the sr-only texts of
          its cells instead of letting them widen the page (E-087). -->
     <div
-      class="border-default relative hidden overflow-x-auto rounded-lg border lg:block"
+      v-if="wide"
+      class="border-default relative overflow-x-auto rounded-lg border"
     >
       <table
         :class="[
@@ -323,150 +289,18 @@ const itemRows = computed(() =>
             </th>
             <template v-else>
               <th scope="row" class="px-3 py-2 font-normal">
-                <p v-if="parentLine(row)" class="text-muted text-xs">
-                  {{ parentLine(row) }}
-                </p>
-                <p class="text-highlighted font-medium">
-                  <ULink
-                    v-if="ownDocument(row)"
-                    :to="documentPath(ownDocument(row)!)"
-                    class="underline-offset-2 hover:underline"
-                    >{{ row.title }}</ULink
-                  >
-                  <template v-else>{{ row.title }}</template>
-                  <UTooltip
-                    v-if="ownDocument(row)"
-                    :text="t('controlSheet.preview.document')"
-                  >
-                    <UButton
-                      color="neutral"
-                      variant="ghost"
-                      size="xs"
-                      icon="i-lucide-scan-eye"
-                      class="ms-1 align-middle"
-                      :aria-label="previewLabel(ownDocument(row)!)"
-                      @click="emit('preview', ownDocument(row)!)"
-                    />
-                  </UTooltip>
-                  <UBadge
-                    v-if="row.live"
-                    color="primary"
-                    variant="subtle"
-                    size="md"
-                    class="ms-1 align-middle"
-                    :label="t('controlSheet.live')"
-                  />
-                </p>
-                <UButton
-                  v-if="ownDocument(row) && amendmentsOf(ownDocument(row)!)"
-                  color="primary"
-                  variant="link"
-                  size="xs"
-                  icon="i-lucide-file-pen-line"
-                  class="p-0"
-                  :data-sheet-amendments="ownDocument(row)!.id"
-                  :label="
-                    t(
-                      'controlSheet.amendmentCount',
-                      { count: amendmentsOf(ownDocument(row)!) },
-                      amendmentsOf(ownDocument(row)!),
-                    )
+                <ControlSheetItemTitle
+                  :row="row"
+                  variant="table"
+                  :flat="flat"
+                  :document-path="documentPath"
+                  :amendment-counts="amendmentCounts"
+                  @amendments="(document) => emit('amendments', document)"
+                  @own-amendments="
+                    (document) => emit('ownAmendments', document)
                   "
-                  :aria-label="
-                    t(
-                      'controlSheet.openAmendments',
-                      {
-                        count: amendmentsOf(ownDocument(row)!),
-                        title: ownDocument(row)!.title,
-                      },
-                      amendmentsOf(ownDocument(row)!),
-                    )
-                  "
-                  @click="emit('amendments', ownDocument(row)!)"
+                  @preview="(document) => emit('preview', document)"
                 />
-                <UBadge
-                  v-if="awaitingOf(ownDocument(row))"
-                  color="warning"
-                  variant="subtle"
-                  size="md"
-                  class="ms-2 align-middle"
-                  :label="
-                    t(
-                      'controlSheet.answer.awaiting',
-                      { count: awaitingOf(ownDocument(row)) },
-                      awaitingOf(ownDocument(row)),
-                    )
-                  "
-                />
-                <ul
-                  v-if="listedDocuments(row).length > 0"
-                  class="mt-1 space-y-0.5"
-                >
-                  <li
-                    v-for="document in listedDocuments(row)"
-                    :key="document.id"
-                    class="flex flex-wrap items-baseline gap-x-2"
-                  >
-                    <ULink
-                      :to="documentPath(document)"
-                      class="text-muted hover:text-default text-xs underline-offset-2 hover:underline"
-                    >
-                      {{ document.title }}
-                    </ULink>
-                    <UTooltip :text="t('controlSheet.preview.document')">
-                      <UButton
-                        color="neutral"
-                        variant="ghost"
-                        size="xs"
-                        icon="i-lucide-scan-eye"
-                        class="-my-1 self-center"
-                        :aria-label="previewLabel(document)"
-                        @click="emit('preview', document)"
-                      />
-                    </UTooltip>
-                    <UButton
-                      v-if="amendmentsOf(document)"
-                      color="primary"
-                      variant="link"
-                      size="xs"
-                      icon="i-lucide-file-pen-line"
-                      class="p-0"
-                      :data-sheet-amendments="document.id"
-                      :label="
-                        t(
-                          'controlSheet.amendmentCount',
-                          { count: amendmentsOf(document) },
-                          amendmentsOf(document),
-                        )
-                      "
-                      :aria-label="
-                        t(
-                          'controlSheet.openAmendments',
-                          {
-                            count: amendmentsOf(document),
-                            title: document.title,
-                          },
-                          amendmentsOf(document),
-                        )
-                      "
-                      @click="emit('amendments', document)"
-                    />
-                    <UBadge
-                      v-if="awaitingOf(document)"
-                      color="warning"
-                      variant="subtle"
-                      size="md"
-                      class="self-center"
-                      :label="
-                        t(
-                          'controlSheet.answer.awaiting',
-                          { count: awaitingOf(document) },
-                          awaitingOf(document),
-                        )
-                      "
-                    />
-                  </li>
-                </ul>
               </th>
               <td class="px-3 py-2 text-center">
                 <ControlSheetProponents
@@ -536,7 +370,7 @@ const itemRows = computed(() =>
     </div>
 
     <!-- Below large screens: one card per row, headings as titles. -->
-    <ul class="space-y-2 lg:hidden">
+    <ul v-else class="space-y-2">
       <li
         v-for="row in rows"
         :key="row.id"
@@ -563,148 +397,16 @@ const itemRows = computed(() =>
           :ui="{ body: 'space-y-3 p-3 sm:p-4' }"
           :class="row.live ? 'ring-primary ring-2' : ''"
         >
-          <div>
-            <p v-if="parentLine(row)" class="text-muted text-xs">
-              {{ parentLine(row) }}
-            </p>
-            <p class="text-highlighted font-medium">
-              <AgendaItemNumber :number="row.number" />
-              <ULink
-                v-if="ownDocument(row)"
-                :to="documentPath(ownDocument(row)!)"
-                class="underline-offset-2 hover:underline"
-                >{{ row.title }}</ULink
-              >
-              <template v-else>{{ row.title }}</template>
-              <UBadge
-                v-if="row.live"
-                color="primary"
-                variant="subtle"
-                size="md"
-                class="ms-1 align-middle"
-                :label="t('controlSheet.live')"
-              />
-            </p>
-            <!-- What acts on a document goes on a row of its own under its
-                 title, each large enough for a finger (M-127). -->
-            <div
-              v-if="ownDocument(row)"
-              class="mt-1 flex flex-wrap items-center gap-2"
-            >
-              <UTooltip :text="t('controlSheet.preview.document')">
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  size="sm"
-                  icon="i-lucide-scan-eye"
-                  :aria-label="previewLabel(ownDocument(row)!)"
-                  @click="emit('preview', ownDocument(row)!)"
-                />
-              </UTooltip>
-              <UButton
-                v-if="amendmentsOf(ownDocument(row)!)"
-                color="primary"
-                variant="link"
-                size="xs"
-                icon="i-lucide-file-pen-line"
-                class="min-h-8 px-1"
-                :data-sheet-amendments="ownDocument(row)!.id"
-                :label="
-                  t(
-                    'controlSheet.amendmentCount',
-                    { count: amendmentsOf(ownDocument(row)!) },
-                    amendmentsOf(ownDocument(row)!),
-                  )
-                "
-                :aria-label="
-                  t(
-                    'controlSheet.openAmendments',
-                    {
-                      count: amendmentsOf(ownDocument(row)!),
-                      title: ownDocument(row)!.title,
-                    },
-                    amendmentsOf(ownDocument(row)!),
-                  )
-                "
-                @click="emit('amendments', ownDocument(row)!)"
-              />
-              <UBadge
-                v-if="awaitingOf(ownDocument(row))"
-                color="warning"
-                variant="subtle"
-                size="md"
-                :label="
-                  t(
-                    'controlSheet.answer.awaiting',
-                    { count: awaitingOf(ownDocument(row)) },
-                    awaitingOf(ownDocument(row)),
-                  )
-                "
-              />
-            </div>
-            <ul v-if="listedDocuments(row).length > 0" class="mt-1 space-y-1">
-              <li v-for="document in listedDocuments(row)" :key="document.id">
-                <ULink
-                  :to="documentPath(document)"
-                  class="text-muted hover:text-default text-xs underline-offset-2 hover:underline"
-                >
-                  {{ document.title }}
-                </ULink>
-                <div class="flex flex-wrap items-center gap-2">
-                  <UTooltip :text="t('controlSheet.preview.document')">
-                    <UButton
-                      color="neutral"
-                      variant="ghost"
-                      size="sm"
-                      icon="i-lucide-scan-eye"
-                      :aria-label="previewLabel(document)"
-                      @click="emit('preview', document)"
-                    />
-                  </UTooltip>
-                  <UButton
-                    v-if="amendmentsOf(document)"
-                    color="primary"
-                    variant="link"
-                    size="xs"
-                    icon="i-lucide-file-pen-line"
-                    class="min-h-8 px-1"
-                    :data-sheet-amendments="document.id"
-                    :label="
-                      t(
-                        'controlSheet.amendmentCount',
-                        { count: amendmentsOf(document) },
-                        amendmentsOf(document),
-                      )
-                    "
-                    :aria-label="
-                      t(
-                        'controlSheet.openAmendments',
-                        {
-                          count: amendmentsOf(document),
-                          title: document.title,
-                        },
-                        amendmentsOf(document),
-                      )
-                    "
-                    @click="emit('amendments', document)"
-                  />
-                  <UBadge
-                    v-if="awaitingOf(document)"
-                    color="warning"
-                    variant="subtle"
-                    size="md"
-                    :label="
-                      t(
-                        'controlSheet.answer.awaiting',
-                        { count: awaitingOf(document) },
-                        awaitingOf(document),
-                      )
-                    "
-                  />
-                </div>
-              </li>
-            </ul>
-          </div>
+          <ControlSheetItemTitle
+            :row="row"
+            variant="card"
+            :flat="flat"
+            :document-path="documentPath"
+            :amendment-counts="amendmentCounts"
+            @amendments="(document) => emit('amendments', document)"
+            @own-amendments="(document) => emit('ownAmendments', document)"
+            @preview="(document) => emit('preview', document)"
+          />
           <dl class="grid grid-cols-2 gap-2">
             <div v-if="row.documents.length > 0">
               <dt class="text-muted text-xs">

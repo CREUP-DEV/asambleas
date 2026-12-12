@@ -9,7 +9,10 @@ import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import { db } from "../../../db";
 import { amendments } from "../../../db/schema";
 import type { Block } from "../../../../shared/types/content";
-import { fillApprovalLines } from "../../../../shared/utils/content/approvalLine";
+import {
+  approvalFill,
+  fillApprovalLines,
+} from "../../../../shared/utils/content/approvalLine";
 import { previewAmendment } from "../../../../shared/utils/content/consolidate";
 import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 import { logInfo, logWarn } from "../../core/logger";
@@ -356,18 +359,7 @@ class PieceRenderer {
     // The template's approval line: filled in on the consolidated text once
     // approved, left out of the text as presented (as the PDF does).
     const vote = version === "consolidated" ? document.finalVote : null;
-    return fillApprovalLines(
-      blocks,
-      vote?.result === "approved"
-        ? {
-            assembly: {
-              number: this.source.assembly.number,
-              type: this.source.assembly.type,
-            },
-            vote,
-          }
-        : null,
-    );
+    return fillApprovalLines(blocks, approvalFill(vote, this.source.assembly));
   }
 
   private meta(

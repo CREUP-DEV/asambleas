@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 import type { H3Event } from "h3";
 import { db } from "../../db";
+import type { Tx } from "../../db/types";
 import {
   assemblies,
   driveAssemblies,
@@ -1088,8 +1089,6 @@ async function bindFolder(
 
 /** The unique index on `drive_assemblies.root_folder_id` (migration 0068). */
 const DRIVE_ROOT_FOLDER_UNIQUE = "drive_assemblies_root_folder_unique";
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** 422 `drive_folder_not_assembly`, `data.kind` saying why. */
 function failNotAssembly(kind: DriveFolderRefusal): never {

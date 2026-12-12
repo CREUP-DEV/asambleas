@@ -11,6 +11,7 @@
  * The leading dash keeps Nuxt from auto-importing this file
  * (`ignorePrefix`); import it explicitly.
  */
+import type { EventType } from "~~/shared/constants/activity";
 import type { LiveEventDto } from "~~/shared/types/api";
 import { PARTIAL_AMENDMENT_TYPES } from "~~/shared/utils/partialAmendments";
 
@@ -29,7 +30,9 @@ type ScopedLiveEvent = Pick<
  * else, and the room (Sala), where every seat moved is an event. Section
  * pages that show them still receive every event through onLive.
  */
-const IGNORED_LIVE_TYPES: ReadonlySet<string> = new Set(["live_changed"]);
+const IGNORED_LIVE_TYPES: ReadonlySet<string> = new Set<string>([
+  "live_changed",
+] satisfies EventType[]);
 const IGNORED_LIVE_ENTITIES: ReadonlySet<string> = new Set([
   "speakers",
   "control_sheet",
@@ -425,4 +428,30 @@ export function affectsDocumentDto(
         return false;
     }
   });
+}
+
+/**
+ * What the acta de acuerdos page reads again (REC-8): what the server's
+ * writer follows (server/plugins/agreements-record.ts, `RECORD_ENTITIES`:
+ * the assembly, the agenda, a document, a vote, a decision), its own
+ * writing included (`agreements_record_updated`, a `document` event), and
+ * a poll. Never a speaking turn, a headcount, the live state, the control
+ * sheet, the room or an amendment's own events, which change no agreement.
+ */
+const AGREEMENTS_RECORD_ENTITIES: ReadonlySet<string> = new Set([
+  "assembly",
+  "agenda_item",
+  "document",
+  "vote",
+  "decision",
+]);
+
+/** Whether a live batch may change the acta de acuerdos page. */
+export function affectsAgreementsRecord(
+  events: readonly LiveEventLike[],
+): boolean {
+  return events.some(
+    (event) =>
+      event.type === "poll" || AGREEMENTS_RECORD_ENTITIES.has(event.entityType),
+  );
 }

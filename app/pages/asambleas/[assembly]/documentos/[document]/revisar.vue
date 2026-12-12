@@ -11,7 +11,10 @@ import {
   type TransactAnswerResult,
 } from "~/composables/amendment/transactAnswer";
 import { useTransactAnswer } from "~/composables/amendment/useTransactAnswer";
-import { presenterSeesValidated } from "~/composables/amendment/workspace";
+import {
+  amendmentDisplayLabel,
+  presenterSeesValidated,
+} from "~/composables/amendment/workspace";
 import {
   answersReserved,
   commentUnsaved,
@@ -379,6 +382,11 @@ const hasPrevious = computed(() => currentIndex.value > 0);
 const counterLabel = computed(() => {
   const counter = stepCounter(items.value, currentId.value);
   return counter ? t("proponentReview.nav.amendment", counter) : "";
+});
+/** "5/12", the count on a phone's bar, which never truncates (M-065). */
+const counterShort = computed(() => {
+  const counter = stepCounter(items.value, currentId.value);
+  return counter ? t("proponentReview.nav.short", counter) : "";
 });
 const hasNext = computed(
   () => stepAfter(sequence.value, currentId.value) !== null,
@@ -1011,7 +1019,11 @@ useHead({
              still waits goes in the same row (below lg only with the
              summary, not over a step), so the change starts higher on the
              screen. -->
-        <div class="max-w-4xl">
+        <!-- As wide as the grid below (step and list), so the row ends where
+             the list does (E-069). -->
+        <div
+          class="max-w-4xl lg:max-w-[calc(56rem+16rem+1.5rem)] xl:max-w-[calc(56rem+18rem+1.5rem)]"
+        >
           <div
             class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
           >
@@ -1043,10 +1055,12 @@ useHead({
           </div>
         </div>
 
+        <!-- The cap sits on the grid, not on the step, so the list stays
+             beside the step on a wide screen (E-069). -->
         <div
-          class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_18rem]"
+          class="grid gap-6 lg:grid-cols-[minmax(0,56rem)_16rem] xl:grid-cols-[minmax(0,56rem)_18rem]"
         >
-          <div class="max-w-4xl min-w-0 space-y-4">
+          <div class="max-w-4xl min-w-0 space-y-4 lg:max-w-none">
             <ProponentReviewSummary
               v-if="showSummary || !current"
               ref="summary"
@@ -1082,11 +1096,15 @@ useHead({
                 @save-comment="saveComment"
               />
 
+              <!-- Its edge on the panel's (whose padding it covers), so no
+                   text shows under it (E-070). Below lg the count opens the
+                   list, short so it never truncates (M-065). -->
               <nav
-                class="bg-default/95 border-default sticky bottom-0 z-10 flex items-center justify-between gap-2 rounded-lg border px-2 py-2 backdrop-blur sm:px-3"
+                class="bg-default/95 border-default sticky -bottom-4 z-10 flex items-center justify-between gap-2 rounded-lg border px-2 py-2 backdrop-blur sm:-bottom-6 sm:px-3"
                 :aria-label="t('proponentReview.nav.label')"
               >
                 <UButton
+                  class="min-h-11 sm:min-h-0"
                   color="neutral"
                   variant="ghost"
                   icon="i-lucide-arrow-left"
@@ -1095,10 +1113,23 @@ useHead({
                   :label="t('common.previous')"
                   @click="goPrevious"
                 />
-                <span class="text-muted min-w-0 truncate text-sm tabular-nums">
+                <UButton
+                  v-if="counterShort"
+                  class="min-h-11 shrink-0 tabular-nums sm:min-h-0 lg:hidden"
+                  color="neutral"
+                  variant="ghost"
+                  icon="i-lucide-list"
+                  :label="counterShort"
+                  :aria-label="`${counterLabel}. ${t('proponentReview.list.open')}`"
+                  @click="listOpen = true"
+                />
+                <span
+                  class="text-muted min-w-0 truncate text-sm tabular-nums max-lg:hidden"
+                >
                   {{ counterLabel }}
                 </span>
                 <UButton
+                  class="min-h-11 sm:min-h-0"
                   color="neutral"
                   variant="outline"
                   trailing-icon="i-lucide-arrow-right"

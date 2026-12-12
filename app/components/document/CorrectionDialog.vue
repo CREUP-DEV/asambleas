@@ -143,7 +143,7 @@ async function confirm(): Promise<void> {
         : t('document.correction.description')
     "
     :dismissible="!sending"
-    :ui="{ footer: 'justify-end gap-2' }"
+    :ui="{ footer: 'flex-wrap justify-end gap-2' }"
   >
     <template #body>
       <UAlert

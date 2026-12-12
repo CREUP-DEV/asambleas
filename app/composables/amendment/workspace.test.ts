@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { amendmentDto } from "~~/shared/testing/dtos";
 import type { AmendmentDto, RelationDto } from "~~/shared/types/api";
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { consolidate } from "~~/shared/utils/content/consolidate";
@@ -50,7 +51,6 @@ import {
   isAmendmentPresenter,
   amendmentAuthorsInOrder,
   withdrawnOnBehalfOf,
-  amendmentAcceptBlocked,
   amendmentAnswerable,
   amendmentAwaitsPosition,
   amendmentInadmissibleOnReview,
@@ -83,57 +83,7 @@ const base: Block[] = [
 let counter = 0;
 const newId = () => `new${(counter += 1).toString().padStart(4, "0")}`;
 
-function amendment(
-  id: string,
-  ops: AmendmentOp[],
-  extra: Partial<AmendmentDto> = {},
-): AmendmentDto {
-  return {
-    id,
-    documentId: "doc",
-    number: null,
-    code: null,
-    kind: "partial",
-    status: "submitted",
-    admission: "admitted",
-    late: false,
-    ops,
-    globalReplace: null,
-    justification: "",
-    positionKey: 0,
-    changeKinds: [],
-    authors: [],
-    mainAuthorId: null,
-    submittedAt: null,
-    validatedAt: null,
-    publishedAt: null,
-    reviewState: "published",
-    correctionNote: null,
-    decidedAt: null,
-    approvalMethod: null,
-    outcomeNote: null,
-    outcomeVote: null,
-    position: null,
-    sourceIds: [],
-    transactionalIds: [],
-    acceptances: [],
-    updatedAt: "2026-11-01T10:00:00.000Z",
-    can: {
-      edit: false,
-      submit: false,
-      withdraw: false,
-      accept: false,
-      position: false,
-      moderate: false,
-      review: false,
-      validate: false,
-      publish: false,
-      unvalidate: false,
-      revise: false,
-    },
-    ...extra,
-  };
-}
+const amendment = amendmentDto;
 
 const replace = (
   blockId: string,
@@ -1033,11 +983,6 @@ describe("the main presenter's answer", () => {
     expect(
       amendmentPositionBlocker({ ...private_, status: "withdrawn" }, "vote"),
     ).toBeNull();
-    // Kept for older callers; it never decides anything on its own now.
-    expect(amendmentAcceptBlocked(private_, "incorporate")).toBe(true);
-    expect(amendmentAcceptBlocked(amendment("a", []), "incorporate")).toBe(
-      false,
-    );
   });
 
   it("incorporates a formal amendment whatever the document's rule (2026-11-20)", () => {

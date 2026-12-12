@@ -3,6 +3,7 @@ import type { MilestoneKey } from "../constants/domain";
 import {
   closesForMembers,
   closingPresentationSchedule,
+  documentCameLate,
   documentDeadlineKey,
   lateAfterAt,
   lateNeedsAssembly,
@@ -80,6 +81,73 @@ describe("sentAfterDeadline", () => {
     expect(
       sentAfterDeadline(
         { kind: "resolution", submittedAt: null },
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("documentCameLate", () => {
+  const late = "2026-11-12T10:00:00.000Z";
+  const onTime = "2026-11-09T10:00:00.000Z";
+
+  it("reads a sent document by when it was sent", () => {
+    expect(
+      documentCameLate(
+        { kind: "resolution", submittedAt: late, publishedAt: late },
+        false,
+        at(MILESTONES),
+      ),
+    ).toBe(true);
+    // Sent in time, published after the deadline: not late.
+    expect(
+      documentCameLate(
+        { kind: "resolution", submittedAt: onTime, publishedAt: late },
+        false,
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+  });
+
+  it("reads one the Secretaría published without sending by its publication", () => {
+    expect(
+      documentCameLate(
+        { kind: "resolution", submittedAt: null, publishedAt: late },
+        false,
+        at(MILESTONES),
+      ),
+    ).toBe(true);
+    expect(
+      documentCameLate(
+        { kind: "resolution", submittedAt: null, publishedAt: onTime },
+        false,
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+  });
+
+  it("never marks an expected document the Secretaría published, nor a draft", () => {
+    expect(
+      documentCameLate(
+        { kind: "resolution", submittedAt: null, publishedAt: late },
+        true,
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+    expect(
+      documentCameLate(
+        { kind: "resolution", submittedAt: null, publishedAt: null },
+        false,
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+  });
+
+  it("is never late without the kind's milestone", () => {
+    expect(
+      documentCameLate(
+        { kind: "report", submittedAt: null, publishedAt: late },
+        false,
         at(MILESTONES),
       ),
     ).toBe(false);

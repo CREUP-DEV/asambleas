@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { assemblyOrdinal } from "~~/shared/utils/slug";
+import { formatAssemblyFullName } from "~~/shared/utils/slug";
 
 /**
  * The generated convocatoria alone, ready to print. It leaves the app shell
@@ -18,7 +18,11 @@ useHead({
   title: () =>
     assembly.value
       ? t("convocation.heading", {
-          assembly: `${assemblyOrdinal(assembly.value.number, locale.value)} ${t(`assembly.types.${assembly.value.type}`)}`,
+          assembly: formatAssemblyFullName(
+            assembly.value,
+            locale.value,
+            t(`assembly.types.${assembly.value.type}`),
+          ),
         })
       : t("shell.assembly.convocation"),
 });

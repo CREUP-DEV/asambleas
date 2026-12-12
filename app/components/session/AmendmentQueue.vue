@@ -6,7 +6,7 @@ import {
   sessionValidationIds,
 } from "~/composables/session/sessionModel";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 import { sameBloc } from "~~/shared/utils/liveBloc";
 import { scrollParentOf } from "~/utils/scrollAnchor";
 
@@ -158,12 +158,19 @@ const counts = computed(() => session.queueCounts.value);
 
 /** «12 enmiendas · 3 por decidir · 1 aprobada»: each number with its own plural. */
 const countsLabel = computed(() => {
-  const piece = (key: "total" | "undecided" | "approved", count: number) =>
-    t(`session.queue.amendmentCount.${key}`, { count }, count);
+  const piece = (
+    key: "total" | "undecided" | "approved" | "unanswered",
+    count: number,
+  ) => t(`session.queue.amendmentCount.${key}`, { count }, count);
   return [
     piece("total", counts.value.presented),
     piece("undecided", counts.value.undecided),
     piece("approved", counts.value.approved),
+    // Still without the main presenter's answer, only while some are
+    // (UXS-20): the answers are given in the room as the debate opens.
+    ...(counts.value.unanswered > 0
+      ? [piece("unanswered", counts.value.unanswered)]
+      : []),
   ].join(" · ");
 });
 

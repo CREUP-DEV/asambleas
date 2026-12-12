@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AssemblySummaryDto } from "~~/shared/types/api";
 import { formatAssemblyDateRange } from "~/composables/assembly/useCurrentAssembly";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 
 /**
  * Summary card of an assembly: label, type, status (none while convened:
@@ -131,7 +131,9 @@ const headingTag = computed(() => `h${props.headingLevel}`);
           class="text-dimmed size-4 shrink-0"
           aria-hidden="true"
         />
-        <dd class="min-w-0 truncate">{{ assembly.location }}</dd>
+        <dd class="line-clamp-2 min-w-0 break-words">
+          {{ assembly.location }}
+        </dd>
       </div>
       <div class="flex items-center gap-2">
         <dt class="sr-only">{{ t("assemblies.card.documentsLabel") }}</dt>

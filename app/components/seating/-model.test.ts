@@ -24,6 +24,7 @@ import {
   fitFontSize,
   freeChairSpot,
   isFreeSpot,
+  keepSeatingLayout,
   labelPlacement,
   normalizeSearch,
   personInitials,
@@ -539,5 +540,26 @@ describe("words and timing", () => {
     expect(
       affectsSeating([{ type: "document_updated", entityType: "document" }]),
     ).toBe(false);
+  });
+
+  it("keeps the layout's object while its token stays", () => {
+    const layout = emptySeatingLayout();
+    const previous = {
+      layout,
+      layoutUpdatedAt: "2026-11-15T09:00:00.000Z",
+    } as SeatingPlanDto;
+    const same = {
+      layout: structuredClone(layout),
+      layoutUpdatedAt: "2026-11-15T09:00:00.000Z",
+    } as SeatingPlanDto;
+    expect(keepSeatingLayout(previous, same).layout).toBe(layout);
+    const moved = {
+      layout: structuredClone(layout),
+      layoutUpdatedAt: "2026-11-15T09:05:00.000Z",
+    } as SeatingPlanDto;
+    expect(keepSeatingLayout(previous, moved)).toBe(moved);
+    const none = { layout: null, layoutUpdatedAt: null } as SeatingPlanDto;
+    expect(keepSeatingLayout(previous, none)).toBe(none);
+    expect(keepSeatingLayout(undefined, same)).toBe(same);
   });
 });

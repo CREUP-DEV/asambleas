@@ -7,9 +7,40 @@ import {
   quorumRequired,
   rollCallOrder,
   tallyHeadcount,
+  withHeadcountPresent,
   type AttendanceEntry,
   type HeadcountVersionState,
 } from "./headcount";
+
+describe("withHeadcountPresent (ARQ-29)", () => {
+  const count = { present: 30 };
+  const onPresent = { denominator: "present" as const };
+
+  it("fills an empty figure from the count with majorities on the present", () => {
+    for (const present of [null, undefined]) {
+      expect(
+        withHeadcountPresent(
+          { method: "show_of_hands", present },
+          count,
+          onPresent,
+        ),
+      ).toEqual({ method: "show_of_hands", present: 30 });
+    }
+  });
+
+  it("keeps a typed figure, assent, the valid votes and no count as they are", () => {
+    const typed = { method: "show_of_hands", present: 0 };
+    expect(withHeadcountPresent(typed, count, onPresent)).toBe(typed);
+    const assent = { method: "assent" };
+    expect(withHeadcountPresent(assent, count, onPresent)).toBe(assent);
+    const empty = { method: "secret", present: null };
+    expect(
+      withHeadcountPresent(empty, count, { denominator: "valid_votes" }),
+    ).toBe(empty);
+    expect(withHeadcountPresent(empty, null, onPresent)).toBe(empty);
+    expect(withHeadcountPresent(empty, undefined, onPresent)).toBe(empty);
+  });
+});
 
 const eligible = new Set(["a", "b", "c", "d", "e"]);
 

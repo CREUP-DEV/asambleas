@@ -88,8 +88,10 @@ process.stdin.on("end", () => {
 /**
  * Environment variables the process inherits; nothing else.
  * MALLOC_ARENA_MAX keeps glibc to the arenas the image sets (Dockerfile).
+ * FONTCONFIG_FILE names the image's fonts (deploy/fonts/fonts.conf): without
+ * it librsvg finds none in distroless and leaves out a logo's <text>.
  */
-const SVG_ENV_KEYS = [
+export const SVG_ENV_KEYS = [
   "PATH",
   "SystemRoot",
   "TEMP",
@@ -97,6 +99,8 @@ const SVG_ENV_KEYS = [
   "TMPDIR",
   "TZ",
   "MALLOC_ARENA_MAX",
+  "FONTCONFIG_FILE",
+  "FONTCONFIG_PATH",
 ];
 
 function svgEnv(): NodeJS.ProcessEnv {

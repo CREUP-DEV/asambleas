@@ -46,6 +46,10 @@ import {
   proposeFromItem,
   type ItemProposal,
 } from "~/composables/document/itemProposal";
+import {
+  DOCUMENT_SUMMARY_MAX_LENGTH,
+  DOCUMENT_TITLE_MAX_LENGTH,
+} from "~~/shared/constants/document";
 import { SUBMISSION_KIND_REFUSED_REASON } from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
 
@@ -136,8 +140,6 @@ const api = useApi();
 const toast = useToast();
 const { member } = useMe();
 
-const TITLE_MAX = 300;
-const SUMMARY_MAX = 5_000;
 /**
  * Sentinel for "nobody chosen yet" in the member select: never offered, and
  * the form refuses it (a document is always presented by someone).
@@ -157,10 +159,16 @@ const schema = computed(() =>
       .string()
       .trim()
       .min(1, t("agenda.newDocument.titleRequired"))
-      .max(TITLE_MAX, t("agenda.form.tooLong", { max: TITLE_MAX })),
+      .max(
+        DOCUMENT_TITLE_MAX_LENGTH,
+        t("agenda.form.tooLong", { max: DOCUMENT_TITLE_MAX_LENGTH }),
+      ),
     summary: z
       .string()
-      .max(SUMMARY_MAX, t("agenda.form.tooLong", { max: SUMMARY_MAX })),
+      .max(
+        DOCUMENT_SUMMARY_MAX_LENGTH,
+        t("agenda.form.tooLong", { max: DOCUMENT_SUMMARY_MAX_LENGTH }),
+      ),
     proponent: z.string(),
     coProponents: z.array(z.string()),
     mainPresenter: z.string().nullable(),
@@ -808,6 +816,7 @@ async function onSubmit(event: FormSubmitEvent<DocumentForm>) {
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
+        @error="focusFirstFormError"
       >
         <UFormField
           :label="t('agenda.newDocument.item')"
@@ -875,7 +884,11 @@ async function onSubmit(event: FormSubmitEvent<DocumentForm>) {
           name="title"
           required
         >
-          <UInput v-model="state.title" :maxlength="TITLE_MAX" class="w-full" />
+          <UInput
+            v-model="state.title"
+            :maxlength="DOCUMENT_TITLE_MAX_LENGTH"
+            class="w-full"
+          />
         </UFormField>
 
         <UFormField
@@ -888,7 +901,7 @@ async function onSubmit(event: FormSubmitEvent<DocumentForm>) {
             :rows="2"
             autoresize
             :maxrows="8"
-            :maxlength="SUMMARY_MAX"
+            :maxlength="DOCUMENT_SUMMARY_MAX_LENGTH"
             class="w-full"
           />
         </UFormField>

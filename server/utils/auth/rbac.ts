@@ -195,7 +195,12 @@ export function invalidateUserPermissionCache(userId: string) {
   userPermissionLoads.delete(userId);
 }
 
-export function clearPermissionCache() {
+/**
+ * Empties every permission cache of this process. For tests only: a request
+ * that changes grants calls invalidatePermissionCache or
+ * invalidateUserPermissionCache instead.
+ */
+export function clearPermissionCacheForTests() {
   permissionCache.clear();
   userPermissionCache.clear();
   permissionLoads.clear();

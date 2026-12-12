@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LOCALE_CODES } from "../constants/locales";
 import {
   assemblyOrdinal,
+  formatAssemblyFullName,
   formatAssemblyLabel,
   formatAssemblyOrdinal,
   agendaItemSlugs,
@@ -177,5 +178,39 @@ describe("formatAssemblyLabel", () => {
   it("stays Spanish, the official form", () => {
     expect(formatAssemblyLabel({ number: 80, type: "AGO" })).toBe("80.ª AGO");
     expect(formatAssemblyLabel({ number: 31, type: "AGE" })).toBe("31.ª AGE");
+  });
+});
+
+describe("formatAssemblyFullName", () => {
+  it("puts the ordinal of the language before the translated type", () => {
+    expect(
+      formatAssemblyFullName(
+        { number: 80 },
+        "es",
+        "Asamblea General Ordinaria",
+      ),
+    ).toBe("80.ª Asamblea General Ordinaria");
+    expect(
+      formatAssemblyFullName(
+        { number: 33 },
+        "en",
+        "Telematic Extraordinary General Assembly",
+      ),
+    ).toBe("33rd Telematic Extraordinary General Assembly");
+    expect(
+      formatAssemblyFullName(
+        { number: 80 },
+        "ca",
+        "Assemblea General Ordinària",
+      ),
+    ).toBe("80a Assemblea General Ordinària");
+  });
+
+  it("writes what the convocatoria and the package wrote by hand", () => {
+    for (const locale of LOCALE_CODES) {
+      expect(formatAssemblyFullName({ number: 80 }, locale, "X")).toBe(
+        `${assemblyOrdinal(80, locale)} X`,
+      );
+    }
   });
 });

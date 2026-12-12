@@ -38,8 +38,10 @@ import type { AssemblySettings } from "~~/shared/constants/domain";
 import { quorumRulesOf } from "~~/shared/constants/calendarRules";
 import { HEADCOUNT_GUEST_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
 import {
+  HEADCOUNT_TAKEN_REASON,
   ROLL_CALL_HEADCOUNT_CHANGED_REASON,
   ROLL_CALL_MISMATCH_REASON,
+  VOTE_HEADCOUNT_CHANGED_REASON,
 } from "~~/shared/constants/errorReasons";
 import {
   ROLL_CALL_KINDS,
@@ -50,6 +52,7 @@ import {
   rollCallOrder,
   tallyHeadcount,
   votesInHeadcount,
+  withHeadcountPresent,
   type HeadcountRevisionEntry,
   type HeadcountRevisionGuest,
   type QuorumThreshold,
@@ -459,7 +462,10 @@ function requireHeadcountTaker(actor: Actor): void {
  * POST .../headcounts (session:moderate): stores a new count of the active
  * asociados, with the sectorials and guests in the room, checked against
  * the quorum threshold of the type in force. Refused in a draft or closed
- * assembly.
+ * assembly. With `expectedLatestId` (the latest count when the form opened,
+ * null for none: CON-8), 409 `headcount_taken` and nothing stored when
+ * another count was saved since, read under the assembly's lock; left out
+ * (a page of an earlier release), nothing is checked.
  */
 export async function recordHeadcount(
   actor: Actor,
@@ -471,6 +477,14 @@ export async function recordHeadcount(
   await db.transaction(async (tx) => {
     const locked = await lockAssembly(tx, assembly.id);
     assertCountable(locked);
+    if (body.expectedLatestId !== undefined) {
+      const latest = await latestHeadcount(assembly.id, tx);
+      if (!headcountSeenHolds(body.expectedLatestId, latest)) {
+        fail(409, "Se ha guardado otro recuento mientras tanto", {
+          reason: HEADCOUNT_TAKEN_REASON,
+        });
+      }
+    }
     const quorum = await quorumOf(locked, tx);
     const sets = rollCallSets(await rollCallMembers(tx));
     const tally = tallyOrFail(body, sets);
@@ -1188,16 +1202,46 @@ export async function resolveRollCallBallots(
  * `present`; a typed figure, zero included, stays. The count is recorded
  * whatever the denominator, and none is recorded without a count or for
  * assent. The count is the latest of the assembly, whatever its day.
+ *
+ * `expectedHeadcountId` (CON-3) is the count the form showed (null: none):
+ * when the latest becomes the base and is another, 409
+ * `vote_headcount_changed`, so a count taken while its event had not
+ * reached the console never decides a vote the Mesa saw on the previous
+ * one. A typed figure, another denominator or assent take nothing from the
+ * count and are never refused; left out, nothing is checked. The token is
+ * never part of the vote returned.
  */
 export function fillPresent(
   vote: VoteInput,
   latest: Pick<HeadcountRow, "id" | "present"> | null,
   settings: Pick<AssemblySettings, "denominator">,
 ): { vote: VoteInput; headcountId: string | null } {
-  if (vote.method === "assent" || !latest) return { vote, headcountId: null };
-  const fill = settings.denominator === "present" && vote.present == null;
+  const { expectedHeadcountId, ...input } = vote;
+  if (input.method === "assent") return { vote: input, headcountId: null };
+  const fill = settings.denominator === "present" && input.present == null;
+  if (fill && !headcountSeenHolds(expectedHeadcountId, latest)) {
+    fail(
+      409,
+      "Se ha guardado un recuento de presentes nuevo: revisa la votación con él",
+      { reason: VOTE_HEADCOUNT_CHANGED_REASON },
+    );
+  }
+  if (!latest) return { vote: input, headcountId: null };
   return {
-    vote: fill ? { ...vote, present: latest.present } : vote,
+    vote: withHeadcountPresent(input, latest, settings),
     headcountId: latest.id,
   };
+}
+
+/**
+ * Whether the latest count is still the one a form saw (CON-3, CON-8):
+ * `expected` is the id it showed, null when it showed none; undefined (a
+ * page of an earlier release, or a form that had not read the counts)
+ * checks nothing.
+ */
+export function headcountSeenHolds(
+  expected: string | null | undefined,
+  latest: Pick<HeadcountRow, "id"> | null,
+): boolean {
+  return expected === undefined || expected === (latest?.id ?? null);
 }

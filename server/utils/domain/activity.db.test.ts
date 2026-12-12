@@ -102,24 +102,43 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
       .from(schema.assemblies)
       .limit(1);
 
-    // Paging through the whole log reads every row once, newest first.
+    // Paging through the whole log reads every row once, newest first. Up to
+    // a second ago only, so a development server writing meanwhile changes
+    // neither the count nor the pages (`to` is exclusive, as the count).
     const { sql } = await import("drizzle-orm");
+    const before = new Date(Date.now() - 1000).toISOString();
     const totals = await db.execute<{ total: string }>(
-      sql`select (select count(*) from events) + (select count(*) from audit_log) + (select count(*) from impersonations) as total`,
+      sql`select (select count(*) from events where created_at < ${before}::timestamptz) + (select count(*) from audit_log where created_at < ${before}::timestamptz) + (select count(*) from impersonations where started_at < ${before}::timestamptz) as total`,
     );
-    const seen: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page = await activity.loadAdminActivity({
-        limit: 3,
-        ...(cursor ? { cursor: decodeActivityCursor(cursor)! } : {}),
-      });
-      seen.push(...page.items.map((item) => `${item.kind}:${item.id}`));
-      const times = page.items.map((item) => item.at);
-      expect([...times].sort().reverse()).toEqual(times);
-      cursor = page.nextCursor;
-    } while (cursor);
-    expect(new Set(seen).size).toBe(seen.length);
+    // Small pages for the keyset's boundaries (a few only: each page also
+    // runs the lookups, so a clone of production, some 9 000 rows, took
+    // minutes at three rows a page), then the whole log at the largest page
+    // the route accepts.
+    const { ADMIN_ACTIVITY_MAX_LIMIT } =
+      await import("~~/shared/constants/activity");
+    const walk = async (limit: number, maxPages: number) => {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      let pages = 0;
+      do {
+        const page = await activity.loadAdminActivity({
+          limit,
+          to: before,
+          ...(cursor ? { cursor: decodeActivityCursor(cursor)! } : {}),
+        });
+        expect(page.items.length).toBeLessThanOrEqual(limit);
+        seen.push(...page.items.map((item) => `${item.kind}:${item.id}`));
+        const times = page.items.map((item) => item.at);
+        expect([...times].sort().reverse()).toEqual(times);
+        cursor = page.nextCursor;
+        pages += 1;
+      } while (cursor && pages < maxPages);
+      expect(new Set(seen).size).toBe(seen.length);
+      return seen;
+    };
+    const small = await walk(3, 4);
+    const seen = await walk(ADMIN_ACTIVITY_MAX_LIMIT, Number.POSITIVE_INFINITY);
+    expect(seen.slice(0, small.length)).toEqual(small);
     expect(seen.length).toBe(Number(totals.rows[0]!.total));
 
     const plans = [
@@ -190,7 +209,9 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
     ]);
     expect(lookups.amendments.size).toBe(0);
     expect(lookups.users.get(user!.id)).toBeDefined();
-  });
+    // The whole log plus every filter: on a clone of production that can
+    // take longer than the 30 s given to a test that hangs.
+  }, 180_000);
 
   it("lists an impersonation with what was done under it", async () => {
     const { db, schema, activity } = await load();

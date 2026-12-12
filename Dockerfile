@@ -63,7 +63,8 @@ ENV NODE_ENV=production \
   HOST=0.0.0.0 \
   TZ=Europe/Madrid \
   EXPORT_STORAGE_DIR=/app/storage/exports \
-  UPLOAD_STORAGE_DIR=/app/storage/uploads
+  UPLOAD_STORAGE_DIR=/app/storage/uploads \
+  FONTCONFIG_FILE=/app/fonts/fonts.conf
 
 # The VPS deploy user is uid 1000 too, so the bind-mounted data directories it
 # creates stay writable by the app.
@@ -77,6 +78,16 @@ COPY --from=builder --chown=1000:1000 /app/dist/ops/ /app/ops/
 COPY --from=builder --chown=1000:1000 /app/drizzle/meta /app/drizzle/meta
 COPY --from=builder --chown=1000:1000 /app/drizzle/*.sql /app/drizzle/
 COPY --from=builder --chown=1000:1000 /app/storage /app/storage
+# Distroless has no fonts: without one librsvg leaves out the <text> of an
+# SVG logo in Sala. Liberation Sans (OFL, already in the PDF assets) and a
+# fontconfig naming it (FONTCONFIG_FILE above; deploy/fonts/fonts.conf).
+COPY --from=builder /app/server/assets/fonts/LiberationSans-Regular.ttf \
+  /app/server/assets/fonts/LiberationSans-Bold.ttf \
+  /app/server/assets/fonts/LiberationSans-Italic.ttf \
+  /app/server/assets/fonts/LiberationSans-BoldItalic.ttf \
+  /app/server/assets/fonts/LICENSE-LiberationSans.txt \
+  /app/deploy/fonts/fonts.conf \
+  /app/fonts/
 
 EXPOSE 3000
 # /api/health answers 404 to proxied requests, so it only works from inside.

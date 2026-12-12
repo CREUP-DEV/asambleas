@@ -428,7 +428,7 @@ const copy = computed(() => {
     :title="copy.title"
     :description="copy.description"
     :dismissible="!busy"
-    :ui="{ footer: 'justify-end gap-2' }"
+    :ui="{ footer: 'flex-wrap justify-end gap-2' }"
   >
     <template #body>
       <h3 class="text-highlighted mb-2 text-sm font-semibold">

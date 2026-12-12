@@ -19,6 +19,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { db } from "../../db";
+import type { Executor } from "../../db/types";
 import {
   agendaItems,
   agreementRecordSignings,
@@ -39,7 +40,7 @@ import {
   users,
   votes,
 } from "../../db/schema";
-import { getUploadDir } from "../core/uploadPaths";
+import { getUploadDir, STORED_PDF_NAME } from "../core/uploadPaths";
 import { endLiveTally } from "../live/scroll";
 import { logError } from "../core/logger";
 import { assertOptimisticLock, STALE_WRITE_DATA } from "../optimisticLock";
@@ -68,6 +69,7 @@ import {
 import { diffChanges, sortedIds } from "./changes";
 import { DOCUMENTS_DEADLINE_PASSED_MESSAGE } from "./documentRefusals";
 import { recordEvent } from "./events";
+import { nextReference, referenceOnKindChange } from "./documentReference";
 import {
   hasSigning,
   canSignDocument,
@@ -101,6 +103,7 @@ import {
   saveCoProponents,
   withCoProponentIds,
 } from "./presenters";
+import { toMemberRefOrNull } from "../members/dto";
 import { resolveAssembly, resolveDocument } from "./resolvers";
 import { eventActorOffice } from "./eventOffice";
 import { toVoteDto, VOTE_MESSAGE_KEYS, type VoteRow } from "./votes";
@@ -172,7 +175,10 @@ import {
 import { loadPassageWordings, wordingInputs } from "./wordings";
 import { hashContent } from "~~/shared/utils/diff";
 import { fileFormatRefused } from "~~/shared/utils/documentFormat";
-import { presentationDeadlinePassed } from "~~/shared/utils/documentDeadline";
+import {
+  documentCameLate,
+  presentationDeadlinePassed,
+} from "~~/shared/utils/documentDeadline";
 import { barredPresenters } from "~~/shared/utils/presenterKinds";
 import { pickDocumentSlug, slugify } from "~~/shared/utils/slug";
 import { computeVoteOutcome } from "~~/shared/utils/votes";
@@ -216,8 +222,6 @@ export type PresentedDocumentRow = DocumentRow & {
 };
 type VersionRow = typeof documentVersions.$inferSelect;
 type MemberRow = typeof members.$inferSelect;
-
-type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export interface DocumentRouteContext {
   actor: Actor;
@@ -627,21 +631,6 @@ export function documentCapabilities(
 
 // Mappers -------------------------------------------------------------------
 
-function memberRefOrNull(
-  member:
-    | Pick<MemberRow, "id" | "acronym" | "name" | "kind">
-    | null
-    | undefined,
-): MemberRef | null {
-  if (!member) return null;
-  return {
-    id: member.id,
-    acronym: member.acronym,
-    name: member.name,
-    kind: member.kind,
-  };
-}
-
 export function toVersionDto(version: VersionRow): VersionDto {
   return {
     id: version.id,
@@ -685,6 +674,8 @@ export function toDocumentSummaryDto(
     pendingConciliation?: number;
     /** The result of its final vote (DOC-4), read with finalVoteId. */
     finalVoteResult?: VoteResult | null;
+    /** It came in after its deadline (documentCameLate). */
+    late: boolean;
   },
 ): DocumentSummaryDto {
   return {
@@ -710,6 +701,7 @@ export function toDocumentSummaryDto(
     publishedAt: toIso(document.publishedAt),
     submittedAt: toIso(document.submittedAt),
     dueAt: toIso(document.dueAt),
+    late: extra.late,
     hasContent: extra.hasContent,
     correctionNote: extra.showCorrection ? document.correctionNote : null,
     correctionRequestedAt: extra.showCorrection
@@ -774,6 +766,9 @@ export function toDocumentDto(input: DocumentDtoInput): DocumentDto {
       showCorrection: canSeeDocumentCorrection(actor, document),
       pendingConciliation: pendingPassages + unapplied,
       finalVoteResult: input.finalVote?.result ?? null,
+      // Its item is not read here: only a late sending marks it (the
+      // summaries also mark a late publication, buildDocumentSummaries).
+      late: documentCameLate(document, true, (key) => milestones[key]),
     }),
     summary: document.summary,
     signed: document.signed,
@@ -948,24 +943,47 @@ export async function countVisibleAmendments(
   return counts;
 }
 
+type ContentFlagRow = Pick<
+  DocumentRow,
+  "id" | "format" | "fileUrl" | "workingVersionId" | "baseVersionId"
+>;
+
 /**
- * Documents with text or a PDF (`hasContent`): a placeholder the Secretaría
- * created for an expected document has neither. One query reads the size of
- * the working versions of the structured ones.
+ * What loadContentFlags knows without a query, and the working versions it
+ * still has to measure: a PDF has content once uploaded; a structured text
+ * frozen as a base (with its working copy) has it, since publishing refuses
+ * an empty text and the base never changes (as documentHasContent reads
+ * it), so its working version, held in TOAST, is never decompressed for
+ * the size (REN-6); only the others are measured.
  */
-async function loadContentFlags(
-  executor: Executor,
-  rows: Pick<DocumentRow, "id" | "format" | "fileUrl" | "workingVersionId">[],
-): Promise<Set<string>> {
+export function contentFlagPlan(rows: readonly ContentFlagRow[]): {
+  withContent: Set<string>;
+  versionIds: string[];
+} {
   const withContent = new Set<string>();
   const versionIds: string[] = [];
   for (const row of rows) {
     if (row.format === "file") {
       if (row.fileUrl) withContent.add(row.id);
     } else if (row.workingVersionId) {
-      versionIds.push(row.workingVersionId);
+      if (row.baseVersionId) withContent.add(row.id);
+      else versionIds.push(row.workingVersionId);
     }
   }
+  return { withContent, versionIds };
+}
+
+/**
+ * Documents with text or a PDF (`hasContent`): a placeholder the Secretaría
+ * created for an expected document has neither. One query reads the size of
+ * the working versions of the structured ones still without a base
+ * (contentFlagPlan).
+ */
+async function loadContentFlags(
+  executor: Executor,
+  rows: ContentFlagRow[],
+): Promise<Set<string>> {
+  const { withContent, versionIds } = contentFlagPlan(rows);
   if (versionIds.length === 0) return withContent;
   const versions = await executor
     .select({
@@ -1045,7 +1063,7 @@ export async function buildDocumentSummaries(
   loadedCoProponents?: Map<string, MemberRef[]>,
 ): Promise<DocumentSummaryDto[]> {
   const ids = rows.map((row) => row.id);
-  const [counts, content, coProponents, amended, pending, results] =
+  const [counts, content, coProponents, amended, pending, results, items] =
     await Promise.all([
       countVisibleAmendments(actor, ids, executor),
       loadContentFlags(executor, rows),
@@ -1063,19 +1081,23 @@ export async function buildDocumentSummaries(
         executor,
         rows.map((row) => row.finalVoteId),
       ),
+      loadPresentationItems(
+        executor,
+        rows.map((row) => row.agendaItemId),
+      ),
     ]);
   return rows.map(({ proponent, ...document }) => {
     const co = coProponents.get(document.id) ?? [];
+    const calendar = milestones.get(document.assemblyId) ?? {};
+    const item = document.agendaItemId
+      ? items.get(document.agendaItemId)
+      : undefined;
     return toDocumentSummaryDto(document, {
       // An executive area reads as "CEA" to whoever may not see the areas.
-      ...redactPresenters(actor, memberRefOrNull(proponent), co),
+      ...redactPresenters(actor, toMemberRefOrNull(proponent), co),
       amendmentCount: counts.get(document.id) ?? 0,
       hasAmendments: amended ? amended.has(document.id) : null,
-      window: documentWindow(
-        document,
-        milestones.get(document.assemblyId) ?? {},
-        now,
-      ),
+      window: documentWindow(document, calendar, now),
       hasContent: content.has(document.id),
       showCorrection: canSeeDocumentCorrection(actor, {
         ...document,
@@ -1087,8 +1109,32 @@ export async function buildDocumentSummaries(
       finalVoteResult: document.finalVoteId
         ? (results.get(document.finalVoteId) ?? null)
         : null,
+      // Without its item it counts as expected: never marked unless sent.
+      late: documentCameLate(
+        document,
+        item ? isExpectedDocument(document, item) : true,
+        (key) => calendar[key],
+      ),
     });
   });
+}
+
+/** The agenda items `ids` name, with what isExpectedDocument reads. */
+async function loadPresentationItems(
+  executor: Executor,
+  ids: (string | null)[],
+): Promise<Map<string, PresentationItem>> {
+  const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (wanted.length === 0) return new Map();
+  const rows = await executor
+    .select({
+      id: agendaItems.id,
+      acceptsSubmissions: agendaItems.acceptsSubmissions,
+      generatedForDocumentId: agendaItems.generatedForDocumentId,
+    })
+    .from(agendaItems)
+    .where(inArray(agendaItems.id, wanted));
+  return new Map(rows.map(({ id, ...item }) => [id, item]));
 }
 
 /**
@@ -1320,7 +1366,7 @@ export async function loadDocumentDto(
     milestones,
     signedFile,
     signing,
-    ...redactPresenters(actor, memberRefOrNull(proponent), coProponents),
+    ...redactPresenters(actor, toMemberRefOrNull(proponent), coProponents),
     amendmentCount: counts.get(document.id) ?? 0,
     hasAmendments: anyAmendment,
     hasContent: documentHasContent(document, {
@@ -1516,24 +1562,39 @@ export async function assignReference(
   executor: Executor,
   kind: DocumentKind,
   at: Date,
+  /** The year to number in, instead of `at`'s (a kind change keeps it). */
+  yearOverride?: string | null,
 ): Promise<string | null> {
   const prefix = DOCUMENT_KIND_DEFAULTS[kind].referencePrefix;
   if (!prefix) return null;
-  const year = assemblyYear(at);
+  const year = yearOverride ?? assemblyYear(at);
   await executor.execute(
     sql`select pg_advisory_xact_lock(hashtext(${`document_reference:${prefix}:${year}`}))`,
   );
+  const shape = `${prefix} %/${year}`;
   const rows = await executor
     .select({ reference: documents.reference })
     .from(documents)
-    .where(like(documents.reference, `${prefix} %/${year}`));
-  const pattern = new RegExp(`^${prefix} (\\d+)/${year}$`);
-  let last = 0;
-  for (const row of rows) {
-    const match = row.reference?.match(pattern);
-    if (match) last = Math.max(last, Number(match[1]));
-  }
-  return `${prefix} ${String(last + 1).padStart(3, "0")}/${year}`;
+    .where(like(documents.reference, shape));
+  // Retired ones count too, so a number is never given twice (DAT-4): a
+  // deleted document's, and the one a document carried before its kind
+  // changed.
+  const retiredReference = sql<
+    string | null
+  >`coalesce(${events.payload}->>'reference', ${events.payload}->'changes'->'reference'->>'from')`;
+  const retired = await executor
+    .select({ reference: retiredReference })
+    .from(events)
+    .where(
+      and(
+        inArray(events.type, ["document_deleted", "document_updated"]),
+        sql`${retiredReference} like ${shape}`,
+      ),
+    );
+  return nextReference(prefix, year, [
+    ...rows.map((row) => row.reference),
+    ...retired.map((row) => row.reference),
+  ]);
 }
 
 // Metadata (PUT) ----------------------------------------------------------
@@ -2004,6 +2065,27 @@ export async function updateDocument(
         patch.signed = format === "file" ? false : defaults.signed;
         patch.majority = defaults.majority;
         patch.acceptedAmendments = defaults.acceptedAmendments;
+      }
+      // The official reference follows the kind (DAT-4): a new number with
+      // the new prefix, or none for a kind without one. Never in a closed
+      // assembly nor once voted, whose references stay as they were cited.
+      const referenceChange = referenceOnKindChange({
+        reference: current.reference,
+        nextPrefix: DOCUMENT_KIND_DEFAULTS[body.kind!].referencePrefix ?? null,
+        assemblyClosed: assembly.status === "closed",
+        published: current.publishedAt !== null,
+        // As the form reads it (DocumentDto.finalVote).
+        voted: current.finalVoteId !== null,
+      });
+      if (referenceChange.action === "clear") {
+        patch.reference = null;
+      } else if (referenceChange.action === "assign") {
+        patch.reference = await assignReference(
+          tx,
+          body.kind!,
+          current.publishedAt ?? new Date(),
+          referenceChange.year,
+        );
       }
     }
     let presenters: ReturnType<typeof planPresenters> | null = null;
@@ -2984,7 +3066,10 @@ type LivePointer = LivePointerFields;
  * recordItemVote (itemVotes.ts) takes a transaction advisory lock per agenda
  * item (`item_vote:<id>`, lockItemVotes) right after the assembly's share
  * lock and before the item's documents, so two recordings of one item take
- * turns (CON-8); nothing else takes it.
+ * turns (CON-8); nothing else takes it. The speaking turns' writes
+ * (speakers.ts, lockSpeakers) do the same with `speakers:<assembly id>`
+ * after the assembly's share lock, so they no longer wait for a vote being
+ * saved and still wait for the NO KEY UPDATE writers (CON-1).
  *
  * Explicit locks are NO KEY UPDATE or FOR SHARE, never FOR UPDATE, except on
  * a row the transaction deletes (deleteDocument, and the agenda delete, which
@@ -4099,8 +4184,7 @@ const PDF_MIME_TYPES = ["application/pdf"];
 
 /** Public path of stored PDFs, served by /api/uploads/documents/[filename]. */
 export const PDF_URL_PREFIX = "/api/uploads/documents/";
-export const STORED_PDF_NAME =
-  /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.pdf$/;
+export { STORED_PDF_NAME };
 
 /** Display name of an uploaded file: no path, no control characters. */
 export function cleanFileName(name: string, fallback: string): string {

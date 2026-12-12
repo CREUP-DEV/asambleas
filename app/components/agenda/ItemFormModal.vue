@@ -15,7 +15,9 @@ import type { AgendaRootChangeRunner } from "~/utils/agendaTree";
  * Creates or edits an agenda item. With `item` it edits it (PUT, with
  * optimistic locking); otherwise it creates one under `parent` (or as a root
  * item). Emits `saved` with the stored item, or `conflict` after a 409 so the
- * page refetches.
+ * page refetches. Creating, «Crear y añadir otro» keeps the form open for
+ * the next item under the same parent, with the same choice of documents,
+ * and the title empty and focused (UXS-16).
  *
  * "¿Los miembros presentan documentos aquí?" (No / Sí) says whether the item
  * takes documents from members, and each choice says what it does to the
@@ -104,6 +106,11 @@ const state = reactive<ItemForm>({
   voted: false,
 });
 const saving = ref(false);
+/** «Crear y añadir otro» sent the form: it stays open for the next item. */
+const addAnother = ref(false);
+const titleInput = useTemplateRef<{ inputRef?: HTMLInputElement | null }>(
+  "titleInput",
+);
 watch(
   open,
   (isOpen) => {
@@ -228,6 +235,8 @@ async function onSubmit(event: FormSubmitEvent<ItemForm>) {
           body: { ...body, parentId: props.parent?.id ?? null, ...confirmed },
         });
   };
+  // Read now: the click that chose it comes before the submit.
+  const another = addAnother.value && !item;
   try {
     const saved = props.rootChange
       ? await props.rootChange(changesRoots, send)
@@ -235,7 +244,16 @@ async function onSubmit(event: FormSubmitEvent<ItemForm>) {
     // The user chose not to change a final agenda: the form stays open.
     if (!saved) return;
     emit("saved", saved, !item);
-    open.value = false;
+    if (another) {
+      // The next item under the same parent, with the same choice of
+      // documents: only the title and the description start again.
+      state.title = "";
+      state.description = "";
+      await nextTick();
+      titleInput.value?.inputRef?.focus();
+    } else {
+      open.value = false;
+    }
   } catch (error) {
     api.notifyError(error, "agenda.form.saveError");
     if (api.isConflict(error)) {
@@ -244,6 +262,7 @@ async function onSubmit(event: FormSubmitEvent<ItemForm>) {
     }
   } finally {
     saving.value = false;
+    addAnother.value = false;
   }
 }
 </script>
@@ -262,6 +281,7 @@ async function onSubmit(event: FormSubmitEvent<ItemForm>) {
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
+        @error="focusFirstFormError"
       >
         <UFormField
           :label="t('agenda.form.title')"
@@ -270,6 +290,7 @@ async function onSubmit(event: FormSubmitEvent<ItemForm>) {
           required
         >
           <UInput
+            ref="titleInput"
             v-model="state.title"
             :maxlength="AGENDA_TITLE_MAX_LENGTH"
             :disabled="titleLocked"
@@ -365,12 +386,26 @@ async function onSubmit(event: FormSubmitEvent<ItemForm>) {
           :disabled="saving"
           @click="open = false"
         />
+        <!-- Building the agenda: one item after another without reopening
+             the form (UXS-16). -->
+        <UButton
+          v-if="!editing"
+          type="submit"
+          form="agenda-item-form"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-list-plus"
+          :label="t('agenda.form.createAndAddAnother')"
+          :disabled="saving"
+          @click="addAnother = true"
+        />
         <UButton
           type="submit"
           form="agenda-item-form"
           :label="editing ? t('common.save') : t('agenda.form.create')"
           :loading="saving"
           icon="i-lucide-check"
+          @click="addAnother = false"
         />
       </div>
     </template>

@@ -167,6 +167,22 @@ export function formatAssemblyOrdinal(
 }
 
 /**
+ * An assembly's full name in `locale` («80.ª Asamblea General Ordinaria»,
+ * «80th Ordinary General Assembly»): its ordinal and the name of its type,
+ * which the caller passes already translated (shared/ loads no locale file).
+ * The one way to write it (ARQ-47): the convocatoria's heading and title, the
+ * package's PDF. Official text in Spanish keeps its own wording
+ * (approvalLine.ts, agreementsRecord.ts).
+ */
+export function formatAssemblyFullName(
+  assembly: { number: number },
+  locale: LocaleCode,
+  typeName: string,
+): string {
+  return `${assemblyOrdinal(assembly.number, locale)} ${typeName}`;
+}
+
+/**
  * The Spanish short name («80.ª AGO»), whatever the reader's language: for
  * official and structural text only (the acta de acuerdos, the approval
  * line, signed PDFs, audit and stored data). Anything a reader sees in

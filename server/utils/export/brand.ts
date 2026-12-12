@@ -33,7 +33,22 @@ export interface ExportBrand {
   labelFont?: Font;
 }
 
+/**
+ * The template's colours, each named once (ARQ-35): the PDF (content.ts,
+ * pdfBuilder.ts, packagePdf.ts), the Word file (docxWriter.ts, which drops
+ * the `#`) and the email (notifications/template.ts) read them from here.
+ * BRAND_RED and QUOTE_GREY are the app's `--color-creup-red-900` and
+ * `--color-creup-dark-gray-900` (main.css); content.test.ts keeps them equal.
+ */
 export const BRAND_RED = "#792225";
+/** Body text that is not black: meta lines, legends, list entries. */
+export const TEXT_GREY = "#333333";
+/** A quotation's text. */
+export const QUOTE_GREY = "#3d3d3d";
+/** Notes, withdrawn marks, struck text. */
+export const MUTED_GREY = "#6b6b6b";
+/** Links, in the blue of the template. */
+export const LINK_BLUE = "#1155cc";
 
 /** A4 in points, as pdfmake lays it out. */
 export const PAGE_WIDTH = 595.28;
@@ -43,6 +58,10 @@ export const PAGE_HEIGHT = 841.89;
 export const TEMPLATE_MARGINS: [number, number, number, number] = [
   85, 92.1, 85.6, 69.7,
 ];
+
+/** The text column: the page between the template's left and right margins. */
+export const CONTENT_WIDTH =
+  PAGE_WIDTH - TEMPLATE_MARGINS[0] - TEMPLATE_MARGINS[2];
 
 /**
  * The CREUP logo is cropped to its drawing (rendered from public/marca at

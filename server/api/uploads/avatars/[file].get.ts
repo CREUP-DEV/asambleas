@@ -1,3 +1,4 @@
+import { FILE_CACHE } from "../../../utils/core/fileResponse";
 import { sendReadStream } from "../../../utils/core/http";
 import { defineEventHandler, getRouterParam, setResponseHeaders } from "h3";
 import { createReadStream } from "node:fs";
@@ -15,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const path = await resolveAvatarFile(getRouterParam(event, "file"));
   setResponseHeaders(event, {
     "Content-Type": "image/webp",
-    "Cache-Control": "private, max-age=31536000, immutable",
+    "Cache-Control": FILE_CACHE.immutable,
     "X-Content-Type-Options": "nosniff",
     "Content-Disposition": "inline",
   });

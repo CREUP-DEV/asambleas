@@ -1,4 +1,5 @@
 import type { DocumentSummaryDto } from "~~/shared/types/api";
+import { isPastDeadline } from "~~/shared/utils/calendar";
 import {
   isDocumentPresenter,
   type PresentedDocument,
@@ -184,7 +185,8 @@ export function documentProgress(
   const state = draftState(document);
   const dueTime = toTime(document.dueAt);
   const dueAt = dueTime === null ? null : (document.dueAt ?? null);
-  const overdue = dueTime !== null && dueTime <= now;
+  // The deadline's own minute is on time, as the home count (MAN-6).
+  const overdue = dueTime !== null && isPastDeadline(dueTime, now);
   // Presenters read "you"; the Secretaría and the Mesa read about them.
   const voice = presenter ? "presenter" : "manager";
 

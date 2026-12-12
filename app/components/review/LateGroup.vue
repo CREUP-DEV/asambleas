@@ -13,6 +13,7 @@ import {
   type ReviewAmendmentAction,
   type ReviewDocumentGroup,
 } from "./-queue";
+import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
 
 /**
  * The late amendments of one document that the Secretaría already validated
@@ -393,6 +394,7 @@ const summary = computed(() =>
           :base="base"
           :base-loading="documentPending"
           :document-voted="documentVoted"
+          :document-path="documentPath"
           :busy="busyFor(amendment.id)"
           :disabled="busy !== null"
           :multi-select="multiSelect"

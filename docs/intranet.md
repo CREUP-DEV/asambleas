@@ -148,7 +148,7 @@ datos personales.
 clave lo convierte en un fallo) dice que la Intranet ya no tiene la cuenta.
 Para la plataforma, a una cuenta que la Intranet conoció antes le retira el
 acceso; vaciar el tipo de una cuenta tiene el mismo efecto que borrarla. Los
-roles protegidos (`Admin`, `Secretaria`, `Presidencia`, `Moderador`) lo
+roles protegidos (`Admin`, `Secretaría`, `Presidencia`, `Moderador`) lo
 conservan, y una cuenta que la Intranet no conoció nunca sigue como estaba.
 
 ### 3.4 Listados: `GET usuarios/asociados`, `sectoriales`, `cea` y `cas`

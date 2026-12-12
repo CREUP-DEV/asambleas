@@ -340,7 +340,7 @@ export function useControlSheetExport() {
       columns.push({ header: t("controlSheet.columns.position"), width: 22 });
     }
     columns.push(
-      { header: t("controlSheet.columns.treated"), width: 13 },
+      { header: t("controlSheet.columns.treatedAmendment"), width: 13 },
       { header: t("controlSheet.columns.result"), width: 30 },
       { header: t("controlSheet.columns.vote"), width: 34 },
     );

@@ -5,6 +5,7 @@ import {
   asc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lte,
   max,
@@ -76,6 +77,12 @@ import {
   type SeatingAttendeesFetch,
 } from "../seating/intranet";
 import { planSeatingSync, syncChangedRows } from "../seating/syncPlan";
+import {
+  seatingImageNames,
+  servedImageNames,
+  type SeatingImageNames,
+  type SeatingImageRow,
+} from "../seating/imageNames";
 import { canEditSeating, canViewSeating, type Actor } from "./actor";
 import type { AssemblyRow } from "./assemblies";
 import { shareLockAssembly } from "./documents";
@@ -1569,6 +1576,12 @@ export async function resolveSeatingImage(
   const name = param ?? "";
   const parsed = parseSeatingImageFileName(name);
   if (!parsed) imageNotFound();
+  // The room's names in memory first (SAL-4); a name they lack is asked of
+  // the database below, so an image that has just arrived is served too.
+  const known = await seatingImageNames(assembly.id, () =>
+    loadSeatingImageNames(assembly.id),
+  );
+  if (known?.names.has(name)) return existingImagePath(known.planId, name);
   const plan = await findPlan(assembly.id);
   if (!plan) imageNotFound();
   if (parsed.kind === "photo" && plan.photosRemovedAt) imageNotFound();
@@ -1599,7 +1612,15 @@ export async function resolveSeatingImage(
             ),
           );
   if (!row) imageNotFound();
-  const path = seatingImagePath(plan.id, name);
+  return existingImagePath(plan.id, name);
+}
+
+/** The path of a plan's image file, which must be on disk. */
+async function existingImagePath(
+  planId: string,
+  name: string,
+): Promise<string> {
+  const path = seatingImagePath(planId, name);
   if (!path) imageNotFound();
   const isFile = await stat(path).then(
     (info) => info.isFile(),
@@ -1607,4 +1628,58 @@ export async function resolveSeatingImage(
   );
   if (!isFile) imageNotFound();
   return path;
+}
+
+/**
+ * The image names of an assembly's room as its rows give them now (in the
+ * room, of their current version; no photo after the retention), for
+ * seatingImageNames. Null without a plan.
+ */
+async function loadSeatingImageNames(
+  assemblyId: string,
+): Promise<SeatingImageNames | null> {
+  const plan = await findPlan(assemblyId);
+  if (!plan) return null;
+  const [groups, people] = await Promise.all([
+    db
+      .select({
+        id: seatingGroups.id,
+        version: seatingGroups.logoVersion,
+        file: seatingGroups.logoFile,
+      })
+      .from(seatingGroups)
+      .where(
+        and(
+          eq(seatingGroups.planId, plan.id),
+          isNotNull(seatingGroups.logoFile),
+          isNull(seatingGroups.goneAt),
+        ),
+      ),
+    plan.photosRemovedAt
+      ? Promise.resolve(
+          [] as { id: string; version: string | null; file: string | null }[],
+        )
+      : db
+          .select({
+            id: seatingPeople.id,
+            version: seatingPeople.photoVersion,
+            file: seatingPeople.photoFile,
+          })
+          .from(seatingPeople)
+          .where(
+            and(
+              eq(seatingPeople.planId, plan.id),
+              isNotNull(seatingPeople.photoFile),
+              isNull(seatingPeople.goneAt),
+            ),
+          ),
+  ]);
+  const rows: SeatingImageRow[] = [
+    ...groups.map((row) => ({ kind: "logo" as const, ...row })),
+    ...people.map((row) => ({ kind: "photo" as const, ...row })),
+  ];
+  return {
+    planId: plan.id,
+    names: servedImageNames(rows, Boolean(plan.photosRemovedAt)),
+  };
 }

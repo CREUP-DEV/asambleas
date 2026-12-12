@@ -60,8 +60,20 @@ const parts = computed(() => {
   return out;
 });
 
-function labelFor(text: string) {
-  return () => text;
+/**
+ * Each code's label as one function per text, kept between renders: one
+ * new closure less per code on each render of the list (VIS-5). `ids` is
+ * still a new array, so AmendmentCodeLinks is drawn again; with one id its
+ * `parts` costs next to nothing.
+ */
+const labelFns = new Map<string, () => string>();
+function labelFor(text: string): () => string {
+  let label = labelFns.get(text);
+  if (!label) {
+    label = () => text;
+    labelFns.set(text, label);
+  }
+  return label;
 }
 </script>
 

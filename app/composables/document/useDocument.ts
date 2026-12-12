@@ -4,6 +4,7 @@ import { affectsDocumentDto } from "../assembly/-liveFilters";
 import { requireCurrentAssembly } from "../assembly/useCurrentAssembly";
 import { seedOrRead, settledForHandover } from "../amendment/documentHandover";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
+import { keepUnchangedVersions } from "~/utils/keepUnchanged";
 
 export interface UseDocumentOptions {
   /**
@@ -85,6 +86,10 @@ export function useDocument(
     {
       key: () => `document:${assemblyParam.value}:${documentParam.value}`,
       immediate: hasParams && !seed,
+      // The base and consolidated texts stay the same objects while they do
+      // not change (VIS-1). Runs once a read lands, never during this call.
+      transform: (next: DocumentDto): DocumentDto =>
+        keepUnchangedVersions(asyncData.data.value, next),
     },
   );
   // Before keepLastGoodData, which then counts it as good. A key that

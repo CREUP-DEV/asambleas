@@ -24,10 +24,11 @@ import {
   DEFAULT_SECRETARY_TITLE,
   SIGNED_CLOSING_FORMULA,
 } from "~~/shared/utils/agreementsRecord";
-import { STORED_PDF_NAME, type DocumentRow } from "./documents";
+import type { DocumentRow } from "./documents";
 import { logError } from "../core/logger";
-import { getUploadDir } from "../core/uploadPaths";
+import { getUploadDir, STORED_PDF_NAME } from "../core/uploadPaths";
 import { actsFor, canManageDocuments, type Actor } from "./actor";
+import { hasDigitalSignature } from "./agreementsRules";
 import { recordEvent, type Executor } from "./events";
 import { signedTextVersionId } from "./signedText";
 
@@ -284,15 +285,9 @@ export async function loadDocumentSigning(
 
 // The signed PDF uploaded ----------------------------------------------------
 
-/** What a PDF needs to carry a digital signature. */
-const SIGNATURE_DICTIONARY = /\/ByteRange\s*\[/;
-
-/** Whether a PDF carries a digital signature (a signature dictionary). */
-export function hasDigitalSignature(pdf: Uint8Array): boolean {
-  return SIGNATURE_DICTIONARY.test(
-    Buffer.from(pdf.buffer, pdf.byteOffset, pdf.byteLength).toString("latin1"),
-  );
-}
+// Whether a PDF carries a digital signature: a pure rule, in
+// agreementsRules.ts (ARQ-29); re-exported for this module's callers.
+export { hasDigitalSignature };
 
 /**
  * Whether a signed PDF is the one prepared plus at least one revision

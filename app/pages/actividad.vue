@@ -189,7 +189,7 @@ const tabListFade = computed(() => {
 
     <template #body>
       <div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
-        <p class="text-muted text-sm">
+        <p class="text-muted max-w-prose text-sm">
           {{ t("activity.me.description") }}
           {{ t("activity.me.privacy") }}
         </p>
@@ -218,7 +218,7 @@ const tabListFade = computed(() => {
           <h2 :id="panelTitleId" class="sr-only">
             {{ tabItems.find((item) => item.value === filters.tab)?.label }}
           </h2>
-          <p class="text-muted -mt-1 text-sm">
+          <p class="text-muted -mt-1 max-w-prose text-sm">
             {{ t(`activity.tabs.${filters.tab}Description`) }}
           </p>
 

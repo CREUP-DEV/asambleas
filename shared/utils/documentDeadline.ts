@@ -148,3 +148,28 @@ export function sentAfterDeadline(
   if (!due || document.submittedAt === null) return false;
   return isPastDeadline(due, document.submittedAt);
 }
+
+/**
+ * Whether a document came in after its kind's deadline (UXS-5,
+ * DocumentSummaryDto.late): sent late (sentAfterDeadline) or, never sent
+ * because the Secretaría published it directly, published late. A document
+ * the Secretaría expected (`expected`: with an internal deadline, or in an
+ * item that takes no submissions: isExpectedDocument) and published itself
+ * is added on purpose and never reads late.
+ */
+export function documentCameLate(
+  document: {
+    kind: DocumentKind;
+    submittedAt: string | Date | null;
+    publishedAt: string | Date | null;
+  },
+  expected: boolean,
+  milestoneAt: (key: MilestoneKey) => string | Date | null | undefined,
+): boolean {
+  if (document.submittedAt !== null) {
+    return sentAfterDeadline(document, milestoneAt);
+  }
+  if (expected || document.publishedAt === null) return false;
+  const due = lateAfterAt(document.kind, milestoneAt);
+  return due !== null && isPastDeadline(due, document.publishedAt);
+}

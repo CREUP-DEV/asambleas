@@ -1,3 +1,4 @@
+import { FILE_CACHE } from "../../../utils/core/fileResponse";
 import { notFound, sendReadStream } from "../../../utils/core/http";
 import { defineEventHandler, getRouterParam, setResponseHeaders } from "h3";
 import { eq } from "drizzle-orm";
@@ -67,7 +68,7 @@ export default defineEventHandler(async (event) => {
   setResponseHeaders(event, {
     "Content-Type": row.mimeType,
     // An image never changes under its id; who may see it can.
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": FILE_CACHE.hour,
     "X-Content-Type-Options": "nosniff",
     "Content-Disposition": "inline",
   });

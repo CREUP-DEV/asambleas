@@ -4,11 +4,11 @@ import {
   MAX_TRACKED_ACCOUNTS,
   isOnline,
   markSeen,
-  resetOnline,
+  resetOnlineForTests,
 } from "./online";
 
 describe("online accounts", () => {
-  beforeEach(() => resetOnline());
+  beforeEach(() => resetOnlineForTests());
 
   it("counts an account online within the window and offline after it", () => {
     markSeen("u1", 1_000);

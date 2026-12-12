@@ -57,12 +57,12 @@ type AllowlistEntry = {
 
 const ALLOWLIST: AllowlistEntry[] = [
   {
-    pattern: /^assembly\.dateRangeShort$/,
-    reason: "Arrow-only format string for numeric date ranges.",
-  },
-  {
     pattern: /^app\.title$/,
     reason: "Brand name stays the same across locales.",
+  },
+  {
+    pattern: /^proponentReview\.nav\.short$/,
+    reason: "«{current}/{total}»: only placeholders and punctuation.",
   },
   {
     pattern: /^controlSheet\.moreMembers$/,
@@ -79,10 +79,6 @@ const ALLOWLIST: AllowlistEntry[] = [
   {
     pattern: /^assembly\.typesShort\.(AGO|AGE|AGET)$/,
     reason: "Assembly type acronyms are official names.",
-  },
-  {
-    pattern: /^assembly\.statuses\.provisional$/,
-    reason: "Workflow status term is identical in Spanish and English.",
   },
   {
     pattern: /^document\.types\.pdf$/,

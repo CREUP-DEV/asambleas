@@ -65,6 +65,12 @@ vi.mock("../seating/images", () => ({
   enqueueSeatingImages: vi.fn(),
   removeSeatingImageFiles: vi.fn(),
 }));
+// The room's names in memory (imageNames.test.ts) are never there here:
+// each image goes to its row, the reads these tests line up.
+vi.mock("../seating/imageNames", async (original) => ({
+  ...(await original<typeof import("../seating/imageNames")>()),
+  seatingImageNames: vi.fn(async () => null),
+}));
 
 const { recordEvent } = await import("./events");
 const { enqueueSeatingImages } = await import("../seating/images");

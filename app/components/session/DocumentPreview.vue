@@ -400,10 +400,11 @@ onBeforeUnmount(() => {
     class="space-y-2"
     :aria-label="t('session.queue.documentText', { title: document.title })"
   >
-    <!-- The pointer, only for the document the room sees. -->
+    <!-- The pointer, only for the document the room sees. Not on a touch
+         phone: its layer would stop the finger scrolling the text (M-079). -->
     <div
       v-if="follows && (blocks.length > 0 || document.fileUrl)"
-      class="flex flex-wrap items-center gap-2"
+      class="flex flex-wrap items-center gap-2 max-lg:pointer-coarse:hidden"
     >
       <UButton
         size="sm"
@@ -459,9 +460,11 @@ onBeforeUnmount(() => {
         {{ t("session.queue.pdfPending") }}
       </p>
     </template>
+    <!-- A framed card only from xl: on a phone and in the narrow column at
+         1024 the frame and its padding ate the text's width (M-081, E-082). -->
     <div
       v-else-if="blocks.length > 0"
-      class="border-default bg-default rounded-lg border p-4"
+      class="border-default bg-default rounded-lg xl:border xl:p-4"
     >
       <!-- A reading measure (E-083): on a wide console the lines would
            run past 100 characters. The pointer measures this same box. -->

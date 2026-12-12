@@ -127,20 +127,6 @@ export function packageNotPublic(): never {
   });
 }
 
-/**
- * Content-Disposition for a download name that may hold accents and "ª":
- * a plain ASCII name for old clients and the real one in UTF-8 (RFC 6266).
- */
-export function attachmentDisposition(filename: string): string {
-  const ascii = filename
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\x20-\x7e]/g, "")
-    .replace(/["\\]/g, "")
-    .trim();
-  const encoded = encodeURIComponent(filename).replace(
-    /['()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `attachment; filename="${ascii || "documentacion.zip"}"; filename*=UTF-8''${encoded}`;
-}
+// The download name's header lives in core/fileResponse.ts (ARQ-43), with
+// the ZIP's fallback name as its default; re-exported for the package route.
+export { attachmentDisposition } from "../../core/fileResponse";

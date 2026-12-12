@@ -12,8 +12,7 @@
 
 @theme {
   --font-sans: "Raleway", sans-serif;
-  --font-serif: "Red Rose", serif;
-  --font-mono: "Fira Code", monospace;
+  --font-mono: monospace;
   --font-atkinson: "Atkinson Hyperlegible", sans-serif;
   --font-opendyslexic: "OpenDyslexic", sans-serif;
 
@@ -456,6 +455,18 @@ html {
   color: inherit;
 }
 
+/*
+ * Formulas take a math font wherever the system has one (M-139), Latin
+ * Modern first should it ever be installed or bundled. Outside any layer:
+ * Temml's own stylesheet (Temml-Local.css, nuxt.config) is unlayered and
+ * sets the font of every `math`.
+ */
+:is(.rich-text, .content-editor) math {
+  font-family:
+    "Latin Modern Math", "Cambria Math", "STIX Two Math", "STIXTwoMath-Regular",
+    "Noto Sans Math", "NotoSansMath-Regular", math;
+}
+
 @layer components {
   /* A run that cannot fit its line (a long code or reference) breaks
      where it must instead of spilling past the column; ordinary words
@@ -505,7 +516,9 @@ html {
   .rich-text h4,
   .rich-text h5,
   .rich-text .cx-heading {
-    font-family: var(--font-sans);
+    /* The reading font the reader chose reaches the headings too
+       (ACC-ENM-11); with the default it is still Raleway. */
+    font-family: var(--user-content-font);
     font-weight: 700;
     line-height: 1.25;
     /* Clear of the sticky selection bar when the index jumps to it. */
@@ -866,7 +879,7 @@ html {
   :is(.rich-text, .content-editor) th {
     color: var(--content-heading-bar-fg);
     background-color: var(--content-heading-bar);
-    font-family: var(--font-sans);
+    font-family: var(--user-content-font);
     font-weight: 700;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
@@ -1117,6 +1130,17 @@ html {
     }
   }
 
+  /*
+   * The console's «Texto resultante» (E-084): in its side column the body
+   * goes a step down too. Only there (`cx-compact` on that ContentView): a
+   * phone's reading text keeps its size.
+   */
+  @container cx-view (width < 28rem) {
+    .cx-compact .rich-text {
+      font-size: 0.9375rem;
+    }
+  }
+
   /* What follows keeps the spacing it has after a real heading. */
   .rich-text .cx-heading + p {
     margin-top: 0;
@@ -1191,9 +1215,12 @@ html {
     -webkit-user-drag: none;
   }
 
-  /* Document and amendment content outside .rich-text (the editor). */
+  /* Document and amendment content outside .rich-text (the editor, the
+     justifications). A pasted link breaks where it must instead of
+     spilling past a phone's width (ACC-ENM-18). */
   .content-font {
     font-family: var(--user-content-font);
+    overflow-wrap: break-word;
   }
 
   /*
@@ -1245,6 +1272,21 @@ html {
     --cx-del-bg: var(--ui-color-error-50);
     --cx-del-line: var(--ui-color-error-600);
     --cx-fmt-line: currentColor;
+  }
+
+  /*
+   * Provenance on the burgundy bar (level 1 headings, header cells) in both
+   * colour modes: the dark palette's lighter hues, since the light ones fall
+   * under 3:1 there (ACC-ENM-12). Filled cells, header cells with a fill
+   * among them, keep the page's palette: a fill can be light.
+   */
+  .rich-text :is(h2, .cx-heading-2, th:not([class*="cx-fill-"])) {
+    --cx-prov-0: #60a5fa;
+    --cx-prov-1: #fbbf24;
+    --cx-prov-2: #34d399;
+    --cx-prov-3: #c084fc;
+    --cx-prov-4: #f472b6;
+    --cx-prov-5: #22d3ee;
   }
 
   .diff-marks .cx-ins {
@@ -1557,6 +1599,26 @@ html {
   }
 
   /*
+   * On a touch screen (M-046): a target of 1.5rem across the gutter, wider
+   * than the mark, and the count shows while the mark is pressed or has
+   * the focus a tap gives it, never all the time (the marks stay quiet).
+   */
+  @media (hover: none) {
+    .cx-marker::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      width: 1.5rem;
+    }
+
+    .cx-marker:active .cx-marker-count,
+    .cx-marker:focus .cx-marker-count {
+      opacity: 1;
+    }
+  }
+
+  /*
    * A private note of the account on a stretch of the text (DocumentNotes):
    * a soft tint and a dotted line, in a hue no diff uses. Drawn with the
    * CSS Custom Highlight API, so the text's HTML stays as rendered.
@@ -1670,132 +1732,14 @@ html {
     pointer-events: auto;
     cursor: default;
   }
-
-  .motion-card {
-    @apply transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transform-none motion-reduce:transition-none;
-  }
-
-  .motion-card:hover {
-    @apply -translate-y-0.5 shadow-md;
-  }
-
-  .motion-card-strong {
-    @apply transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transform-none motion-reduce:transition-none;
-  }
-
-  .motion-card-strong:hover {
-    @apply -translate-y-0.5 shadow-lg;
-  }
-
-  .motion-card-subtle {
-    @apply transition-shadow duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none;
-  }
-
-  .motion-card-subtle:hover {
-    @apply shadow-md;
-  }
-
-  .animate-fade-slide-up {
-    opacity: 0;
-    transform: translate3d(0, 0.625rem, 0);
-    will-change: opacity, transform;
-    animation: fadeSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    animation-delay: var(--entrance-delay, 0ms);
-  }
-
-  @keyframes fadeSlideUp {
-    to {
-      opacity: 1;
-      transform: translate3d(0, 0, 0);
-    }
-  }
-
-  .stagger-list-enter-active,
-  .stagger-list-appear-active {
-    transition:
-      opacity 320ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
-    transition-delay: var(--entrance-delay, 0ms);
-  }
-
-  .stagger-list-enter-from,
-  .stagger-list-appear-from {
-    opacity: 0;
-    transform: translate3d(0, 0.8rem, 0) scale(0.985);
-    transform-origin: center;
-  }
-
-  .stagger-list-leave-active {
-    display: none;
-  }
-
-  .stagger-list-move {
-    transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .content-switch-enter-active,
-  .content-switch-leave-active {
-    transition:
-      opacity 220ms ease,
-      transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .content-switch-enter-from,
-  .content-switch-leave-to {
-    opacity: 0;
-    transform: translate3d(0, 0.4rem, 0);
-  }
-
-  .page-shell-enter-active,
-  .page-shell-leave-active {
-    transition:
-      opacity 220ms ease,
-      transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .page-shell-enter-from,
-  .page-shell-leave-to {
-    opacity: 0;
-    transform: translate3d(0, 0.75rem, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-fade-slide-up {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
-  }
-
-  .stagger-list-enter-active,
-  .stagger-list-appear-active,
-  .stagger-list-move,
-  .content-switch-enter-active,
-  .content-switch-leave-active,
-  .page-shell-enter-active,
-  .page-shell-leave-active {
-    transition: none !important;
-  }
-
-  .stagger-list-enter-from,
-  .stagger-list-appear-from,
-  .content-switch-enter-from,
-  .content-switch-leave-to,
-  .page-shell-enter-from,
-  .page-shell-leave-to {
-    opacity: 1 !important;
-    transform: none !important;
-  }
 }
 
 /*
  * Print (the convocatoria and documents): app chrome marked `.no-print` is
- * hidden, `.print-only` content appears, and content keeps its diff colours.
+ * hidden, and content keeps its diff colours. `.no-print` stays beside
+ * Tailwind's `print:hidden` because it wins with `!important` over a
+ * component's own display (UAlert's `flex`).
  */
-.print-only {
-  display: none;
-}
-
 @media print {
   @page {
     margin: 2cm 1.8cm;
@@ -1803,10 +1747,6 @@ html {
 
   .no-print {
     display: none !important;
-  }
-
-  .print-only {
-    display: revert-layer;
   }
 
   html,

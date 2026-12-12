@@ -3,6 +3,7 @@ import { INITIAL_CALENDAR_RULES } from "../constants/calendarRules";
 import {
   assemblyDayOffset,
   checkCalendar,
+  deadlineCutoff,
   defaultMilestones,
   isLateSubmission,
   isPastDeadline,
@@ -491,5 +492,30 @@ describe("isPastDeadline", () => {
     expect(isWindowOpen(window, inMinute)).toBe(true);
     expect(isLateSubmission(window, after)).toBe(true);
     expect(isWindowOpen(window, after)).toBe(false);
+  });
+  it("gives a SQL bound that agrees with it (deadlineCutoff)", () => {
+    const deadlines = [
+      close,
+      new Date("2026-12-01T22:59:30.000Z"),
+      new Date("2026-12-01T22:59:59.999Z"),
+      new Date("2026-12-01T23:00:00.000Z"),
+    ];
+    const moments = [
+      "2026-12-01T22:59:00.000Z",
+      "2026-12-01T22:59:30.000Z",
+      "2026-12-01T22:59:59.999Z",
+      "2026-12-01T23:00:00.000Z",
+      "2026-12-01T23:00:30.000Z",
+      "2026-12-01T23:01:00.000Z",
+      // Before the rule: the exact second.
+      "2026-11-14T22:59:30.000Z",
+    ];
+    for (const deadline of [...deadlines, new Date("2026-11-14T22:59:00Z")]) {
+      for (const at of moments) {
+        expect(deadline.getTime() < deadlineCutoff(at).getTime()).toBe(
+          isPastDeadline(deadline, at),
+        );
+      }
+    }
   });
 });

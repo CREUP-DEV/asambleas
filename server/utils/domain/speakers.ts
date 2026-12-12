@@ -21,9 +21,9 @@ import { SPEAKING_QUEUE_MAX_LENGTH } from "~~/shared/constants/speakers";
 import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/constants/assembly";
 import { isStale, keepUpdatedAt, STALE_WRITE_DATA } from "../optimisticLock";
 import { toMemberRef } from "../members/dto";
+import { MEMBER_REF_SELECT } from "../members/refs";
 import { canModerate, canNoteSpeakers, type Actor } from "./actor";
-import { loadVisibleAmendmentIds } from "./documents";
-import { lockAssembly } from "./agendaWrites";
+import { loadVisibleAmendmentIds, shareLockAssembly } from "./documents";
 import type { AssemblyRow } from "./assemblies";
 import type { Executor } from "./events";
 import { recordEvent } from "./events";
@@ -43,10 +43,17 @@ import {
 
 /**
  * Speaking turns the Mesa writes down during the session (docs/api.md,
- * "Speaking turns"). Every write locks the assembly row first (lockAssembly,
- * "Row locks" in documents.ts), which serializes the queue: two Mesa members
- * cannot both give the floor or renumber it at once. Each change records an
- * event with entityType "speakers", so live clients refetch the list.
+ * "Speaking turns"). Every write takes the assembly row FOR SHARE first and
+ * then the speakers' advisory lock (lockSpeakers, "Row locks" in
+ * documents.ts), which serializes the queue: two Mesa members cannot both
+ * give the floor or renumber it at once. The share lock still waits for
+ * the writers that lock the row NO KEY UPDATE (closing or suspending the
+ * session, PUT .../live-state, a headcount), but no longer for a vote being
+ * saved, which takes it FOR SHARE too (CON-1). addSpeakingTurn and
+ * updateSpeakingTurn read live_state without locking it: the PUT that
+ * writes it waits for the share lock, so what they read holds until they
+ * commit. Each change records an event with entityType "speakers", so live
+ * clients refetch the list.
  */
 
 type TurnRow = typeof speakingTurns.$inferSelect;
@@ -92,6 +99,24 @@ function toTurnDto(
     createdAt: turn.createdAt.toISOString(),
     updatedAt: turn.updatedAt.toISOString(),
   };
+}
+
+/**
+ * The locks of every write of the turns (CON-1): the assembly FOR SHARE
+ * (shareLockAssembly), then a transaction advisory lock of the assembly's
+ * speakers (`speakers:<id>`), which only these writes take. Answers the
+ * assembly's status read under the first, or 404.
+ */
+async function lockSpeakers(
+  tx: Executor,
+  assemblyId: string,
+): Promise<Pick<AssemblyRow, "status">> {
+  const assembly = await shareLockAssembly(tx, assemblyId);
+  if (!assembly) fail(404, "Asamblea no encontrada");
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtext(${`speakers:${assemblyId}`}))`,
+  );
+  return assembly;
 }
 
 /**
@@ -150,12 +175,7 @@ export async function loadSpeakers(
   const rows = await db
     .select({
       turn: speakingTurns,
-      member: {
-        id: members.id,
-        acronym: members.acronym,
-        name: members.name,
-        kind: members.kind,
-      },
+      member: MEMBER_REF_SELECT,
     })
     .from(speakingTurns)
     .leftJoin(members, eq(members.id, speakingTurns.memberId))
@@ -213,12 +233,7 @@ export async function loadSpokenTurns(
   const rows = await db
     .select({
       turn: speakingTurns,
-      member: {
-        id: members.id,
-        acronym: members.acronym,
-        name: members.name,
-        kind: members.kind,
-      },
+      member: MEMBER_REF_SELECT,
     })
     .from(speakingTurns)
     .leftJoin(members, eq(members.id, speakingTurns.memberId))
@@ -337,7 +352,7 @@ export async function addSpeakingTurn(
   }
 
   await db.transaction(async (tx) => {
-    assertOpen(await lockAssembly(tx, assembly.id));
+    assertOpen(await lockSpeakers(tx, assembly.id));
 
     if (memberId) {
       const [member] = await tx
@@ -449,7 +464,7 @@ export async function updateSpeakingTurn(
   assertOpen(assembly, clears);
 
   await db.transaction(async (tx) => {
-    assertOpen(await lockAssembly(tx, assembly.id), clears);
+    assertOpen(await lockSpeakers(tx, assembly.id), clears);
     const [turn] = await tx
       .select()
       .from(speakingTurns)
@@ -752,7 +767,7 @@ export async function noteSpeaker(
   }
 
   await db.transaction(async (tx) => {
-    assertNotable(await lockAssembly(tx, assembly.id));
+    assertNotable(await lockSpeakers(tx, assembly.id));
 
     if (memberId) {
       const [member] = await tx
@@ -872,7 +887,7 @@ export async function removeSpeakerNote(
   assertNotable(assembly);
 
   await db.transaction(async (tx) => {
-    assertNotable(await lockAssembly(tx, assembly.id));
+    assertNotable(await lockSpeakers(tx, assembly.id));
     const [turn] = await tx
       .select()
       .from(speakingTurns)

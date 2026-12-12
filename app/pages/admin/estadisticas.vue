@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { TableColumn } from "@nuxt/ui";
-import { roleLabelKey } from "~/components/shell/RoleBadge.vue";
+import { roleLabelKey } from "~/utils/roleLabels";
 import { statusLabelKey } from "~/utils/statusColors";
+import { assemblyPath } from "~/composables/assembly/-sections";
+import { documentPagePath } from "~/composables/document/documentLinks";
 import type {
   AssemblyListDto,
   ReadState,
@@ -464,8 +466,9 @@ async function openDetail(account: StatsAccountDto) {
 }
 
 function documentPath(slug: string): string {
-  return localePath(
-    `/asambleas/${data.value?.assembly.slug ?? ""}/documentos/${slug}`,
+  return documentPagePath(
+    localePath(assemblyPath(data.value?.assembly.slug ?? "")),
+    slug,
   );
 }
 
@@ -559,6 +562,7 @@ const detailSections = computed(() => {
         :content="false"
         variant="link"
         class="w-full"
+        :ui="{ leadingIcon: 'max-sm:hidden', trigger: 'max-sm:px-2' }"
       />
 
       <UTable

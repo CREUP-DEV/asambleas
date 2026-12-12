@@ -4,6 +4,7 @@ import {
   answerStatus,
   type ProponentReviewItem,
 } from "./-review";
+import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
 
 /**
  * Every step of the review in one clean list, in text order, to jump to any
@@ -48,7 +49,7 @@ const rows = computed(() =>
       <li v-for="row in rows" :key="row.id">
         <button
           type="button"
-          class="hover:bg-elevated focus-visible:ring-primary flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm focus-visible:ring-2 focus-visible:outline-none"
+          class="hover:bg-elevated focus-visible:ring-primary flex w-full items-center gap-2 rounded-md px-2 py-2.5 text-start text-sm lg:py-1.5 focus-visible:ring-2 focus-visible:outline-none"
           :class="
             row.id === currentId
               ? 'bg-elevated text-highlighted font-medium'

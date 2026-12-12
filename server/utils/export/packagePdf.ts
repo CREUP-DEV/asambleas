@@ -11,19 +11,25 @@ import type {
   ApprovalMethod,
   DocumentKind,
 } from "../../../shared/constants/domain";
-import type {
-  AmendmentOp,
-  Block,
-  ConsolidatedBlock,
-} from "../../../shared/types/content";
-import { changeKinds } from "../../../shared/utils/content/ops";
+import type { ConsolidatedBlock } from "../../../shared/types/content";
 import {
-  assemblyOrdinal,
+  amendmentTypology,
+  type AmendmentTypology,
+} from "../../../shared/utils/content/ops";
+import {
+  amendmentLocations,
+  type AmendmentLocation,
+} from "../../../shared/utils/content/locations";
+import {
+  convocationSignatureLine,
+  type ConvocationSignatureLine,
+} from "../../../shared/utils/convocationSignature";
+import {
+  formatAssemblyFullName,
   formatAssemblyOrdinal,
 } from "../../../shared/utils/slug";
-import { PAGE_WIDTH, TEMPLATE_MARGINS, type ExportBrand } from "./brand";
+import { BRAND_RED, CONTENT_WIDTH, TEXT_GREY, type ExportBrand } from "./brand";
 import {
-  CREUP_RED,
   LinkRegistry,
   MUTED_GREY,
   annotatedToPdf,
@@ -57,9 +63,6 @@ import { constantLayout, pdfFunction } from "./pdfSerial";
  * package's loader gives them what a reader who sees only what is public
  * reads.
  */
-
-/** Width of the text column between the template's margins. */
-const CONTENT_WIDTH = PAGE_WIDTH - TEMPLATE_MARGINS[0] - TEMPLATE_MARGINS[2];
 
 export interface PackagePdfAssembly extends ExportAssembly {
   /** The calendar's "orden del día definitivo" date has come. */
@@ -156,7 +159,7 @@ function agendaRows(
         ),
         type: "circle",
         fontSize: 9.5,
-        color: "#333333",
+        color: TEXT_GREY,
         margin: [0, 2, 0, 0],
       });
     }
@@ -199,7 +202,11 @@ function assemblyFullName(
   locale: ExportLocale,
   t: Translate,
 ): string {
-  return `${assemblyOrdinal(assembly.number, locale)} ${t(`assemblyTypes.${assembly.type}`)}`;
+  return formatAssemblyFullName(
+    assembly,
+    locale,
+    t(`assemblyTypes.${assembly.type}`),
+  );
 }
 
 function provisionalNote(
@@ -212,7 +219,7 @@ function provisionalNote(
         {
           text: app("convocation.provisionalAgenda"),
           style: "note",
-          color: CREUP_RED,
+          color: BRAND_RED,
           margin: [0, 0, 0, 8],
         },
       ];
@@ -298,6 +305,8 @@ export function buildConvocationPdf(
   const convocation = milestones.find(
     (milestone) => milestone.key === "convocation",
   );
+  const signatureText = (line: ConvocationSignatureLine) =>
+    app(line.key, line.params);
 
   const content: Content[] = [
     { text: title, style: "docTitle" },
@@ -317,10 +326,15 @@ export function buildConvocationPdf(
         ...(convocation
           ? [
               {
-                text: app("convocation.signedAt", {
-                  location: assembly.location,
-                  date: formatExportDate(convocation.at, locale),
-                }),
+                // The date, with the venue only on a convocatoria dated
+                // before the change (DOC-5).
+                text: signatureText(
+                  convocationSignatureLine(
+                    convocation.at,
+                    assembly.location,
+                    formatExportDate(convocation.at, locale),
+                  ),
+                ),
               },
             ]
           : []),
@@ -411,8 +425,8 @@ function formatAssemblyDates(
 const ANNEX_TABLE_LAYOUT: CustomTableLayout = constantLayout({
   hLineWidth: 0.75,
   vLineWidth: 0.75,
-  hLineColor: CREUP_RED,
-  vLineColor: CREUP_RED,
+  hLineColor: BRAND_RED,
+  vLineColor: BRAND_RED,
   paddingLeft: 6,
   paddingRight: 6,
   paddingTop: 4,
@@ -421,94 +435,10 @@ const ANNEX_TABLE_LAYOUT: CustomTableLayout = constantLayout({
 
 // Amendment -----------------------------------------------------------------
 
-/** The template's three typologies. */
-export type AmendmentTypology = "suppression" | "addition" | "both";
-
-/**
- * The typology the template asks for, from the operations: only removals
- * are a suppression, only insertions an addition, anything else (text
- * replaced, or formatting changed) both.
- */
-export function amendmentTypology(
-  ops: readonly AmendmentOp[],
-): AmendmentTypology {
-  const kinds = changeKinds([...ops]);
-  if (kinds.length === 1 && kinds[0] === "suppression") return "suppression";
-  if (kinds.length === 1 && kinds[0] === "addition") return "addition";
-  return "both";
-}
-
-/** Where a location starts when it has no heading of its own. */
-export type AmendmentLocation =
-  | { kind: "section"; headings: string[] }
-  | { kind: "passage"; text: string }
-  | { kind: "start" };
-
-const LOCATION_HEADING_MAX = 90;
-const LOCATION_PASSAGE_MAX = 60;
-
-function clip(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
-}
-
-/**
- * The "título o sección" of each place an amendment changes: the headings
- * above it (the section, then the article...), or the start of the passage
- * when no heading comes before it. In operation order, each place once.
- */
-export function amendmentLocations(
-  base: readonly Block[],
-  ops: readonly AmendmentOp[],
-): AmendmentLocation[] {
-  const index = new Map(base.map((block, i) => [block.id, i]));
-  const anchors: (number | null)[] = [];
-  for (const op of ops) {
-    if (op.op === "replace") anchors.push(index.get(op.blockId) ?? null);
-    else if (op.op === "delete") {
-      const first = op.blockIds
-        .map((id) => index.get(id))
-        .find((i) => i !== undefined);
-      anchors.push(first ?? null);
-    } else {
-      anchors.push(
-        op.afterBlockId === null ? -1 : (index.get(op.afterBlockId) ?? null),
-      );
-    }
-  }
-
-  const seen = new Set<string>();
-  const locations: AmendmentLocation[] = [];
-  for (const anchor of anchors) {
-    if (anchor === null) continue;
-    let location: AmendmentLocation;
-    if (anchor < 0) location = { kind: "start" };
-    else {
-      const headings: string[] = [];
-      let above = Number.POSITIVE_INFINITY;
-      for (let i = anchor; i >= 0 && above > 1; i -= 1) {
-        const block = base[i]!;
-        if (block.type !== "heading") continue;
-        const level = block.level ?? 1;
-        if (level >= above || !block.text.trim()) continue;
-        headings.unshift(clip(block.text, LOCATION_HEADING_MAX));
-        above = level;
-      }
-      location =
-        headings.length > 0
-          ? { kind: "section", headings }
-          : {
-              kind: "passage",
-              text: clip(base[anchor]!.text, LOCATION_PASSAGE_MAX),
-            };
-    }
-    const key = JSON.stringify(location);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    locations.push(location);
-  }
-  return locations;
-}
+// The typology and the places an amendment changes are pure rules of the
+// text, in shared/utils/content (ARQ-33); re-exported for the package.
+export { amendmentLocations, amendmentTypology };
+export type { AmendmentLocation, AmendmentTypology };
 
 const SETTLED_STATUSES: ReadonlySet<AmendmentStatus> = new Set([
   "approved",
@@ -584,7 +514,7 @@ function changesFormat(fragment: readonly ConsolidatedBlock[]): boolean {
 const FIELD_TABLE_LAYOUT: CustomTableLayout = constantLayout({
   hLineWidth: 0.75,
   vLineWidth: 0,
-  hLineColor: CREUP_RED,
+  hLineColor: BRAND_RED,
   paddingLeft: 6,
   paddingRight: 6,
   paddingTop: 4,
@@ -686,7 +616,7 @@ export function buildAmendmentPdf(
           {
             text: t("legend.inserted.sample"),
             decoration: "underline",
-            decorationColor: CREUP_RED,
+            decorationColor: BRAND_RED,
           },
           ` · `,
           {
@@ -702,7 +632,7 @@ export function buildAmendmentPdf(
                   text: t("legend.formatted.sample"),
                   decoration: "underline" as const,
                   decorationStyle: "dotted" as const,
-                  decorationColor: CREUP_RED,
+                  decorationColor: BRAND_RED,
                 },
               ]
             : []),

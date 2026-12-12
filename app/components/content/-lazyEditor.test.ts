@@ -97,4 +97,17 @@ describe("the editor loads only to edit", () => {
       source("pages/asambleas/[assembly]/documentos/[document]/index.vue"),
     ).toMatch(/onErrorCaptured\([^]*?__asyncLoader[^]*?vnode\.key/);
   });
+
+  it("Directo's ways to the document page prefetch only when touched", () => {
+    // Shown on every phone of the room at once (NAV-4): prefetching them
+    // as they show downloaded the document page's chunks on all of them.
+    const source = (name: string) =>
+      files.find((file) => file.name === name)?.source ?? "";
+    expect(source("components/live-view/Debate.vue")).toMatch(
+      /:to="amendmentLink"\s+prefetch-on="interaction"/,
+    );
+    expect(source("components/live-view/DocumentWindow.vue")).toMatch(
+      /:to="path"\s+prefetch-on="interaction"/,
+    );
+  });
 });

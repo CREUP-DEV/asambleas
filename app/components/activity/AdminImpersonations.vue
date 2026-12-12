@@ -24,12 +24,22 @@ const props = withDefaults(
 const { t } = useI18n();
 const { dateTime, time, deviceLabel } = useActivityText();
 
+/**
+ * On a phone the account comes first (M-114): when it started and the Admin
+ * go under it instead of filling the screen in two columns of their own.
+ * CSS only, from sm every column is back.
+ */
 const columns = computed<TableColumn<AdminImpersonationDto>[]>(() => [
   {
     id: "startedAt",
     header: t("activity.admin.impersonations.columns.started"),
+    meta: shownFromWidth("sm"),
   },
-  { id: "admin", header: t("activity.admin.impersonations.columns.admin") },
+  {
+    id: "admin",
+    header: t("activity.admin.impersonations.columns.admin"),
+    meta: shownFromWidth("sm"),
+  },
   { id: "target", header: t("activity.admin.impersonations.columns.target") },
   { id: "reason", header: t("activity.admin.impersonations.columns.reason") },
   { id: "state", header: t("activity.admin.impersonations.columns.state") },
@@ -75,7 +85,7 @@ function minutes(item: AdminImpersonationDto): number | null {
       <ULink
         v-if="row.original.admin"
         :to="props.filterLink({ view: undefined, user: row.original.admin.id })"
-        class="text-highlighted hover:text-primary focus-visible:outline-primary rounded-sm text-sm font-medium hover:underline focus-visible:outline-2"
+        class="text-highlighted hover:text-primary focus-visible:outline-primary block min-w-32 rounded-sm text-sm font-medium hover:underline focus-visible:outline-2"
         :aria-label="
           t('activity.admin.showUser', { user: row.original.admin.name })
         "
@@ -114,6 +124,14 @@ function minutes(item: AdminImpersonationDto): number | null {
       <span v-else class="text-muted text-sm italic">
         {{ t("activity.admin.deletedAccount") }}
       </span>
+      <!-- On a phone, when and by whom (their columns show from sm). -->
+      <p class="text-muted mt-1 text-xs break-words sm:hidden">
+        <time :datetime="row.original.startedAt" class="tabular-nums">{{
+          dateTime(row.original.startedAt)
+        }}</time>
+        ·
+        {{ row.original.admin?.name ?? t("activity.admin.deletedAccount") }}
+      </p>
     </template>
 
     <template #reason-cell="{ row }">

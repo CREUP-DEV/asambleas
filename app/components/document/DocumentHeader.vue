@@ -14,6 +14,7 @@ import {
   documentCoPresenters,
   isDocumentPresenter,
 } from "~/composables/document/documentPresenters";
+import { assemblyPath as assemblyOverviewPath } from "~/composables/assembly/-sections";
 import { finalVoteBadge } from "~/composables/document/finalVoteBadge";
 import { toDate } from "~/utils/format";
 
@@ -106,7 +107,7 @@ const appNow = useAppNow();
 const localePath = useLocalePath();
 
 const assemblyPath = computed(() =>
-  localePath(`/asambleas/${encodeURIComponent(props.assembly.slug)}`),
+  localePath(assemblyOverviewPath(props.assembly.slug)),
 );
 
 const kindLabel = computed(() => t(`document.kinds.${props.document.kind}`));

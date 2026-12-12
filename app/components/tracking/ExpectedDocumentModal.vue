@@ -15,6 +15,7 @@ import type {
   DocumentDto,
   MemberDto,
 } from "~~/shared/types/api";
+import { DOCUMENT_TITLE_MAX_LENGTH } from "~~/shared/constants/document";
 import { memberMayPresent } from "~~/shared/utils/presenterKinds";
 import {
   documentPresenterMembers,
@@ -71,7 +72,6 @@ const api = useApi();
 const toast = useToast();
 const now = useAppNow();
 
-const TITLE_MAX = 300;
 const formId = useId();
 
 const schema = computed(() =>
@@ -84,7 +84,10 @@ const schema = computed(() =>
       .string()
       .trim()
       .min(1, t("tracking.expected.titleRequired"))
-      .max(TITLE_MAX, t("agenda.form.tooLong", { max: TITLE_MAX })),
+      .max(
+        DOCUMENT_TITLE_MAX_LENGTH,
+        t("agenda.form.tooLong", { max: DOCUMENT_TITLE_MAX_LENGTH }),
+      ),
     proponentMemberId: z
       .string()
       .min(1, t("tracking.expected.presenterRequired")),
@@ -330,6 +333,7 @@ async function onSubmit(event: FormSubmitEvent<ExpectedForm>) {
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
+        @error="focusFirstFormError"
       >
         <UFormField
           :label="t('tracking.expected.item')"
@@ -406,7 +410,11 @@ async function onSubmit(event: FormSubmitEvent<ExpectedForm>) {
           name="title"
           required
         >
-          <UInput v-model="state.title" :maxlength="TITLE_MAX" class="w-full" />
+          <UInput
+            v-model="state.title"
+            :maxlength="DOCUMENT_TITLE_MAX_LENGTH"
+            class="w-full"
+          />
         </UFormField>
 
         <UFormField

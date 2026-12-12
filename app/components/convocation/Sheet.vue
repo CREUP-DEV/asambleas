@@ -2,7 +2,8 @@
 import type { AssemblyDto, DocumentSummaryDto } from "~~/shared/types/api";
 import { PUBLIC_DOCUMENT_STATUSES } from "~~/shared/utils/agendaSubmissions";
 import { CONVOCATION_INTRO_MAX_LENGTH } from "~~/shared/constants/assembly";
-import { assemblyOrdinal } from "~~/shared/utils/slug";
+import { formatAssemblyFullName } from "~~/shared/utils/slug";
+import { convocationSignatureLine } from "~~/shared/utils/convocationSignature";
 
 /**
  * The convocatoria generated from the assembly, its agenda and its
@@ -44,7 +45,7 @@ const typeName = computed(() =>
 /** "80.ª Asamblea General Ordinaria" / "80th Ordinary General Assembly". */
 const fullName = computed(() =>
   assembly.value
-    ? `${assemblyOrdinal(assembly.value.number, locale.value)} ${typeName.value}`
+    ? formatAssemblyFullName(assembly.value, locale.value, typeName.value)
     : "",
 );
 const heading = computed(() =>
@@ -97,6 +98,20 @@ const convocationDate = computed(
       (milestone) => milestone.key === "convocation",
     )?.at ?? null,
 );
+
+/**
+ * Above the signature: the date, with the venue only on a convocatoria
+ * dated before the change (DOC-5, convocationSignatureLine).
+ */
+const signatureText = computed(() => {
+  if (!convocationDate.value || !assembly.value) return "";
+  const line = convocationSignatureLine(
+    convocationDate.value,
+    assembly.value.location,
+    formatDate(convocationDate.value, { locale: locale.value }),
+  );
+  return t(line.key, line.params);
+});
 
 // Introduction ------------------------------------------------------------------
 
@@ -165,7 +180,7 @@ defineExpose({ startEditing, editing });
 <template>
   <article
     v-if="assembly"
-    class="bg-default text-default ring-default mx-auto max-w-3xl rounded-lg p-6 shadow-sm ring-1 sm:p-12 print:max-w-none print:rounded-none print:p-0 print:shadow-none print:ring-0"
+    class="bg-default text-default ring-default mx-auto max-w-3xl rounded-lg p-4 sm:p-12 sm:shadow-sm sm:ring-1 print:max-w-none print:rounded-none print:p-0 print:shadow-none print:ring-0"
     aria-labelledby="convocation-title"
   >
     <header
@@ -365,12 +380,7 @@ defineExpose({ startEditing, editing });
     <!-- Signature -->
     <section class="mb-10 break-inside-avoid">
       <p v-if="convocationDate" class="text-default">
-        {{
-          t("convocation.signedAt", {
-            location: assembly.location,
-            date: formatDate(convocationDate, { locale }),
-          })
-        }}
+        {{ signatureText }}
       </p>
       <p class="text-highlighted mt-6 font-semibold">
         {{ t("convocation.signature") }}

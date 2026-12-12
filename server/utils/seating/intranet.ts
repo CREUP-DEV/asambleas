@@ -4,6 +4,7 @@ import {
   intranetAttendeesResponseSchema,
   type IntranetAttendeesResponse,
 } from "~~/shared/utils/schemas/seating";
+import { isTooLarge, readCapped, type CappedBody } from "../core/cappedRead";
 import { logWarn } from "../core/logger";
 import {
   INTRANET_TIMEOUT_MS,
@@ -72,41 +73,9 @@ export function attendeesPath(type: AssemblyType, number: number): string {
   return `asambleas/${type.toUpperCase()}/${String(number)}/asistentes`;
 }
 
-const TOO_LARGE = Symbol("too large");
-
-/**
- * The body of a response, read as a stream and given up past `maxBytes`
- * (a declared Content-Length above it is refused before reading).
- */
-export async function readCapped(
-  response: Response,
-  maxBytes: number,
-): Promise<Buffer | typeof TOO_LARGE> {
-  const declared = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
-    return TOO_LARGE;
-  }
-  if (!response.body) return Buffer.alloc(0);
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      return TOO_LARGE;
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks);
-}
-
-export function isTooLarge(value: unknown): value is typeof TOO_LARGE {
-  return value === TOO_LARGE;
-}
+// The capped read lives in core/cappedRead.ts (ARQ-40); re-exported for one
+// release so that a branch still importing it from here keeps working.
+export { isTooLarge, readCapped } from "../core/cappedRead";
 
 function parseJson(bytes: Buffer): unknown {
   try {
@@ -150,7 +119,7 @@ export async function fetchAssemblyAttendees(
     );
   }
 
-  let body: Buffer | typeof TOO_LARGE;
+  let body: CappedBody;
   try {
     body = await readCapped(response, SEATING_ATTENDEES_MAX_BYTES);
   } catch (error) {
@@ -236,7 +205,7 @@ export async function fetchSeatingImage(
     await response.body?.cancel().catch(() => undefined);
     throw new IntranetUnavailableError(path, `status ${response.status}`);
   }
-  let data: Buffer | typeof TOO_LARGE;
+  let data: CappedBody;
   try {
     data = await readCapped(response, SEATING_IMAGE_MAX_BYTES);
   } catch (error) {

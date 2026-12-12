@@ -56,6 +56,12 @@ const fontModel = computed({
     if (isContentFont(value)) contentFont.value = value;
   },
 });
+
+/**
+ * Cards like Idioma and Tema, one per row and 44 px tall, so a finger picks
+ * the option it means (M-007, E-015).
+ */
+const radioCardUi = { item: "items-center min-h-11" };
 </script>
 
 <template>
@@ -66,6 +72,8 @@ const fontModel = computed({
         v-model="diffModeModel"
         :legend="t('accessibility.diffModeLabel')"
         :items="diffModeItems"
+        variant="card"
+        :ui="radioCardUi"
       />
       <!-- The diff classes follow the <html> diff-color / diff-marks class. -->
       <p class="border-default content-font rounded border p-3 text-sm">
@@ -80,6 +88,8 @@ const fontModel = computed({
         v-model="fontModel"
         :legend="t('accessibility.contentFontLabel')"
         :items="fontItems"
+        variant="card"
+        :ui="radioCardUi"
       />
       <p
         class="border-default rounded border p-3 text-sm"
@@ -94,6 +104,8 @@ const fontModel = computed({
         v-model="textAlignModel"
         :legend="t('accessibility.textAlignLabel')"
         :items="textAlignItems"
+        variant="card"
+        :ui="radioCardUi"
       />
       <p class="text-muted text-sm">{{ t("accessibility.textAlignHint") }}</p>
       <!-- Follows the <html> content-ragged class, as real content does. -->

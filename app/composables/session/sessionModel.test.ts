@@ -27,6 +27,7 @@ import {
   sessionCleanVote,
   sessionApprovalImpact,
   sessionConsolidatedPreview,
+  sessionPreviewMemo,
   sessionWordingSeed,
   sessionEmptyVote,
   sessionFinalVoteResult,
@@ -409,10 +410,33 @@ describe("session model", () => {
         undecided: 3,
         approved: 0,
         awaitingValidation: 3,
+        // Nobody here may answer for the main presenter (can.position).
+        unanswered: 0,
       });
       expect(
         sessionQueueCounts([{ ...a1, status: "approved" }, a5]),
       ).toMatchObject({ total: 1, undecided: 0, approved: 1 });
+    });
+
+    it("counts those still without the main presenter's answer (UXS-20)", () => {
+      const answerable = { ...a1.can, position: true };
+      const answer = (position: "accept" | "pending") => ({
+        position,
+        recordedBy: "presenter" as const,
+        comment: null,
+        updatedAt: "",
+      });
+      const list = [
+        { ...a1, position: null, can: answerable },
+        { ...a4, position: answer("pending"), can: answerable },
+        { ...a5, can: answerable },
+        { ...hidden, id: "h2", position: answer("accept"), can: answerable },
+        { ...v1, can: answerable },
+        // Private and nobody may answer it yet: it waits, not counted.
+        { ...hidden, id: "h3", position: null },
+        { ...a1, id: "x1", status: "approved" as const, can: answerable },
+      ];
+      expect(sessionQueueCounts(list).unanswered).toBe(2);
     });
 
     it("classifies review states", () => {
@@ -712,6 +736,45 @@ describe("session model", () => {
     expect(afterApproved.skipped.map((x) => x.reason)).toEqual([
       "overlap_approved",
     ]);
+  });
+
+  it("works the preview out again only when the approved text changes (MES-5)", () => {
+    const approved = [
+      { ...a1, status: "approved" as const, decidedAt: "2026-01-01T10:00:00Z" },
+      { ...a3 },
+    ];
+    const previewOf = sessionPreviewMemo();
+    const first = previewOf(base, "v1", approved);
+    // A reload: new arrays, same content.
+    expect(
+      previewOf(
+        [...base],
+        "v1",
+        approved.map((a) => ({ ...a })),
+      ),
+    ).toBe(first);
+    // An undecided amendment changing does not touch the approved text.
+    expect(
+      previewOf(base, "v1", [approved[0]!, { ...a3, updatedAt: "later" }]),
+    ).toBe(first);
+    // Nor an approved one saved again with the same changes.
+    expect(
+      previewOf(base, "v1", [
+        { ...approved[0]!, updatedAt: "2026-01-02T00:00:00Z" },
+        a3,
+      ]),
+    ).toBe(first);
+    // Its changes corrected, another base version or a wording does.
+    const edited = previewOf(base, "v1", [
+      { ...approved[0]!, ops: a3.ops },
+      a3,
+    ]);
+    expect(edited).not.toBe(first);
+    expect(previewOf(base, "v2", approved)).not.toBe(edited);
+    const worded = previewOf(base, "v2", approved, [
+      { id: "w", amendmentIds: ["a1"], blockIds: ["b2"], ops: [] },
+    ]);
+    expect(worded).not.toBe(previewOf(base, "v2", approved));
   });
 
   it("previews colliding approvals as a passage the Mesa words", () => {
@@ -1733,7 +1796,7 @@ describe("session model", () => {
       ...over,
     });
     const answerable = am("p", { can: can({ position: true }) });
-    const none = { waitsPublication: false, acceptBlocked: false };
+    const none = { waitsPublication: false };
 
     it("is recorded only on published amendments, until the final vote", () => {
       expect(sessionPositionMenu(answerable, "vote", false)).toEqual(none);
@@ -1807,15 +1870,13 @@ describe("session model", () => {
         reviewState: "validated",
         can: can({ moderate: true }),
       });
-      // The Mesa sees it disabled: every answer waits for publication, and
-      // under "incorporate" accepting would put unpublished text in.
+      // The Mesa sees it disabled: every answer waits for publication,
+      // under either rule.
       expect(sessionPositionMenu(hidden, "incorporate", false)).toEqual({
         waitsPublication: true,
-        acceptBlocked: true,
       });
       expect(sessionPositionMenu(hidden, "vote", false)).toEqual({
         waitsPublication: true,
-        acceptBlocked: false,
       });
       // Unless the server takes the answer already: an office of the CEA
       // presents the document, and its main presenter reads it validated.
@@ -1826,7 +1887,7 @@ describe("session model", () => {
             rule,
             false,
           ),
-        ).toEqual({ waitsPublication: false, acceptBlocked: false });
+        ).toEqual({ waitsPublication: false });
       }
       // Nobody else is shown anything.
       expect(
@@ -2246,6 +2307,14 @@ describe("session model", () => {
       expect(sessionTurnMoveIndex(waiting, "a", -1)).toBe(null);
       expect(sessionTurnMoveIndex(waiting, "c", 1)).toBe(null);
       expect(sessionTurnMoveIndex(waiting, "zz", 1)).toBe(null);
+    });
+
+    it("adds clicks made while a move is under way (SAL-2)", () => {
+      const waiting = [turn("a"), turn("b"), turn("c"), turn("d")];
+      // «d» is already on its way to 2: one more up takes it to 1, then 0.
+      expect(sessionTurnMoveIndex(waiting, "d", -1, 2)).toBe(1);
+      expect(sessionTurnMoveIndex(waiting, "d", -1, 0)).toBe(null);
+      expect(sessionTurnMoveIndex(waiting, "a", 1, 3)).toBe(null);
     });
 
     it("times the current speaker", () => {

@@ -8,6 +8,7 @@ import {
   livePositionLine,
   type LiveAmendmentState,
 } from "~/components/live-view/-model";
+import { CONTENT_LANG } from "~/components/content/-contentLang";
 
 /**
  * One amendment as the live view reads it: its code and where it stands,
@@ -170,7 +171,10 @@ const positionLine = computed(() => {
           :label="t('liveView.now.justification')"
         />
         <template #content>
-          <p class="text-default mt-1 whitespace-pre-line">
+          <p
+            class="content-font text-default mt-1 whitespace-pre-line"
+            :lang="CONTENT_LANG"
+          >
             {{ justification }}
           </p>
         </template>
@@ -179,7 +183,10 @@ const positionLine = computed(() => {
         <p class="text-highlighted font-semibold">
           {{ t("liveView.now.justification") }}
         </p>
-        <p class="text-default whitespace-pre-line">
+        <p
+          class="content-font text-default whitespace-pre-line"
+          :lang="CONTENT_LANG"
+        >
           {{ justification }}
         </p>
       </div>

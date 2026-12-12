@@ -46,7 +46,7 @@ export function isOnline(userId: string, now: number = Date.now()): boolean {
   return seen !== undefined && now - seen <= ONLINE_WINDOW_MS;
 }
 
-/** For tests. */
-export function resetOnline(): void {
+/** For tests only. */
+export function resetOnlineForTests(): void {
   lastSeen.clear();
 }

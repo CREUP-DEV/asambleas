@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import { FINAL_VOTE_ANNUL_NOTE_MAX_LENGTH } from "~~/shared/constants/document";
 import { voteTextKey } from "~~/shared/utils/votes";
 import type { ConsolidationConflict } from "~~/shared/types/content";
 import { liveAssentKey } from "~/components/live-view/-model";
 import { useFinalVoteReasonText } from "~/composables/session/useFinalVoteReasonText";
 import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
-import { assemblyPath } from "~/components/shell/Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 import { STATUS_BOX } from "~/utils/statusTone";
+import { roomWithdrawalRefusal } from "~~/shared/utils/roomWithdrawal";
 
 /**
  * The text as it stands: the base with every approved amendment applied in
@@ -65,6 +67,26 @@ const validationPath = computed(() => {
   return canPublish
     ? localePath(assemblyPath(assembly.slug, "validation"))
     : null;
+});
+
+/**
+ * «Registrar la retirada»: the presenter withdraws the document in the room
+ * (2026-12-12), a discreet link under the final vote, only while the Mesa
+ * may record it (roomWithdrawalRefusal: in session, published, not voted).
+ */
+const canWithdraw = computed(() => {
+  const current = document.value;
+  if (!current?.can.moderate) return false;
+  return (
+    roomWithdrawalRefusal(
+      {
+        status: current.status,
+        publishedAt: current.publishedAt,
+        finalVoted: Boolean(current.finalVote),
+      },
+      session.assembly.value?.status ?? null,
+    ) === null
+  );
 });
 
 const canAnnul = computed(
@@ -157,9 +179,16 @@ function conflictText(conflict: ConsolidationConflict): string {
     : t("session.preview.conflictInvalid", { code });
 }
 
-function focusAmendment(id: string): void {
+async function focusAmendment(id: string): Promise<void> {
   session.focusedId.value = id;
   if (!import.meta.client) return;
+  // The text's fragments are of approved amendments: with «Ocultar
+  // decididas» their row is not drawn, so the filter goes first (SES-18).
+  const amendment = session.byId.value.get(id);
+  if (amendment && !session.isVisible(amendment)) {
+    session.hideDecided.value = false;
+    await nextTick();
+  }
   const element = window.document.getElementById(`session-amendment-${id}`);
   element?.scrollIntoView({ block: "center" });
   element?.focus({ preventScroll: true });
@@ -281,6 +310,19 @@ const unpublished = computed(() => blockers.value.unpublished.length);
             :label="t('session.queue.openValidation')"
             :aria-label="t('session.queue.openValidationNewTab')"
           />
+          <UButton
+            v-if="canWithdraw"
+            size="xs"
+            color="neutral"
+            variant="link"
+            class="px-0"
+            icon="i-lucide-file-x"
+            :label="t('session.agenda.withdraw.action')"
+            :aria-busy="
+              Boolean(session.busy.value['document-withdraw']) || undefined
+            "
+            @click="session.withdrawDocument()"
+          />
         </template>
       </section>
 
@@ -390,7 +432,9 @@ const unpublished = computed(() => blockers.value.unpublished.length);
           }}
         </p>
 
+        <!-- cx-compact: the body a step smaller in the side column (E-084). -->
         <ContentView
+          class="cx-compact"
           :annotated="preview.annotated"
           mode="provenance"
           :label="session.label"
@@ -425,7 +469,7 @@ const unpublished = computed(() => blockers.value.unpublished.length);
               v-model="annulNote"
               :rows="2"
               autoresize
-              :maxlength="2000"
+              :maxlength="FINAL_VOTE_ANNUL_NOTE_MAX_LENGTH"
               class="w-full"
             />
           </UFormField>

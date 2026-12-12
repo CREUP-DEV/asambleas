@@ -9,6 +9,7 @@ import {
   members,
   votes,
 } from "../../db/schema";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 import { agendaChildGroups } from "~~/shared/utils/agendaNumbering";
 import {
   agreementsRecord,
@@ -68,7 +69,9 @@ import { loadSigningDto } from "./agreementsSigning";
  *   title.
  */
 
-export const AGREEMENTS_RECORD = "agreements_record" as const;
+// `documents.generated` of the acta de acuerdos: declared once in
+// shared/constants/domain.ts (ARQ-28), re-exported for this module's callers.
+export { AGREEMENTS_RECORD };
 
 const STALE_TEXT_MESSAGE =
   "Otra persona ha cambiado esta corrección. Recarga el acta";

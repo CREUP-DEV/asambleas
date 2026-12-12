@@ -4,6 +4,7 @@ import type {
   ReviewQueueAmendmentDto,
 } from "~~/shared/types/api";
 import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
+import { useBlockLabels } from "~/composables/document/useBlockLabels";
 import { justificationLead, passagePlace } from "./-validated";
 
 /**
@@ -43,21 +44,20 @@ function labelOf(amendment: AmendmentDto): string {
   return amendmentDisplayLabel(amendment) ?? t("review.amendments.noCode");
 }
 
+const blockLabelsOf = useBlockLabels();
+
 /** Each row's second and third lines, by amendment id. */
 const lines = computed(
   () =>
     new Map(
       props.amendments.map((amendment) => {
-        const place = passagePlace(amendment.ops, base.value);
-        const paragraph =
-          place && place.paragraph > 0
-            ? t("amendment.detail.paragraph", { n: place.paragraph })
-            : null;
+        const place = passagePlace(amendment.ops, base.value, {
+          byKind: blockLabelsOf.byKind.value,
+        });
         return [
           amendment.id,
           {
-            place:
-              [place?.heading, paragraph].filter(Boolean).join(" · ") || null,
+            place: blockLabelsOf.text(place),
             lead: justificationLead(amendment.justification),
           },
         ] as const;

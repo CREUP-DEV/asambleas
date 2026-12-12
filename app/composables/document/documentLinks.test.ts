@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
   amendDocumentPath,
+  documentPagePath,
+  openAmendmentPath,
   parseAmendSelection,
   unreadAmendmentsPath,
 } from "./documentLinks";
 
 describe("document links", () => {
+  it("builds a document's page and its subpages, the slug encoded (ARQ-24)", () => {
+    expect(documentPagePath("/asambleas/80-ago", "informe-cea")).toBe(
+      "/asambleas/80-ago/documentos/informe-cea",
+    );
+    expect(documentPagePath("/en/asambleas/80-ago", "a b", "editar")).toBe(
+      "/en/asambleas/80-ago/documentos/a%20b/editar",
+    );
+  });
+
+  it("opens one amendment on a document's page", () => {
+    expect(openAmendmentPath("/a/documentos/x", "abc/1")).toBe(
+      "/a/documentos/x?enmienda=abc%2F1",
+    );
+  });
+
   it("asks for the amendments left to read", () => {
     expect(unreadAmendmentsPath("/a/documentos/x")).toBe(
       "/a/documentos/x?enmiendas=sin-leer",

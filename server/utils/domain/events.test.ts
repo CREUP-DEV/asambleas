@@ -145,7 +145,7 @@ describe("holdLiveNotices", () => {
     assemblyId: "asm1",
     entityType: "amendment" as const,
     entityId: "am1",
-    type: "amendment_approved",
+    type: "amendment_approved" as const,
     documentId: "d1",
   };
 

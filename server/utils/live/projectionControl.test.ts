@@ -5,7 +5,7 @@ import {
   beatConsole,
   isController,
   leaveConsole,
-  resetProjectionControl,
+  resetProjectionControlForTests,
   takeControl,
 } from "./projectionControl";
 
@@ -16,7 +16,7 @@ const tab = (userId: string, tabId: string) => ({
 });
 
 describe("projection control", () => {
-  beforeEach(() => resetProjectionControl());
+  beforeEach(() => resetProjectionControlForTests());
 
   it("gives control to the first console that beats", () => {
     const first = beatConsole("a", tab("ana", "t1"), 1_000);

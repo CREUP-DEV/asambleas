@@ -1,18 +1,19 @@
 <script setup lang="ts">
+import { JUSTIFICATION_MAX_LENGTH } from "~~/shared/constants/amendment";
 import { provideAmendmentLinks } from "~/composables/amendment/amendmentLinks";
 import { createId } from "@paralleldrive/cuid2";
 import type {
   AmendmentDto,
   DocumentDto,
-  MemberDto,
   MemberRef,
   TransactionalBody,
   TransactionalRevisionBody,
 } from "~~/shared/types/api";
+import { useAmendmentAuthorMembers } from "~/composables/members/useAmendmentAuthorMembers";
 import type { Block } from "~~/shared/types/content";
 import { diffPassage } from "~~/shared/utils/content/diff";
 import { firstTouchedBlockId, validateOps } from "~~/shared/utils/content/ops";
-import { blockLabels } from "~~/shared/utils/content/render";
+import { useBlockLabels } from "~/composables/document/useBlockLabels";
 import {
   sameBlockContent,
   sameIdSet,
@@ -45,6 +46,7 @@ import {
   transactionalSourcesInOrder,
   transactionalStandIn,
   widenedEdit,
+  narrowedEdit,
   presentsOriginal,
   type TransactionalNextStep,
 } from "~/composables/amendment/transactional";
@@ -238,17 +240,12 @@ const sources = computed(() =>
   ),
 );
 
-const labels = computed(() => blockLabels(props.base));
+const blockLabelsOf = useBlockLabels();
+const labels = computed(() => blockLabelsOf.labelsOf(props.base));
 
 function whereOf(amendment: AmendmentDto): string | null {
   const first = firstTouchedBlockId(amendment.ops, props.base);
-  const label = first ? labels.value.get(first) : undefined;
-  if (!label) return null;
-  const paragraph =
-    label.paragraph > 0
-      ? t("amendment.detail.paragraph", { n: label.paragraph })
-      : null;
-  return [label.heading, paragraph].filter(Boolean).join(" · ") || null;
+  return blockLabelsOf.text(first ? labels.value.get(first) : undefined);
 }
 
 function authorsOf(amendment: AmendmentDto): string {
@@ -360,6 +357,53 @@ function widenPassage(side: "before" | "after"): void {
     "passage",
     wider.passage.map((block) => block.id),
   );
+  focusEditorAfterRemount();
+}
+
+/**
+ * The editor remounts with the new text, and the button pressed may be gone
+ * (the start or the end of the text): the cursor goes back to the editor,
+ * not to the page (E-162).
+ */
+function focusEditorAfterRemount(): void {
+  void nextTick(() => editor.value?.focus());
+}
+
+/**
+ * Whether a paragraph taken in on that side can be given back: one was, and
+ * it is still the edge block of the text under its own id (narrowedEdit).
+ */
+function canNarrow(side: "before" | "after"): boolean {
+  if (widen.value[side] === 0) return false;
+  const passage = seed.value?.passage ?? [];
+  const blocks = edited.value;
+  if (passage.length < 2 || blocks.length < 2) return false;
+  return side === "before"
+    ? blocks[0]!.id === passage[0]!.id
+    : blocks.at(-1)!.id === passage.at(-1)!.id;
+}
+
+/**
+ * Gives back the outermost paragraph taken in on one side (E-162), keeping
+ * what was written in the rest. Offered while one was taken in there.
+ */
+function narrowPassage(side: "before" | "after"): void {
+  editor.value?.flush();
+  const previous = seed.value;
+  if (!previous || widen.value[side] === 0) return;
+  const next = { ...widen.value, [side]: widen.value[side] - 1 };
+  const narrower = transactionalSeed(props.base, seedSources(), createId, next);
+  const kept = narrowedEdit(previous, narrower, edited.value);
+  if (!kept) return;
+  widen.value = next;
+  seed.value = narrower;
+  edited.value = kept;
+  editorKey.value += 1;
+  emit(
+    "passage",
+    narrower.passage.map((block) => block.id),
+  );
+  focusEditorAfterRemount();
 }
 
 function reseed(): void {
@@ -520,12 +564,7 @@ function onAuthorsChange(value: unknown): void {
  * generic "CEA" like everywhere else. One sent back for correction is
  * edited in the amendment composer, which shows its real authors again.
  */
-const { data: authorMembers } = useLazyReadFetch<MemberDto[]>("/api/members", {
-  key: "amendment-composer-members",
-  query: AMENDMENT_AUTHORS_QUERY,
-  server: false,
-  default: () => [],
-});
+const { data: authorMembers } = useAmendmentAuthorMembers();
 const executiveItems = computed(() =>
   isMesa.value
     ? []
@@ -1315,16 +1354,31 @@ const stepBadge =
         <template v-else>
           <!-- Text around the amendments may need changing too: take in
                the paragraph before or after (user's decision of 2026-11-20). -->
-          <UButton
-            v-if="!passageEdges.first"
-            icon="i-lucide-arrow-up-to-line"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            class="self-start"
-            :label="t('transactional.composer.widenBefore')"
-            @click="widenPassage('before')"
-          />
+          <!-- Outlined, sm: a 24 px ghost was missed or pressed by mistake;
+               a paragraph taken in can be given back (E-162). -->
+          <div
+            v-if="!passageEdges.first || canNarrow('before')"
+            class="flex flex-wrap gap-2"
+          >
+            <UButton
+              v-if="!passageEdges.first"
+              icon="i-lucide-arrow-up-to-line"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :label="t('transactional.composer.widenBefore')"
+              @click="widenPassage('before')"
+            />
+            <UButton
+              v-if="canNarrow('before')"
+              icon="i-lucide-undo-2"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :label="t('transactional.composer.narrowBefore')"
+              @click="narrowPassage('before')"
+            />
+          </div>
           <ClientOnly>
             <ContentBlockEditor
               :key="editorKey"
@@ -1337,16 +1391,29 @@ const stepBadge =
               <USkeleton aria-hidden="true" class="h-32 w-full" />
             </template>
           </ClientOnly>
-          <UButton
-            v-if="!passageEdges.last"
-            icon="i-lucide-arrow-down-to-line"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            class="self-start"
-            :label="t('transactional.composer.widenAfter')"
-            @click="widenPassage('after')"
-          />
+          <div
+            v-if="!passageEdges.last || canNarrow('after')"
+            class="flex flex-wrap gap-2"
+          >
+            <UButton
+              v-if="!passageEdges.last"
+              icon="i-lucide-arrow-down-to-line"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              :label="t('transactional.composer.widenAfter')"
+              @click="widenPassage('after')"
+            />
+            <UButton
+              v-if="canNarrow('after')"
+              icon="i-lucide-undo-2"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :label="t('transactional.composer.narrowAfter')"
+              @click="narrowPassage('after')"
+            />
+          </div>
           <p class="text-dimmed text-xs">
             {{ t("transactional.composer.writeHint") }}
           </p>
@@ -1431,8 +1498,8 @@ const stepBadge =
           :rows="3"
           autoresize
           :maxrows="12"
-          :maxlength="20000"
-          class="w-full"
+          :maxlength="JUSTIFICATION_MAX_LENGTH"
+          class="content-font w-full"
           :placeholder="t('transactional.composer.justificationPlaceholder')"
         />
       </UFormField>

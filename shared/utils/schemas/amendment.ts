@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 import {
+  GLOBAL_REPLACE_MAX_LENGTH,
   JUSTIFICATION_MAX_LENGTH,
   NOTE_MAX_LENGTH,
   MAX_AUTHORS,
@@ -65,8 +66,8 @@ const uniqueIds = (max: number, min = 0) =>
 
 const globalReplaceSchema = z
   .object({
-    find: z.string().min(1).max(500),
-    replace: z.string().max(500),
+    find: z.string().min(1).max(GLOBAL_REPLACE_MAX_LENGTH),
+    replace: z.string().max(GLOBAL_REPLACE_MAX_LENGTH),
   })
   .nullable()
   .optional();

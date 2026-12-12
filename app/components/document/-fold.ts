@@ -3,6 +3,8 @@
  * on large screens, where the text scrolls inside its panel): going down
  * into the text folds it, starting to go back up unfolds it, and so does
  * the top of the text. Pure: the page feeds it each scroll of the text.
+ * The agenda item's reader folds its header the same way (E-045), and the
+ * assembly's navbar and section bar fold so below lg (M-013).
  */
 
 /** Pixels, measured on the text panel's scroll. */

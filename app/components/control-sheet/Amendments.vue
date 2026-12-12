@@ -11,7 +11,6 @@ import {
   type SheetSort,
 } from "./-filters";
 import {
-  amendmentNoVoteKey,
   amendmentSheetKind,
   amendmentTreatedControl,
   type AmendmentSheetRow,
@@ -26,7 +25,9 @@ import { rowClickOpens } from "./-rowClick";
  * on hover, the main author first), the answer of the document's main
  * presenter (when the reader may see it), whether it was treated (to every
  * reader, user's decision of 2026-11-19), its result and its vote. A table
- * on large screens, a card per amendment below them. «Tratada» only shows
+ * on large screens, a card per amendment below them, only the one the width
+ * calls for mounted (HOJ-4), each cell both show one component (ARQ-26:
+ * ControlSheetAmendmentCode, AnswerCell, AmendmentVote…). «Tratada» only shows
  * here; the Mesa marks it in the row's panel. Each code links to the
  * amendment in its document, and the eye beside it opens it in a floating
  * window without leaving the sheet («Vista previa»). `rows` are the ones
@@ -58,7 +59,7 @@ const props = defineProps<{
   /**
    * The reader reads the presenter's answers to this document's amendments
    * (with a sheet key, once public, or as its presenter): otherwise the
-   * column is not there, so no row reads «Sin respuesta» for an answer it
+   * column is not there, so no row reads «Sin responder» for an answer it
    * may not read yet.
    */
   showPositions: boolean;
@@ -126,6 +127,24 @@ function authorsOf(amendment: AmendmentDto): {
   };
 }
 
+/**
+ * Each row's authors, worked out once per list (HOJ-4): a render that does
+ * not change the rows (a box on its way) keeps the same arrays, so the
+ * tags are not patched again.
+ */
+const authorsByRow = computed(
+  () =>
+    new Map(
+      props.rows.map((row) => [row.amendment.id, authorsOf(row.amendment)]),
+    ),
+);
+
+/**
+ * Only the view the width calls for is mounted (HOJ-4): the table from lg,
+ * the cards below it.
+ */
+const wide = useMediaQuery("(min-width: 1024px)");
+
 const openIcon = computed(() =>
   props.canEdit ? "i-lucide-square-pen" : "i-lucide-eye",
 );
@@ -170,19 +189,8 @@ function openButtonOf(row: AmendmentSheetRow) {
 const notesOf = (row: AmendmentSheetRow) =>
   props.ownNotes ? amendmentOwnNotes(row.amendment.id, props.ownNotes) : [];
 
-/** «Vista previa de la enmienda UGR1», for the eye beside its code. */
-function previewLabel(amendment: AmendmentDto): string {
-  return t("controlSheet.preview.amendmentAria", { code: codeOf(amendment) });
-}
-
 function codeOf(amendment: AmendmentDto): string {
   return amendment.code ?? t("amendment.unnumberedLabel");
-}
-
-/** «Votación» without a vote recorded: «No aplica» or how it was approved. */
-function approvalWithoutVote(amendment: AmendmentDto): string | null {
-  const key = amendmentNoVoteKey(amendment);
-  return key ? t(key) : null;
 }
 
 const count = computed(() => props.rows.length);
@@ -206,7 +214,7 @@ const ALL_COLUMNS: { key: AmendmentSortKey; label: string; class: string }[] = [
   },
   {
     key: "treated",
-    label: "controlSheet.columns.treated",
+    label: "controlSheet.columns.treatedAmendment",
     class: "w-28 text-center",
   },
   {
@@ -246,7 +254,8 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
     <!-- Positioned, so the sr-only texts of its cells stay inside the box
          that scrolls sideways and never widen the page (E-087). -->
     <div
-      class="border-default relative hidden overflow-x-auto rounded-lg border lg:block"
+      v-if="wide"
+      class="border-default relative overflow-x-auto rounded-lg border"
     >
       <table
         :class="[
@@ -310,23 +319,11 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
                     @click="emit('open', row)"
                   />
                 </UTooltip>
-                <ULink
+                <ControlSheetAmendmentCode
                   :to="amendmentPath(row.amendment)"
-                  class="text-highlighted underline-offset-2 hover:underline"
-                >
-                  {{ codeOf(row.amendment) }}
-                </ULink>
-                <UTooltip :text="t('controlSheet.preview.document')">
-                  <UButton
-                    color="neutral"
-                    variant="ghost"
-                    size="xs"
-                    icon="i-lucide-scan-eye"
-                    class="-my-1"
-                    :aria-label="previewLabel(row.amendment)"
-                    @click="emit('preview', row)"
-                  />
-                </UTooltip>
+                  :code="codeOf(row.amendment)"
+                  @preview="emit('preview', row)"
+                />
               </span>
               <UButton
                 v-if="row.awaitsAnswer"
@@ -342,7 +339,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
             </th>
             <td class="px-3 py-2">
               <ControlSheetMemberTags
-                v-bind="authorsOf(row.amendment)"
+                v-bind="authorsByRow.get(row.amendment.id)!"
                 :members="members"
                 :label="t('controlSheet.columns.authors')"
                 :others-title="t('controlSheet.otherAuthors')"
@@ -358,21 +355,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
               />
             </td>
             <td v-if="showPositions" class="px-3 py-2 text-center">
-              <UBadge
-                v-if="row.awaitsAnswer"
-                color="warning"
-                variant="subtle"
-                size="md"
-                :label="t('controlSheet.answer.pending')"
-              />
-              <CommonStatusBadge
-                v-else-if="row.position"
-                kind="position"
-                :value="row.position.position"
-              />
-              <span v-else class="text-dimmed text-sm">{{
-                t("controlSheet.positionNone")
-              }}</span>
+              <ControlSheetAnswerCell :row="row" />
             </td>
             <td class="px-3 py-2 text-center">
               <ControlSheetTreated
@@ -399,18 +382,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
               </p>
             </td>
             <td class="px-3 py-2">
-              <ControlSheetVoteLine
-                v-if="row.amendment.outcomeVote"
-                :vote="row.amendment.outcomeVote"
-              />
-              <span
-                v-else-if="approvalWithoutVote(row.amendment)"
-                class="text-muted text-sm"
-                >{{ approvalWithoutVote(row.amendment) }}</span
-              >
-              <span v-else class="text-dimmed text-sm">{{
-                t("controlSheet.noVote")
-              }}</span>
+              <ControlSheetAmendmentVote :amendment="row.amendment" />
             </td>
             <td v-if="internal" class="px-3 py-2">
               <ControlSheetSpeakers
@@ -443,7 +415,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
       </table>
     </div>
 
-    <ul class="space-y-2 lg:hidden">
+    <ul v-else class="space-y-2">
       <li
         v-for="row in rows"
         :key="row.amendment.id"
@@ -456,23 +428,12 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1">
-              <ULink
+              <ControlSheetAmendmentCode
                 :to="amendmentPath(row.amendment)"
-                class="text-highlighted font-medium underline-offset-2 hover:underline"
-              >
-                {{ codeOf(row.amendment) }}
-              </ULink>
-              <UTooltip :text="t('controlSheet.preview.document')">
-                <UButton
-                  color="neutral"
-                  variant="ghost"
-                  size="xs"
-                  icon="i-lucide-scan-eye"
-                  class="-my-1"
-                  :aria-label="previewLabel(row.amendment)"
-                  @click="emit('preview', row)"
-                />
-              </UTooltip>
+                :code="codeOf(row.amendment)"
+                emphasis
+                @preview="emit('preview', row)"
+              />
             </span>
             <UBadge
               v-bind="stateBadge(row.state)"
@@ -493,7 +454,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
               </dt>
               <dd>
                 <ControlSheetMemberTags
-                  v-bind="authorsOf(row.amendment)"
+                  v-bind="authorsByRow.get(row.amendment.id)!"
                   :members="members"
                   :label="t('controlSheet.columns.authors')"
                   :others-title="t('controlSheet.otherAuthors')"
@@ -519,26 +480,12 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
                 {{ t("controlSheet.columns.position") }}
               </dt>
               <dd>
-                <UBadge
-                  v-if="row.awaitsAnswer"
-                  color="warning"
-                  variant="subtle"
-                  size="md"
-                  :label="t('controlSheet.answer.pending')"
-                />
-                <CommonStatusBadge
-                  v-else-if="row.position"
-                  kind="position"
-                  :value="row.position.position"
-                />
-                <span v-else class="text-dimmed text-sm">{{
-                  t("controlSheet.positionNone")
-                }}</span>
+                <ControlSheetAnswerCell :row="row" />
               </dd>
             </div>
             <div>
               <dt class="text-muted text-xs">
-                {{ t("controlSheet.columns.treated") }}
+                {{ t("controlSheet.columns.treatedAmendment") }}
               </dt>
               <dd>
                 <ControlSheetTreated
@@ -556,18 +503,7 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
                 {{ t("controlSheet.columns.vote") }}
               </dt>
               <dd>
-                <ControlSheetVoteLine
-                  v-if="row.amendment.outcomeVote"
-                  :vote="row.amendment.outcomeVote"
-                />
-                <span
-                  v-else-if="approvalWithoutVote(row.amendment)"
-                  class="text-muted text-sm"
-                  >{{ approvalWithoutVote(row.amendment) }}</span
-                >
-                <span v-else class="text-dimmed text-sm">{{
-                  t("controlSheet.noVote")
-                }}</span>
+                <ControlSheetAmendmentVote :amendment="row.amendment" />
               </dd>
             </div>
             <div v-if="internal && row.speakers.length > 0" class="col-span-2">
