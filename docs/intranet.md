@@ -261,7 +261,10 @@ sala lo dice así.
 #### `GET asistentes/{attendee}/foto` y `GET cuentas/{user}/logo`
 
 Las imágenes de la sala. La plataforma las convierte y las sirve desde su
-propio origen; ningún navegador las pide a la Intranet.
+propio origen; ningún navegador las pide a la Intranet. Nunca enlaza las
+páginas públicas `/perfil/foto/{id}` ni `/perfil/logo/{id}`, que desde
+2026-12 solo sirven a invitados algunas cuentas y dan 403 a las demás. Las
+fotos de las cuentas de la plataforma salen de Google, nunca de la Intranet.
 
 - Foto: JPEG, PNG, WebP o AVIF. Logo: además GIF y SVG (un SVG con
   `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`).
