@@ -42,6 +42,7 @@ import {
   amendmentSentNotice,
   amendmentStatusLine,
   showAmendmentAdmission,
+  withdrawnOnBehalfOf,
   type AmendmentNeighbours,
   type AmendmentOverlap,
   type AmendmentRelationView,
@@ -570,6 +571,25 @@ const where = computed(() => {
 
 /** Main author first; marked only when there are several. */
 const authors = computed(() => amendmentAuthorsInOrder(props.amendment));
+
+/**
+ * The confirmation of «Retirar». Only the main author (or the Mesa)
+ * withdraws (UXM-14), and on behalf of every author: it names those the
+ * actor does not act for (the main author too when a Mesa co-author
+ * withdraws), and says nothing more when there are none.
+ */
+const withdrawConfirm = computed(() => {
+  const question = isSessionReplacing(props.amendment)
+    ? t("amendment.detail.withdrawReplacingConfirm")
+    : t("amendment.detail.withdrawConfirm");
+  const others = withdrawnOnBehalfOf(
+    props.amendment,
+    member.value?.id ?? null,
+  ).map((author) => author.acronym);
+  return others.length === 0
+    ? question
+    : `${question} ${t("amendment.detail.withdrawCoauthors", { names: others.join(", ") })}`;
+});
 
 /**
  * The one status at the top: what a presented transactional waits for (as
@@ -1513,9 +1533,7 @@ async function remove(): Promise<void> {
           {{
             confirming === "delete"
               ? t("amendment.detail.deleteConfirm")
-              : isSessionReplacing(amendment)
-                ? t("amendment.detail.withdrawReplacingConfirm")
-                : t("amendment.detail.withdrawConfirm")
+              : withdrawConfirm
           }}
         </span>
         <UButton

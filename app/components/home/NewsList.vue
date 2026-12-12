@@ -77,6 +77,8 @@ function context(item: HomeWorkNews): string {
       : item.document.title,
   ];
   if (props.showAssembly) parts.push(assemblyLabel(item.assembly));
+  // The office that took the step, never a nameless «CEA» (SEG-6).
+  if (item.office) parts.push(t(`activity.byOffice.${item.office}`));
   // Done by an Admin while acting as this account: the user did not do it.
   if (item.impersonatedBy) {
     parts.push(t("activity.impersonatedBy", { admin: item.impersonatedBy }));

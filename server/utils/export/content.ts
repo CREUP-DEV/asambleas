@@ -158,10 +158,10 @@ export class LinkRegistry {
 /**
  * The bookmarks of one document's headings. Each heading nests under the
  * nearest earlier heading of a higher level (a level 3 under the level 2
- * before it), and the top ones under `parentId` when given (the document's
- * title in the assembly dossier). The stack and counter are filled in as
- * headings are laid out; ids start with `parentId`, so they stay unique
- * across the documents of a dossier.
+ * before it), and the top ones under `parentId` when given (a bookmark of
+ * the document's own, should one PDF ever hold several texts). The stack
+ * and counter are filled in as headings are laid out; ids start with
+ * `parentId`, so they stay unique across the documents of one PDF.
  */
 export interface OutlineState {
   parentId?: string;

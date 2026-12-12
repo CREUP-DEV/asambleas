@@ -246,6 +246,7 @@ async function submit(): Promise<void> {
           :settings="session.settings.value"
           :headcount="session.voteHeadcount.value"
           :announce="announce"
+          focus-counts
         />
       </form>
     </template>

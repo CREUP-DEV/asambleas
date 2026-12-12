@@ -829,7 +829,7 @@ function amendmentLine(id: string): string {
               :items="
                 methods.map((value) => ({
                   value,
-                  label: t(`amendment.vote.methods.${value}`),
+                  label: t(`session.enums.voteMethod.${value}`),
                 }))
               "
               class="w-full sm:w-64"
@@ -991,7 +991,7 @@ function amendmentLine(id: string): string {
           >
             {{ preview }}
             <template v-if="majority !== 'simple'">
-              · {{ t(`amendment.vote.majorities.${majority}`) }}
+              · {{ t(`session.enums.majority.${majority}`) }}
             </template>
           </p>
           <UAlert

@@ -78,7 +78,9 @@ const assentKey = computed(() => liveAssentKey(props.vote));
       approved ? 'border-success bg-success/10' : 'border-error bg-error/10'
     "
   >
-    <p class="text-muted text-sm">
+    <!-- Secondary text on the tint is toned: muted drops under 4.5:1 on it
+         in light mode (ACC-5). -->
+    <p class="text-toned text-sm">
       <template v-if="alternatives">
         {{ t("amendment.vote.alternatives.title") }}
       </template>
@@ -116,7 +118,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
         :key="index"
         class="max-w-full min-w-0"
       >
-        <dt class="text-muted text-xs">
+        <dt class="text-toned text-xs">
           {{ alternativesText.optionName(index) }}
         </dt>
         <dd class="text-highlighted text-lg font-semibold tabular-nums">
@@ -125,7 +127,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
         <!-- Its amendments, under its votes. -->
         <dd
           v-if="groups.options?.[index]?.length"
-          class="text-muted text-sm break-words"
+          class="text-toned text-sm break-words"
         >
           <AmendmentCodeLinks
             :ids="idsOf(groups.options?.[index] ?? [])"
@@ -134,7 +136,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
         </dd>
       </div>
       <div v-for="count in counts" :key="count.key">
-        <dt class="text-muted text-xs">
+        <dt class="text-toned text-xs">
           {{ t(`projection.vote.${count.key}`) }}
         </dt>
         <dd class="text-highlighted text-lg font-semibold tabular-nums">
@@ -148,7 +150,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
       <VoteElection :election="vote.election" />
       <dl class="flex flex-wrap gap-x-6 gap-y-2">
         <div v-for="count in counts" :key="count.key">
-          <dt class="text-muted text-xs">
+          <dt class="text-toned text-xs">
             {{ t(`projection.vote.${count.key}`) }}
           </dt>
           <dd class="text-highlighted text-lg font-semibold tabular-nums">
@@ -162,7 +164,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
     </p>
     <dl v-else class="mt-2 flex flex-wrap gap-x-6 gap-y-2">
       <div v-for="count in counts" :key="count.key">
-        <dt class="text-muted text-xs">
+        <dt class="text-toned text-xs">
           {{ t(`projection.vote.${count.key}`) }}
         </dt>
         <dd class="text-highlighted text-lg font-semibold tabular-nums">
@@ -170,7 +172,7 @@ const assentKey = computed(() => liveAssentKey(props.vote));
         </dd>
       </div>
       <div>
-        <dt class="text-muted text-xs">{{ t("projection.vote.majority") }}</dt>
+        <dt class="text-toned text-xs">{{ t("projection.vote.majority") }}</dt>
         <dd class="text-default text-sm font-medium">
           {{ t(`session.enums.majority.${vote.majority}`) }}
         </dd>

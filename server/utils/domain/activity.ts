@@ -1042,6 +1042,7 @@ export const EVENT_PAYLOAD_KEYS: Record<EventType, readonly string[]> = {
   amendment_published: [],
   amendment_admitted: ["method", "voteResult", "validated"],
   amendment_inadmissible: ["method", "voteResult", "validated"],
+  amendment_late_cleared: ["closesAt", "previousClosesAt", "admitted"],
   amendment_approved: [
     "method",
     "byPosition",

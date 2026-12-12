@@ -22,10 +22,12 @@ import { readNeighbours } from "~~/shared/utils/readMarks";
  * of the same size until they arrive, and the page never moves when they do.
  * If their read fails, those places stay empty.
  *
- * Below md it takes two rows: the arrows at the ends with the position and
- * the mark between them, and what is left underneath. From md, one row.
- * Where an arrow leads is in its name and in a tooltip, and from xl beside
- * it.
+ * Below md it is one row a finger's height tall (M-025), so a phone shows
+ * text on its first screen: the arrows at the ends, the position over one
+ * small line (this document's note when it has one, else what is left; cut
+ * short, read whole by screen readers) and the mark as an icon whose name
+ * stays for screen readers. From md, one row with every word. Where an arrow leads is in its name and in a tooltip, and
+ * from xl beside it.
  */
 const props = withDefaults(
   defineProps<{
@@ -194,12 +196,13 @@ const note = computed<"changed" | "amendments" | null>(() => {
     </nav>
     <nav
       v-else
-      class="border-default bg-elevated/40 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1.5 rounded-lg border p-1.5 text-sm md:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] md:gap-x-3 md:px-2"
+      class="border-default bg-elevated/40 grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-1 gap-y-0 rounded-lg border p-1.5 text-sm md:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] md:gap-x-3 md:px-2"
       :aria-label="label ?? t('readMarks.bar.label')"
       data-testid="document-read-bar"
     >
-      <!-- Below md: ‹ | position over the mark | ›, then what is left.
-           From md: ‹ | position | what is left | mark | ›. From xl each
+      <!-- Below md, one row: ‹ | position over one line of note or what is
+           left | mark (icon) | ›; the arrows set its height, whatever the marks
+           say. From md: ‹ | position | what is left | mark | ›. From xl each
            arrow also shows where it leads, muted and cut short; its name
            already says it, so that title is not read twice. -->
       <UTooltip :text="previousLabel" :disabled="!position.previous">
@@ -226,7 +229,7 @@ const note = computed<"changed" | "amendments" | null>(() => {
       </UTooltip>
 
       <span
-        class="text-default col-start-2 row-start-1 justify-self-center text-center font-medium tabular-nums md:justify-self-start md:whitespace-nowrap"
+        class="text-default col-start-2 row-start-1 min-w-0 self-end truncate text-center font-medium tabular-nums md:self-auto md:text-start"
       >
         {{
           t("readMarks.bar.position", {
@@ -238,22 +241,18 @@ const note = computed<"changed" | "amendments" | null>(() => {
 
       <!-- Each «·» goes with the words after it, never alone at a line's end;
            the first one only from md, where the position stands before it.
-           Below sm it keeps the placeholder's two lines whatever the text
-           takes, so the page never moves when the marks arrive. -->
+           Below md one small line, cut short, that says one thing: this
+           document's note when it has one, else what is left; it keeps the
+           placeholder's height, so the page never moves when the marks
+           arrive. -->
       <div
-        class="text-muted col-span-3 col-start-1 row-start-3 min-w-0 text-center md:col-span-1 md:col-start-3 md:row-start-1 md:text-start"
-        :class="{ 'max-sm:min-h-10 max-sm:content-center': waiting || loaded }"
+        class="text-muted col-start-2 row-start-2 min-w-0 self-start truncate text-center max-md:min-h-4 max-md:text-xs md:col-start-3 md:row-start-1 md:self-auto md:overflow-visible md:text-start md:whitespace-normal"
       >
-        <template v-if="waiting">
-          <USkeleton
-            aria-hidden="true"
-            class="mx-auto my-0.5 h-4 w-72 max-w-full md:mx-0"
-          />
-          <USkeleton
-            aria-hidden="true"
-            class="mx-auto my-0.5 h-4 w-40 max-w-full sm:hidden"
-          />
-        </template>
+        <USkeleton
+          v-if="waiting"
+          aria-hidden="true"
+          class="mx-auto my-0.5 h-3 w-72 max-w-full md:mx-0 md:h-4"
+        />
         <template v-else-if="loaded">
           <span
             v-if="note === 'changed'"
@@ -263,7 +262,7 @@ const note = computed<"changed" | "amendments" | null>(() => {
             <span aria-hidden="true" class="max-md:hidden">·&nbsp;</span>
             <UIcon
               name="i-lucide-refresh-cw"
-              class="text-warning me-1 inline-block size-4 align-[-0.1875em]"
+              class="text-warning me-1 inline-block size-4 align-[-0.1875em] max-md:size-3.5"
               aria-hidden="true"
             />{{ t("readMarks.changedNote.document") }}
           </span>
@@ -280,10 +279,9 @@ const note = computed<"changed" | "amendments" | null>(() => {
               )
             }}
           </span>
-          <span v-if="left"
+          <span v-if="left" :class="{ 'max-md:hidden': note }"
             >{{ " "
-            }}<span aria-hidden="true" :class="{ 'max-md:hidden': !note }"
-              >·&nbsp;</span
+            }}<span aria-hidden="true" class="max-md:hidden">·&nbsp;</span
             ><UTooltip
               v-if="position.nextLeft"
               :text="
@@ -292,7 +290,7 @@ const note = computed<"changed" | "amendments" | null>(() => {
             >
               <ULink
                 :to="pathOf(position.nextLeft)"
-                class="text-primary hover:underline max-sm:py-1.5"
+                class="text-primary hover:underline"
                 data-testid="read-bar-left"
                 >{{ t("readMarks.bar.left", { items: left }) }}</ULink
               >
@@ -301,13 +299,15 @@ const note = computed<"changed" | "amendments" | null>(() => {
               t("readMarks.bar.left", { items: left })
             }}</span>
           </span>
-          <span v-else data-testid="read-bar-done"
+          <span
+            v-else
+            :class="{ 'max-md:hidden': note }"
+            data-testid="read-bar-done"
             >{{ " "
-            }}<span aria-hidden="true" :class="{ 'max-md:hidden': !note }"
-              >·&nbsp;</span
+            }}<span aria-hidden="true" class="max-md:hidden">·&nbsp;</span
             ><UIcon
               name="i-lucide-check-check"
-              class="text-success me-1 inline-block size-4 align-[-0.1875em]"
+              class="text-success me-1 inline-block size-4 align-[-0.1875em] max-md:size-3.5"
               aria-hidden="true"
             />{{ t("readMarks.allRead") }}
           </span>
@@ -315,10 +315,19 @@ const note = computed<"changed" | "amendments" | null>(() => {
       </div>
 
       <div
-        class="col-start-2 row-start-2 flex justify-self-center md:col-start-4 md:row-start-1 md:justify-self-end"
+        class="col-start-3 row-span-2 row-start-1 flex md:col-start-4 md:row-span-1 md:justify-self-end"
       >
-        <ReadToggle v-if="loaded" :id="document.id" kind="document" />
-        <USkeleton v-else-if="waiting" aria-hidden="true" class="h-7 w-36" />
+        <ReadToggle
+          v-if="loaded"
+          :id="document.id"
+          kind="document"
+          icon-below-md
+        />
+        <USkeleton
+          v-else-if="waiting"
+          aria-hidden="true"
+          class="size-11 md:h-7 md:w-36"
+        />
       </div>
 
       <UTooltip :text="nextLabel" :disabled="!position.next">
@@ -328,7 +337,7 @@ const note = computed<"changed" | "amendments" | null>(() => {
           variant="ghost"
           size="sm"
           rel="next"
-          class="col-start-3 row-span-2 row-start-1 min-h-11 min-w-11 justify-center md:col-start-5 md:row-span-1 md:min-h-0 md:min-w-0"
+          class="col-start-4 row-span-2 row-start-1 min-h-11 min-w-11 justify-center md:col-start-5 md:row-span-1 md:min-h-0 md:min-w-0"
           :to="position.next ? pathOf(position.next) : undefined"
           :disabled="!position.next"
           :aria-label="nextLabel"

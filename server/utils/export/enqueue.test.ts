@@ -8,6 +8,9 @@ const recordAudit = vi.fn(async () => "audit-id");
 const send = vi.fn(async () => "job-id" as string | null);
 const writeExportMetadata = vi.fn(async () => undefined);
 const deleteExportMetadata = vi.fn(async () => undefined);
+const readExportMetadata = vi.fn(
+  async (_jobId: string): Promise<{ status: string }> => ({ status: "queued" }),
+);
 const tx = { tx: true };
 const transaction = vi.fn(async (run: (inner: unknown) => Promise<unknown>) =>
   run(tx),
@@ -21,37 +24,48 @@ vi.mock("./storage", () => ({
   buildExportFilename: (parts: string[]) => `${parts.join("-")}.pdf`,
   deleteExportMetadata,
   getExportPdfPath: (jobId: string) => `/exports/${jobId}.pdf`,
+  readExportMetadata,
   writeExportMetadata,
 }));
 
-const { enqueueExport } = await import("./enqueue");
+const { enqueueExport, exportDedupeKey, resetExportDedupeForTests } =
+  await import("./enqueue");
 const { exportAuditTarget, recordExportDownload } = await import("./audit");
 const { db } = await import("../../db");
 
 const event = { context: {} } as H3Event;
 const actor = { user: { id: "target" }, impersonation: { id: "imp1" } };
 
-function documentExport() {
+function documentExport(
+  options: {
+    justified?: boolean;
+    variant?: "clean" | "annotated";
+    locale?: "es" | "en";
+    actor?: { user: { id: string }; impersonation?: { id: string } | null };
+  } = {},
+) {
   return enqueueExport({
     queueName: "document-export",
     data: {
       assemblyId: "asm1",
       documentId: "doc1",
       requestedBy: "target",
-      locale: "es",
-      justified: true,
-      variant: "annotated",
+      locale: options.locale ?? "es",
+      justified: options.justified ?? true,
+      variant: options.variant ?? "annotated",
     },
     filenameParts: ["80-ago", "doc"],
     event,
-    actor,
+    actor: options.actor ?? actor,
   });
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetExportDedupeForTests();
   send.mockResolvedValue("job-id");
   recordAudit.mockResolvedValue("audit-id");
+  readExportMetadata.mockResolvedValue({ status: "queued" });
 });
 
 describe("exportAuditTarget", () => {
@@ -99,29 +113,18 @@ describe("enqueueExport", () => {
     );
   });
 
-  it("records an assembly dossier against the assembly", async () => {
-    await enqueueExport({
-      queueName: "assembly-export",
-      data: {
-        assemblyId: "asm1",
-        requestedBy: "u1",
-        locale: "en",
-        justified: true,
-      },
-      filenameParts: ["80-ago"],
-      event,
-      actor: { user: { id: "u1" } },
-    });
+  it("queues a request made without impersonation with none", async () => {
+    await documentExport({ actor: { user: { id: "target" } } });
     expect(recordAudit).toHaveBeenCalledWith(
       tx,
       expect.objectContaining({
-        targetType: "assembly",
-        targetId: "asm1",
-        after: expect.objectContaining({ documentId: null, variant: null }),
+        targetType: "document",
+        targetId: "doc1",
+        after: expect.objectContaining({ documentId: "doc1" }),
       }),
     );
     expect(send).toHaveBeenCalledWith(
-      "assembly-export",
+      "document-export",
       expect.objectContaining({ impersonationId: null }),
       expect.anything(),
     );
@@ -137,6 +140,138 @@ describe("enqueueExport", () => {
     recordAudit.mockRejectedValueOnce(new Error("db down"));
     await expect(documentExport()).rejects.toMatchObject({ statusCode: 503 });
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("enqueueExport deduplication (INF-1)", () => {
+  it("returns the same job while it waits in the queue, and audits both", async () => {
+    const first = await documentExport();
+    const second = await documentExport();
+    expect(second.jobId).toBe(first.jobId);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(readExportMetadata).toHaveBeenCalledWith(first.jobId);
+    expect(recordAudit).toHaveBeenCalledTimes(2);
+    expect(recordAudit).toHaveBeenLastCalledWith(db, {
+      event,
+      actor,
+      action: AUDIT_ACTIONS.EXPORT_REQUEST,
+      targetType: "document",
+      targetId: "doc1",
+      assemblyId: "asm1",
+      after: {
+        jobId: first.jobId,
+        documentId: "doc1",
+        variant: "annotated",
+        locale: "es",
+        reused: true,
+      },
+    });
+  });
+
+  it("shares one job between two requests at the same moment", async () => {
+    const [a, b] = await Promise.all([documentExport(), documentExport()]);
+    expect(a.jobId).toBe(b.jobId);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["processing", "done", "failed"])(
+    "queues a new job once the first is %s",
+    async (status) => {
+      const first = await documentExport();
+      readExportMetadata.mockResolvedValueOnce({ status });
+      const second = await documentExport();
+      expect(second.jobId).not.toBe(first.jobId);
+      expect(send).toHaveBeenCalledTimes(2);
+      // Later equal requests join the new job.
+      const third = await documentExport();
+      expect(third.jobId).toBe(second.jobId);
+      expect(send).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("queues a new job when the first one's metadata is gone", async () => {
+    const first = await documentExport();
+    readExportMetadata.mockRejectedValueOnce(
+      Object.assign(new Error("not found"), { statusCode: 404 }),
+    );
+    const second = await documentExport();
+    expect(second.jobId).not.toBe(first.jobId);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("queues a new job after one that could not be queued", async () => {
+    send.mockResolvedValueOnce(null);
+    await expect(documentExport()).rejects.toMatchObject({ statusCode: 503 });
+    await documentExport();
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("never merges exports that differ in any render input", async () => {
+    const ids = new Set<string>();
+    for (const options of [
+      {},
+      { justified: false },
+      { variant: "clean" as const },
+      { locale: "en" as const },
+      { actor: { user: { id: "target" }, impersonation: null } },
+    ]) {
+      ids.add((await documentExport(options)).jobId);
+    }
+    expect(ids.size).toBe(5);
+    expect(send).toHaveBeenCalledTimes(5);
+  });
+
+  it("answers 503 and keeps the job when a reused request cannot be recorded", async () => {
+    await documentExport();
+    recordAudit.mockRejectedValueOnce(new Error("db down"));
+    await expect(documentExport()).rejects.toMatchObject({ statusCode: 503 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(deleteExportMetadata).not.toHaveBeenCalled();
+  });
+});
+
+describe("exportDedupeKey", () => {
+  const base = {
+    assemblyId: "asm1",
+    documentId: "doc1",
+    requestedBy: "u1",
+    impersonationId: null as string | null,
+    locale: "es" as const,
+    justified: true,
+    variant: "clean" as const,
+  };
+
+  it("does not depend on the order of the fields", () => {
+    const reordered = {
+      variant: base.variant,
+      justified: base.justified,
+      locale: base.locale,
+      impersonationId: base.impersonationId,
+      requestedBy: base.requestedBy,
+      documentId: base.documentId,
+      assemblyId: base.assemblyId,
+    };
+    expect(exportDedupeKey("document-export", reordered)).toBe(
+      exportDedupeKey("document-export", base),
+    );
+  });
+
+  it("changes with every field of the job", () => {
+    const key = exportDedupeKey("document-export", base);
+    const changed = [
+      { assemblyId: "asm2" },
+      { documentId: "doc2" },
+      { requestedBy: "u2" },
+      { impersonationId: "imp1" },
+      { locale: "en" as const },
+      { justified: false },
+      { variant: "annotated" as const },
+    ];
+    for (const change of changed) {
+      expect(
+        exportDedupeKey("document-export", { ...base, ...change }),
+      ).not.toBe(key);
+    }
   });
 });
 

@@ -74,6 +74,11 @@ export interface PackageAgendaRow {
   depth: number;
   /** Public documents under the item, for the convocatoria. */
   documents: { title: string; reference: string | null }[];
+  /**
+   * Its document was withdrawn after it was published and keeps the number
+   * (DOC-6): `agendaWithdrawn` follows the title, in grey.
+   */
+  withdrawn?: boolean;
 }
 
 // Shared pieces ---------------------------------------------------------
@@ -131,8 +136,15 @@ function agendaRows(
     const numberWidth = 22 + row.depth * 8;
     const title: Content[] = [
       {
-        text: row.title ?? t("agendaHiddenTitle"),
-        italics: row.title === null,
+        text: [
+          {
+            text: row.title ?? t("agendaHiddenTitle"),
+            italics: row.title === null,
+          },
+          ...(row.withdrawn && row.title !== null
+            ? [{ text: `  ${t("agendaWithdrawn")}`, color: MUTED_GREY }]
+            : []),
+        ],
       },
     ];
     if (withDocuments && row.documents.length > 0) {

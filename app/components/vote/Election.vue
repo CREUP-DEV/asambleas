@@ -18,7 +18,8 @@ const rows = computed(() => text.rows(props.election));
 
 <template>
   <div :class="size === 'lg' ? 'space-y-2' : 'space-y-1'">
-    <p :class="['text-muted', size === 'lg' ? 'text-lg' : 'text-xs']">
+    <!-- Toned, not muted: it sits on the result's tint (ACC-5). -->
+    <p :class="['text-toned', size === 'lg' ? 'text-lg' : 'text-xs']">
       {{ text.rule(election) }}
     </p>
     <ol

@@ -3,22 +3,26 @@ import { toLocaleCode } from "~~/shared/constants/locales";
 import type { ExportVariant } from "~~/shared/constants/export";
 
 /**
- * Asks the server for a PDF export, polls the job and offers the file.
- *
- * - With `document`: POST /api/assemblies/{assembly}/documents/{document}/export
- *   with `{ variant, locale }` (clean or annotated text).
- * - Without it: POST /api/assemblies/{assembly}/export with `{ locale }`.
- * - `exportUrl` overrides both.
+ * Asks the server for a document's PDF export, polls the job and offers
+ * the file: POST /api/assemblies/{assembly}/documents/{document}/export
+ * with `{ variant, locale, justified }` (clean or annotated text), or
+ * `exportUrl` when given.
  *
  * Status comes from GET /api/exports/{jobId}/status (pending, processing,
  * done, failed). The result is a plain download link: opening a window
  * after the polling would be blocked as a popup.
+ *
+ * A long queue is not a failure (INF-1): after a few minutes the button
+ * keeps the same job and asks every 15 s, with nothing new on screen, and
+ * gives up only after half an hour. Asking again while the same export
+ * still waits in the queue gets that job back from the server
+ * (enqueueExport), so «Reintentar» never piles up renders.
  */
 const props = withDefaults(
   defineProps<{
     /** Assembly slug or id. */
     assembly?: string;
-    /** Document slug or id; omit to export the whole assembly. */
+    /** Document slug or id. */
     document?: string;
     variant?: ExportVariant;
     /** Explicit export endpoint (takes precedence). */
@@ -51,8 +55,11 @@ type JobStatus = "pending" | "processing" | "done" | "failed";
 
 const POLL_FIRST_MS = 1_000;
 const POLL_MAX_MS = 5_000;
-/** Give up after this long without a result. */
-const POLL_TIMEOUT_MS = 3 * 60_000;
+/** After this long the job is still awaited, but asked about less often. */
+const POLL_SLOW_AFTER_MS = 3 * 60_000;
+const POLL_SLOW_MS = 15_000;
+/** Give up after this long without a result (a lost job). */
+const POLL_TIMEOUT_MS = 30 * 60_000;
 
 const { t, locale } = useI18n();
 const api = useApi();
@@ -68,11 +75,8 @@ let generation = 0;
 
 const endpoint = computed(() => {
   if (props.exportUrl) return props.exportUrl;
-  if (!props.assembly) return null;
-  const assembly = `/api/assemblies/${encodeURIComponent(props.assembly)}`;
-  return props.document
-    ? `${assembly}/documents/${encodeURIComponent(props.document)}/export`
-    : `${assembly}/export`;
+  if (!props.assembly || !props.document) return null;
+  return `/api/assemblies/${encodeURIComponent(props.assembly)}/documents/${encodeURIComponent(props.document)}/export`;
 });
 
 const downloadUrl = computed(() =>
@@ -188,11 +192,17 @@ async function poll(delay: number, gen: number): Promise<void> {
       return;
     }
   }
-  if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+  const waited = Date.now() - startedAt;
+  if (waited > POLL_TIMEOUT_MS) {
     fail(t("workspace.export.timeout"));
     return;
   }
-  schedulePoll(Math.min(Math.round(delay * 1.5), POLL_MAX_MS), gen);
+  schedulePoll(
+    waited > POLL_SLOW_AFTER_MS
+      ? POLL_SLOW_MS
+      : Math.min(Math.round(delay * 1.5), POLL_MAX_MS),
+    gen,
+  );
 }
 
 async function start(): Promise<void> {

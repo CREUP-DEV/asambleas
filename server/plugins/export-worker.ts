@@ -4,10 +4,7 @@ import type { TDocumentDefinitions } from "pdfmake/interfaces";
 import type { Job } from "pg-boss";
 import type { z } from "zod/v4";
 import { logInfo, logWarn, logError } from "../utils/core/logger";
-import {
-  buildAssemblyExportData,
-  buildDocumentExportData,
-} from "../utils/export/buildData";
+import { buildDocumentExportData } from "../utils/export/buildData";
 import { loadExportLabels } from "../utils/export/labels";
 import { PdfRenderLimitError, renderPdf } from "../utils/export/pdfRender";
 import {
@@ -17,7 +14,6 @@ import {
   NOTIFIED_WORK_OPTIONS,
   PACKAGE_QUEUE_NAME,
   documentPagesJobSchema,
-  assemblyExportJobSchema,
   documentExportJobSchema,
   packageJobSchema,
   EXPORT_QUEUE_BOOT_ATTEMPTS,
@@ -109,27 +105,6 @@ function parseJobData<S extends z.ZodType>(
   if (!parsed.success)
     throw new ExportRejectedError("Invalid export job payload");
   return parsed.data;
-}
-
-async function processAssemblyExport(job: Job<unknown>) {
-  const data = parseJobData(assemblyExportJobSchema, job.data);
-  const metadata = await readExportMetadataWithRetry(job.id);
-  await patchExportMetadata(job.id, { status: "processing", error: undefined });
-  await writePdf(job, metadata.filePath, async () => {
-    const [{ buildAssemblyPdf }, { loadBrand }] = await Promise.all([
-      pdfBuilder(),
-      exportAssets(),
-    ]);
-    const [exportData, letterhead] = await Promise.all([
-      buildAssemblyExportData(data),
-      loadBrand(),
-      loadExportLabels(data.locale),
-    ]);
-    return () =>
-      buildAssemblyPdf(exportData, data.locale, letterhead, {
-        justified: data.justified,
-      });
-  });
 }
 
 async function processDocumentExport(job: Job<unknown>) {
@@ -240,16 +215,6 @@ export default defineNitroPlugin(async (nitroApp) => {
   // instance even when this boot start gives up and a request starts it
   // later: otherwise that instance would queue jobs nobody works.
   onExportQueueStart("export-worker", async (boss) => {
-    await boss.work<unknown>(
-      EXPORT_QUEUE_NAMES.ASSEMBLY_EXPORT,
-      { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },
-      async (jobs: Job<unknown>[]) => {
-        for (const job of jobs) {
-          await processJob(job, processAssemblyExport);
-        }
-      },
-    );
-
     await boss.work<unknown>(
       EXPORT_QUEUE_NAMES.DOCUMENT_EXPORT,
       { batchSize: 1, ...NOTIFIED_WORK_OPTIONS },

@@ -140,6 +140,7 @@
       "amendmentSourcesAdmission": "Una de las enmiendas que agrupa esta transaccional llegó fuera de plazo y la asamblea todavía no ha decidido si la admite. Hay que decidirlo primero.",
       "amendmentsAwaitAuthors": "Los autores principales de las enmiendas que sustituye alguna de estas transaccionales todavía no la han aceptado todos.",
       "amendmentsSourcesAdmission": "Alguna de estas transaccionales agrupa una enmienda fuera de plazo cuya admisión la asamblea todavía no ha decidido. Hay que decidirlo primero.",
+      "amendmentWithdrawMainAuthor": "Solo el autor principal puede retirar esta enmienda. Pídeselo o pide a la Mesa que la retire.",
       "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian.",
       "finalVoteAmendmentsOpen": "Quedan enmiendas por publicar o por decidir: la Secretaría tiene que publicarlas, o la Mesa decidirlas, antes de la votación final.",
       "documentNotPublished": "La Secretaría tiene que publicar el documento antes de debatirlo.",
@@ -1806,6 +1807,7 @@
       "submitted": "Enmienda enviada a la Secretaría",
       "submittedLate": "Ha llegado fuera de plazo: la Secretaría la revisará y la Mesa decidirá si la admite.",
       "submitFailed": "No se ha podido presentar la enmienda",
+      "withdrawCoauthors": "La retiras también en nombre de {names}.",
       "withdrawConfirm": "¿Retirar esta enmienda? No se debatirá.",
       "withdrawReplacingConfirm": "¿Retirar esta transaccional? Las enmiendas que agrupa ya quedaron sustituidas y no volverán al debate.",
       "withdrawn": "Enmienda retirada",
@@ -1997,6 +1999,7 @@
         "amendment_submitted": "Presentada",
         "amendment_admitted": "Admitida",
         "amendment_inadmissible": "Inadmitida",
+        "amendment_late_cleared": "Dentro de plazo al ampliarse el plazo",
         "amendment_withdrawn": "Retirada",
         "amendment_lapsed": "Decaída",
         "amendment_transacted": "Absorbida por una transaccional",
@@ -2034,6 +2037,7 @@
         "inadmission": "Votación para declararla inadmisible"
       },
       "byPresenter": "Sin votación: la aceptó quien presenta el documento",
+      "lateClearedAdmitted": "Ya estaba validada: queda admitida",
       "byFormalRule": "Sin votación: se aceptó automáticamente por ser de forma",
       "rejectedFormalByPresenter": "Sin votación: la rechazó quien presenta el documento y, al ser de forma, no se debate salvo que la Mesa la reabra",
       "closedByRejection": "Cerrada: la rechazó un autor principal",
@@ -2075,9 +2079,9 @@
       "recordedAt": "Registrada el {date}",
       "methods": {
         "assent": "Por asentimiento",
-        "show_of_hands": "A mano alzada",
-        "secret": "Secreta",
-        "roll_call": "Registrada",
+        "show_of_hands": "Mano alzada",
+        "secret": "Voto secreto",
+        "roll_call": "Votación registrada",
         "portal": "Portal de votación"
       },
       "majorities": {
@@ -2946,7 +2950,6 @@
         "two_thirds": "mayoría de dos tercios"
       },
       "footer": {
-        "generatedAt": "Generado el {date}",
         "page": "{page} de {total}"
       },
       "links": {
@@ -3011,34 +3014,13 @@
         "formal": "De forma",
         "transactional": "Transaccional"
       },
-      "documentKinds": {
-        "positioning": "Posicionamiento",
-        "resolution": "Resolución",
-        "internal_motion": "Moción interna",
-        "executive_report": "Informe de la Comisión Ejecutiva Ampliada",
-        "regulation": "Reglamento",
-        "statutes": "Estatutos",
-        "budget": "Presupuesto",
-        "accounts": "Cuentas",
-        "work_plan": "Plan de trabajo",
-        "agreement": "Acuerdo",
-        "report": "Informe",
-        "minutes": "Acta",
-        "candidacy": "Candidatura",
-        "venue": "Sede",
-        "other": "Otro documento"
-      },
       "assemblyTypes": {
         "AGO": "Asamblea General Ordinaria",
         "AGE": "Asamblea General Extraordinaria",
         "AGET": "Asamblea General Extraordinaria Telemática"
       },
-      "agendaTitle": "Orden del día",
       "agendaHiddenTitle": "Punto de un documento sin publicar",
-      "agendaEmpty": "El orden del día aún está vacío.",
-      "noPublishedDocuments": "Aún no hay documentos publicados.",
-      "fileDocument": "Documento en PDF ({file}). Consúltalo en la plataforma.",
-      "fileDocumentUnnamed": "Documento en PDF. Consúltalo en la plataforma.",
+      "agendaWithdrawn": "(retirado)",
       "dateRange": "Del {start} al {end}",
       "filename": {
         "annotated": "anotado"
@@ -3486,12 +3468,23 @@
         "validated": "Se ha validado {amendment}: ya se puede debatir.",
         "published": "Se ha publicado {amendment}: ya la puede leer toda la asamblea.",
         "correction": "La Secretaría te pide que corrijas {amendment}. Cuando la tengas, vuelve a enviarla.",
+        "correctionPresidencia": "La Presidencia te pide que corrijas {amendment}. Cuando la tengas, vuelve a enviarla.",
+        "correctionMesa": "La Mesa te pide que corrijas {amendment}. Cuando la tengas, vuelve a enviarla.",
         "reclassifiedFormal": "La Secretaría ha pasado {amendment} a enmienda de forma.",
+        "reclassifiedFormalPresidencia": "La Presidencia ha pasado {amendment} a enmienda de forma.",
+        "reclassifiedFormalMesa": "La Mesa ha pasado {amendment} a enmienda de forma.",
         "reclassifiedContent": "La Secretaría ha pasado {amendment} a enmienda de contenido.",
+        "reclassifiedContentPresidencia": "La Presidencia ha pasado {amendment} a enmienda de contenido.",
+        "reclassifiedContentMesa": "La Mesa ha pasado {amendment} a enmienda de contenido.",
         "authorsChanged": "La Secretaría ha cambiado quién presenta {amendment}.",
+        "authorsChangedPresidencia": "La Presidencia ha cambiado quién presenta {amendment}.",
+        "authorsChangedMesa": "La Mesa ha cambiado quién presenta {amendment}.",
         "admitted": "La asamblea ha decidido tratar {amendment}: se debatirá.",
+        "lateClearedAdmitted": "Se ha ampliado el plazo de enmiendas: {amendment} queda dentro de plazo y admitida, y se debatirá.",
         "inadmissible": "No se ha admitido {amendment}: no se debatirá.",
         "inadmissibleReview": "La Secretaría no ha admitido {amendment}: no se puede corregir ni se debatirá.",
+        "inadmissibleReviewPresidencia": "La Presidencia no ha admitido {amendment}: no se puede corregir ni se debatirá.",
+        "inadmissibleReviewMesa": "La Mesa no ha admitido {amendment}: no se puede corregir ni se debatirá.",
         "approved": "Se ha aprobado {amendment}: su cambio pasa al texto.",
         "incorporated": "Quien presenta el documento aceptó {amendment}: ya está en el texto sin votación.",
         "rejected": "Se ha rechazado {amendment}: el texto queda como estaba.",
@@ -3511,6 +3504,8 @@
         "closedBy": "Se ha cerrado {amendment}: la enmienda {code}, que agrupaba, ya se decidió o se retiró, así que no puede seguir adelante.",
         "restoredBy": "Vuelve a estar en curso {amendment}: se ha reabierto la enmienda {code} y todas las que agrupa vuelven a estar abiertas.",
         "validationUndone": "La Secretaría ha deshecho la validación de {amendment}: vuelve a revisarla.",
+        "validationUndonePresidencia": "La Presidencia ha deshecho la validación de {amendment}: vuelve a revisarla.",
+        "validationUndoneMesa": "La Mesa ha deshecho la validación de {amendment}: vuelve a revisarla.",
         "arrived": "Ha llegado {amendment} a tu documento.",
         "arrivedAwaiting": "Ha llegado {amendment} a tu documento y espera respuesta."
       },
@@ -4896,7 +4891,7 @@
       "majority": {
         "simple": "Mayoría simple",
         "absolute": "Mayoría absoluta",
-        "two_thirds": "Dos tercios"
+        "two_thirds": "Mayoría de dos tercios"
       },
       "relationKind": {
         "incompatible": "es incompatible con",
@@ -4907,11 +4902,11 @@
         "same_in_other_document": "equivale a otra de otro documento"
       },
       "voteMethod": {
-        "assent": "Asentimiento",
+        "assent": "Por asentimiento",
         "show_of_hands": "Mano alzada",
         "secret": "Voto secreto",
         "roll_call": "Votación registrada",
-        "portal": "Portal electrónico"
+        "portal": "Portal de votación"
       },
       "acceptanceRole": {
         "author": "Autor principal",
@@ -5100,8 +5095,7 @@
       "summaryEmpty": "Nadie ha pedido la palabra",
       "errors": {
         "add": "No se ha podido apuntar el turno",
-        "update": "No se ha podido actualizar el turno",
-        "backToQueue": "{who} no ha podido volver a la lista: apúntalo de nuevo."
+        "update": "No se ha podido actualizar el turno"
       },
       "changedElsewhere": "Otra persona de la Mesa acaba de cambiar los turnos. La lista ya está al día.",
       "backToQueue": "Devolver a la lista",
@@ -5577,6 +5571,8 @@
       "validateOnly": "Validar sin publicar",
       "sendBack": "Devolver",
       "validateOnlyHelp": "Queda validada, pero hasta que la publiques solo la ven sus autores, la CEA, la Secretaría y la Mesa.",
+      "justificationMore": "Ver más",
+      "justificationLess": "Ver menos",
       "publish": "Publicar",
       "select": "Seleccionar {label}",
       "selectAll": "Seleccionar todas",
@@ -7041,6 +7037,8 @@
     },
     "answer": {
       "open": "Abrir la transaccional {label}",
+      "read": "Leer y responder",
+      "readLabel": "Leer y responder la transaccional {label}",
       "question": "¿Aceptas la transaccional {label}?",
       "hint": "Si la rechazas, se cierra y esta enmienda sigue adelante. Si la aceptas, sustituirá a esta enmienda cuando la acepten todos los autores principales y la Secretaría la valide y la publique.",
       "state": {
@@ -7450,6 +7448,16 @@
     },
     "impersonatedBy": "Lo hizo {admin}, de la administración, actuando como tú",
     "impersonatedByFor": "Lo hizo {admin}, de la administración, actuando como {actor}",
+    "byOffice": {
+      "secretaria": "por la Secretaría",
+      "presidencia": "por la Presidencia",
+      "mesa": "por la Mesa"
+    },
+    "byOfficeActor": {
+      "secretaria": "por la Secretaría ({actor})",
+      "presidencia": "por la Presidencia ({actor})",
+      "mesa": "por la Mesa ({actor})"
+    },
     "approximateRole": "Puede que entonces no tuvieras este rol: se muestra por el rol que tienes ahora.",
     "notice": {
       "title": "La administración ha actuado como tú",
@@ -7663,6 +7671,7 @@
       "amendment_published": "Enmienda publicada",
       "amendment_admitted": "Enmienda admitida",
       "amendment_inadmissible": "Enmienda inadmitida",
+      "amendment_late_cleared": "Enmienda dentro de plazo al ampliarse el plazo",
       "amendment_approved": "Enmienda aprobada",
       "amendment_rejected": "Enmienda rechazada",
       "amendment_reopened": "Enmienda reabierta",
@@ -7987,6 +7996,7 @@
         "validatedHeading": "Tu enmienda está validada",
         "admittedHeading": "Tu enmienda está admitida",
         "admittedLead": "La asamblea ha admitido tu enmienda {code} al documento «{title}», presentada fuera de plazo.",
+        "lateClearedLead": "Se ha ampliado el plazo de enmiendas al documento «{title}»: tu enmienda {code}, que se había presentado fuera de plazo, queda dentro de plazo y admitida.",
         "amendmentLead": "La Secretaría ha validado tu enmienda {code} al documento «{title}».",
         "transactionalLead": "La Secretaría ha validado tu transaccional {code} al documento «{title}».",
         "lateAddition": "Al estar fuera de plazo, la asamblea decidirá si la admite.",

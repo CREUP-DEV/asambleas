@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import * as pdfmakeModule from "pdfmake";
 import type { TFontDictionary } from "pdfmake/interfaces";
-import { RALEWAY_EXT_FAMILY } from "./pdfSerial";
+import { RALEWAY_EXT_FAMILY, SYMBOLS_FAMILY } from "./pdfSerial";
 import { installWordJustify, wordJustifyShifts } from "./pdfJustify";
 import { installPlainTocText } from "./pdfToc";
 
@@ -46,19 +46,35 @@ export const RALEWAY_EXT_FILES = {
   bolditalics: "RalewayExt-BoldItalic.woff",
 } as const;
 
+/**
+ * Liberation Sans (SIL OFL 1.1, LICENSE-LiberationSans.txt; copied from
+ * pdfjs-dist's standard_fonts), bundled next to Raleway: the signs neither
+ * Raleway cut draws (≥, ≤, ≠, →, ←, ↔, ‰, №, ∞, √...), which the
+ * serializer puts in this family (pdfSerial.ts, SYMBOLS_FAMILY).
+ */
+export const SYMBOLS_FILES = {
+  normal: "LiberationSans-Regular.ttf",
+  bold: "LiberationSans-Bold.ttf",
+  italics: "LiberationSans-Italic.ttf",
+  bolditalics: "LiberationSans-BoldItalic.ttf",
+} as const;
+
 /** The font families every PDF is laid out with. */
 export const PDF_FONT_FAMILIES = {
   Raleway: RALEWAY_FILES,
   [RALEWAY_EXT_FAMILY]: RALEWAY_EXT_FILES,
+  [SYMBOLS_FAMILY]: SYMBOLS_FILES,
 } as const;
 
 /** Every font file the PDF families use. */
 export const PDF_FONT_FILES = [
   ...Object.values(RALEWAY_FILES),
   ...Object.values(RALEWAY_EXT_FILES),
+  ...Object.values(SYMBOLS_FILES),
 ] as const;
 
-export type RalewayFile = (typeof PDF_FONT_FILES)[number];
+/** One of the bundled font files (Raleway, its latin-ext cut, Liberation Sans). */
+export type PdfFontFile = (typeof PDF_FONT_FILES)[number];
 
 /** PDF_FONT_FAMILIES as pdfmake's `setFonts` takes it (fresh copies). */
 export function pdfFontFamilies(): TFontDictionary {
@@ -108,7 +124,7 @@ export function installPdfLayoutPatches(): boolean {
  * local path; a plain family of file names also crosses to the render
  * process as JSON. Remote URLs and local files stay forbidden.
  */
-export function registerPdfFonts(files: Record<RalewayFile, Buffer>): void {
+export function registerPdfFonts(files: Record<PdfFontFile, Buffer>): void {
   installPdfLayoutPatches();
   const vfs = (pdfmake as unknown as { sharedVirtualfs: VirtualFileSystem })
     .sharedVirtualfs;

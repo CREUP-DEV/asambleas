@@ -364,6 +364,8 @@ export function controlSheetRows<T extends SheetItem>(
 export interface SheetSpeaker {
   /** The member's acronym, or the person's name when no member was noted. */
   label: string;
+  /** The member who spoke, so the sheet shows its tag; null for a person. */
+  memberId: string | null;
   /** The names written down for it, in order, each once. */
   names: string[];
 }
@@ -387,7 +389,11 @@ export function sheetSpeakers(turns: readonly SheetTurn[]): SheetSpeaker[] {
     const key = turn.member ? `m:${turn.member.id}` : name ? `n:${name}` : null;
     if (!key) continue;
     const label = turn.member ? turn.member.acronym : name!;
-    const entry = byKey.get(key) ?? { label, names: [] };
+    const entry = byKey.get(key) ?? {
+      label,
+      memberId: turn.member?.id ?? null,
+      names: [],
+    };
     if (turn.member && name && !entry.names.includes(name)) {
       entry.names.push(name);
     }

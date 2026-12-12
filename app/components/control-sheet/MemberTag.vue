@@ -14,6 +14,8 @@ import { useTouchTapGuard } from "~/components/common/-memberBadge";
 defineProps<{
   member: MemberRef;
   members: ReadonlyMap<string, MemberDto>;
+  /** People's names to list under the card («Intervinientes»). */
+  names?: readonly string[];
 }>();
 
 const tapGuard = useTouchTapGuard();
@@ -37,6 +39,12 @@ const tapGuard = useTouchTapGuard();
     />
     <template #content>
       <ControlSheetMemberCardList :list="[member]" :members="members" />
+      <ul
+        v-if="names?.length"
+        class="border-default space-y-1 border-t px-3 py-2 text-sm"
+      >
+        <li v-for="name in names" :key="name">{{ name }}</li>
+      </ul>
     </template>
   </UPopover>
 </template>

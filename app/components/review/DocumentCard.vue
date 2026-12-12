@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DocumentSummaryDto } from "~~/shared/types/api";
 import { lateNeedsAssembly } from "~~/shared/utils/documentDeadline";
+import { SELECT_TOUCH_UI } from "./-queue";
 
 /**
  * A presented document waiting for the Secretaría: what it is, who presents
@@ -93,6 +94,7 @@ const submittedMoment = computed(() => {
       <UCheckbox
         v-if="selectable"
         class="mt-0.5"
+        :ui="SELECT_TOUCH_UI"
         :model-value="selected"
         :disabled="disabled"
         :aria-label="t('review.documents.select', { title: document.title })"

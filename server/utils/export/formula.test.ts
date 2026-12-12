@@ -16,7 +16,7 @@ import {
   PDF_FONT_FILES,
   pdfmake,
   registerPdfFonts,
-  type RalewayFile,
+  type PdfFontFile,
 } from "./pdfmake";
 import { renderPdf, renderPdfBatch } from "./pdfRender";
 import { PDF_FUNCTIONS_SCRIPT, serializePdfDefinition } from "./pdfSerial";
@@ -27,7 +27,7 @@ const FONTS_DIR = resolve(__dirname, "../../assets/fonts");
 
 const fonts = Object.fromEntries(
   PDF_FONT_FILES.map((name) => [name, readFileSync(resolve(FONTS_DIR, name))]),
-) as Record<RalewayFile, Buffer>;
+) as Record<PdfFontFile, Buffer>;
 
 beforeAll(() => {
   registerPdfFonts(fonts);

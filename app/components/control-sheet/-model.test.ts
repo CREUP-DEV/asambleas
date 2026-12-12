@@ -176,7 +176,9 @@ describe("buildGeneralRows", () => {
     expect(rows.map((row) => row.id)).toEqual(["1", "2", "2a", "2b"]);
     // The draft is no document of its row.
     expect(rows[0]!.documents).toEqual([]);
-    expect(rows[2]!.speakers).toEqual([{ label: "CEUAM", names: ["Ana"] }]);
+    expect(rows[2]!.speakers).toEqual([
+      { label: "CEUAM", memberId: "m1", names: ["Ana"] },
+    ]);
     expect(rows[2]!.outcome.result).toBe("not_applicable");
   });
 });

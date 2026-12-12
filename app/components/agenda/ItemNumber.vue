@@ -29,7 +29,7 @@ const hintId = useId();
   <span v-if="number" v-bind="$attrs" class="tabular-nums">{{ number }}.</span>
   <template v-else>
     <span
-      class="me-2 inline-block rounded-sm border border-current/30 px-1.5 align-middle text-[0.75em] leading-normal font-normal whitespace-nowrap opacity-80"
+      class="me-2 inline-block rounded-sm border border-current/30 px-1.5 align-middle text-[0.75em] leading-normal font-normal whitespace-nowrap"
       :title="t('agenda.unlisted.hint')"
       :aria-describedby="hintId"
       data-testid="agenda-unlisted"

@@ -683,6 +683,21 @@ export function amendmentAuthorsInOrder<T extends { id: string }>(amendment: {
   };
 }
 
+/**
+ * The authors a withdrawal also speaks for (UXM-14), main first: every
+ * author but the actor's own member. The main author is among them when the
+ * actor is not (the Mesa withdrawing as a co-author, or for none of them).
+ */
+export function withdrawnOnBehalfOf<T extends { id: string }>(
+  amendment: { authors: T[]; mainAuthorId: string | null },
+  memberId: string | null,
+): T[] {
+  const { main, others } = amendmentAuthorsInOrder(amendment);
+  return [...(main ? [main] : []), ...others].filter(
+    (author) => author.id !== memberId,
+  );
+}
+
 /** The actor's member presents it (alone or with others). */
 export function isAmendmentAuthor(
   amendment: Pick<AmendmentDto, "authors">,

@@ -170,6 +170,7 @@ const ICONS: Record<string, string> = {
   amendment_authors_changed: "i-lucide-user-pen",
   amendment_admitted: "i-lucide-badge-check",
   amendment_inadmissible: "i-lucide-ban",
+  amendment_late_cleared: "i-lucide-calendar-clock",
   amendment_withdrawn: "i-lucide-undo-2",
   amendment_lapsed: "i-lucide-hourglass",
   amendment_transacted: "i-lucide-git-merge",
@@ -623,6 +624,11 @@ function detailOf(event: EventDto): string | null {
         : null;
     case "amendment_submitted":
       return payload.late === true ? t("amendment.late") : null;
+    case "amendment_late_cleared":
+      // Validated already, it was admitted as an on-time one would be.
+      return payload.admitted === true
+        ? t("amendment.history.lateClearedAdmitted")
+        : null;
     case "amendment_admitted":
     case "amendment_inadmissible":
       return admissionDetail(event.type, payload);
@@ -639,6 +645,22 @@ function actorOf(event: EventDto): string | null {
     return `${event.actorMember.acronym} · ${event.actorName}`;
   }
   return event.actorMember?.acronym ?? event.actorName ?? null;
+}
+
+/**
+ * «por …» of an event: the office it was done as (EventDto.actorOffice,
+ * «por la Secretaría»), with the person and the cargo when the reader may
+ * see them; otherwise whoever did it.
+ */
+function byOf(event: EventDto): string | null {
+  const actor = actorOf(event);
+  const office = event.actorOffice;
+  if (office) {
+    return actor
+      ? t(`activity.byOfficeActor.${office}`, { actor })
+      : t(`activity.byOffice.${office}`);
+  }
+  return actor ? t("amendment.history.by", { actor }) : null;
 }
 
 /**
@@ -664,7 +686,7 @@ const items = computed<HistoryItem[]>(() =>
           ? "amendment.history.restoredBySources"
           : `amendment.history.events.${event.type}`;
     const detail = detailOf(event);
-    const actor = actorOf(event);
+    const by = byOf(event);
     // The server fills it only for the account acted as ("como tú") and
     // for Admins, who are never that account: they read whose it was.
     // (An account deleted since leaves no name: the Admin log still says it.)
@@ -682,13 +704,7 @@ const items = computed<HistoryItem[]>(() =>
       value: event.id,
       date: formatDateTime(event.createdAt, { locale: locale.value }),
       title: te(key) ? t(key) : t("amendment.history.events.other"),
-      description: [
-        detail,
-        actor ? t("amendment.history.by", { actor }) : null,
-        impersonated,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      description: [detail, by, impersonated].filter(Boolean).join(" · "),
       icon: ICONS[event.type] ?? "i-lucide-circle-dot",
       mentions: mentionsOf(event),
     };

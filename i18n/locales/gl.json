@@ -140,6 +140,7 @@
       "amendmentSourcesAdmission": "Unha das emendas que agrupa esta transaccional chegou fóra de prazo e a asemblea aínda non decidiu se a admite. Hai que decidilo primeiro.",
       "amendmentsAwaitAuthors": "Os autores principais das emendas que substitúe algunha destas transaccionais aínda non a aceptaron todos.",
       "amendmentsSourcesAdmission": "Algunha destas transaccionais agrupa unha emenda fóra de prazo cuxa admisión a asemblea aínda non decidiu. Hai que decidilo primeiro.",
+      "amendmentWithdrawMainAuthor": "Só o autor principal pode retirar esta emenda. Pídello ou pide á Mesa que a retire.",
       "documentVoted": "O documento xa se votou: o seu texto e as súas emendas xa non cambian.",
       "finalVoteAmendmentsOpen": "Quedan emendas por publicar ou por decidir: a Secretaría ten que publicalas, ou a Mesa decidilas, antes da votación final.",
       "documentNotPublished": "A Secretaría ten que publicar o documento antes de debatelo.",
@@ -1806,6 +1807,7 @@
       "submitted": "Emenda enviada á Secretaría",
       "submittedLate": "Chegou fóra de prazo: a Secretaría revisaraa e a Mesa decidirá se a admite.",
       "submitFailed": "Non se puido presentar a emenda",
+      "withdrawCoauthors": "Tamén a retiras en nome de {names}.",
       "withdrawConfirm": "Retirar esta emenda? Non se debaterá.",
       "withdrawReplacingConfirm": "Retirar esta transaccional? As emendas que agrupa xa quedaron substituídas e non volverán ao debate.",
       "withdrawn": "Emenda retirada",
@@ -1997,6 +1999,7 @@
         "amendment_submitted": "Presentada",
         "amendment_admitted": "Admitida",
         "amendment_inadmissible": "Inadmitida",
+        "amendment_late_cleared": "Dentro de prazo ao ampliarse o prazo",
         "amendment_withdrawn": "Retirada",
         "amendment_lapsed": "Decaída",
         "amendment_transacted": "Absorbida por unha transaccional",
@@ -2034,6 +2037,7 @@
         "inadmission": "Votación para declarala inadmisible"
       },
       "byPresenter": "Sen votación: aceptouna quen presenta o documento",
+      "lateClearedAdmitted": "Xa estaba validada: queda admitida",
       "byFormalRule": "Sen votación: aceptouse automaticamente por ser de forma",
       "rejectedFormalByPresenter": "Sen votación: rexeitouna quen presenta o documento e, ao ser de forma, non se debate salvo que a Mesa a reabra",
       "closedByRejection": "Pechada: rexeitouna un autor principal",
@@ -2075,9 +2079,9 @@
       "recordedAt": "Rexistrada o {date}",
       "methods": {
         "assent": "Por asentimento",
-        "show_of_hands": "A man alzada",
-        "secret": "Secreta",
-        "roll_call": "Rexistrada",
+        "show_of_hands": "Man alzada",
+        "secret": "Voto secreto",
+        "roll_call": "Votación rexistrada",
         "portal": "Portal de votación"
       },
       "majorities": {
@@ -2946,7 +2950,6 @@
         "two_thirds": "maioría de dous terzos"
       },
       "footer": {
-        "generatedAt": "Xerado o {date}",
         "page": "{page} de {total}"
       },
       "links": {
@@ -3011,34 +3014,13 @@
         "formal": "De forma",
         "transactional": "Transaccional"
       },
-      "documentKinds": {
-        "positioning": "Posicionamento",
-        "resolution": "Resolución",
-        "internal_motion": "Moción interna",
-        "executive_report": "Informe da Comisión Executiva Ampliada",
-        "regulation": "Regulamento",
-        "statutes": "Estatutos",
-        "budget": "Orzamento",
-        "accounts": "Contas",
-        "work_plan": "Plan de traballo",
-        "agreement": "Acordo",
-        "report": "Informe",
-        "minutes": "Acta",
-        "candidacy": "Candidatura",
-        "venue": "Sede",
-        "other": "Outro documento"
-      },
       "assemblyTypes": {
         "AGO": "Asemblea Xeral Ordinaria",
         "AGE": "Asemblea Xeral Extraordinaria",
         "AGET": "Asemblea Xeral Extraordinaria Telemática"
       },
-      "agendaTitle": "Orde do día",
       "agendaHiddenTitle": "Punto dun documento sen publicar",
-      "agendaEmpty": "A orde do día aínda está baleira.",
-      "noPublishedDocuments": "Aínda non hai documentos publicados.",
-      "fileDocument": "Documento en PDF ({file}). Consúltao na plataforma.",
-      "fileDocumentUnnamed": "Documento en PDF. Consúltao na plataforma.",
+      "agendaWithdrawn": "(retirado)",
       "dateRange": "Do {start} ao {end}",
       "filename": {
         "annotated": "anotado"
@@ -3486,12 +3468,23 @@
         "validated": "Validouse {amendment}: xa se pode debater.",
         "published": "Publicouse {amendment}: xa a pode ler toda a asemblea.",
         "correction": "A Secretaría pídeche que corrixas {amendment}. Cando a teñas, volve enviala.",
+        "correctionPresidencia": "A Presidencia pídeche que corrixas {amendment}. Cando a teñas, volve enviala.",
+        "correctionMesa": "A Mesa pídeche que corrixas {amendment}. Cando a teñas, volve enviala.",
         "reclassifiedFormal": "A Secretaría pasou {amendment} a emenda de forma.",
+        "reclassifiedFormalPresidencia": "A Presidencia pasou {amendment} a emenda de forma.",
+        "reclassifiedFormalMesa": "A Mesa pasou {amendment} a emenda de forma.",
         "reclassifiedContent": "A Secretaría pasou {amendment} a emenda de contido.",
+        "reclassifiedContentPresidencia": "A Presidencia pasou {amendment} a emenda de contido.",
+        "reclassifiedContentMesa": "A Mesa pasou {amendment} a emenda de contido.",
         "authorsChanged": "A Secretaría cambiou quen presenta {amendment}.",
+        "authorsChangedPresidencia": "A Presidencia cambiou quen presenta {amendment}.",
+        "authorsChangedMesa": "A Mesa cambiou quen presenta {amendment}.",
         "admitted": "A asemblea decidiu tratar {amendment}: debaterase.",
+        "lateClearedAdmitted": "Ampliouse o prazo de emendas: {amendment} queda dentro de prazo e admitida, e debaterase.",
         "inadmissible": "Non se admitiu {amendment}: non se debaterá.",
         "inadmissibleReview": "A Secretaría non admitiu {amendment}: non se pode corrixir nin se debaterá.",
+        "inadmissibleReviewPresidencia": "A Presidencia non admitiu {amendment}: non se pode corrixir nin se debaterá.",
+        "inadmissibleReviewMesa": "A Mesa non admitiu {amendment}: non se pode corrixir nin se debaterá.",
         "approved": "Aprobouse {amendment}: o seu cambio pasa ao texto.",
         "incorporated": "Quen presenta o documento aceptou {amendment}: xa está no texto sen votación.",
         "rejected": "Rexeitouse {amendment}: o texto queda como estaba.",
@@ -3511,6 +3504,8 @@
         "closedBy": "Pechouse {amendment}: a emenda {code}, que agrupaba, xa se decidiu ou se retirou, así que non pode seguir adiante.",
         "restoredBy": "Volve estar en curso {amendment}: reabriuse a emenda {code} e todas as que agrupa volven estar abertas.",
         "validationUndone": "A Secretaría desfixo a validación de {amendment}: volve revisala.",
+        "validationUndonePresidencia": "A Presidencia desfixo a validación de {amendment}: volve revisala.",
+        "validationUndoneMesa": "A Mesa desfixo a validación de {amendment}: volve revisala.",
         "arrived": "Chegou {amendment} ao teu documento.",
         "arrivedAwaiting": "Chegou {amendment} ao teu documento e agarda resposta."
       },
@@ -4896,7 +4891,7 @@
       "majority": {
         "simple": "Maioría simple",
         "absolute": "Maioría absoluta",
-        "two_thirds": "Dous terzos"
+        "two_thirds": "Maioría de dous terzos"
       },
       "relationKind": {
         "incompatible": "é incompatible con",
@@ -4907,11 +4902,11 @@
         "same_in_other_document": "equivale a outra doutro documento"
       },
       "voteMethod": {
-        "assent": "Asentimento",
+        "assent": "Por asentimento",
         "show_of_hands": "Man alzada",
         "secret": "Voto secreto",
         "roll_call": "Votación rexistrada",
-        "portal": "Portal electrónico"
+        "portal": "Portal de votación"
       },
       "acceptanceRole": {
         "author": "Autor principal",
@@ -5100,8 +5095,7 @@
       "summaryEmpty": "Ninguén pediu a palabra",
       "errors": {
         "add": "Non se puido anotar a quenda",
-        "update": "Non se puido actualizar a quenda",
-        "backToQueue": "{who} non puido volver á lista: anótao de novo."
+        "update": "Non se puido actualizar a quenda"
       },
       "changedElsewhere": "Outra persoa da Mesa acaba de cambiar as quendas. A lista xa está ao día.",
       "backToQueue": "Devolver á lista",
@@ -5577,6 +5571,8 @@
       "validateOnly": "Validar sen publicar",
       "sendBack": "Devolver",
       "validateOnlyHelp": "Queda validada, pero ata que a publiques só a ven os seus autores, a CEA, a Secretaría e a Mesa.",
+      "justificationMore": "Ver máis",
+      "justificationLess": "Ver menos",
       "publish": "Publicar",
       "select": "Seleccionar {label}",
       "selectAll": "Seleccionar todas",
@@ -7041,6 +7037,8 @@
     },
     "answer": {
       "open": "Abrir a transaccional {label}",
+      "read": "Ler e responder",
+      "readLabel": "Ler e responder a transaccional {label}",
       "question": "Aceptas a transaccional {label}?",
       "hint": "Se a rexeitas, péchase e esta emenda segue adiante. Se a aceptas, substituirá esta emenda cando a acepten todos os autores principais e a Secretaría a valide e a publique.",
       "state": {
@@ -7450,6 +7448,16 @@
     },
     "impersonatedBy": "Fíxoo {admin}, da administración, actuando como ti",
     "impersonatedByFor": "Fíxoo {admin}, da administración, actuando como {actor}",
+    "byOffice": {
+      "secretaria": "pola Secretaría",
+      "presidencia": "pola Presidencia",
+      "mesa": "pola Mesa"
+    },
+    "byOfficeActor": {
+      "secretaria": "pola Secretaría ({actor})",
+      "presidencia": "pola Presidencia ({actor})",
+      "mesa": "pola Mesa ({actor})"
+    },
     "approximateRole": "Pode que daquela non tiveses este rol: amósase polo rol que tes agora.",
     "notice": {
       "title": "A administración actuou como ti",
@@ -7663,6 +7671,7 @@
       "amendment_published": "Emenda publicada",
       "amendment_admitted": "Emenda admitida",
       "amendment_inadmissible": "Emenda inadmitida",
+      "amendment_late_cleared": "Emenda dentro de prazo ao ampliarse o prazo",
       "amendment_approved": "Emenda aprobada",
       "amendment_rejected": "Emenda rexeitada",
       "amendment_reopened": "Emenda reaberta",
@@ -7987,6 +7996,7 @@
         "validatedHeading": "A túa emenda está validada",
         "admittedHeading": "A túa emenda está admitida",
         "admittedLead": "A asemblea admitiu a túa emenda {code} ao documento «{title}», presentada fóra de prazo.",
+        "lateClearedLead": "Ampliouse o prazo de emendas ao documento «{title}»: a túa emenda {code}, que se presentara fóra de prazo, queda dentro de prazo e admitida.",
         "amendmentLead": "A Secretaría validou a túa emenda {code} ao documento «{title}».",
         "transactionalLead": "A Secretaría validou a túa transaccional {code} ao documento «{title}».",
         "lateAddition": "Ao estar fóra de prazo, a asemblea decidirá se a admite.",

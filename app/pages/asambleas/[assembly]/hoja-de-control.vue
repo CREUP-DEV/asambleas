@@ -200,7 +200,7 @@ useStaleDataNotice(stale);
  */
 const liveFollower = followLiveState({
   apply: (state) => {
-    liveFetch.data.value = state;
+    liveState.value = state;
   },
 });
 onScopeDispose(liveFollower.dispose);
@@ -213,6 +213,12 @@ const liveFetch = useReadFetch<LiveStateDto>(
     transform: (state: LiveStateDto) => liveFollower.fetched(state) ?? state,
   },
 );
+// A failed read (a Wi-Fi blip) keeps the last good live state, as the other
+// readers do (ARQ-22); the shared stale-data toast says it once.
+const { data: liveState, stale: liveStale } = keepLastGoodData(liveFetch, {
+  resetOn: () => assembly.value?.id,
+});
+useStaleDataNotice(liveStale);
 
 const agenda = useAssemblyAgenda();
 // The page's live handler is registered far below, after this await; a
@@ -224,7 +230,7 @@ await Promise.all([sheetFetch, liveFetch, agenda]);
 // What the page holds is the state to beat; a push that came while the
 // page loaded is handed over now, and kept only if newer than that read
 // (`replay`).
-liveFollower.fetched(liveFetch.data.value ?? null);
+liveFollower.fetched(liveState.value ?? null);
 onLiveState(liveFollower.pushed);
 
 /**
@@ -244,7 +250,7 @@ const membersById = computed<ReadonlyMap<string, MemberDto>>(
     ),
 );
 
-const live = computed(() => liveFetch.data.value ?? null);
+const live = computed(() => liveState.value ?? null);
 
 /**
  * The amendments seen on screen in session that the sheet's last read does
@@ -3132,6 +3138,7 @@ const failed = computed(() => Boolean(sheetFetch.error.value) && !sheet.value);
       :vote-context="voteContext"
       :document="panelDocument"
       :speaker-turns="sheet?.turns ?? []"
+      :members="membersById"
       :speakers="{ note: canNoteSpeakers, open: speakerNotesOpen }"
       :own-notes="panelOwnNotes"
       :results="{

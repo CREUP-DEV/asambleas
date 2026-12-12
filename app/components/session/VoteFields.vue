@@ -105,6 +105,13 @@ const props = withDefaults(
      * still announces a secret vote and its count, unnamed.
      */
     announce?: LiveTallyAnnounce | null;
+    /**
+     * The first count («A favor») takes the focus when the typed counts show,
+     * as the dialog opens or once the method or the way of counting asks for
+     * them (UXS-12): the Mesa's vote dialogs, not the admissions. Never with
+     * assent, a roll call or a live count, which have no such field.
+     */
+    focusCounts?: boolean;
   }>(),
   {
     methods: () => VOTE_METHODS.filter((method) => method !== "assent"),
@@ -114,6 +121,7 @@ const props = withDefaults(
     assentText: undefined,
     unanimity: false,
     announce: null,
+    focusCounts: false,
   },
 );
 
@@ -691,15 +699,18 @@ const denominatorText = computed(() =>
         ]"
       >
         <UFormField
-          v-for="key in ballotKeys"
+          v-for="(key, index) in ballotKeys"
           :key="key"
           :label="t(`session.vote.${key}`)"
           :name="`${uid}-${key}`"
         >
+          <!-- Nuxt UI focuses it after a tick, once Reka's dialog has put
+               its own first focus (UXS-12). -->
           <UInputNumber
             :model-value="vote[key] ?? 0"
             :min="0"
             :max="100000"
+            :autofocus="focusCounts && index === 0"
             class="w-full"
             @update:model-value="(value) => setCount(key, value)"
           />

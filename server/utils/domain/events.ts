@@ -6,6 +6,7 @@ import { logWarn } from "../core/logger";
 import { eventMayNotify } from "../notifications/triggers";
 import { liveAudienceOf, type LiveAudience } from "../live/audience";
 import type { Actor } from "./actor";
+import { recordedOffice } from "./eventOffice";
 
 /** The database or an open transaction: what recordEvent and recordAudit write through. */
 export type Executor =
@@ -100,13 +101,19 @@ export async function recordEvent(
   },
 ): Promise<void> {
   const id = cuid();
+  // An event only the staff records keeps the office its actor acted as
+  // (SEG-6): the history says «por la Secretaría», not the cargo.
+  const office = recordedOffice(input.actor, input.type, input.payload);
+  const payload = office
+    ? { ...input.payload, as: office }
+    : (input.payload ?? {});
   await executor.insert(events).values({
     id,
     assemblyId: input.assemblyId,
     entityType: input.entityType,
     entityId: input.entityId,
     type: input.type,
-    payload: input.payload ?? {},
+    payload,
     actorUserId: input.actor?.user.id ?? null,
     actorMemberId: input.actor?.memberId ?? null,
     impersonationId: eventImpersonationId(input),

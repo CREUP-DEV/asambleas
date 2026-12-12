@@ -11,7 +11,7 @@ import {
   type ExportAssembly,
   type ExportDocumentMeta,
 } from "./pdfBuilder";
-import { PDF_FONT_FILES, type RalewayFile } from "./pdfmake";
+import { PDF_FONT_FILES, type PdfFontFile } from "./pdfmake";
 import { renderPdf, renderPdfBatch } from "./pdfRender";
 import { RENDER_TEST_LIMITS, renderTestTimeout } from "../../testing/pdfRender";
 import { loadAllExportLabels } from "../../testing/labels";
@@ -30,7 +30,7 @@ const ASSETS_DIR = resolve(__dirname, "../../assets");
 
 const fonts = Object.fromEntries(
   PDF_FONT_FILES.map((name) => [name, readFileSync(resolve(FONTS_DIR, name))]),
-) as Record<RalewayFile, Buffer>;
+) as Record<PdfFontFile, Buffer>;
 
 const brand: ExportBrand = {
   creupLogoPng: readFileSync(resolve(ASSETS_DIR, BRAND_FILES.creupLogo)),
@@ -52,10 +52,7 @@ const meta: ExportDocumentMeta = {
   reference: null,
   kind: "regulation",
   format: "structured",
-  proponent: null,
   fileName: null,
-  agendaNumbering: null,
-  agendaTitle: null,
   finalVote: null,
 };
 

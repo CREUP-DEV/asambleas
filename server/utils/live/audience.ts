@@ -42,7 +42,9 @@ export interface LiveAudience {
  * - `acceptance_recorded`: a party's answer, recorded before what it leads
  *   to (closing the transactional is an event of its own);
  * - `amendment_correction_requested`: back to its authors, and public
- *   before only when `published` says so.
+ *   before only when `published` says so;
+ * - `amendment_late_cleared`: an extended deadline put it back on time,
+ *   often before it is validated (ENM-10).
  * Every other event reaches everyone.
  */
 export const AUDIENCE_EVENT_TYPES: ReadonlySet<string> = new Set([
@@ -53,6 +55,7 @@ export const AUDIENCE_EVENT_TYPES: ReadonlySet<string> = new Set([
   "amendment_validated",
   "acceptance_recorded",
   "amendment_correction_requested",
+  "amendment_late_cleared",
 ]);
 
 /** The amendment as recordEvent's transaction sees it, for its audience. */

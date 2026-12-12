@@ -17,6 +17,7 @@ import {
 } from "~~/shared/constants/drive";
 import type { AmendmentKind } from "~~/shared/constants/domain";
 import type {
+  ActorOffice,
   MeWorkAcceptanceDto,
   MeWorkAmendmentDto,
   MeWorkAssemblyRef,
@@ -500,6 +501,13 @@ export interface HomeWorkNews {
    * not decide it), by name; null otherwise.
    */
   impersonatedBy: string | null;
+  /**
+   * The office that did it (MeWorkNewsDto.byOffice, SEG-6), for the line
+   * under the sentence («por la Secretaría»): only where the sentence names
+   * nobody and the office took the step itself (NEWS_OFFICE_SENTENCES);
+   * null otherwise.
+   */
+  office: ActorOffice | null;
   at: string;
   /**
    * MeWorkNewsDto.visibleAt: when it reached the reader, if later than
@@ -509,6 +517,53 @@ export interface HomeWorkNews {
 }
 
 const POSITION_VALUES = new Set(["accept", "reject", "transact", "pending"]);
+
+/**
+ * The sentences that say who did it on the line below
+ * (HomeWorkNews.office): a step the Secretaría, the Presidencia or the
+ * Mesa took and the sentence leaves unnamed. Not those that already name
+ * the Secretaría («La Secretaría te pide que corrijas…»), nor what the
+ * assembly decided (admitted, approved, rejected, voted), where «por la
+ * Mesa» would read as if the Mesa had decided it.
+ */
+const NEWS_OFFICE_SENTENCES: ReadonlySet<string> = new Set([
+  "home.news.amendment.validated",
+  "home.news.amendment.validatedLate",
+  "home.news.amendment.published",
+  "home.news.amendment.withdrawn",
+  "home.news.amendment.lapsed",
+  "home.news.amendment.reopened",
+  "home.news.document.published",
+  "home.work.updates.document_withdrawn",
+  "home.work.updates.document_postponed",
+]);
+
+/**
+ * Sentences whose subject is the office that took the step («La Secretaría
+ * te pide…»). They read «La Secretaría» unless the event says the
+ * Presidencia or the Mesa did it (MeWorkNewsDto.byOffice, SEG-6): then the
+ * sibling key with that subject (`correctionPresidencia`). An Admin counts
+ * as the Secretaría (officeOfRole), and an event with no office keeps it.
+ */
+const OFFICE_SUBJECT_SENTENCES: ReadonlySet<string> = new Set([
+  "home.news.amendment.correction",
+  "home.news.amendment.reclassifiedFormal",
+  "home.news.amendment.reclassifiedContent",
+  "home.news.amendment.authorsChanged",
+  "home.news.amendment.inadmissibleReview",
+  "home.news.amendment.validationUndone",
+]);
+
+/** The key of a sentence said by its office (OFFICE_SUBJECT_SENTENCES). */
+export function officeSubjectKey(
+  key: string,
+  office: ActorOffice | null,
+): string {
+  if (!OFFICE_SUBJECT_SENTENCES.has(key)) return key;
+  if (office === "presidencia") return `${key}Presidencia`;
+  if (office === "mesa") return `${key}Mesa`;
+  return key;
+}
 
 /** Transactionals are numbered apart: `T1`, `T2`... (docs/design.md). */
 export function isHomeWorkTransactionalCode(code: string | null): boolean {
@@ -573,6 +628,7 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
     document: news.document ? { ...news.document } : null,
     amendment,
     impersonatedBy: news.impersonatedBy?.name ?? null,
+    office: null,
     at: news.at,
     ...(news.visibleAt ? { visibleAt: news.visibleAt } : {}),
     codes: null,
@@ -600,11 +656,13 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
     target: HomeWorkNews["target"] = "document",
   ): HomeWorkNews => ({
     ...base,
-    sentence: { key, params },
+    sentence: { key: officeSubjectKey(key, news.byOffice ?? null), params },
     who,
     phrase: named,
     tone,
     target,
+    office:
+      news.byOffice && NEWS_OFFICE_SENTENCES.has(key) ? news.byOffice : null,
   });
 
   if (news.asMesa) {
@@ -745,6 +803,10 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
       return make("home.news.amendment.authorsChanged");
     case "amendment_admitted":
       return make("home.news.amendment.admitted", "success");
+    case "amendment_late_cleared":
+      // An extended deadline left it on time and admitted it (validated
+      // already): nobody decided it, so no «La asamblea» (ENM-10).
+      return make("home.news.amendment.lateClearedAdmitted", "success");
     case "amendment_inadmissible":
       // Not admitted by the Secretaría while reviewing it: no correction.
       return news.value === "review"

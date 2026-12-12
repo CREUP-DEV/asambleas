@@ -65,6 +65,48 @@ describe("recordEvent", () => {
     });
   });
 
+  it("keeps the office of a staff event with it (SEG-6)", async () => {
+    const secretaria = {
+      user: { id: "sec", role: { name: "Secretaría" } },
+      memberId: "cargo-sg",
+      impersonation: null,
+    };
+    const { executor, inserted } = fakeExecutor();
+    await recordEvent(executor, {
+      assemblyId: "asm1",
+      entityType: "amendment",
+      entityId: "am1",
+      type: "amendment_inadmissible",
+      payload: { decisionId: "d1" },
+      actor: secretaria as never,
+    });
+    // The events alone: an event that may notify also inserts its outbox row.
+    const recorded = () => inserted.filter((row) => "type" in row);
+    expect(recorded()[0]).toMatchObject({
+      actorMemberId: "cargo-sg",
+      payload: { decisionId: "d1", as: "secretaria" },
+    });
+    // A member's own act keeps none, even by a Secretaría account.
+    await recordEvent(executor, {
+      assemblyId: "asm1",
+      entityType: "amendment",
+      entityId: "am1",
+      type: "amendment_submitted",
+      payload: { code: "CEA 1" },
+      actor: secretaria as never,
+    });
+    expect(recorded()[1]?.payload).toEqual({ code: "CEA 1" });
+    // An actor without a role (a partial one) keeps none either.
+    await recordEvent(executor, {
+      assemblyId: "asm1",
+      entityType: "amendment",
+      entityId: "am1",
+      type: "amendment_inadmissible",
+      actor: target as never,
+    });
+    expect(recorded()[2]?.payload).toEqual({});
+  });
+
   it("keeps the impersonation of an actor-less side effect", async () => {
     const { executor, inserted } = fakeExecutor();
     await recordEvent(executor, {

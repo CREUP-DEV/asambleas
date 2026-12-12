@@ -73,7 +73,6 @@ const document: CleanDocumentSource = {
   reference: null,
   kind: "budget",
   format: "structured",
-  proponent: null,
   finalVote: null,
   pendingConciliation: [],
   baseVersionId: "v-base",

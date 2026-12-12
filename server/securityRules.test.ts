@@ -211,7 +211,6 @@ const UPLOAD_RULES: Record<string, string> = {
 };
 
 const EXPORT_RULES: Record<string, string> = {
-  "/api/assemblies/80-ago/export": "/api/assemblies/*/export",
   "/api/assemblies/80-ago/documents/res-4/export":
     "/api/assemblies/*/documents/*/export",
   "/api/assemblies/80-ago/package": "/api/assemblies/*/package",
@@ -407,7 +406,9 @@ describe("request size limits", () => {
       PDF_UPLOAD_LIMIT,
     );
     // A rule that only sets a rate limiter inherits the size limits.
-    expect(limit("/api/assemblies/80-ago/export")).toBe(8_000_000);
+    expect(limit("/api/assemblies/80-ago/documents/res-4/export")).toBe(
+      8_000_000,
+    );
   });
 
   it("let an image up to its limit reach the handler, which says the figure", () => {

@@ -10,9 +10,11 @@ import { amendmentsRefetchPlan } from "../assembly/-liveFilters";
  * Following a live event with only the amendments it changed
  * (GET .../amendments?ids=, PartialDocumentAmendmentsDto) instead of the
  * whole list of the document, which weighs 160-600 KB and which every
- * phone in the room would download on each vote. For the room only: the
- * document page, Directo and the projection. The Mesa's console, the
- * control sheet and the validation inbox act on the list and read it whole.
+ * phone in the room would download on each vote. For the readers of the
+ * list: the document page, Directo, the projection and the transactionals
+ * of the validation inbox, which read it for the codes and previews of what
+ * they group (VAL-6). The Mesa's console and the control sheet act on the
+ * list and read it whole.
  */
 
 /**

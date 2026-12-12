@@ -2,7 +2,11 @@
 # Verifies the tree (pnpm verify) while it builds the production image, pushes
 # the image to GHCR once both pass and rolls it out on the VPS: database dump,
 # migrations, optional RBAC seed, app recreate, health wait, NGINX reload and
-# old image cleanup.
+# old image cleanup. With DEPLOY_SKIP_BUILD=1 it builds nothing: it rolls out
+# the image CI pushed for this commit (.github/workflows/verify.yml, `image`,
+# which builds the last commit of each push to main), after the same local
+# verify. A tag GHCR already has is never pushed again: for a committed tree
+# that image is rolled out instead, as with DEPLOY_SKIP_BUILD=1.
 # Usage: bash ./scripts/deploy.sh [--seed] [--allow-dirty]   (settings in the local .env, see DEPLOYMENT.md)
 set -euo pipefail
 
@@ -14,6 +18,8 @@ usage() {
   cat <<'EOF'
 Usage:
   bash ./scripts/deploy.sh                verify, build, push and roll out the current tree
+                                  (a commit whose tag GHCR already has is not built
+                                  again: that image is rolled out)
   bash ./scripts/deploy.sh --seed         also run the RBAC seed (first deploy, or a new
                                   permission key or system role). It puts back
                                   every default grant, including ones removed by hand.
@@ -27,7 +33,10 @@ Environment:
                               this exact tree
   DEPLOY_BUILD_AFTER_VERIFY=1 build the image after verify instead of during it
                               (both share the CPU: for a test that fails under load)
-  DEPLOY_SKIP_BUILD=1         deploy IMAGE without building it
+  DEPLOY_SKIP_BUILD=1         deploy IMAGE without building it: by default the image
+                              CI pushed to GHCR for this commit (a committed tree
+                              only; CI builds the last commit of each push to
+                              main); stops if GHCR does not have it yet
   DEPLOY_ALLOW_IN_SESSION=1   deploy while an assembly is in session without
                               being asked, here or in the VPS re-check before
                               migrating (required when stdin is not a terminal)
@@ -301,6 +310,100 @@ finish_build() {
   rm -f "$BUILD_LOG"
 }
 
+# Asks GHCR whether it has IMAGE; only its manifest, the PC never needs the
+# image itself. Sets REGISTRY_STATE (called as is, never in $(...), so the
+# globals reach the caller) to "present", "absent" (the registry answered
+# that the tag does not exist) or "unknown" (it could not be asked: no login
+# for a private package, the network); for "unknown", REGISTRY_ERROR holds
+# the registry's last line.
+REGISTRY_STATE=
+REGISTRY_ERROR=
+registry_image_state() {
+  local err inspect=(docker manifest inspect)
+  REGISTRY_STATE=unknown
+  REGISTRY_ERROR=
+  if docker buildx version >/dev/null 2>&1; then
+    inspect=(docker buildx imagetools inspect)
+  fi
+  err="$(mktemp)"
+  if "${inspect[@]}" "$IMAGE" </dev/null >/dev/null 2>"$err"; then
+    rm -f "$err"
+    REGISTRY_STATE=present
+    return 0
+  fi
+  # imagetools says "<ref>: not found"; docker manifest "manifest unknown"
+  # or "no such manifest".
+  if grep -Eqi 'not found|manifest unknown|no such manifest' "$err"; then
+    REGISTRY_STATE=absent
+  else
+    REGISTRY_ERROR="$(tail -n 1 "$err" | tr -d '\r')"
+  fi
+  rm -f "$err"
+}
+
+# DEPLOY_SKIP_BUILD=1 (or a build whose tag GHCR already has): the VPS pulls
+# IMAGE from GHCR, so GHCR must have it.
+# $1: "warn" (before verify: CI may still be building it) or "require".
+REGISTRY_CHECKED=false
+check_registry_image() {
+  local mode="$1"
+  [ "$REGISTRY_CHECKED" = false ] || return 0
+  registry_image_state
+  if [ "$REGISTRY_STATE" = present ]; then
+    REGISTRY_CHECKED=true
+    printf '    %s is in GHCR\n' "$IMAGE"
+    return 0
+  fi
+  if [ "$mode" = warn ]; then
+    printf 'WARNING: %s is not in GHCR yet (CI still building it?); checked again after verify\n' "$IMAGE" >&2
+    return 0
+  fi
+  if [ "$REGISTRY_STATE" = absent ]; then
+    printf 'ERROR: %s is not in GHCR\n' "$IMAGE" >&2
+  else
+    printf 'ERROR: GHCR could not be asked for %s: %s\n' "$IMAGE" "$REGISTRY_ERROR" >&2
+  fi
+  if [ "$IMAGE_GIVEN" = false ]; then
+    printf '       CI pushes it some minutes after the commit reaches main, once verify passes there\n' >&2
+    printf '       (GitHub, Actions, Verify, job image), and only for the last commit of each push:\n' >&2
+    printf '       an earlier commit of the same push never gets one. Check that the commit is pushed\n' >&2
+    printf '       and was the last of its push, that the run finished green and that the package gives\n' >&2
+    printf '       this repository write access (DEPLOYMENT.md). Then run this again (verify is not\n' >&2
+    printf '       repeated on the same tree), or build the image here without DEPLOY_SKIP_BUILD=1.\n' >&2
+  fi
+  exit 1
+}
+
+# Tags are immutable: the VPS pulls with --policy missing, and CI and this
+# script may build the same commit with different settings (the repository's
+# variables, this .env). So a build whose tag GHCR already has is not pushed
+# again: with a committed tree the image there is deployed instead (CI built
+# it, or an earlier run of this script), the same way as DEPLOY_SKIP_BUILD=1.
+# A dirty tree's own tag carries the time and is never checked; one named
+# with IMAGE or IMAGE_TAG that GHCR has stops, since the image there is not
+# this tree. Sets USE_REGISTRY_IMAGE.
+USE_REGISTRY_IMAGE=false
+check_tag_unused() {
+  if [ "$DIRTY" = true ] && [ "$IMAGE_GIVEN" = false ]; then
+    return 0
+  fi
+  registry_image_state
+  case "$REGISTRY_STATE" in
+    absent) return 0 ;;
+    unknown)
+      printf 'ERROR: GHCR could not be asked whether it already has %s (%s); tags are never pushed twice, so nothing was built. Log in to ghcr.io (GHCR_USERNAME and GHCR_TOKEN) or try again\n' "$IMAGE" "$REGISTRY_ERROR" >&2
+      exit 1
+      ;;
+  esac
+  if [ "$DIRTY" = true ]; then
+    printf 'ERROR: %s is already in GHCR and is not this tree with its uncommitted changes; tags are never pushed twice: name another IMAGE_TAG, or leave it out to get a dirty tag of its own\n' "$IMAGE" >&2
+    exit 1
+  fi
+  printf 'NOTICE: %s is already in GHCR (built by CI or by an earlier deploy, with its own build settings): deploying that image, not building nor pushing it again; latest does not move\n' "$IMAGE" >&2
+  USE_REGISTRY_IMAGE=true
+  REGISTRY_CHECKED=true
+}
+
 # Only when the build did not push it itself.
 push_image() {
   [ "$BUILD_PUSHED" = false ] || return 0
@@ -430,8 +533,9 @@ else
 fi
 
 step "Pull image"
-# Tags are never reused (dirty builds carry a timestamp), so pull only when
-# the VPS does not have it yet.
+# Tags are never reused: dirty builds carry a timestamp, and neither CI nor
+# deploy.sh pushes a tag GHCR already has (deploy.sh deploys that image
+# instead). So pull only when the VPS does not have it yet.
 docker compose pull --policy missing "$APP_SERVICE" </dev/null
 
 step "Check for an assembly in session"
@@ -642,8 +746,18 @@ DIRTY=false
 if [ -n "$(git status --porcelain)" ]; then
   DIRTY=true
 fi
+# Whether the image to deploy was named (a redeploy), rather than worked out
+# from the tree.
+IMAGE_GIVEN=false
+if [ -n "${IMAGE:-}" ] || [ -n "${IMAGE_TAG:-}" ]; then
+  IMAGE_GIVEN=true
+fi
 if [ -z "${IMAGE_TAG:-}" ]; then
-  IMAGE_TAG="$(git rev-parse --short HEAD)"
+  # Exactly the commit's first 8 characters, as CI's image job tags it
+  # (`${GITHUB_SHA::8}`): `git rev-parse --short` grows when a prefix is
+  # ambiguous, which a full clone and CI's shallow one would not agree on.
+  head_sha="$(git rev-parse HEAD)"
+  IMAGE_TAG="${head_sha:0:8}"
   if [ "$DIRTY" = true ]; then
     # Unique per build: a reused tag would change under the rollback file.
     IMAGE_TAG="${IMAGE_TAG}-dirty-$(date -u +%Y%m%d%H%M%S)"
@@ -683,6 +797,12 @@ if [ "$DIRTY" = true ] && [ "${DEPLOY_SKIP_BUILD:-}" != 1 ]; then
   fi
   printf 'WARNING: uncommitted changes; deploying them as %s\n' "$IMAGE" >&2
 fi
+# CI builds commits, never this tree's uncommitted changes, and a local verify
+# of them would not be the check of what goes out.
+if [ "$DIRTY" = true ] && [ "${DEPLOY_SKIP_BUILD:-}" = 1 ] && [ "$IMAGE_GIVEN" = false ]; then
+  printf 'ERROR: uncommitted changes: DEPLOY_SKIP_BUILD=1 deploys the image CI built for a commit; commit and push them, or build this tree here (without DEPLOY_SKIP_BUILD, with --allow-dirty)\n' >&2
+  exit 1
+fi
 
 confirm_no_session
 
@@ -705,17 +825,27 @@ verify() {
 
 trap stop_build EXIT
 
-if [ "${DEPLOY_SKIP_BUILD:-}" = 1 ]; then
-  log "Skip build: $IMAGE must already be in the registry or on the VPS"
+# Before both paths: the build pushes, and DEPLOY_SKIP_BUILD=1 asks GHCR for
+# an image of a package that may be private.
+if [ -n "${GHCR_USERNAME:-}" ] && [ -n "${GHCR_TOKEN:-}" ]; then
+  log "GHCR login"
+  printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+fi
+
+if [ "${DEPLOY_SKIP_BUILD:-}" != 1 ]; then
+  check_tag_unused
+fi
+
+if [ "${DEPLOY_SKIP_BUILD:-}" = 1 ] || [ "$USE_REGISTRY_IMAGE" = true ]; then
+  log "Skip build: deploy $IMAGE from GHCR"
+  # Verify still runs here, so a missing image only warns now: CI often is
+  # still building it right after the push, and verify takes minutes.
   if [ "$VERIFY" = true ]; then
+    check_registry_image warn
     verify
   fi
+  check_registry_image require
 else
-  if [ -n "${GHCR_USERNAME:-}" ] && [ -n "${GHCR_TOKEN:-}" ]; then
-    log "GHCR login"
-    printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
-  fi
-
   if [ "$VERIFY" = true ] && [ "${DEPLOY_BUILD_AFTER_VERIFY:-}" = 1 ]; then
     verify
     VERIFY=false

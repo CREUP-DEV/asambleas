@@ -224,11 +224,6 @@ const routeRules = {
       rateLimiter: EXPORT_RATE_LIMIT,
     },
   },
-  "/api/assemblies/*/export": {
-    security: {
-      rateLimiter: EXPORT_RATE_LIMIT,
-    },
-  },
   "/api/assemblies/*/documents/*/export": {
     security: {
       rateLimiter: EXPORT_RATE_LIMIT,

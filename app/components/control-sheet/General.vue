@@ -504,7 +504,10 @@ const itemRows = computed(() =>
                 >
               </td>
               <td v-if="internal" class="px-3 py-2">
-                <ControlSheetSpeakers :speakers="row.speakers" />
+                <ControlSheetSpeakers
+                  :speakers="row.speakers"
+                  :members="members"
+                />
               </td>
               <td v-if="notesColumn" class="space-y-2 px-3 py-2">
                 <p
@@ -761,7 +764,12 @@ const itemRows = computed(() =>
               <dt class="text-muted text-xs">
                 {{ t("controlSheet.columns.speakers") }}
               </dt>
-              <dd><ControlSheetSpeakers :speakers="row.speakers" /></dd>
+              <dd>
+                <ControlSheetSpeakers
+                  :speakers="row.speakers"
+                  :members="members"
+                />
+              </dd>
             </div>
             <div v-if="internal && row.sheet?.observations" class="col-span-2">
               <dt class="text-muted text-xs">

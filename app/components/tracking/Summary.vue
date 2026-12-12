@@ -105,11 +105,24 @@ function select(key: TrackingFilter) {
       >
         {{ tile.count }}
       </span>
+      <!-- The label stays neutral on a tint (text-toned on the selected
+           one): only the icon and the figure carry the red (ACC-5). -->
       <span
         class="flex items-center gap-1 text-xs font-medium"
-        :class="tile.alert ? 'text-error' : 'text-muted'"
+        :class="
+          tile.alert
+            ? 'text-default'
+            : filter === tile.key
+              ? 'text-toned'
+              : 'text-muted'
+        "
       >
-        <UIcon :name="tile.icon" class="size-3.5 shrink-0" aria-hidden="true" />
+        <UIcon
+          :name="tile.icon"
+          class="size-3.5 shrink-0"
+          :class="tile.alert ? 'text-error' : undefined"
+          aria-hidden="true"
+        />
         {{ tile.label }}
       </span>
     </button>

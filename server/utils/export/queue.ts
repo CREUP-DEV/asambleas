@@ -179,6 +179,16 @@ async function createExportQueues(instance: PgBoss): Promise<void> {
     expireInSeconds: 900,
     deleteAfterSeconds: 24 * 3600,
   });
+
+  // A queue nobody works would keep its jobs waiting for good. Its clean-up
+  // never stops the instance: a failure is logged and tried at next start.
+  for (const name of RETIRED_QUEUE_NAMES) {
+    try {
+      await instance.deleteQueue(name);
+    } catch (error) {
+      logError("export.queue", error, { action: "retire", queue: name });
+    }
+  }
 }
 
 export function getExportQueueInstance(): PgBoss | null {
@@ -235,9 +245,17 @@ export function exportQueueHealth(
 }
 
 export const EXPORT_QUEUE_NAMES = {
-  ASSEMBLY_EXPORT: "assembly-export",
   DOCUMENT_EXPORT: "document-export",
 } as const;
+
+/**
+ * Queues no release works any more, deleted at every start with whatever
+ * jobs they still held (pg-boss's deleteQueue does nothing for a queue that
+ * is not there): `assembly-export`, the assembly dossier's, removed on
+ * 2026-12-12 (I18N-12). A name may leave this list once no release that
+ * created it can be rolled back to.
+ */
+export const RETIRED_QUEUE_NAMES = ["assembly-export"] as const;
 
 /** The documentation package of an assembly (package/build.ts). */
 export const PACKAGE_QUEUE_NAME = "assembly-package";
@@ -270,7 +288,7 @@ export { EXPORT_VARIANTS, type ExportVariant };
  * Job payloads are validated again in the worker, so jobs queued by an
  * older version of the app fail cleanly instead of rendering garbage.
  */
-export const assemblyExportJobSchema = z.object({
+export const documentExportJobSchema = z.object({
   assemblyId: z.string().min(1),
   /** The effective user (the account acted as, while impersonating): it owns the job. */
   requestedBy: z.string().min(1),
@@ -282,14 +300,10 @@ export const assemblyExportJobSchema = z.object({
   locale: z.enum(EXPORT_LOCALES),
   /** Justified text (the reader's preference); jobs from before read true. */
   justified: z.boolean().default(true),
-});
-
-export const documentExportJobSchema = assemblyExportJobSchema.extend({
   documentId: z.string().min(1),
   variant: z.enum(EXPORT_VARIANTS),
 });
 
-export type AssemblyExportJobData = z.infer<typeof assemblyExportJobSchema>;
 export type DocumentExportJobData = z.infer<typeof documentExportJobSchema>;
 
 export const packageJobSchema = z.object({

@@ -53,8 +53,9 @@ export interface UseDocumentAmendmentsOptions {
    * The room's reading of the list (the document page): a live event of a
    * few amendments reads only those (partialAmendmentsRefetch). Off, every
    * event of the document and the assembly's status
-   * (affectsDocumentAmendments) read the whole list again, as the
-   * validation inbox needs, since it acts on it.
+   * (affectsDocumentAmendments) read the whole list again, as a page that
+   * acts on it needs (the Mesa's console, the control sheet). The
+   * transactionals of the validation inbox only read it, and use it too.
    */
   partialLive?: boolean;
   /**

@@ -167,29 +167,129 @@ export const RALEWAY_EXT_FAMILY = "RalewayExt";
  * The code points the latin-ext cut draws and Raleway does not: the
  * latin-ext unicode-range of @fontsource/raleway, less the few the latin
  * file has too (U+0102, U+0131, U+0152-0153). pdfSerial.test.ts checks it
- * against both files. Raleway has no ≥, ≤ or →: those stay boxes.
+ * against both files. The signs neither cut draws go to SYMBOLS_FAMILY.
  */
 const LATIN_EXT_SOURCE =
   "\u0100\u0101\u0103-\u0130\u0132-\u0151\u0154-\u02BA\u02BD-\u02C5\u02C7-\u02CC" +
   "\u02CE-\u02D7\u02DD-\u02FF\u1D00-\u1DBF\u1E00-\u1E9F\u1EF2-\u1EFF\u2020" +
   "\u20A0-\u20AB\u20AD-\u20C0\u2113\u2C60-\u2C7F\uA720-\uA7FF";
 export const LATIN_EXT = new RegExp(`[${LATIN_EXT_SOURCE}]`, "u");
-const LATIN_EXT_RUNS = new RegExp(`([${LATIN_EXT_SOURCE}]+)`, "u");
+
+/**
+ * The family of the sign font (pdfmake.ts registers Liberation Sans under
+ * it): the signs neither Raleway cut has a glyph for (≥, ≤, ≠, →, ←, ↔...).
+ */
+export const SYMBOLS_FAMILY = "LiberationSans";
+
+/**
+ * The code points Liberation Sans draws in its four styles and neither
+ * Raleway cut does, from U+2000 to U+2BFF (general punctuation, letterlike
+ * symbols, number forms, arrows, mathematical operators, box drawing,
+ * geometric shapes): pdfSerial.test.ts checks it against every file. Not
+ * U+2010 and U+2011, which pdfText spells as «-» first, nor ⇒ (U+21D2),
+ * which no bundled font draws: it stays a box.
+ */
+const SYMBOL_RANGES: readonly (readonly [number, number])[] = [
+  [0x2015, 0x2015],
+  [0x2017, 0x2017],
+  [0x201b, 0x201b],
+  [0x2021, 0x2021],
+  [0x2030, 0x2030],
+  [0x203c, 0x203c],
+  [0x203e, 0x203e],
+  [0x207f, 0x207f],
+  [0x2105, 0x2105],
+  [0x2116, 0x2116],
+  // The ohm sign (Ω), not the Greek capital omega (U+03A9) that NFC folds
+  // it into: Greek letters are not routed.
+  [0x2126, 0x2126],
+  [0x212e, 0x212e],
+  [0x215b, 0x215e],
+  [0x2190, 0x2195],
+  [0x21a8, 0x21a8],
+  [0x2202, 0x2202],
+  [0x2206, 0x2206],
+  [0x220f, 0x220f],
+  [0x2211, 0x2211],
+  [0x2219, 0x221a],
+  [0x221e, 0x221f],
+  [0x2229, 0x2229],
+  [0x222b, 0x222b],
+  [0x2248, 0x2248],
+  [0x2260, 0x2261],
+  [0x2264, 0x2265],
+  [0x2302, 0x2302],
+  [0x2310, 0x2310],
+  [0x2320, 0x2321],
+  [0x2500, 0x2500],
+  [0x2502, 0x2502],
+  [0x250c, 0x250c],
+  [0x2510, 0x2510],
+  [0x2514, 0x2514],
+  [0x2518, 0x2518],
+  [0x251c, 0x251c],
+  [0x2524, 0x2524],
+  [0x252c, 0x252c],
+  [0x2534, 0x2534],
+  [0x253c, 0x253c],
+  [0x2550, 0x256c],
+  [0x2580, 0x2580],
+  [0x2584, 0x2584],
+  [0x2588, 0x2588],
+  [0x258c, 0x258c],
+  [0x2590, 0x2593],
+  [0x25a0, 0x25a1],
+  [0x25aa, 0x25ac],
+  [0x25b2, 0x25b2],
+  [0x25ba, 0x25ba],
+  [0x25bc, 0x25bc],
+  [0x25c4, 0x25c4],
+  [0x25ca, 0x25cb],
+  [0x25cf, 0x25cf],
+  [0x25d8, 0x25d9],
+  [0x25e6, 0x25e6],
+  [0x263a, 0x263c],
+  [0x2640, 0x2640],
+  [0x2642, 0x2642],
+  [0x2660, 0x2660],
+  [0x2663, 0x2663],
+  [0x2665, 0x2666],
+  [0x266a, 0x266c],
+];
+
+/** SYMBOL_RANGES as a character class's contents (none is special there). */
+const SYMBOLS_SOURCE = SYMBOL_RANGES.map(([first, last]) =>
+  first === last
+    ? String.fromCodePoint(first)
+    : `${String.fromCodePoint(first)}-${String.fromCodePoint(last)}`,
+).join("");
+/** A code point that goes in SYMBOLS_FAMILY (exported for the tests). */
+export const SYMBOLS = new RegExp(`[${SYMBOLS_SOURCE}]`, "u");
+
+/** A code point that goes in a family other than Raleway. */
+const FALLBACK = new RegExp(`[${LATIN_EXT_SOURCE}${SYMBOLS_SOURCE}]`, "u");
+const FALLBACK_RUNS = new RegExp(
+  `([${LATIN_EXT_SOURCE}]+|[${SYMBOLS_SOURCE}]+)`,
+  "u",
+);
 
 type TextRun = string | { text: string; font: string };
 
 /**
- * `text` cut where it switches between Raleway and its latin-ext cut: the
- * plain parts as strings, the others in RALEWAY_EXT_FAMILY. A word cut so
- * («Gda|ń|sk») stays one word on its line, and a justified line opens no
- * space inside it (pdfJustify.ts).
+ * `text` cut where it switches between Raleway and the families that draw
+ * what it lacks: the plain parts as strings, the others in
+ * RALEWAY_EXT_FAMILY (latin-ext letters) or SYMBOLS_FAMILY (signs). A word
+ * cut so («Gda|ń|sk», «a|≥|b») stays one word on its line, and a justified
+ * line opens no space inside it (pdfJustify.ts).
  */
-export function latinExtRuns(text: string): TextRun[] {
+export function fallbackRuns(text: string): TextRun[] {
   return text
-    .split(LATIN_EXT_RUNS)
-    .map((part, index): TextRun =>
-      index % 2 === 1 ? { text: part, font: RALEWAY_EXT_FAMILY } : part,
-    )
+    .split(FALLBACK_RUNS)
+    .map((part, index): TextRun => {
+      if (index % 2 === 0) return part;
+      const font = LATIN_EXT.test(part) ? RALEWAY_EXT_FAMILY : SYMBOLS_FAMILY;
+      return { text: part, font };
+    })
     .filter((run) => typeof run !== "string" || run.length > 0);
 }
 
@@ -198,33 +298,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * An inline of a text array, cut into runs (latinExtRuns) that keep its
+ * An inline of a text array, cut into runs (fallbackRuns) that keep its
  * properties: pdfmake drops the properties of an inline whose own `text`
  * is an array, so a bold word must not become one. Only the first run keeps
  * the `id`, a destination named once.
  */
 function inlineRuns(inline: unknown): unknown[] {
   if (typeof inline === "string") {
-    return LATIN_EXT.test(inline) ? latinExtRuns(inline) : [inline];
+    return FALLBACK.test(inline) ? fallbackRuns(inline) : [inline];
   }
   if (
     isPlainObject(inline) &&
     typeof inline.text === "string" &&
-    LATIN_EXT.test(inline.text)
+    FALLBACK.test(inline.text)
   ) {
     const { text, id, ...rest } = inline as { text: string; id?: unknown };
-    return latinExtRuns(text).map((run, index) => ({
+    return fallbackRuns(text).map((run, index) => ({
       ...(index === 0 && id !== undefined ? { id } : {}),
       ...rest,
       ...(typeof run === "string" ? { text: run } : run),
     }));
   }
-  return [withLatinExtFont(inline, null)];
+  return [withFallbackFonts(inline, null)];
 }
 
 /**
- * The serialized definition with its letters outside Raleway in its
- * latin-ext cut: a node's `text` string becomes runs, an inline of a text
+ * The serialized definition with what Raleway cannot draw in the families
+ * that draw it (fallbackRuns: latin-ext letters, signs): a node's `text`
+ * string becomes runs, an inline of a text
  * array is cut into inlines (inlineRuns), and a bare string where a node
  * goes (an item of `content`, `stack`, a table row, a list) becomes a node
  * with runs. A heading's `tocText`, the text its index line prints
@@ -232,17 +333,17 @@ function inlineRuns(inline: unknown): unknown[] {
  * (styles, ids, links, metadata) stay as they are. What has nothing to
  * change is returned as it was.
  */
-function withLatinExtFont(value: unknown, key: string | null): unknown {
+function withFallbackFonts(value: unknown, key: string | null): unknown {
   if (typeof value === "string") {
-    if (!LATIN_EXT.test(value)) return value;
-    if (key === "text" || key === "tocText") return latinExtRuns(value);
-    return key === null ? { text: latinExtRuns(value) } : value;
+    if (!FALLBACK.test(value)) return value;
+    if (key === "text" || key === "tocText") return fallbackRuns(value);
+    return key === null ? { text: fallbackRuns(value) } : value;
   }
   if (Array.isArray(value)) {
     const items =
       key === "text" || key === "tocText"
         ? value.flatMap(inlineRuns)
-        : value.map((item) => withLatinExtFont(item, null));
+        : value.map((item) => withFallbackFonts(item, null));
     return items.length === value.length &&
       items.every((item, index) => item === value[index])
       ? value
@@ -251,12 +352,21 @@ function withLatinExtFont(value: unknown, key: string | null): unknown {
   if (!isPlainObject(value)) return value;
   let result: Record<string, unknown> | null = null;
   for (const [entryKey, item] of Object.entries(value)) {
-    const routed = withLatinExtFont(item, entryKey);
+    const routed = withFallbackFonts(item, entryKey);
     if (routed === item) continue;
     result ??= { ...value };
     result[entryKey] = routed;
   }
   return result ?? value;
+}
+
+/**
+ * The definition with the fallback families routed as
+ * serializePdfDefinition routes them, for a render in this process (the
+ * tests that compare it with the render process's bytes).
+ */
+export function withPdfFontFallbacks<T>(definition: T): T {
+  return withFallbackFonts(definition, "definition") as T;
 }
 
 function toSerial(value: unknown, path: string): unknown {
@@ -326,7 +436,7 @@ export function serializePdfDefinition(
   definition: TDocumentDefinitions,
 ): string {
   return JSON.stringify(
-    withLatinExtFont(toSerial(definition, "definition"), "definition"),
+    withFallbackFonts(toSerial(definition, "definition"), "definition"),
   );
 }
 

@@ -84,7 +84,7 @@ async function loadFacts(
     };
   }
   if (event.entityType === "amendment") {
-    const [row] = await findAmendmentsByIds([event.entityId]);
+    const [row] = await findAmendmentsByIds([event.entityId], executor);
     return {
       // A transactional's document presenters answer it once validated
       // (presenter_transactional).

@@ -13,7 +13,10 @@ import {
   reviewQueueKey,
   type ReviewBadgeState,
 } from "~/components/review/-queue";
-import { affectsReviewQueue } from "~/components/review/-live";
+import {
+  affectsReviewQueue,
+  reviewWatchedIdsWhile,
+} from "~/components/review/-live";
 import {
   hubScrollTarget,
   rememberOffset,
@@ -177,9 +180,20 @@ const reviewCount = computed(() =>
 
 // Never joining a read that may have left before the batch (an amendment
 // just validated would come back as pending); with the inbox page open,
-// its own subscriber and this one share one run (liveRefresh).
+// its own subscriber and this one share one run (liveRefresh). A vote reads
+// it only when it touches an amendment the queue holds (VAL-3); while a read
+// is on its way every outcome counts (reviewWatchedIdsWhile).
 current.onLive((events) => {
-  if (canReview.value && affectsReviewQueue(events)) {
+  if (
+    canReview.value &&
+    affectsReviewQueue(
+      events,
+      reviewWatchedIdsWhile(
+        reviewFetch.status.value,
+        reviewQueue.value?.amendments,
+      ),
+    )
+  ) {
     void current.liveRefresh(reviewQueueKey(assembly.value?.id ?? "none"), () =>
       reviewFetch.refresh({ dedupe: "cancel" }),
     );

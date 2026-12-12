@@ -134,6 +134,10 @@ describe("canChangeTurnStatus", () => {
     expect(canChangeTurnStatus("cancelled", "waiting")).toBe(true);
   });
 
+  it("lets a turn given the floor by mistake go back to the queue (SAL-3)", () => {
+    expect(canChangeTurnStatus("speaking", "waiting")).toBe(true);
+  });
+
   it("keeps a finished turn finished", () => {
     for (const to of ["waiting", "speaking", "cancelled"] as const) {
       expect(canChangeTurnStatus("done", to)).toBe(false);
@@ -272,6 +276,29 @@ describe("planTurnUpdate", () => {
       status: "waiting",
     });
     expect(plan).toMatchObject({ reset: true, queue: ["a", "b", "c", "x"] });
+  });
+
+  it("returns a speaking turn to the head of the queue in one change", () => {
+    expect(
+      planTurnUpdate({
+        turn: { id: "s", status: "speaking" },
+        queue,
+        speakingIds: ["s"],
+        status: "waiting",
+        position: 0,
+      }),
+    ).toEqual({
+      status: "waiting",
+      resume: false,
+      start: false,
+      end: false,
+      reset: true,
+      finishIds: [],
+      queue: ["s", "a", "b", "c"],
+    });
+    expect(
+      turnEventType({ from: "speaking", to: "waiting", moved: true }),
+    ).toBe("speaking_turn_restored");
   });
 
   it("ends the floor and takes a cancelled turn out of the queue", () => {

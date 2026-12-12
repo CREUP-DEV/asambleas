@@ -83,8 +83,12 @@ const { document: fullDocument, pending: documentPending } = useDocument(
 );
 const base = computed(() => fullDocument.value?.baseVersion?.blocks ?? null);
 
-// The amendments transactionals group, for their codes. Without a
-// transactional the url is null and nothing is fetched.
+// The amendments transactionals group, for their codes and previews.
+// Without a transactional the url is null, nothing is fetched and no live
+// event is followed. The list is only read here, never acted on, so a vote
+// reads again only the amendments it changed, not the whole list
+// (partialLive, VAL-6); a validation or publication still writes the whole
+// answer in (replace).
 const hasTransactional = computed(() =>
   [...props.group.toValidate, ...props.group.awaitingAuthors].some(
     (amendment) => amendment.kind === "transactional",
@@ -95,7 +99,9 @@ const documentAmendments = useDocumentAmendments({
   document: () =>
     hasTransactional.value ? props.group.document.id : undefined,
   assemblyId: () => props.assemblyId,
-  documentId: () => props.group.document.id,
+  documentId: () =>
+    hasTransactional.value ? props.group.document.id : undefined,
+  partialLive: true,
 });
 
 /** Codes of what a transactional groups; null until they are loaded. */
@@ -536,10 +542,14 @@ const summary = computed(() =>
       {{ selectedMessage }}
     </p>
 
-    <!-- Bulk actions, only while something is selected. -->
+    <!-- Bulk actions, only while something is selected. Opaque, with the
+         colour on the border only, and stuck to the panel's edge: the
+         negative offset is the padding of the hub's scroll area, which
+         sticky positioning leaves out (as ItemReader's header), so no text
+         shows through above or under it (M-070). -->
     <div
       v-if="selectedCount > 0"
-      class="border-primary/40 bg-primary/5 sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border p-2"
+      class="border-primary/40 bg-default sticky -top-4 z-10 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm sm:-top-6"
       role="group"
       :aria-label="
         t('review.amendments.bulkLabel', { title: group.document.title })

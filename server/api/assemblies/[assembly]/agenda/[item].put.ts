@@ -196,6 +196,7 @@ export default defineEventHandler(async (event): Promise<AgendaItemDto> => {
       titleHidden: !readsTitle,
       unlisted: publicMarks.unlisted.has(updated.id),
       publicTitleHidden: publicMarks.titleHidden.has(updated.id),
+      withdrawn: publicMarks.withdrawn.has(updated.id),
       slug,
     });
   } catch (error) {

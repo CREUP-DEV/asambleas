@@ -29,6 +29,7 @@ import {
 import {
   affectsReviewQueue,
   refetchesAfterWrite,
+  reviewWatchedIdsWhile,
 } from "~/components/review/-live";
 import { sentAfterDeadline } from "~~/shared/utils/documentDeadline";
 
@@ -118,9 +119,19 @@ function refreshAfterWrite(): void {
 }
 
 // A live batch never joins a read that may have left before it either; the
-// hub's subscriber to the same queue shares the run (liveRefresh).
+// hub's subscriber to the same queue shares the run (liveRefresh). A vote
+// reads it only when it touches an amendment the queue holds (VAL-3); while
+// a read is on its way every outcome counts (reviewWatchedIdsWhile).
 onLive((events) => {
-  if (!allowed.value || !affectsReviewQueue(events)) return;
+  if (
+    !allowed.value ||
+    !affectsReviewQueue(
+      events,
+      reviewWatchedIdsWhile(result.status.value, queue.value?.amendments),
+    )
+  ) {
+    return;
+  }
   void current.liveRefresh(reviewQueueKey(assembly.value?.id ?? "none"), () =>
     result.refresh({ dedupe: "cancel" }),
   );
@@ -850,7 +861,7 @@ async function confirmBulkPublish() {
 
             <div
               v-if="selectedDocumentList.length > 0"
-              class="border-primary/40 bg-primary/5 sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border p-2"
+              class="border-primary/40 bg-default sticky -top-4 z-10 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm sm:-top-6"
               role="group"
               :aria-label="t('review.documents.bulkLabel')"
             >
@@ -1017,10 +1028,11 @@ async function confirmBulkPublish() {
             </div>
           </div>
 
-          <!-- Read only when opened: it can list every amendment. -->
+          <!-- Mounted, and read, only while its tab is open: it can list
+               every amendment (VAL-4). -->
           <ReviewValidatedList
-            v-show="amendmentTab === 'validated'"
-            :active="amendmentTab === 'validated'"
+            v-if="amendmentTab === 'validated'"
+            active
             :api-base="apiBase"
             :assembly-id="assembly.id"
             :document-path="documentPath"

@@ -405,8 +405,16 @@ export interface MeWorkNewsDto {
   ownAmendment: boolean;
   /** The event type (position_changed, acceptance_recorded, amendment_validated...). */
   type: string;
-  /** Who decided: the member acting, when there is one. */
+  /**
+   * Who decided: the member acting, when there is one. Null in an event
+   * done as an office (`byOffice`) by a cargo the reader may not see.
+   */
   by: MemberRef | null;
+  /**
+   * The office the actor acted as, in an event only the staff records
+   * (EventDto.actorOffice, SEG-6). Absent otherwise.
+   */
+  byOffice?: ActorOffice | null;
   /**
    * The Admin who did it while acting as this very account (so the account
    * did not decide it). Filled only on that account's own acts.
@@ -783,8 +791,20 @@ export interface AgendaItemDto {
    * siblings, so everyone reads the same number for the same item; clients
    * mark it as not published. False for everyone once the document is
    * published, and always for an account that sees only what is public.
+   * Also false once the document is withdrawn after it was published: it
+   * keeps its number (`withdrawn`).
    */
   unlisted: boolean;
+  /**
+   * The item carries the title of a document withdrawn after it was
+   * published (keepsAgendaNumber, DOC-6, user's decision of 2026-12-11):
+   * every viewer gets it, numbered and with its title, so the items after
+   * it never renumber; clients mark it «Retirado». The document itself
+   * stays out of `AgendaDto.documents` for whoever does not see it, so
+   * `generatedForDocumentId` may name a document the viewer cannot open.
+   * Absent: no.
+   */
+  withdrawn?: boolean;
   description: string | null;
   order: number;
   /** Members present documents under this item (a "container" item). */
@@ -1662,6 +1682,12 @@ export interface PositionDto {
 }
 
 export type PositionRecorder = "mesa" | "secretaria" | "presidencia";
+
+/**
+ * The office an account acted as in an event only the staff records
+ * (EventDto.actorOffice, MeWorkNewsDto.byOffice; server/utils/domain/eventOffice.ts).
+ */
+export type ActorOffice = PositionRecorder;
 
 export interface AmendmentCapabilities {
   edit: boolean;
@@ -3489,6 +3515,15 @@ export interface EventDto {
    */
   actorName: string | null;
   actorMember: MemberRef | null;
+  /**
+   * The office the actor acted as, in an event only the staff records
+   * (validations, corrections, admission, votes, the Mesa's decisions...):
+   * «por la Secretaría», «por la Presidencia» or «por la Mesa» (SEG-6).
+   * Then whoever may not see the executive cargos reads no actor at all
+   * (`actorName` and `actorMember` null) rather than the generic "CEA".
+   * Null or absent otherwise (and from a server of an earlier release).
+   */
+  actorOffice?: ActorOffice | null;
   /**
    * The real Admin when it was done while acting as the actor's account.
    * Filled only for that account and for Admins; absent or null otherwise.

@@ -7,6 +7,7 @@ import { memberSubmissionKinds } from "~/composables/document/documentKinds";
 import { isDocumentPresenter } from "~/composables/document/documentPresenters";
 import { useAddDocument } from "~/composables/document/useAddDocument";
 import { useAgendaItemBreadcrumb } from "~/composables/shell/useBreadcrumbs";
+import type { ResolvedAgendaParam } from "~/utils/agendaTree";
 
 /**
  * The page of one agenda item or sub-item, keyed by the item's slug
@@ -50,16 +51,24 @@ const param = computed(() => {
 });
 
 const items = computed<AgendaItemDto[]>(() => agenda.value?.items ?? []);
+/**
+ * The address and the item it last resolved to, so a rename while the page
+ * is open (its slug changes) keeps the item until the address follows.
+ */
+const lastResolved = shallowRef<ResolvedAgendaParam | null>(null);
 /** The item in the address, by its slug or, from older links, its id. */
-const itemId = computed(
-  () =>
-    (
-      items.value.find((entry) => entry.slug === param.value) ??
-      items.value.find((entry) => entry.id === param.value)
-    )?.id ?? param.value,
+const itemId = computed(() =>
+  resolveAgendaItemParam(items.value, param.value, lastResolved.value),
 );
 const tree = computed(() => buildAgendaTree(items.value));
 const node = computed(() => findAgendaNode(tree.value, itemId.value));
+watch(
+  [param, node],
+  ([value, found]) => {
+    if (found) lastResolved.value = { param: value, id: found.item.id };
+  },
+  { immediate: true },
+);
 
 if (agenda.value && !node.value) {
   throw createError({
@@ -360,9 +369,10 @@ async function onDeleted() {
       <header class="space-y-2">
         <!-- One row (user's decision of 2026-11-20): the title, then what
              managers do with the item ("Editar" and "Más") and the items
-             before and after it as arrows. -->
+             before and after it as arrows. Below sm the arrows stay beside
+             the title and only "Editar" and "Más" go underneath (M-025). -->
         <div
-          class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+          class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:flex sm:justify-between sm:gap-4"
         >
           <h2
             class="text-highlighted min-w-0 text-xl font-semibold break-words sm:text-2xl"
@@ -371,15 +381,22 @@ async function onDeleted() {
             <AgendaItemNumber
               :number="node.number"
               class="text-primary me-2"
-            />{{ item.title }}
+            />{{ item.title }}<AgendaWithdrawnMark v-if="item.withdrawn" />
           </h2>
-          <div class="flex shrink-0 flex-wrap items-center gap-2">
-            <AgendaItemManageBar :item="node" menu @deleted="onDeleted" />
+          <div
+            class="flex shrink-0 flex-wrap items-center gap-2 max-sm:contents"
+          >
+            <AgendaItemManageBar
+              :item="node"
+              menu
+              class="max-sm:col-span-2 max-sm:row-start-2"
+              @deleted="onDeleted"
+            />
             <!-- The items before and after this one, in reading order: always
                here, whatever the item holds -->
             <nav
               v-if="neighbours.previous || neighbours.next"
-              class="flex shrink-0 items-center gap-1"
+              class="flex shrink-0 items-center gap-1 max-sm:col-start-2 max-sm:row-start-1"
               :aria-label="t('agenda.item.neighbours')"
               data-testid="agenda-item-neighbours"
             >
@@ -563,7 +580,8 @@ async function onDeleted() {
                 <AgendaItemNumber
                   :number="child.number"
                   class="text-primary me-1.5"
-                />{{ child.item.title }}
+                />{{ child.item.title
+                }}<AgendaWithdrawnMark v-if="child.item.withdrawn" />
               </span>
               <span
                 v-if="totalsFor(child.item.id).documents > 0"

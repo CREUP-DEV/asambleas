@@ -30,12 +30,7 @@ import {
   blocksToPdf,
   pdfImageKey,
 } from "./content";
-import {
-  createFormatLabeller,
-  createTranslator,
-  formatExportDateRange,
-  interpolate,
-} from "./labels";
+import { createFormatLabeller, createTranslator, interpolate } from "./labels";
 import {
   amendmentCodes,
   annexDisplayCode,
@@ -43,14 +38,11 @@ import {
   buildAgendaTree,
   buildAnnexRows,
   consolidationInput,
-  presentersLabel,
   type AnnexAmendment,
 } from "./mapping";
 import {
-  buildAssemblyPdf,
   buildDocumentPdf,
   finalVoteText,
-  type AssemblyExportData,
   type DocumentExportData,
   type ExportAssembly,
   type ExportDocumentMeta,
@@ -59,7 +51,7 @@ import {
   PDF_FONT_FILES,
   pdfmake,
   registerPdfFonts,
-  type RalewayFile,
+  type PdfFontFile,
 } from "./pdfmake";
 import {
   PDF_RENDER_LIMITS,
@@ -71,7 +63,7 @@ import {
   withRenderSlot,
 } from "./pdfRender";
 import { RENDER_TEST_LIMITS, renderTestTimeout } from "../../testing/pdfRender";
-import { serializePdfDefinition } from "./pdfSerial";
+import { serializePdfDefinition, withPdfFontFallbacks } from "./pdfSerial";
 import { PDF_OUTLINE_KEY } from "./brandOutline";
 import {
   ACTA_CLOSING_FORMULA,
@@ -97,7 +89,7 @@ beforeAll(() => {
       name,
       readFileSync(resolve(FONTS_DIR, name)),
     ]),
-  ) as Record<RalewayFile, Buffer>;
+  ) as Record<PdfFontFile, Buffer>;
   registerPdfFonts(files);
 });
 
@@ -318,10 +310,7 @@ const meta: ExportDocumentMeta = {
   reference: "RES 012/2026",
   kind: "resolution",
   format: "structured",
-  proponent: "CEUM",
   fileName: null,
-  agendaNumbering: "3.1",
-  agendaTitle: "Resoluciones",
   finalVote: {
     inFavor: 40,
     against: 2,
@@ -421,6 +410,28 @@ describe("buildAgendaTree", () => {
     expect(tree.documentOrder).toEqual(["d1", "d2", "d3"]);
   });
 
+  it("numbers an item whose document was withdrawn after publication and marks it (DOC-6)", () => {
+    const tree = buildAgendaTree([
+      { id: "r", parentId: null, title: "R", description: null, order: 0 },
+      {
+        id: "gone",
+        parentId: "r",
+        title: "Retirada",
+        description: null,
+        order: 0,
+        withdrawn: true,
+      },
+      { id: "kept", parentId: "r", title: "K", description: null, order: 1 },
+    ]);
+    const [root] = tree.nodes;
+    expect(root?.children.map((node) => node.numbering)).toEqual([
+      "1.1",
+      "1.2",
+    ]);
+    expect(root?.children[0]).toMatchObject({ withdrawn: true });
+    expect(root?.children[1]).not.toHaveProperty("withdrawn");
+  });
+
   it("places items caught in a parent cycle once, as roots", () => {
     const tree = buildAgendaTree([
       { id: "a", parentId: "b", title: "A", description: null, order: 0 },
@@ -472,19 +483,6 @@ describe("buildAgendaTree", () => {
     expect(tree.nodes[0]).toMatchObject({ title: "", titleHidden: true });
     expect(tree.nodes[0]!.children[0]).toMatchObject({ title: "B" });
     expect(tree.nodes[0]!.children[0]).not.toHaveProperty("titleHidden");
-  });
-});
-
-describe("presentersLabel", () => {
-  it("names the main presenter first, then the co-presenters", () => {
-    expect(presentersLabel("CEUAM", ["CEUM", "UPV"])).toBe("CEUAM, CEUM, UPV");
-    expect(presentersLabel("CEUAM", [])).toBe("CEUAM");
-  });
-
-  it("never repeats a member and says nothing when nobody presents it", () => {
-    expect(presentersLabel("CEUM", ["CEUM"])).toBe("CEUM");
-    expect(presentersLabel(null, [])).toBeNull();
-    expect(presentersLabel(undefined, ["UPV"])).toBe("UPV");
   });
 });
 
@@ -963,14 +961,6 @@ describe("labels", () => {
     const t = createTranslator("en");
     expect(t("__missing__")).toBe("export.pdf.__missing__");
   });
-
-  it("prints a single day without a range", () => {
-    const t = createTranslator("es");
-    const day = new Date("2026-11-20T09:00:00Z");
-    expect(
-      formatExportDateRange(day, new Date("2026-11-20T18:00:00Z"), "es", t),
-    ).toBe("20 de noviembre de 2026");
-  });
 });
 
 // Rendering -----------------------------------------------------------------
@@ -1021,92 +1011,11 @@ describe("pdf rendering", () => {
       document: {
         ...meta,
         finalVote: null,
-        proponent: null,
-        agendaNumbering: null,
       },
       body: { variant: "annotated", blocks: [], codes: {}, annex: [] },
       generatedAt: new Date(),
     };
     const { pages } = await render(buildDocumentPdf(data, "es"));
-    expect(pages).toBe(2);
-  });
-
-  it("renders the assembly dossier with structured and uploaded documents", async () => {
-    const tree = buildAgendaTree(
-      [
-        {
-          id: "r1",
-          parentId: null,
-          title: "Resoluciones",
-          description: "Debate y votación",
-          order: 0,
-        },
-        {
-          id: "c1",
-          parentId: "r1",
-          title: "Becas",
-          description: null,
-          order: 0,
-        },
-        {
-          id: "r2",
-          parentId: null,
-          title: "Cuentas",
-          description: null,
-          order: 1,
-        },
-      ],
-      [
-        {
-          id: "d1",
-          agendaItemId: "c1",
-          title: meta.title,
-          reference: meta.reference,
-          kind: meta.kind,
-        },
-        {
-          id: "d2",
-          agendaItemId: "r2",
-          title: "Cuentas 2025",
-          reference: null,
-          kind: "accounts",
-        },
-      ],
-    );
-    const data: AssemblyExportData = {
-      assembly,
-      agenda: tree.nodes,
-      documents: [
-        { meta, source: "consolidated", blocks: base },
-        {
-          meta: {
-            ...meta,
-            title: "Cuentas 2025",
-            format: "file",
-            fileName: "cuentas.pdf",
-            finalVote: null,
-          },
-          source: null,
-          blocks: [],
-        },
-        { meta: { ...meta, title: "Vacío" }, source: "base", blocks: [] },
-      ],
-      generatedAt: new Date(),
-    };
-    const { pdf, pages } = await render(buildAssemblyPdf(data, "es"));
-    expect(pdf.startsWith("%PDF")).toBe(true);
-    // Cover, agenda and one page per document.
-    expect(pages).toBe(5);
-  });
-
-  it("renders a dossier without agenda or documents", async () => {
-    const data: AssemblyExportData = {
-      assembly: { ...assembly, endDate: assembly.startDate },
-      agenda: [],
-      documents: [],
-      generatedAt: new Date(),
-    };
-    const { pages } = await render(buildAssemblyPdf(data, "en"));
     expect(pages).toBe(2);
   });
 
@@ -1915,7 +1824,7 @@ describe("render process", () => {
       name,
       readFileSync(resolve(FONTS_DIR, name)),
     ]),
-  ) as Record<RalewayFile, Buffer>;
+  ) as Record<PdfFontFile, Buffer>;
 
   // Built twice from the same data: pdfmake writes into the nodes it lays out.
   const cases: [string, () => TDocumentDefinitions][] = [
@@ -1981,23 +1890,6 @@ describe("render process", () => {
       },
     ],
     [
-      "an assembly dossier",
-      () =>
-        buildAssemblyPdf(
-          {
-            assembly,
-            agenda: [],
-            documents: [
-              { meta, source: "consolidated", blocks: base },
-              { meta: { ...meta, title: "Vacío" }, source: "base", blocks: [] },
-            ],
-            generatedAt: new Date("2026-11-20T10:00:00Z"),
-          },
-          "es",
-          brand,
-        ),
-    ],
-    [
       "a justified text whose words change style inside (pdfJustify.ts)",
       () => ({
         pageSize: { width: 300, height: 800 },
@@ -2023,7 +1915,7 @@ describe("render process", () => {
     "renders %s exactly as pdfmake does in this process",
     async (_, build) => {
       const [here, { pdf: there }] = await Promise.all([
-        pdfmake.createPdf(build()).getBuffer(),
+        pdfmake.createPdf(withPdfFontFallbacks(build())).getBuffer(),
         renderPdf(build(), fonts, RENDER_TEST_LIMITS),
       ]);
       expect(there.subarray(0, 5).toString("latin1")).toBe("%PDF-");
@@ -2058,7 +1950,7 @@ describe("render process", () => {
         PDF_OUTLINE_KEY,
       );
       const [here, { pdf: there }] = await Promise.all([
-        pdfmake.createPdf(build(brand)).getBuffer(),
+        pdfmake.createPdf(withPdfFontFallbacks(build(brand))).getBuffer(),
         renderPdf(build(workerBrand), fonts, RENDER_TEST_LIMITS),
       ]);
       expect(stable(there)).toBe(stable(here));
@@ -2217,7 +2109,7 @@ describe("render process", () => {
           RENDER_TEST_LIMITS,
         ),
         ...definitions.map((definition) =>
-          pdfmake.createPdf(definition).getBuffer(),
+          pdfmake.createPdf(withPdfFontFallbacks(definition)).getBuffer(),
         ),
       ]);
       expect(pdfs).toHaveLength(cases.length);

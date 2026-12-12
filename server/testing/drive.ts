@@ -49,7 +49,6 @@ export function document(
     kind: "resolution",
     format: "structured",
     amended: true,
-    proponent: "UGR",
     finalVote: null,
     baseVersionId: "v-base",
     consolidatedVersionId: null,

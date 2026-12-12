@@ -36,6 +36,7 @@ const {
   redactMemberId,
   redactMemberOrNull,
   redactMembers,
+  redactOfficeEventActor,
   redactPayloadMembers,
   redactPresenters,
   visibleAcronym,
@@ -461,6 +462,46 @@ describe("redactEventActor", () => {
     expect(redactEventActor(asociado, secretariat)).toBe(secretariat);
     const area = { actorName: "Marta", actorMember: AREA_A };
     expect(redactEventActor(cea, area)).toBe(area);
+  });
+});
+
+describe("redactOfficeEventActor (SEG-6)", () => {
+  const area = { actorName: "Marta", actorMember: AREA_A };
+
+  it("names the office, not «CEA», to whoever may not see the cargos", () => {
+    expect(redactOfficeEventActor(asociado, area, "secretaria")).toEqual({
+      actorName: null,
+      actorMember: null,
+      actorOffice: "secretaria",
+    });
+  });
+
+  it("keeps the person and the cargo, plus the office, for the CEA", () => {
+    expect(redactOfficeEventActor(cea, area, "presidencia")).toEqual({
+      ...area,
+      actorOffice: "presidencia",
+    });
+  });
+
+  it("keeps who acted for a council or for nobody, with the office", () => {
+    const council = { actorName: "Luis", actorMember: COUNCIL };
+    expect(redactOfficeEventActor(asociado, council, "mesa")).toEqual({
+      ...council,
+      actorOffice: "mesa",
+    });
+    const account = { actorName: "Sara", actorMember: null };
+    expect(redactOfficeEventActor(asociado, account, "secretaria")).toEqual({
+      ...account,
+      actorOffice: "secretaria",
+    });
+  });
+
+  it("without an office, redacts as before («CEA»)", () => {
+    expect(redactOfficeEventActor(asociado, area, null)).toEqual({
+      actorName: null,
+      actorMember: GENERIC,
+      actorOffice: null,
+    });
   });
 });
 

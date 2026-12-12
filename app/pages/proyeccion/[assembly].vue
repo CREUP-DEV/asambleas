@@ -1546,7 +1546,7 @@ useHead(() => ({
         class="border-primary/50 bg-primary/5 min-h-0 overflow-hidden rounded-2xl border-4 px-[clamp(1rem,2.5vw,2.5rem)] py-[clamp(0.75rem,2vw,2rem)]"
       >
         <p
-          class="projection-tally-title text-muted flex items-center gap-2 font-medium"
+          class="projection-tally-title text-toned flex items-center gap-2 font-medium"
         >
           <span
             class="bg-error size-[0.6em] rounded-full motion-safe:animate-pulse"
@@ -1582,7 +1582,7 @@ useHead(() => ({
               :class="
                 row.key === 'candidate'
                   ? 'projection-tally-name text-highlighted leading-tight font-semibold break-words'
-                  : 'projection-tally-label text-muted leading-tight break-words'
+                  : 'projection-tally-label text-toned leading-tight break-words'
               "
             >
               {{
@@ -1656,7 +1656,9 @@ useHead(() => ({
             : 'border-error bg-error/10'
         "
       >
-        <p class="text-muted text-[clamp(1rem,1.4vw,1.5rem)] font-medium">
+        <!-- Secondary text on the result's tint is toned: muted drops under
+             4.5:1 on it in light mode (ACC-5). -->
+        <p class="text-toned text-[clamp(1rem,1.4vw,1.5rem)] font-medium">
           {{ voteSubject }}
         </p>
         <p
@@ -1693,15 +1695,17 @@ useHead(() => ({
             v-for="entry in voteAdmissionEntries"
             :key="entry.id"
             class="border-default bg-default/60 flex flex-col rounded-xl border-2 px-[clamp(0.75rem,1vw,1rem)] py-[clamp(0.25rem,0.5vw,0.5rem)]"
-            :class="entry.outcome === 'notAdmitted' ? 'opacity-60' : ''"
           >
+            <!-- One not admitted dims its large code only: dimmed, the
+                 line under it would drop under 4.5:1 (ACC-5). -->
             <span
               class="text-[clamp(1.5rem,2.4vw,2.75rem)] leading-none font-extrabold tabular-nums"
+              :class="entry.outcome === 'notAdmitted' ? 'opacity-60' : ''"
             >
               {{ entry.code }}
             </span>
             <span
-              class="text-muted text-[clamp(0.875rem,1.1vw,1.25rem)] font-semibold"
+              class="text-toned text-[clamp(0.875rem,1.1vw,1.25rem)] font-semibold"
             >
               {{
                 [
@@ -1728,7 +1732,7 @@ useHead(() => ({
           <VoteElection :election="vote.election" size="lg" />
           <dl class="flex flex-wrap gap-x-[clamp(1.5rem,3vw,3rem)] gap-y-2">
             <div v-for="count in voteCounts" :key="count.key">
-              <dt class="text-muted text-[clamp(0.875rem,1.2vw,1.375rem)]">
+              <dt class="text-toned text-[clamp(0.875rem,1.2vw,1.375rem)]">
                 {{ t(`projection.vote.${count.key}`) }}
               </dt>
               <dd
@@ -1750,7 +1754,7 @@ useHead(() => ({
             class="rounded-xl px-[0.5em]"
             :class="option.won ? 'bg-success/15' : ''"
           >
-            <dt class="text-muted text-[clamp(0.875rem,1.2vw,1.375rem)]">
+            <dt class="text-toned text-[clamp(0.875rem,1.2vw,1.375rem)]">
               {{ option.name }} · {{ option.codes }}
             </dt>
             <dd
@@ -1765,7 +1769,7 @@ useHead(() => ({
             )"
             :key="count.key"
           >
-            <dt class="text-muted text-[clamp(0.875rem,1.2vw,1.375rem)]">
+            <dt class="text-toned text-[clamp(0.875rem,1.2vw,1.375rem)]">
               {{ t(`projection.vote.${count.key}`) }}
             </dt>
             <dd
@@ -1786,7 +1790,7 @@ useHead(() => ({
           class="mt-[clamp(0.5rem,1vw,1rem)] flex flex-wrap gap-x-[clamp(1.5rem,3vw,3rem)] gap-y-2"
         >
           <div v-for="count in voteCounts" :key="count.key">
-            <dt class="text-muted text-[clamp(0.875rem,1.2vw,1.375rem)]">
+            <dt class="text-toned text-[clamp(0.875rem,1.2vw,1.375rem)]">
               {{ t(`projection.vote.${count.key}`) }}
             </dt>
             <dd
@@ -1796,7 +1800,7 @@ useHead(() => ({
             </dd>
           </div>
           <div>
-            <dt class="text-muted text-[clamp(0.875rem,1.2vw,1.375rem)]">
+            <dt class="text-toned text-[clamp(0.875rem,1.2vw,1.375rem)]">
               {{ t("projection.vote.majority") }}
             </dt>
             <dd
@@ -2029,7 +2033,7 @@ useHead(() => ({
                   </span>
                   <span
                     v-if="entry.author"
-                    class="text-muted text-[1.05em] leading-tight font-semibold"
+                    class="text-toned text-[1.05em] leading-tight font-semibold"
                   >
                     {{ entry.author.acronym }}
                   </span>
@@ -2065,12 +2069,21 @@ useHead(() => ({
                 entry.outcome === 'approved' || entry.outcome === 'admitted'
                   ? 'border-success bg-success/10'
                   : entry.settled
-                    ? 'border-default opacity-60'
+                    ? 'border-default'
                     : 'border-default bg-elevated/40'
               "
             >
+              <!-- A settled one dims its large code only: dimmed, the lines
+                   under it would drop under 4.5:1 (ACC-5). -->
               <span
                 class="flex items-center gap-[0.3em] text-[2.4em] leading-none font-extrabold tabular-nums"
+                :class="
+                  entry.settled &&
+                  entry.outcome !== 'approved' &&
+                  entry.outcome !== 'admitted'
+                    ? 'opacity-60'
+                    : ''
+                "
               >
                 <UIcon
                   v-if="
@@ -2084,7 +2097,7 @@ useHead(() => ({
               </span>
               <span
                 v-if="entry.author"
-                class="text-muted text-[1.05em] leading-tight font-semibold"
+                class="text-toned text-[1.05em] leading-tight font-semibold"
               >
                 {{ entry.author.acronym }}
               </span>
@@ -2366,7 +2379,7 @@ useHead(() => ({
  * A count on screen: each size shrinks with --projection-fit (layoutTally)
  * until the whole count fits, never below a floor the back of the room
  * still reads: no label under 18 px (a candidate's name, «En blanco»,
- * «A favor»…: muted, not smaller, says what is secondary), no count under 28.
+ * «A favor»…: toned, not smaller, says what is secondary), no count under 28.
  */
 .projection-tally-title {
   font-size: max(

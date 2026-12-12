@@ -349,16 +349,12 @@ const doneOpen = ref(false);
 
 // Who was taken off the list -----------------------------------------------------
 
-/**
- * Turns taken off this item's list, the last first: back from here. A turn
- * going back to the head of the list from the floor passes through
- * cancelled on its way (returnToQueue): it is not shown meanwhile.
- */
+/** Turns taken off this item's list, the last first: back from here. */
 const removed = computed(() =>
   sessionRemovedTurns(
     speakers.turns.value,
     session.liveState.value?.agendaItemId ?? null,
-  ).filter((turn) => !session.busy.value[`speaker-${turn.id}-return`]),
+  ),
 );
 const removedOpen = ref(false);
 
@@ -505,7 +501,7 @@ function duration(turn: SpeakingTurnDto): string | null {
         :aria-label="t('session.speakers.floor')"
       >
         <template v-if="speaking">
-          <p class="text-muted text-xs">{{ t("session.speakers.speaking") }}</p>
+          <p class="text-toned text-xs">{{ t("session.speakers.speaking") }}</p>
           <div class="mt-1 flex items-center gap-3">
             <p class="text-highlighted min-w-0 flex-1 text-lg font-semibold">
               <LiveViewSpeakerName :turn="speaking" />

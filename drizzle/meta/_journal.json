@@ -526,6 +526,13 @@
       "when": 1796912749106,
       "tag": "0074_drop_listed_onboarding_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1797085549106,
+      "tag": "0075_event_office",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,9 @@ import type { SpeakingTurnStatus } from "~~/shared/constants/domain";
  * Status changes the Mesa can make:
  * - a waiting turn gets the floor (speaking) or is cancelled (the person no
  *   longer wants to speak);
- * - a speaking turn ends (done) or is cancelled (given by mistake);
+ * - a speaking turn ends (done), is cancelled, or goes back to the queue
+ *   (waiting: the floor was given by mistake; «Devolver a la lista», in one
+ *   write, so it is never left cancelled halfway, SAL-3);
  * - a cancelled turn goes back to the end of the queue (undo).
  * A finished turn stays finished: a person who asks again gets a new turn.
  * The one exception is undoing the end of a turn (resumableTurn): it takes
@@ -20,7 +22,7 @@ export const SPEAKING_TURN_TRANSITIONS: Record<
   readonly SpeakingTurnStatus[]
 > = {
   waiting: ["speaking", "cancelled"],
-  speaking: ["done", "cancelled"],
+  speaking: ["done", "cancelled", "waiting"],
   done: [],
   cancelled: ["waiting"],
 };
@@ -120,8 +122,8 @@ export type TurnUpdateError = "transition" | "not_waiting";
  * - giving the floor ends the turn that was speaking (done);
  * - `position` moves a waiting turn to that place of the queue (0 speaks
  *   next), and is refused for a turn that is not waiting;
- * - a cancelled turn that goes back to waiting joins the end of the queue,
- *   or `position` when given;
+ * - a cancelled or speaking turn that goes back to waiting joins the end of
+ *   the queue, or `position` when given, its clock cleared (`reset`);
  * - the queue is renumbered 0..n-1, so gaps never build up.
  */
 export function planTurnUpdate(input: {

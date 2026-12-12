@@ -33,6 +33,8 @@ import {
   validationReopenBlocker,
   replacesSources,
   submissionLate,
+  deadlineExtended,
+  lateClearedByExtension,
   transactionalReopenBlocker,
   transactionalSourceReason,
   transactionalSourcesMessage,
@@ -957,6 +959,93 @@ describe("admissionOnValidation", () => {
     expect(admissionOnValidation({ late: true, admission: "pending" })).toBe(
       "pending",
     );
+  });
+});
+
+describe("deadlineExtended (ENM-10)", () => {
+  const close = new Date("2026-03-10T22:59:00Z");
+
+  it("counts a later deadline or none as an extension", () => {
+    expect(deadlineExtended(close, new Date("2026-03-12T22:59:00Z"))).toBe(
+      true,
+    );
+    expect(deadlineExtended(close, null)).toBe(true);
+  });
+
+  it("never counts the same or an earlier deadline, nor a first one", () => {
+    expect(deadlineExtended(close, new Date(close))).toBe(false);
+    expect(deadlineExtended(close, new Date("2026-03-09T22:59:00Z"))).toBe(
+      false,
+    );
+    expect(deadlineExtended(null, close)).toBe(false);
+    expect(deadlineExtended(null, null)).toBe(false);
+  });
+});
+
+describe("lateClearedByExtension (ENM-10)", () => {
+  // After DEADLINE_MINUTE_COUNTS_SINCE: the deadline's minute is on time.
+  const closesAt = new Date("2026-12-12T22:59:00Z");
+  const pending = {
+    late: true,
+    status: "submitted" as const,
+    admission: "pending" as const,
+    decidedAt: null,
+  };
+  const before = new Date("2026-12-11T10:00:00Z");
+
+  it("puts back on time an undecided one presented before the new deadline", () => {
+    expect(lateClearedByExtension(pending, before, closesAt)).toBe(true);
+    // A draft sent back for a correction keeps its first timing.
+    expect(
+      lateClearedByExtension({ ...pending, status: "draft" }, before, closesAt),
+    ).toBe(true);
+    // No deadline any more: nothing is late.
+    expect(lateClearedByExtension(pending, before, null)).toBe(true);
+  });
+
+  it("counts the deadline's own minute as on time", () => {
+    expect(
+      lateClearedByExtension(
+        pending,
+        new Date("2026-12-12T22:59:40Z"),
+        closesAt,
+      ),
+    ).toBe(true);
+    expect(
+      lateClearedByExtension(
+        pending,
+        new Date("2026-12-12T23:00:00Z"),
+        closesAt,
+      ),
+    ).toBe(false);
+  });
+
+  it("leaves one presented after the new deadline late", () => {
+    expect(
+      lateClearedByExtension(
+        pending,
+        new Date("2026-12-13T08:00:00Z"),
+        closesAt,
+      ),
+    ).toBe(false);
+  });
+
+  it("never touches one decided on, on time or never presented", () => {
+    const keeps = [
+      { ...pending, admission: "admitted" as const },
+      {
+        ...pending,
+        status: "inadmissible" as const,
+        admission: "inadmissible" as const,
+      },
+      { ...pending, status: "withdrawn" as const, decidedAt: before },
+      { ...pending, status: "lapsed" as const, decidedAt: before },
+      { ...pending, late: false },
+    ];
+    for (const row of keeps) {
+      expect(lateClearedByExtension(row, before, closesAt)).toBe(false);
+    }
+    expect(lateClearedByExtension(pending, null, closesAt)).toBe(false);
   });
 });
 

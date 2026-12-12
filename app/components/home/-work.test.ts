@@ -22,6 +22,7 @@ import {
   homeWorkForAssembly,
   homeWorkNews,
   homeWorkNewsItem,
+  officeSubjectKey,
   homeWorkNewsLink,
   homeWorkNewsPath,
   homeWorkProponentCounts,
@@ -525,6 +526,66 @@ describe("home work", () => {
       ).toBe("Admin");
     });
 
+    it("says which office took a step the sentence leaves unnamed (SEG-6)", () => {
+      const step = (over: Partial<MeWorkNewsDto>) =>
+        homeWorkNewsItem(news("n", { ...mine, by: null, value: null, ...over }))
+          .office;
+      expect(
+        step({ type: "amendment_validated", byOffice: "secretaria" }),
+      ).toBe("secretaria");
+      expect(step({ type: "amendment_withdrawn", byOffice: "mesa" })).toBe(
+        "mesa",
+      );
+      expect(
+        step({
+          type: "document_published",
+          amendment: null,
+          byOffice: "presidencia",
+        }),
+      ).toBe("presidencia");
+      // A server of an earlier release sends none.
+      expect(step({ type: "amendment_validated" })).toBeNull();
+      // The sentence names the Secretaría already.
+      expect(
+        step({ type: "amendment_reclassified", byOffice: "secretaria" }),
+      ).toBeNull();
+      // The assembly decided it: «por la Mesa» would read as the Mesa's.
+      expect(step({ type: "amendment_admitted", byOffice: "mesa" })).toBeNull();
+      expect(
+        step({
+          type: "document_voted",
+          amendment: null,
+          value: "approved",
+          byOffice: "mesa",
+        }),
+      ).toBeNull();
+    });
+
+    it("says which office asked or changed it as the subject (SEG-6)", () => {
+      const key = (over: Partial<MeWorkNewsDto>) =>
+        homeWorkNewsItem(
+          news("n", {
+            ...mine,
+            type: "amendment_correction_requested",
+            ...over,
+          }),
+        ).sentence.key;
+      expect(key({ byOffice: "presidencia" })).toBe(
+        "home.news.amendment.correctionPresidencia",
+      );
+      expect(key({ byOffice: "mesa" })).toBe(
+        "home.news.amendment.correctionMesa",
+      );
+      expect(key({ byOffice: "secretaria" })).toBe(
+        "home.news.amendment.correction",
+      );
+      // A server of an earlier release sends none: the Secretaría.
+      expect(key({})).toBe("home.news.amendment.correction");
+      expect(officeSubjectKey("home.news.amendment.published", "mesa")).toBe(
+        "home.news.amendment.published",
+      );
+    });
+
     it("says the Secretaría changed the kind of the amendment", () => {
       const reclassified = (value: string) =>
         words(
@@ -924,6 +985,10 @@ describe("home work", () => {
       );
       expect(key({ type: "amendment_admitted", value: null })).toBe(
         "home.news.amendment.admitted",
+      );
+      // An extended deadline admitted it (ENM-10): nobody decided it.
+      expect(key({ type: "amendment_late_cleared", value: null })).toBe(
+        "home.news.amendment.lateClearedAdmitted",
       );
       expect(key({ type: "amendment_inadmissible", value: null })).toBe(
         "home.news.amendment.inadmissible",

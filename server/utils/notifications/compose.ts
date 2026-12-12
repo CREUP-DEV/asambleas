@@ -493,8 +493,15 @@ const COMPOSERS: Record<NotificationKind, Composer> = {
       };
     }
     const params = { code: code(amendment, t), title };
+    // Admitted after it was validated late: by the Mesa, or by an extended
+    // deadline that left it on time (amendment_late_cleared, ENM-10).
+    const admitted =
+      ctx.event.type === "amendment_admitted" ||
+      ctx.event.type === "amendment_late_cleared";
     let lead: string;
-    if (ctx.event.type === "amendment_admitted") {
+    if (ctx.event.type === "amendment_late_cleared") {
+      lead = t(`${k}.lateClearedLead`, params);
+    } else if (admitted) {
       lead = t(`${k}.admittedLead`, params);
     } else {
       lead = t(
@@ -511,11 +518,7 @@ const COMPOSERS: Record<NotificationKind, Composer> = {
     }
     return {
       subject: t("email.subjects.amendmentValidated", { title }),
-      heading: t(
-        ctx.event.type === "amendment_admitted"
-          ? `${k}.admittedHeading`
-          : `${k}.validatedHeading`,
-      ),
+      heading: t(admitted ? `${k}.admittedHeading` : `${k}.validatedHeading`),
       lead,
       details: [...paths.details, ...amendmentDetails(ctx, amendment)],
       note: null,

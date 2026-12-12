@@ -196,6 +196,11 @@ export function noticesForEvent(
     case "amendment_admitted":
       add("presenter_validated", authors);
       break;
+    case "amendment_late_cleared":
+      // An extended deadline admitted it, as the Mesa's admission would
+      // (ENM-10); only on time, with no admission, it tells nobody.
+      if (event.payload.admitted === true) add("presenter_validated", authors);
+      break;
     case "amendment_inadmissible":
     case "amendment_approved":
     case "amendment_rejected":

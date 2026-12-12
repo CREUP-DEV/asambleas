@@ -279,15 +279,28 @@ const description = computed(() => {
   return t("session.wording.pending");
 });
 
+/**
+ * Closes after a save only if the dialog still shows the passage it saved:
+ * the console answers as soon as the server does and reloads the list
+ * behind (MES-4), so the dialog may have moved on meanwhile.
+ */
+function closeIfStill(passageKey: string | null): void {
+  if (session.wordingDialog.passageKey === passageKey) open.value = false;
+}
+
 async function save(): Promise<void> {
   if (!passage.value || !canSave.value) return;
-  if (await session.setWording(passage.value, ops.value)) open.value = false;
+  const passageKey = session.wordingDialog.passageKey;
+  if (await session.setWording(passage.value, ops.value)) {
+    closeIfStill(passageKey);
+  }
 }
 
 async function backToAutomatic(): Promise<void> {
   const wordingId = passage.value?.wordingId;
   if (!wordingId) return;
-  if (await session.removeWording(wordingId)) open.value = false;
+  const passageKey = session.wordingDialog.passageKey;
+  if (await session.removeWording(wordingId)) closeIfStill(passageKey);
 }
 </script>
 

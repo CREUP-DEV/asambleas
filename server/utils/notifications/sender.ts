@@ -20,6 +20,7 @@ import {
 } from "../../db/schema";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { loadActorForUser, type Actor } from "../domain/actor";
+import type { Executor } from "../domain/events";
 import { loadCoProponentIds } from "../domain/presenters";
 import { emailFingerprint } from "../members/intranet";
 import {
@@ -93,8 +94,15 @@ function isKind(value: string): value is NotificationKind {
   return (NOTIFICATION_KINDS as readonly string[]).includes(value);
 }
 
-async function loadEvent(id: string): Promise<NotifyingEvent | null> {
-  const [row] = await db
+/**
+ * One event as the notices read it. The outbox pass passes its transaction,
+ * so it holds one connection instead of waiting for a second one (SRV-7).
+ */
+async function loadEvent(
+  id: string,
+  executor: Executor = db,
+): Promise<NotifyingEvent | null> {
+  const [row] = await executor
     .select({
       id: events.id,
       assemblyId: events.assemblyId,
@@ -132,7 +140,7 @@ export async function processOutbox(): Promise<number> {
       try {
         // A savepoint: one event that fails leaves the others going.
         await tx.transaction(async (sp) => {
-          const event = await loadEvent(row.eventId);
+          const event = await loadEvent(row.eventId, sp);
           const planned = event
             ? await planDeliveries(event, settings, sp)
             : [];

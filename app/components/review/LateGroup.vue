@@ -350,7 +350,7 @@ const summary = computed(() =>
 
     <div
       v-if="chosen.length > 0"
-      class="border-primary/40 bg-primary/5 sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-lg border p-2"
+      class="border-primary/40 bg-default sticky -top-4 z-10 flex flex-wrap items-center gap-2 rounded-lg border p-2 shadow-sm sm:-top-6"
       role="group"
       :aria-label="t('review.late.bulkLabel', { title: group.document.title })"
     >

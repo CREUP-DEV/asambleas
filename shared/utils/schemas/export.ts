@@ -11,18 +11,13 @@ const justifiedFlag = z
   .default(true)
   .transform((value) => value === true || value === "true" || value === "1");
 
-/** Body of POST /api/assemblies/[assembly]/export. */
-export const assemblyExportSchema = z.object({
+/** Body of POST /api/assemblies/[assembly]/documents/[document]/export. */
+export const documentExportSchema = z.object({
   locale: z.enum(EXPORT_LOCALES).default("es"),
   justified: justifiedFlag,
-});
-
-/** Body of POST /api/assemblies/[assembly]/documents/[document]/export. */
-export const documentExportSchema = assemblyExportSchema.extend({
   variant: z.enum(EXPORT_VARIANTS).default("clean"),
 });
 
-export type AssemblyExportBody = z.input<typeof assemblyExportSchema>;
 export type DocumentExportBody = z.input<typeof documentExportSchema>;
 
 /**

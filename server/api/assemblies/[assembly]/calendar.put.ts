@@ -13,7 +13,9 @@ import {
   throwAssemblyMutationError,
 } from "../../../utils/domain/assemblies";
 import { diffChanges } from "../../../utils/domain/changes";
+import { loadMilestones } from "../../../utils/domain/documents";
 import { recordEvent } from "../../../utils/domain/events";
+import { clearLateOnAssemblyDeadline } from "../../../utils/domain/lateOnExtension";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
 
 /**
@@ -86,6 +88,21 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
             set: { at, ...note },
           });
         updated.push(milestone.key);
+      }
+
+      // An extended amendment deadline puts the late amendments of the
+      // documents that follow it back on time (ENM-10).
+      if (
+        updated.includes("amendments_close") ||
+        removed.includes("amendments_close")
+      ) {
+        const previousClose = before.amendments_close;
+        await clearLateOnAssemblyDeadline(tx, {
+          actor,
+          assembly,
+          milestones: await loadMilestones(assembly.id, tx),
+          previousClose: previousClose ? new Date(previousClose) : null,
+        });
       }
 
       if (updated.length > 0 || removed.length > 0) {

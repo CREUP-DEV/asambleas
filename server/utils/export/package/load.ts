@@ -26,7 +26,6 @@ import {
 } from "../../domain/agreementsSignedFile";
 import type { StoredAmendmentMeta } from "../../domain/amendments";
 import type { MemberKind } from "../../../../shared/constants/domain";
-import { loadCoProponents } from "../../domain/presenters";
 import {
   canSeeAssembly,
   redactMember,
@@ -51,8 +50,8 @@ import type {
 /**
  * Reads what the documentation package shows, as a reader who sees only
  * what is public reads it (publicExportActor): one package for everyone, so
- * nothing in it may depend on who asks. Published documents only, as the
- * dossier (a postponed one is listed in the convocatoria, not printed), their
+ * nothing in it may depend on who asks. Published documents only (a
+ * postponed one is listed in the convocatoria, not printed), their
  * published amendments, the executive offices as the generic "CEA".
  * Answers null for an assembly the public does not see (a draft).
  */
@@ -102,6 +101,7 @@ export async function loadPackageSource(
         depth,
         automaticFor: row.generatedForDocumentId ?? null,
         documents: listed.get(row.id) ?? [],
+        ...("withdrawn" in row && row.withdrawn ? { withdrawn: true } : {}),
       });
       walk(row.id, depth + 1);
     }
@@ -111,25 +111,19 @@ export async function loadPackageSource(
   const structuredIds = documentRows
     .filter((document) => document.format === "structured")
     .map((document) => document.id);
-  const [
-    finalVotes,
-    coProponents,
-    visibleAmendments,
-    pendingConciliation,
-    amended,
-  ] = await Promise.all([
-    loadVotes(documentRows.map((document) => document.finalVoteId)),
-    loadCoProponents(documentRows.map((document) => document.id)),
-    loadVisibleAmendmentIds(reader, structuredIds),
-    loadPendingConciliation(
-      documentRows.map((document) =>
-        document.format === "structured"
-          ? document.consolidatedVersionId
-          : null,
+  const [finalVotes, visibleAmendments, pendingConciliation, amended] =
+    await Promise.all([
+      loadVotes(documentRows.map((document) => document.finalVoteId)),
+      loadVisibleAmendmentIds(reader, structuredIds),
+      loadPendingConciliation(
+        documentRows.map((document) =>
+          document.format === "structured"
+            ? document.consolidatedVersionId
+            : null,
+        ),
       ),
-    ),
-    loadAmendedDocumentIds(structuredIds),
-  ]);
+      loadAmendedDocumentIds(structuredIds),
+    ]);
   const { byDocument: amendmentsByDocument, authors } =
     await loadPackageAmendments([...visibleAmendments]);
   // The acta de acuerdos and the actas once signed: the signed PDF stands
@@ -145,13 +139,9 @@ export async function loadPackageSource(
   const documents: PackageDocument[] = agenda.documentOrder.map((id) => {
     const document = byId.get(id)!;
     const meta = documentMeta(
-      reader,
       document,
-      agenda,
-      new Map(),
       document.finalVoteId ? finalVotes.get(document.finalVoteId) : undefined,
       assemblySettings(assembly),
-      coProponents.get(document.id) ?? [],
     );
     return {
       id: document.id,
@@ -161,7 +151,6 @@ export async function loadPackageSource(
       kind: document.kind,
       format: document.format,
       amended: amended.has(document.id),
-      proponent: meta.proponent,
       finalVote: meta.finalVote,
       pendingConciliation: document.consolidatedVersionId
         ? (pendingConciliation.get(document.consolidatedVersionId) ?? [])

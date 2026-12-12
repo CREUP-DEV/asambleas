@@ -408,9 +408,9 @@ describe("sheetSpeakers", () => {
         { member: null, speaker: " " },
       ]),
     ).toEqual([
-      { label: "CEUAM", names: ["Ana", "Luis"] },
-      { label: "CEUIB", names: [] },
-      { label: "Invitada", names: [] },
+      { label: "CEUAM", memberId: "m1", names: ["Ana", "Luis"] },
+      { label: "CEUIB", memberId: "m2", names: [] },
+      { label: "Invitada", memberId: null, names: [] },
     ]);
   });
 });

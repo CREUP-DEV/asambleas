@@ -413,7 +413,10 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
               }}</span>
             </td>
             <td v-if="internal" class="px-3 py-2">
-              <ControlSheetSpeakers :speakers="row.speakers" />
+              <ControlSheetSpeakers
+                :speakers="row.speakers"
+                :members="members"
+              />
             </td>
             <td v-if="notesColumn" class="space-y-2 px-3 py-2">
               <p
@@ -572,7 +575,10 @@ function openFromRow(event: MouseEvent, row: AmendmentSheetRow): void {
                 {{ t("controlSheet.columns.speakers") }}
               </dt>
               <dd>
-                <ControlSheetSpeakers :speakers="row.speakers" />
+                <ControlSheetSpeakers
+                  :speakers="row.speakers"
+                  :members="members"
+                />
               </dd>
             </div>
             <div v-if="internal && row.sheet?.observations" class="col-span-2">

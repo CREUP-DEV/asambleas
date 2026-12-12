@@ -1020,6 +1020,51 @@ export function submissionLate(
 }
 
 /**
+ * Whether moving a document's amendment deadline (its own, or the
+ * assembly's `amendments_close` it falls back to) from `before` to `after`
+ * extends it: later, or removed. Only an extension puts late amendments
+ * back on time (user's decision of 2026-12-11, ENM-10); shortening it
+ * changes nothing, and with no deadline before nothing was late.
+ */
+export function deadlineExtended(
+  before: Date | null,
+  after: Date | null,
+): boolean {
+  if (before === null) return false;
+  return after === null || after.getTime() > before.getTime();
+}
+
+/**
+ * Whether an extended deadline (deadlineExtended) puts this late amendment
+ * back on time: its first presentation (`firstPresentedAt`, the earliest
+ * amendment_submitted, which fixed `late`: submissionLate) comes before the
+ * new deadline `closesAt` (isPastDeadline, its minute counts), and nobody
+ * decided on it yet: presented, undecided and with its admission pending
+ * (validated or not), or a draft the Secretaría sent back for a correction.
+ * One already admitted or declared not admitted, or decided otherwise
+ * (withdrawn, lapsed…), keeps `late` as it was.
+ */
+export function lateClearedByExtension(
+  row: {
+    late: boolean;
+    status: AmendmentStatus;
+    admission: AdmissionStatus;
+    decidedAt: Date | null;
+  },
+  firstPresentedAt: Date | null,
+  closesAt: Date | null,
+): boolean {
+  if (!row.late || firstPresentedAt === null) return false;
+  const undecided =
+    (row.status === "submitted" &&
+      row.admission === "pending" &&
+      row.decidedAt === null) ||
+    row.status === "draft";
+  if (!undecided) return false;
+  return closesAt === null || !isPastDeadline(closesAt, firstPresentedAt);
+}
+
+/**
  * Numbering an amendment keeps when it is presented again after a
  * correction: its number per document always, and its per-member sequence
  * (and code) while the presenting member is the same. Null means a new one

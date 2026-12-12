@@ -67,6 +67,7 @@ function rowClass(row: SessionAgendaRow): string[] {
       >
         <AgendaItemNumber :number="group.head.number" />
         {{ group.head.item.title }}
+        <AgendaWithdrawnMark v-if="group.head.item.withdrawn" />
       </div>
       <ol
         v-if="group.children.length > 0"
@@ -81,6 +82,7 @@ function rowClass(row: SessionAgendaRow): string[] {
         >
           <AgendaItemNumber :number="row.number" />
           {{ row.item.title }}
+          <AgendaWithdrawnMark v-if="row.item.withdrawn" />
         </li>
       </ol>
     </li>

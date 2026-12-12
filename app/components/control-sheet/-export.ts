@@ -207,7 +207,7 @@ export function useControlSheetExport() {
     const method =
       vote.election && isUnanimousVote(vote)
         ? t("projection.vote.unanimous")
-        : t(`amendment.vote.methods.${vote.method}`);
+        : t(`session.enums.voteMethod.${vote.method}`);
     lines.push(`${head} · ${method}`);
     if (vote.election) lines.push(electionText.outcome(vote.election));
     if (vote.method !== "assent") {

@@ -10,10 +10,7 @@ import type { ExportLocale } from "./labels";
 import { fail } from "../core/http";
 import { logError } from "../core/logger";
 import type { Actor } from "../domain/actor";
-import {
-  PERMISSION_KEYS,
-  type PermissionKey,
-} from "~~/shared/constants/permissions";
+import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 
 export type ExportStatus = "queued" | "processing" | "done" | "failed";
 
@@ -84,25 +81,32 @@ export async function patchExportMetadata(
 
 export async function readExportMetadata(jobId: string) {
   validateExportJobId(jobId);
+  let parsed: ExportMetadata;
   try {
     const raw = await readFile(getExportMetadataPath(jobId), "utf8");
-    const parsed = JSON.parse(raw) as ExportMetadata;
-    if (
-      parsed.queueName !== EXPORT_QUEUE_NAMES.ASSEMBLY_EXPORT &&
-      parsed.queueName !== EXPORT_QUEUE_NAMES.DOCUMENT_EXPORT
-    ) {
-      throw new Error("Invalid export queue");
-    }
-    return parsed;
+    parsed = JSON.parse(raw) as ExportMetadata;
   } catch (error) {
     if ((error as { code?: string }).code === "ENOENT") {
-      throw createError({
-        statusCode: 404,
-        message: "Exportación no encontrada",
-      });
+      throw exportNotFound();
     }
     throw error;
   }
+  // An export of a queue no release works (the assembly dossier's, removed
+  // on 2026-12-12) is gone as far as anyone asking is concerned. The
+  // retention sweep deletes it once done or failed; one left queued stays.
+  if (!isExportQueueName(parsed.queueName)) throw exportNotFound();
+  return parsed;
+}
+
+function exportNotFound() {
+  return createError({
+    statusCode: 404,
+    message: "Exportación no encontrada",
+  });
+}
+
+function isExportQueueName(name: unknown): name is ExportQueueName {
+  return (Object.values(EXPORT_QUEUE_NAMES) as unknown[]).includes(name);
 }
 
 export async function assertExportFileExists(metadata: ExportMetadata) {
@@ -119,25 +123,17 @@ export async function assertExportFileExists(metadata: ExportMetadata) {
   }
 }
 
-export function getExportPermissionForQueue(
-  queueName: ExportQueueName,
-): PermissionKey {
-  return queueName === EXPORT_QUEUE_NAMES.DOCUMENT_EXPORT
-    ? PERMISSION_KEYS.DOCUMENT_MANAGE
-    : PERMISSION_KEYS.ASSEMBLY_MANAGE;
-}
-
 /**
  * Who may poll or download an export: its requester (the effective user
- * who asked for it, `requestedBy`) or whoever holds the key that manages
- * its queue (getExportPermissionForQueue). 403 otherwise.
+ * who asked for it, `requestedBy`) or whoever manages documents
+ * (`document:manage`; every export is a document's). 403 otherwise.
  */
 export function requireExportReader(
   actor: Actor,
-  metadata: Pick<ExportMetadata, "requestedBy" | "queueName">,
+  metadata: Pick<ExportMetadata, "requestedBy">,
 ): void {
   if (metadata.requestedBy === actor.user.id) return;
-  if (actor.can(getExportPermissionForQueue(metadata.queueName))) return;
+  if (actor.can(PERMISSION_KEYS.DOCUMENT_MANAGE)) return;
   fail(403, "Acceso denegado");
 }
 

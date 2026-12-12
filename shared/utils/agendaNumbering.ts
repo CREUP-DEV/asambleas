@@ -1,5 +1,7 @@
 import {
   hiddenTitleItemIds,
+  isPublicDocumentStatus,
+  titleDocumentId,
   visibleAgendaItems,
   type TitleSource,
 } from "./agendaSubmissions";
@@ -15,8 +17,64 @@ import {
  * receive it, but carries no number and never shifts the numbers of its
  * siblings.
  *
+ * A document withdrawn after it was published keeps its item listed and
+ * numbered, with its title and the mark «Retirado», so the items after it
+ * never renumber mid-session (DOC-6, user's decision of 2026-12-11:
+ * keepsAgendaNumber). One withdrawn before it was published never had a
+ * number.
+ *
  * Every function is pure and never mutates its input.
  */
+
+/**
+ * From when a withdrawn document keeps its agenda number (DOC-6), compared
+ * with the assembly's end date. An assembly that ended before keeps the
+ * numbers it was held and archived with: its files in Google Drive and its
+ * ZIP pieces are named after them. The end date does not move when the
+ * assembly closes, so no assembly renumbers at its close.
+ */
+export const WITHDRAWN_KEEPS_NUMBER_FROM = "2026-12-11T00:00:00+01:00";
+
+/**
+ * Whether a document's item is numbered for everyone: the document is
+ * public (isPublicDocumentStatus), or was withdrawn after it was published
+ * (`publishedAt` set) in an assembly that ends on or after
+ * WITHDRAWN_KEEPS_NUMBER_FROM. Only for the agenda: a withdrawn document is
+ * still read only by its presenters and those who manage or moderate.
+ */
+export function keepsAgendaNumber(
+  document: { status: string; publishedAt: Date | string | null },
+  assemblyEndDate: Date | string,
+): boolean {
+  if (isPublicDocumentStatus(document.status)) return true;
+  return (
+    document.status === "withdrawn" &&
+    document.publishedAt !== null &&
+    new Date(assemblyEndDate).getTime() >=
+      Date.parse(WITHDRAWN_KEEPS_NUMBER_FROM)
+  );
+}
+
+/**
+ * The items that carry the title of one of `withdrawn` (titleDocumentId):
+ * documents withdrawn that keep their number (keepsAgendaNumber). Every
+ * screen and the agenda PDF mark them «Retirado».
+ */
+export function withdrawnAgendaItemIds(
+  items: readonly (TitleSource & { id: string })[],
+  withdrawn: readonly { id: string }[],
+): Set<string> {
+  const ids = new Set(withdrawn.map((document) => document.id));
+  if (ids.size === 0) return new Set();
+  return new Set(
+    items
+      .filter((item) => {
+        const documentId = titleDocumentId(item);
+        return documentId !== null && ids.has(documentId);
+      })
+      .map((item) => item.id),
+  );
+}
 
 export interface AgendaOrderItem {
   id: string;
@@ -114,8 +172,9 @@ export function numberAgendaItems<T extends AgendaOrderItem>(
  * The items a plain attendee does not receive, out of the ones a viewer
  * does: what visibleAgendaItems leaves out for someone who sees only the
  * public documents and manages nothing. `publicDocuments` are the documents
- * everyone reads (isPublicDocumentStatus). An item that attendee gets
- * without its title is listed.
+ * everyone reads (isPublicDocumentStatus) and the withdrawn ones that keep
+ * their number (keepsAgendaNumber). An item that attendee gets without its
+ * title is listed.
  */
 export function unlistedAgendaItemIds<
   T extends TitleSource & { id: string; parentId: string | null },

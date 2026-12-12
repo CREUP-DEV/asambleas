@@ -327,6 +327,7 @@ defineExpose({ startEditing, editing });
             <p :class="row.depth === 0 ? 'text-highlighted font-semibold' : ''">
               <span class="sr-only">{{ row.number }}. </span
               >{{ row.item.title }}
+              <AgendaWithdrawnMark v-if="row.item.withdrawn" />
             </p>
             <p
               v-if="row.item.description"

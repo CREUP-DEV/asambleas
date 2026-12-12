@@ -13,6 +13,7 @@ import type {
   ControlSheetItemBody,
   ControlSheetItemRowDto,
   DocumentSummaryDto,
+  MemberDto,
   SpeakingTurnDto,
   VoteDto,
 } from "~~/shared/types/api";
@@ -84,6 +85,8 @@ const props = defineProps<{
   document?: DocumentSummaryDto | null;
   /** Every turn that spoke in the assembly (ControlSheetDto.turns). */
   speakerTurns?: readonly SpeakingTurnDto[];
+  /** Every member by id: who spoke shows as their tag with its card. */
+  members?: ReadonlyMap<string, MemberDto>;
   /**
    * Recording results here (the Mesa and assembly:vote_result; user's
    * decision of 2026-11-19), never projected: the document's amendments as
@@ -902,7 +905,11 @@ function historyDetail(
             :writable="speakers.open"
             @updated="(turns) => emit('speakersUpdated', turns)"
           />
-          <ControlSheetSpeakers v-else :speakers="target.row.speakers" />
+          <ControlSheetSpeakers
+            v-else
+            :speakers="target.row.speakers"
+            :members="members"
+          />
         </section>
 
         <!-- Observations -->

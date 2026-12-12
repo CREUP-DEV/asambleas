@@ -21,7 +21,7 @@ import {
   PDF_FONT_FILES,
   pdfmake,
   registerPdfFonts,
-  type RalewayFile,
+  type PdfFontFile,
 } from "../pdfmake";
 import { serializePdfDefinition } from "../pdfSerial";
 import {
@@ -63,7 +63,7 @@ beforeAll(() => {
         name,
         readFileSync(resolve(FONTS_DIR, name)),
       ]),
-    ) as Record<RalewayFile, Buffer>,
+    ) as Record<PdfFontFile, Buffer>,
   );
 });
 
@@ -137,7 +137,6 @@ function document(overrides: Partial<PackageDocument> = {}): PackageDocument {
     kind: "resolution",
     format: "structured",
     amended: true,
-    proponent: "UGR",
     finalVote: null,
     baseVersionId: "v-base",
     consolidatedVersionId: null,

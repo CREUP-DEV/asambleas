@@ -9,7 +9,10 @@ const logError = vi.fn();
 const constructed: Record<string, unknown>[] = [];
 const queueCalls: [string, string, Record<string, unknown>][] = [];
 const stops: unknown[] = [];
-const failNext = { updateQueue: null as Error | null };
+const failNext = {
+  updateQueue: null as Error | null,
+  deleteQueue: null as Error | null,
+};
 
 vi.mock("../core/logger", () => ({ logError }));
 vi.mock("pg-boss", () => ({
@@ -34,6 +37,12 @@ vi.mock("pg-boss", () => ({
       if (error) throw error;
       queueCalls.push(["update", name, options]);
     }
+    async deleteQueue(name: string) {
+      const error = failNext.deleteQueue;
+      failNext.deleteQueue = null;
+      if (error) throw error;
+      queueCalls.push(["delete", name, {}]);
+    }
     async stop(options: unknown) {
       stops.push(options);
     }
@@ -49,6 +58,7 @@ const {
   EXPORT_WORKER_STALL_MS,
   NOTIFIED_WORK_OPTIONS,
   PACKAGE_QUEUE_NAME,
+  RETIRED_QUEUE_NAMES,
   exportQueueHealth,
   exportWorkersStalled,
   getExportQueue,
@@ -87,6 +97,32 @@ describe("getExportQueue", () => {
       // createQueue leaves an existing queue as it was.
       expect(queueCalls).toContainEqual(["update", name, { notify: true }]);
     }
+  });
+
+  // The assembly dossier's queue (I18N-12) is worked by no release: its
+  // jobs would wait for good.
+  it("deletes the retired queues, and never creates them", () => {
+    expect(RETIRED_QUEUE_NAMES).toContain("assembly-export");
+    for (const name of RETIRED_QUEUE_NAMES) {
+      expect(queueCalls).toContainEqual(["delete", name, {}]);
+      expect(queueCalls).not.toContainEqual([
+        "create",
+        name,
+        expect.anything(),
+      ]);
+    }
+  });
+
+  it("starts even when a retired queue cannot be deleted", async () => {
+    resetExportQueueForTests();
+    const error = new Error("lock not available");
+    failNext.deleteQueue = error;
+    const instance = await getExportQueue();
+    expect(getExportQueueInstance()).toBe(instance);
+    expect(logError).toHaveBeenCalledWith("export.queue", error, {
+      action: "retire",
+      queue: "assembly-export",
+    });
   });
 
   it("calls a started instance without workers stalled", () => {
@@ -165,7 +201,7 @@ describe("NOTIFIED_WORK_OPTIONS", () => {
       .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
       .map((file) => readFileSync(join(root, file), "utf8"));
     const source = files.join("\n");
-    // The queues created notified; queue.ts's loop creates both exports.
+    // The queues created notified; queue.ts's loop creates the exports'.
     const notified = new Set(
       [...source.matchAll(/createNotifiedQueue\(\s*\w+,\s*([\w.]+)/g)].map(
         (match) => match[1]!,

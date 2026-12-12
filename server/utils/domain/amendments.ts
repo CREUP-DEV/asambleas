@@ -62,6 +62,7 @@ import {
   AMENDMENT_NOT_PUBLISHED_REASON,
   AMENDMENT_NOT_VALIDATED_REASON,
   AMENDMENT_SOURCES_ADMISSION_REASON,
+  AMENDMENT_WITHDRAW_MAIN_AUTHOR_REASON,
   AMENDMENTS_AWAIT_AUTHORS_REASON,
   AMENDMENTS_DECIDED_REASON,
   AMENDMENTS_NOT_ADMITTED_REASON,
@@ -185,6 +186,7 @@ import {
   requireAmendmentBodyMembers,
 } from "./executiveMembers";
 import { resolveRollCallBallots, withHeadcount } from "./headcounts";
+import { loadCoProponentIds } from "./presenters";
 import { assertOpImagesBelong } from "./documentImages";
 import {
   impersonatedByFor,
@@ -211,7 +213,9 @@ import {
   awaitsPartyAnswer,
   awaitsPublication,
   awaitsValidation,
+  deadlineExtended,
   isAmendmentPublishable,
+  lateClearedByExtension,
   mainAuthorOf,
   numberingToKeep,
   pickMainAuthor,
@@ -234,6 +238,7 @@ import {
   unopenSourcesMessage,
   validationReopenBlocker,
 } from "./reviewState";
+import { eventActorOffice } from "./eventOffice";
 import {
   closeTransactionalsOver,
   competingTransactionalIds,
@@ -254,8 +259,8 @@ import {
   redactAcceptances,
   redactAuthors,
   redactCorrectionNote,
-  redactEventActor,
   redactMembers,
+  redactOfficeEventActor,
   redactPayloadMembers,
   seesAnswerRecord,
   type DocumentPresenters,
@@ -603,11 +608,19 @@ export interface CapabilityInput {
   grouped?: boolean;
   /** documentAmendable(document); absent reads as false (no `revise`). */
   documentAmendable?: boolean;
-  /** The actor acts for the main author of this amendment (real ids). */
+  /**
+   * The actor acts for the main author of this amendment (real ids): only
+   * then may an author withdraw it (UXM-14) or include amendments in a
+   * transactional. Absent reads as false.
+   */
   actsForMainAuthor?: boolean;
   /** An inclusion in this transactional is open (pending_parties or pending_validation). */
   openRevision?: boolean;
 }
+
+/** 403 to a co-author withdrawing: only the main author or the Mesa may. */
+export const WITHDRAW_MAIN_AUTHOR_MESSAGE =
+  "Solo el autor principal o la Mesa pueden retirar la enmienda";
 
 /** 409 to an author withdrawing what withdrawNeedsMesa keeps for the Mesa. */
 export const REPLACED_SOURCES_WITHDRAW_MESSAGE =
@@ -707,10 +720,13 @@ export function amendmentCapabilities(
       }) === null,
     edit: input.isAuthor && draft,
     submit: input.isAuthor && draft,
+    // Only the main author withdraws (user's decision of 2026-12-11,
+    // UXM-14); an author that is also the Mesa may, as from the console.
     withdraw:
       input.isAuthor &&
       submitted &&
-      (input.moderate || !withdrawNeedsMesa(input)),
+      (input.moderate ||
+        (input.actsForMainAuthor === true && !withdrawNeedsMesa(input))),
     accept: awaitsPartyAnswer({
       status: input.status,
       memberId: input.actorMemberId,
@@ -1176,19 +1192,30 @@ async function loadBaseBlocks(document: DocumentRow): Promise<Block[]> {
  * locks" in documents.ts).
  * Returns the agenda item of the locked row: a vote that moves the
  * projection uses it, not the one read before the transaction, since the
- * document may have moved in between.
+ * document may have moved in between. Its own amendment dates too, for a
+ * presentation judged against the deadline in force (submitAmendment).
  */
 async function lockDocument(
   tx: Tx,
   documentId: string,
   mode: "no key update" | "share" = "no key update",
-): Promise<{ agendaItemId: string | null; rule: AcceptedAmendmentRule }> {
+): Promise<{
+  agendaItemId: string | null;
+  rule: AcceptedAmendmentRule;
+  amendmentsOpenAt: Date | null;
+  amendmentsCloseAt: Date | null;
+}> {
   const row = await lockDocumentRow(tx, documentId, mode);
   assertNotVoted(row);
   if (mode === "no key update" && row.status !== "published") {
     fail(409, "El documento no admite enmiendas");
   }
-  return { agendaItemId: row.agendaItemId, rule: row.acceptedAmendments };
+  return {
+    agendaItemId: row.agendaItemId,
+    rule: row.acceptedAmendments,
+    amendmentsOpenAt: row.amendmentsOpenAt,
+    amendmentsCloseAt: row.amendmentsCloseAt,
+  };
 }
 
 /**
@@ -1208,6 +1235,8 @@ async function lockDocumentRow(
       consolidatedVersionId: documents.consolidatedVersionId,
       agendaItemId: documents.agendaItemId,
       acceptedAmendments: documents.acceptedAmendments,
+      amendmentsOpenAt: documents.amendmentsOpenAt,
+      amendmentsCloseAt: documents.amendmentsCloseAt,
     })
     .from(documents)
     .where(eq(documents.id, documentId))
@@ -2699,12 +2728,17 @@ export async function membersSourcesOf(
   return result;
 }
 
-/** These amendments with their authors, acceptances and position. */
+/**
+ * These amendments with their authors, acceptances and position. A caller
+ * inside a transaction passes it, so the read does not take a second
+ * connection from the pool (the email outbox, SRV-7).
+ */
 export async function findAmendmentsByIds(
   ids: string[],
+  executor: Executor = db,
 ): Promise<LoadedAmendment[]> {
   if (ids.length === 0) return [];
-  return findAmendments(db, inArray(amendments.id, ids));
+  return findAmendments(executor, inArray(amendments.id, ids));
 }
 
 /**
@@ -3467,7 +3501,15 @@ export async function submitAmendment(
 
   const afterCorrection = amendment.correctionRequestedAt !== null;
   await db.transaction(async (tx) => {
-    await lockDocument(tx, document.id);
+    // A member's amendment is judged late against the deadline in force
+    // when it commits, not the one read before (ENM-10): an extension that
+    // commits first is seen here, and one that commits later finds it
+    // presented (clearLateOnExtension). PUT .../calendar holds the assembly
+    // NO KEY UPDATE, so the share lock waits for it; updateDocument holds
+    // the document. Assembly before document ("Row locks"). A transactional
+    // is never late.
+    if (!transactional) await shareLockAssembly(tx, ctx.assembly.id);
+    const lockedDocument = await lockDocument(tx, document.id);
     let payload: Record<string, unknown>;
     let updated: { id: string }[];
     // A transactional the Mesa presents in session needs no check: it is
@@ -3558,7 +3600,12 @@ export async function submitAmendment(
       const memberSeq = kept.memberSeq;
       const code =
         memberSeq === null ? null : formatAmendmentCode(prefix, memberSeq);
-      const late = submissionLate(amendment, isLateSubmission(ctx.window, now));
+      const late = await submittedLateUnderLock(tx, {
+        assemblyId: ctx.assembly.id,
+        document: lockedDocument,
+        amendment,
+        now,
+      });
       // Never admitted here: the Secretaría validates it first (and admits
       // it if on time); a late one also waits for the Mesa.
       updated = await tx
@@ -3637,6 +3684,33 @@ export async function submitAmendment(
 }
 
 /**
+ * Whether a member's amendment presented now is late, judged against the
+ * deadline in force when the presentation commits (ENM-10): the dates of
+ * the document row under submitAmendment's lock and the assembly's
+ * milestones read in the same transaction, not the window read before it.
+ * One sent back for correction keeps the timing of its first presentation
+ * (submissionLate).
+ */
+export async function submittedLateUnderLock(
+  tx: Tx,
+  input: {
+    assemblyId: string;
+    document: {
+      amendmentsOpenAt: Date | null;
+      amendmentsCloseAt: Date | null;
+    };
+    amendment: { late: boolean; correctionRequestedAt: Date | null };
+    now: Date;
+  },
+): Promise<boolean> {
+  const window = amendmentWindow(
+    input.document,
+    await loadMilestones(input.assemblyId, tx),
+  );
+  return submissionLate(input.amendment, isLateSubmission(window, input.now));
+}
+
+/**
  * Review fields of a transactional presented by the Mesa (`instant`):
  * validated, admitted and published at once. Otherwise it waits for the
  * Secretaría like any other amendment.
@@ -3651,8 +3725,12 @@ function instantReview(instant: boolean, actor: Actor, now: Date) {
 }
 
 /**
- * An author withdraws its presented, undecided amendment, or the Mesa does
- * it for them. The pending transactionals over it are closed
+ * The main author withdraws its presented, undecided amendment, or the Mesa
+ * does it for them; a co-author may not (403 amendment_withdraw_main_author,
+ * user's decision of 2026-12-11). A transactional is withdrawn by its own
+ * main author, not by the parties (the main authors of what it groups),
+ * and one with no authors (the Mesa's) only by the Mesa. The pending
+ * transactionals over it are closed
  * (closeTransactionalsOver). A transactional that already replaced other
  * members' amendments is the Mesa's to withdraw (withdrawNeedsMesa),
  * checked again once it is locked: the last acceptance may have put it in
@@ -3671,6 +3749,18 @@ export async function withdrawAmendment(
   if (!ctx.isAuthor && !moderate) {
     fail(403, "Solo los autores o la Mesa pueden retirar la enmienda");
   }
+  // Only the main author withdraws (user's decision of 2026-12-11, UXM-14):
+  // a co-author asks it, or the Mesa. Read again under the lock, since the
+  // Secretaría may change who presents it meanwhile.
+  const refuseCoauthor = (row: LoadedAmendment | undefined) => {
+    const main = row ? loadedMainAuthor(row) : null;
+    if (!moderate && !(main && actsFor(actor, [main]))) {
+      fail(403, WITHDRAW_MAIN_AUTHOR_MESSAGE, {
+        reason: AMENDMENT_WITHDRAW_MAIN_AUTHOR_REASON,
+      });
+    }
+  };
+  refuseCoauthor(amendment);
   if (amendment.status !== "submitted") {
     fail(409, "Solo se pueden retirar enmiendas presentadas y sin decidir");
   }
@@ -3710,6 +3800,7 @@ export async function withdrawAmendment(
       ctx.document.id,
       unique([amendment.id, ...dependents.ids, ...sourceIds]),
     );
+    if (!moderate) refuseCoauthor(await loadAmendment(tx, amendment.id));
     let replacedSourceIds: string[] = [];
     if (amendment.kind === "transactional") {
       const row = locked.find((entry) => entry.id === amendment.id);
@@ -4222,6 +4313,235 @@ export async function decideAmendmentAdmission(
     admission: result.admission,
     amendmentIds: body.amendmentIds,
   };
+}
+
+// An extended deadline (ENM-10) ------------------------------------------------
+
+/**
+ * Puts back on time the late amendments of a document whose amendment
+ * deadline was just extended (user's decision of 2026-12-11; ENM-10): later
+ * or removed (deadlineExtended), its own or the assembly's
+ * `amendments_close` it falls back to. Each one still undecided whose first
+ * presentation comes before the new deadline (lateClearedByExtension) stops
+ * being late:
+ * - one the Secretaría has not validated yet, or a draft it sent back for a
+ *   correction, only that: validating it admits it as any on-time one;
+ * - one validated and waiting for the assembly's decision
+ *   (awaitsAssemblyDecision) is admitted too, as validating it on time would
+ *   have done (admissionOnValidation): no `decisions` row, its publication
+ *   stays as it was, and what an admission brings follows (a transactional
+ *   in force over it replaces it, a formal one is answered by itself, an
+ *   acceptance on record incorporates it under "incorporate"; as in
+ *   decideAmendmentAdmission).
+ * One already admitted, declared not admitted or decided otherwise keeps
+ * `late`; nothing changes once the final vote is recorded, nor when the
+ * deadline is shortened. Each records amendment_late_cleared (`closesAt`,
+ * `previousClosesAt`, `admitted` when it was admitted); only an admitted
+ * one tells its authors, by email (presenter_validated, as the Mesa's
+ * admission) and in «Avisos» (NEWS_OUTCOME_TYPES).
+ * Runs in the transaction that moves the deadline, after writing it
+ * (lateOnExtension.ts): updateDocument, which holds the document NO KEY
+ * UPDATE, or PUT .../calendar, which holds the assembly. Locks the document
+ * FOR SHARE, then in one ordered pass the amendments, the transactionals
+ * over them and what accepting those locks, then their acceptances ("Row
+ * locks"). `previous` is the deadline before: the assembly's milestones
+ * then and, when it changed, the document's own `amendmentsCloseAt` then.
+ * Returns the ids put back on time.
+ */
+export async function clearLateOnExtension(
+  tx: Tx,
+  input: {
+    actor: Actor;
+    assembly: AssemblyRow;
+    documentId: string;
+    milestones: Milestones;
+    previous: { milestones: Milestones; amendmentsCloseAt?: Date | null };
+    now: Date;
+  },
+): Promise<string[]> {
+  const { actor, assembly, documentId, now } = input;
+  const lockedDocument = await lockDocumentRow(tx, documentId, "share");
+  if (documentVoted(lockedDocument)) return [];
+  const row = await tx.query.documents.findFirst({
+    where: eq(documents.id, documentId),
+  });
+  if (!row) return [];
+  const window = amendmentWindow(row, input.milestones);
+  const previousClosesAt = amendmentWindow(
+    {
+      amendmentsOpenAt: row.amendmentsOpenAt,
+      amendmentsCloseAt:
+        input.previous.amendmentsCloseAt === undefined
+          ? row.amendmentsCloseAt
+          : input.previous.amendmentsCloseAt,
+    },
+    input.previous.milestones,
+  ).closesAt;
+  if (!deadlineExtended(previousClosesAt, window.closesAt)) return [];
+
+  const candidates = await tx
+    .select({
+      id: amendments.id,
+      status: amendments.status,
+      admission: amendments.admission,
+      late: amendments.late,
+      decidedAt: amendments.decidedAt,
+      submittedAt: amendments.submittedAt,
+    })
+    .from(amendments)
+    .where(
+      and(
+        eq(amendments.documentId, documentId),
+        eq(amendments.late, true),
+        or(eq(amendments.status, "submitted"), eq(amendments.status, "draft")),
+      ),
+    );
+  if (candidates.length === 0) return [];
+  // The first presentation fixed `late` (submissionLate): its earliest
+  // amendment_submitted, or the stored one.
+  const presented = await tx
+    .select({ id: events.entityId, at: events.createdAt })
+    .from(events)
+    .where(
+      and(
+        eq(events.entityType, "amendment"),
+        eq(events.type, "amendment_submitted"),
+        inArray(
+          events.entityId,
+          candidates.map((candidate) => candidate.id),
+        ),
+      ),
+    );
+  const firstPresented = new Map<string, Date>();
+  for (const candidate of candidates) {
+    if (candidate.submittedAt)
+      firstPresented.set(candidate.id, candidate.submittedAt);
+  }
+  for (const event of presented) {
+    const seen = firstPresented.get(event.id);
+    if (!seen || event.at < seen) firstPresented.set(event.id, event.at);
+  }
+  const clears = (candidate: (typeof candidates)[number]) =>
+    lateClearedByExtension(
+      candidate,
+      firstPresented.get(candidate.id) ?? null,
+      window.closesAt,
+    );
+  const ids = candidates.filter(clears).map((candidate) => candidate.id);
+  if (ids.length === 0) return [];
+
+  const rule = lockedDocument.acceptedAmendments;
+  const sourceMap = await loadSourceMap(tx, documentId);
+  // Only validated ones can be a transactional's parents (isPendingLateSource).
+  const overIds = transactionalsOverIds(sourceMap, ids);
+  const proposedLocks =
+    rule === "incorporate" ? proposedAcceptanceLockIds(sourceMap, overIds) : [];
+  const lockedAll = await lockAmendments(
+    tx,
+    documentId,
+    unique([...ids, ...overIds, ...proposedLocks]),
+  );
+  const parties =
+    overIds.length > 0 ? await lockParties(tx, overIds, "share") : [];
+  // Read again under the lock: a decision may have committed meanwhile.
+  const requested = new Set(ids);
+  const locked = lockedAll.filter(
+    (lockedRow) =>
+      requested.has(lockedRow.id) &&
+      lateClearedByExtension(
+        lockedRow,
+        firstPresented.get(lockedRow.id) ?? null,
+        window.closesAt,
+      ),
+  );
+  if (locked.length === 0) return [];
+  const admitted = locked.filter(
+    (lockedRow) =>
+      lockedRow.status === "submitted" && lockedRow.validatedAt !== null,
+  );
+  const admittedIds = new Set(admitted.map((lockedRow) => lockedRow.id));
+  const onlyLate = locked
+    .map((lockedRow) => lockedRow.id)
+    .filter((id) => !admittedIds.has(id));
+  if (onlyLate.length > 0) {
+    await tx
+      .update(amendments)
+      .set({ late: false })
+      .where(inArray(amendments.id, onlyLate));
+  }
+  if (admitted.length > 0) {
+    await tx
+      .update(amendments)
+      .set({ late: false, admission: "admitted" })
+      .where(inArray(amendments.id, [...admittedIds]));
+  }
+  for (const lockedRow of locked) {
+    await recordEvent(tx, {
+      assemblyId: assembly.id,
+      documentId,
+      entityType: "amendment",
+      entityId: lockedRow.id,
+      type: "amendment_late_cleared",
+      payload: {
+        closesAt: iso(window.closesAt),
+        previousClosesAt: iso(previousClosesAt),
+        ...(admittedIds.has(lockedRow.id) ? { admitted: true } : {}),
+      },
+      actor,
+    });
+  }
+  if (admitted.length === 0) return locked.map((lockedRow) => lockedRow.id);
+
+  // Admitted: what an admission brings (decideAmendmentAdmission).
+  const document = {
+    ...row,
+    coProponentMemberIds:
+      (await loadCoProponentIds([documentId], tx)).get(documentId) ?? [],
+  };
+  const ctx = buildDocumentAmendmentContext(
+    actor,
+    assembly,
+    document,
+    input.milestones,
+    await loadAnswersOnValidation(document, tx),
+    now,
+  );
+  const lockedIds = lockedAll.map((lockedRow) => lockedRow.id);
+  const admittedList = [...admittedIds];
+  await replaceAdmittedInForce(
+    tx,
+    ctx,
+    sourceMap,
+    lockedAll,
+    parties,
+    admitted,
+  );
+  await autoAcceptFormal(tx, ctx, {
+    ids: admittedList,
+    lockedIds,
+    sourceMap,
+    parties,
+    rule,
+    voted: false,
+  });
+  await incorporateOnAdmission(tx, ctx, {
+    ids: admittedList,
+    lockedIds,
+    sourceMap,
+    rule,
+    voted: false,
+  });
+  if (proposedLocks.length > 0) {
+    await acceptProposedTransactionals(tx, ctx, {
+      ids: overIds,
+      lockedIds,
+      sourceMap,
+      parties,
+      rule,
+      voted: false,
+    });
+  }
+  return locked.map((lockedRow) => lockedRow.id);
 }
 
 // Validation by the Secretaría -------------------------------------------------
@@ -8968,9 +9288,12 @@ export async function amendmentHistory(
       memberAcronym: members.acronym,
       memberName: members.name,
       memberKind: members.kind,
+      // The office of an event recorded before it kept one (eventActorOffice).
+      actorRole: roles.name,
     })
     .from(events)
     .leftJoin(users, eq(users.id, events.actorUserId))
+    .leftJoin(roles, eq(roles.id, users.roleId))
     .leftJoin(members, eq(members.id, events.actorMemberId))
     .where(
       and(
@@ -9009,19 +9332,23 @@ export async function amendmentHistory(
       ),
     ),
     // Neither the area nor the person who acted for it, for those who may
-    // not see the areas.
-    ...redactEventActor(ctx.actor, {
-      actorName: row.actorName,
-      actorMember:
-        row.memberId && row.memberAcronym && row.memberName && row.memberKind
-          ? {
-              id: row.memberId,
-              acronym: row.memberAcronym,
-              name: row.memberName,
-              kind: row.memberKind,
-            }
-          : null,
-    }),
+    // not see the areas; the office, when one did it (SEG-6).
+    ...redactOfficeEventActor(
+      ctx.actor,
+      {
+        actorName: row.actorName,
+        actorMember:
+          row.memberId && row.memberAcronym && row.memberName && row.memberKind
+            ? {
+                id: row.memberId,
+                acronym: row.memberAcronym,
+                name: row.memberName,
+                kind: row.memberKind,
+              }
+            : null,
+      },
+      eventActorOffice(row.type, row.payload, row.actorRole),
+    ),
     impersonatedBy: impersonatedByFor(ctx.actor, row, impersonators),
     createdAt: row.createdAt.toISOString(),
   }));

@@ -22,22 +22,25 @@ import {
  * A transactional proposed over the amendment being read, from that
  * amendment's side: which one it is, where it stands, and what the
  * amendment's main author answered (who, what, when), so its co-authors see
- * it too, also once the transactional was decided. The main author answers
- * it right here ("Aceptar" / "Rechazar", POST .../{transactional}/acceptance)
- * while it waits for them. Neither answer can be changed afterwards without
- * the Mesa, and this card does not show the transactional's text, so both
- * ask first (UXM-9, transactional/-acceptance.ts): a rejection closes it for
+ * it too, also once the transactional was decided. While it waits for the
+ * main author, the card leads to reading it first: «Leer y responder» opens
+ * the transactional, whose detail shows what it changes and takes the answer
+ * (user's decision of 2026-12-11, UXM-9); only one card on the screen gets
+ * it as the primary button (`primary`). The main author may still answer
+ * right here ("Aceptar" / "Rechazar", secondary, POST
+ * .../{transactional}/acceptance). Neither answer can be changed afterwards
+ * without the Mesa, and this card does not show the transactional's text, so
+ * both ask first (transactional/-acceptance.ts): a rejection closes it for
  * everyone; an acceptance shows what the transactional changes (only the
  * passage it touches, in a box that scrolls, when the document's text is
  * given) and says that it cannot be changed afterwards, or, when it is the
  * last answer a validated one waits for, what it replaces («Aceptar y
- * sustituir»). Its code above opens the transactional whole. Only one card
- * on the screen gets the primary button (`primary`). The Mesa records
- * answers given in the room from the transactional's own detail. When it
- * closed before the main
- * author answered (an amendment it groups was settled, another
- * transactional replaced one, or it was withdrawn), it says the answer is
- * no longer needed and why, so nobody keeps waiting for it.
+ * sustituir»). Its code above opens the transactional whole too. The Mesa
+ * records answers given in the room from the transactional's own detail.
+ * When it closed before the main author answered (an amendment it groups
+ * was settled, another transactional replaced one, or it was withdrawn), it
+ * says the answer is no longer needed and why, so nobody keeps waiting for
+ * it.
  */
 const props = withDefaults(
   defineProps<{
@@ -55,7 +58,10 @@ const props = withDefaults(
      * closure is not explained.
      */
     amendmentOf?: (id: string) => TransactionalClosureSource | undefined;
-    /** "Aceptar" is the screen's primary action (the first card to answer). */
+    /**
+     * «Leer y responder» is the screen's primary action (the first card to
+     * answer); «Aceptar» never is.
+     */
     primary?: boolean;
     /**
      * The document's text, to show what the transactional changes before
@@ -314,12 +320,23 @@ async function answer(decision: AcceptanceBody["decision"]): Promise<void> {
             {{ t("transactional.answer.hint") }}
           </p>
           <div class="flex flex-wrap gap-2">
+            <!-- Read it first: its detail shows what it changes and answers. -->
             <UButton
-              ref="acceptButton"
-              icon="i-lucide-check"
+              icon="i-lucide-book-open"
               size="sm"
               :color="primary ? 'primary' : 'neutral'"
               :variant="primary ? 'solid' : 'outline'"
+              :disabled="busy !== null"
+              :label="t('transactional.answer.read')"
+              :aria-label="t('transactional.answer.readLabel', { label })"
+              @click="emit('select', transactional.id)"
+            />
+            <UButton
+              ref="acceptButton"
+              icon="i-lucide-check"
+              color="neutral"
+              variant="outline"
+              size="sm"
               :disabled="busy !== null"
               :label="t('amendment.acceptances.accept')"
               @click="ask('accepted')"

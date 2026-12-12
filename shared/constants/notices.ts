@@ -15,6 +15,8 @@ export const NEWS_OUTCOME_TYPES = [
   "amendment_reclassified",
   "amendment_authors_changed",
   "amendment_admitted",
+  // Only when the extended deadline admitted it (`admitted`, isNewsEvent).
+  "amendment_late_cleared",
   "amendment_inadmissible",
   "amendment_approved",
   "amendment_rejected",

@@ -25,6 +25,7 @@ import {
   planAgendaMove,
   readAgendaFold,
   reorderChangesRoots,
+  resolveAgendaItemParam,
   sameAgendaTitle,
   toggleAgendaFold,
   type AgendaTreeItem,
@@ -140,6 +141,39 @@ describe("the page of one item", () => {
   it("finds a node at any depth", () => {
     expect(findAgendaNode(tree, "a1x")?.number).toBe("1.1.1");
     expect(findAgendaNode(tree, "missing")).toBeNull();
+  });
+
+  describe("resolving the address", () => {
+    const agenda = [
+      { id: "id-1", slug: "resoluciones" },
+      { id: "id-2", slug: "id-1-copia" },
+    ];
+
+    it("takes the slug, then an older link by id", () => {
+      expect(resolveAgendaItemParam(agenda, "resoluciones", null)).toBe("id-1");
+      expect(resolveAgendaItemParam(agenda, "id-2", null)).toBe("id-2");
+      expect(resolveAgendaItemParam(agenda, "id-1-copia", null)).toBe("id-2");
+    });
+
+    it("keeps the item of an address that resolved before, once renamed", () => {
+      const renamed = [{ id: "id-1", slug: "resoluciones-finales" }];
+      const last = { param: "resoluciones", id: "id-1" };
+      expect(resolveAgendaItemParam(renamed, "resoluciones", last)).toBe(
+        "id-1",
+      );
+    });
+
+    it("never carries the item over to another address", () => {
+      const last = { param: "resoluciones", id: "id-1" };
+      expect(resolveAgendaItemParam(agenda, "otro", last)).toBe("otro");
+      expect(resolveAgendaItemParam(agenda, "id-1-copia", last)).toBe("id-2");
+    });
+
+    it("lets a deleted item still find nothing", () => {
+      const last = { param: "resoluciones", id: "id-1" };
+      const resolved = resolveAgendaItemParam([], "resoluciones", last);
+      expect(findAgendaNode(buildAgendaTree([]), resolved)).toBeNull();
+    });
   });
 
   it("lists the nodes from the root item down to the item", () => {

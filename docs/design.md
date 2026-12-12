@@ -112,9 +112,24 @@ Members of the other kinds read the same for everyone.
   `loadExecutiveMask`), `collapseExecutive` (the members list) and
   `visibleAcronym` (the PDFs, built with the requester's actor). A new
   answer that carries a member uses them. In a list in acronym order (the
-  co-presenters, the members list, the presenters of a PDF) the generic
+  co-presenters, the members list, an amendment's authors in a PDF) the generic
   entry goes where "CEA" sorts (`placeGenericByAcronym`), never where the
   office was, which would narrow down which office it is.
+- What the Secretaría, the Presidencia or the Mesa does with the account of
+  its cargo is not «CEA» (SEG-6, user's decision of 2026-12-12): an event
+  only the staff records (`isStaffEvent`, `server/utils/domain/eventOffice.ts`)
+  keeps the office of the acting account's role in its payload (`as`,
+  `recordEvent`; an Admin counts as the Secretaría, and the validation of
+  a transactional the Mesa composes reads «por la Mesa»), and
+  the histories and the notices say «por la Secretaría»
+  (`redactOfficeEventActor`, `EventDto.actorOffice`,
+  `MeWorkNewsDto.byOffice`) instead of the generic presenter; a notice
+  whose subject is the office names the one that acted («La Presidencia
+  te pide…», `officeSubjectKey`). Migration 0075 wrote `as` on the older
+  events from their account's role at the deploy; one it did not fill
+  takes the account's current role. Never a member's own act
+  (presenting, answering, withdrawing as author): there the office would
+  say which cargo presented it.
 - The generic id is a constant with the shape of an entity id and is never
   a `members` row. The server never reads it as a member: in the body of a
   document it only stands for the offices already there, and in the body of
@@ -670,7 +685,11 @@ replace or remove the PDF, from its "Más" menu.
   are those of an account that sees only what is public, so an item such
   an account does not receive (`AgendaItemDto.unlisted`) has no number for
   those who do receive it, shows as "Sin publicar" and never shifts its
-  siblings (`numberAgendaItems`). A
+  siblings (`numberAgendaItems`). A document withdrawn after it was
+  published keeps its item numbered for everyone, with its title and a
+  quiet «Retirado», so nothing after it renumbers mid-session (DOC-6,
+  `keepsAgendaNumber`; assemblies that ended before 2026-12-11 keep the
+  numbers they were archived with). A
   document in an automatic sub-item is not "expected" for that reason alone:
   its kind's deadline (`presentationDeadlinePassed`) binds it like any
   document a member chose to present.
@@ -896,7 +915,9 @@ documents to validate, then the amendments in three tabs, each by document:
 "Por revisar" (to validate, and the transactionals still waiting for their
 authors), "Sin publicar" (validated and kept private, to publish them) and
 "Publicadas" (validated and published, still undecided, to take a validation
-back; read only when opened, so it carries no count), and finally the late
+back; mounted and read only while its tab is open, so it carries no count;
+a vote on an amendment it lists takes the row out with no read), and
+finally the late
 ones in "Fuera de plazo"
 (`splitReviewParts` in `app/components/review/-queue.ts`). Neither lists
 work that cannot go ahead (`server/utils/domain/workFilters.ts`): a
@@ -990,7 +1011,10 @@ A main author's answer cannot be changed afterwards without the Mesa, so
 what cannot be taken back asks first: any rejection, and the acceptance that
 completes a validated one («Aceptar y sustituir»). On the card of the
 amendment it would replace, which does not show the transactional's text,
-accepting always asks first and shows what the transactional changes then.
+the primary action is «Leer y responder», which opens the transactional to
+read it and answer there (user's decision of 2026-12-11); «Aceptar» stays a
+secondary button that always asks first and shows what the transactional
+changes then.
 
 The Mesa can still draft one live in the console: it is validated and
 published at once, and it replaces the originals as soon as their main
@@ -1319,20 +1343,20 @@ The platform tells people by email what concerns them, as configured at
 Presidencia by default). Twelve notices (`NOTIFICATION_KINDS`), in two
 audiences:
 
-| Notice                               | Event                                                                                                   | To (default)                                               |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `document_submitted`                 | `document_submitted`                                                                                    | Secretaría, Presidencia                                    |
-| `amendment_submitted`                | `amendment_submitted` (not a transactional)                                                             | Secretaría, Presidencia                                    |
-| `transactional_ready`                | a transactional every party accepted reaches the Secretaría (its submission, or the last acceptance)    | Secretaría, Presidencia, Moderador                         |
-| `submission_validated`               | `document_published`, `amendment_validated` (late ones flagged: the Mesa still records their admission) | Moderador                                                  |
-| `transactional_acceptance_requested` | a member proposes a transactional (`awaitsAuthors`)                                                     | its parties still to answer                                |
-| `presenter_assigned`                 | `document_created`, a `document_updated` that names new presenters                                      | the new presenters                                         |
-| `presenter_correction`               | `document_correction_requested`, `amendment_correction_requested`                                       | presenters or authors                                      |
-| `presenter_validated`                | `document_published`, `amendment_validated`, `amendment_admitted`                                       | presenters or authors                                      |
-| `presenter_transactional`            | `amendment_validated` of a member's transactional, so they answer it                                    | the document's presenters, unless one of them presented it |
-| `presenter_decided`                  | `document_voted`, approved, rejected, inadmissible, lapsed, transacted, withdrawn                       | presenters or authors                                      |
-| `presenter_changed`                  | `amendment_reclassified`, `amendment_authors_changed`, a new internal deadline (`dueAt`)                | presenters or authors                                      |
-| `presenter_deadline_reminder`        | none: the daily job, 2 days before a draft's internal deadline (`dueAt`) and on its day                 | presenters                                                 |
+| Notice                               | Event                                                                                                       | To (default)                                               |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `document_submitted`                 | `document_submitted`                                                                                        | Secretaría, Presidencia                                    |
+| `amendment_submitted`                | `amendment_submitted` (not a transactional)                                                                 | Secretaría, Presidencia                                    |
+| `transactional_ready`                | a transactional every party accepted reaches the Secretaría (its submission, or the last acceptance)        | Secretaría, Presidencia, Moderador                         |
+| `submission_validated`               | `document_published`, `amendment_validated` (late ones flagged: the Mesa still records their admission)     | Moderador                                                  |
+| `transactional_acceptance_requested` | a member proposes a transactional (`awaitsAuthors`)                                                         | its parties still to answer                                |
+| `presenter_assigned`                 | `document_created`, a `document_updated` that names new presenters                                          | the new presenters                                         |
+| `presenter_correction`               | `document_correction_requested`, `amendment_correction_requested`                                           | presenters or authors                                      |
+| `presenter_validated`                | `document_published`, `amendment_validated`, `amendment_admitted`, `amendment_late_cleared` with `admitted` | presenters or authors                                      |
+| `presenter_transactional`            | `amendment_validated` of a member's transactional, so they answer it                                        | the document's presenters, unless one of them presented it |
+| `presenter_decided`                  | `document_voted`, approved, rejected, inadmissible, lapsed, transacted, withdrawn                           | presenters or authors                                      |
+| `presenter_changed`                  | `amendment_reclassified`, `amendment_authors_changed`, a new internal deadline (`dueAt`)                    | presenters or authors                                      |
+| `presenter_deadline_reminder`        | none: the daily job, 2 days before a draft's internal deadline (`dueAt`) and on its day                     | presenters                                                 |
 
 The roles of the first four are settings; the others go to the accounts
 linked to the members concerned. Each notice can be turned off, and goes
@@ -1353,7 +1377,9 @@ How it works:
 2. Once committed, the sender (woken by the live hub and every 30 s)
    plans one `email_deliveries` row per account and notice under the
    settings in force (`noticesForEvent`, `planDeliveries`), unique per
-   account and `dedupeKey`.
+   account and `dedupeKey`. A pass reads the event and its facts through
+   the transaction that locks its outbox rows, so it holds one connection
+   of the pool, never two.
 3. Each email is composed when it goes, as its account sees things then
    (visibility rules, offices as "CEA"), and sent over SMTP with retries
    (five attempts, growing pauses). An account without access, something
@@ -1653,7 +1679,9 @@ hierarchy themselves. Every agenda item and sub-item has its own page
 from `agendaItemSlugs`, never stored and so renamed with the item; its number
 is no key because it changes when the agenda is reordered; an item whose
 title the viewer may not read goes by its id, and an older link by id moves
-to the slug): number, title and description, its documents
+to the slug; an item renamed while its page is open stays on it, which
+remembers the item its address last named, and the address moves to the new
+slug, `resolveAgendaItemParam`): number, title and description, its documents
 in full, its sub-items as links and "Anterior" / "Siguiente" in reading
 order, all from the agenda the hub already loads. Its trail names the items
 above it: `Asambleas › 80.ª AGO › Orden del día › 3. Resoluciones › 3.2 …`.
@@ -1787,7 +1815,10 @@ themselves stay per browser (the locale cookie, the colour mode and
   CREUP and ESU logos, a band down the left edge naming the kind of document
   ("Documentación interna", "Moción Interna", "Normativa propia",
   "Posicionamiento", "Resolución"), website, email and page count in the
-  footer, Raleway 11 pt and the title alone above the text. Level 1
+  footer, Raleway 11 pt and the title alone above the text (no presenters
+  nor agenda item: I18N-13). There is no assembly-wide PDF: the dossier
+  went on 2026-12-12 (I18N-12), and the documentation package (a ZIP)
+  holds every text of an assembly. Level 1
   headings sit on a burgundy bar and level 3 in a burgundy box, as they do
   in the platform's viewer and editor; positionings open with a cover page. Links are blue, clickable and
   numbered, with their addresses listed at the end for print.

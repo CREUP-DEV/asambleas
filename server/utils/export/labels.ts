@@ -7,7 +7,6 @@ import {
 import {
   ASSEMBLY_INTL_LOCALES,
   assemblyDateFormatter,
-  assemblyDayKey,
   formatLongDate,
 } from "../../../shared/utils/dates";
 
@@ -235,19 +234,4 @@ export function formatExportDateTime(date: Date, locale: ExportLocale): string {
     dateStyle: "long",
     timeStyle: "short",
   }).format(date);
-}
-
-/** "del 19 al 21 de noviembre" style ranges without Intl's en dash. */
-export function formatExportDateRange(
-  start: Date,
-  end: Date,
-  locale: ExportLocale,
-  t: Translate,
-): string {
-  if (assemblyDayKey(start) === assemblyDayKey(end))
-    return formatExportDate(start, locale);
-  return t("dateRange", {
-    start: formatExportDate(start, locale),
-    end: formatExportDate(end, locale),
-  });
 }

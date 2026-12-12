@@ -11,14 +11,17 @@ import {
   PDF_FONT_FILES,
   RALEWAY_EXT_FILES,
   RALEWAY_FILES,
+  SYMBOLS_FILES,
   pdfmake,
   registerPdfFonts,
-  type RalewayFile,
+  type PdfFontFile,
 } from "./pdfmake";
 import {
   LATIN_EXT,
   PDF_FUNCTIONS_SCRIPT,
   RALEWAY_EXT_FAMILY,
+  SYMBOLS,
+  SYMBOLS_FAMILY,
   expandLigatures,
   pdfFunction,
   pdfText,
@@ -34,10 +37,10 @@ const readFonts = () =>
       name,
       readFileSync(resolve(FONTS_DIR, name)),
     ]),
-  ) as Record<RalewayFile, Buffer>;
+  ) as Record<PdfFontFile, Buffer>;
 
 /** The code points a bundled font draws (fontkit). */
-function characterSet(name: RalewayFile): Set<number> {
+function characterSet(name: PdfFontFile): Set<number> {
   const font = createFont(readFileSync(resolve(FONTS_DIR, name))) as {
     characterSet?: number[];
   };
@@ -109,7 +112,7 @@ describe("the latin-ext cut of Raleway", () => {
       }
       for (const codePoint of main) expect(routed(codePoint)).toBe(false);
       // Letters of the assemblies' texts: each has a glyph in the font it
-      // goes to. Raleway has no ≥, ≤ or →: they are left out.
+      // goes to (the signs Raleway lacks: "the sign font" below).
       for (const letter of "ćłőčšžŁĆŞğřŕ€ªº½«»ñçÑÇ–—…‘’“”·×") {
         const codePoint = letter.codePointAt(0)!;
         expect((routed(codePoint) ? ext : main).has(codePoint)).toBe(true);
@@ -207,6 +210,157 @@ describe("the latin-ext cut of Raleway", () => {
     ) as TDocumentDefinitions;
     const pdf = await pdfmake.createPdf(definition).getBuffer();
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  });
+});
+
+describe("the sign font", () => {
+  const STYLES = Object.keys(RALEWAY_FILES) as (keyof typeof RALEWAY_FILES)[];
+  const routed = (codePoint: number) =>
+    SYMBOLS.test(String.fromCodePoint(codePoint));
+
+  it("draws exactly the signs the serializer sends it", () => {
+    for (const style of STYLES) {
+      const main = characterSet(RALEWAY_FILES[style]);
+      const ext = characterSet(RALEWAY_EXT_FILES[style]);
+      const signs = characterSet(SYMBOLS_FILES[style]);
+      for (let codePoint = 0x2000; codePoint <= 0x2bff; codePoint += 1) {
+        const lacking =
+          signs.has(codePoint) && !main.has(codePoint) && !ext.has(codePoint);
+        // U+2010 and U+2011 are spelled as «-» before (pdfText).
+        const expected =
+          lacking && codePoint !== 0x2010 && codePoint !== 0x2011;
+        expect([codePoint.toString(16), routed(codePoint)]).toEqual([
+          codePoint.toString(16),
+          expected,
+        ]);
+      }
+      // Nothing in both fallbacks, nor anything Raleway draws.
+      for (const codePoint of main) expect(routed(codePoint)).toBe(false);
+      for (const codePoint of ext) expect(routed(codePoint)).toBe(false);
+    }
+    for (const sign of "≥≤→≠←↔‰№∞√") {
+      expect(SYMBOLS.test(sign)).toBe(true);
+      expect(LATIN_EXT.test(sign)).toBe(false);
+    }
+    // Raleway already draws these: they stay in it.
+    for (const sign of "±×÷€ºª«»") {
+      for (const style of STYLES) {
+        expect(
+          characterSet(RALEWAY_FILES[style]).has(sign.codePointAt(0)!),
+        ).toBe(true);
+      }
+      expect(SYMBOLS.test(sign)).toBe(false);
+    }
+    // No bundled font draws ⇒: it is left out and stays a box.
+    expect(SYMBOLS.test("⇒")).toBe(false);
+  });
+
+  it("puts the signs in LiberationSans, next to the latin-ext letters", () => {
+    const definition = JSON.parse(
+      serializePdfDefinition({
+        content: [
+          { text: "n≥3 en Łódź", style: "p" },
+          { text: ["Si ", { text: "x ≤ 5 → sí", bold: true, id: "a" }] },
+          "Sin cambios",
+        ],
+      }),
+    ) as { content: unknown[] };
+    const sign = (text: string) => ({ text, font: SYMBOLS_FAMILY });
+    const ext = (text: string) => ({ text, font: RALEWAY_EXT_FAMILY });
+    expect(definition.content).toEqual([
+      { text: ["n", sign("≥"), "3 en ", ext("Ł"), "ód", ext("ź")], style: "p" },
+      {
+        text: [
+          "Si ",
+          { id: "a", bold: true, text: "x " },
+          { bold: true, ...sign("≤") },
+          { bold: true, text: " 5 " },
+          { bold: true, ...sign("→") },
+          { bold: true, text: " sí" },
+        ],
+      },
+      "Sin cambios",
+    ]);
+  });
+
+  it("prints every run of a text with signs with real glyphs", async () => {
+    type Run = {
+      text: string;
+      font?: string;
+      bold?: boolean;
+      italics?: boolean;
+    };
+    type TextNode = {
+      text: string | (string | Run)[];
+      bold?: boolean;
+      italics?: boolean;
+    };
+    const sample =
+      "Quórum ≥ 2/3 y ≤ 50 %: a → b, x ≠ y, ← ↔, 1 ‰, № 3, √2, ∞, " +
+      "±5 × 2 ÷ 4, 10 €, 1.º y 2.ª, «Gwosć»";
+    const definition = JSON.parse(
+      serializePdfDefinition({
+        defaultStyle: { font: "Raleway" },
+        content: [
+          { text: sample },
+          { text: sample, bold: true },
+          { text: sample, italics: true },
+          { text: sample, bold: true, italics: true },
+          { text: ["Si ", { text: "x ≥ 5", bold: true }] },
+        ],
+      }),
+    ) as TDocumentDefinitions & { content: TextNode[] };
+
+    const families: Record<string, Record<string, PdfFontFile>> = {
+      Raleway: RALEWAY_FILES,
+      [RALEWAY_EXT_FAMILY]: RALEWAY_EXT_FILES,
+      [SYMBOLS_FAMILY]: SYMBOLS_FILES,
+    };
+    const layouts = new Map<PdfFontFile, (text: string) => number[]>();
+    const glyphIds = (file: PdfFontFile, text: string): number[] => {
+      let layout = layouts.get(file);
+      if (!layout) {
+        const font = createFont(
+          readFileSync(resolve(FONTS_DIR, file)),
+        ) as unknown as {
+          layout(text: string): { glyphs: { id: number }[] };
+        };
+        layout = (value) => font.layout(value).glyphs.map((glyph) => glyph.id);
+        layouts.set(file, layout);
+      }
+      return layout(text);
+    };
+    let signRuns = 0;
+    for (const node of definition.content) {
+      const runs = typeof node.text === "string" ? [node.text] : node.text;
+      for (const item of runs) {
+        const run: Run = typeof item === "string" ? { text: item } : item;
+        const bold = run.bold ?? node.bold ?? false;
+        const italics = run.italics ?? node.italics ?? false;
+        const style = bold
+          ? italics
+            ? "bolditalics"
+            : "bold"
+          : italics
+            ? "italics"
+            : "normal";
+        const file = families[run.font ?? "Raleway"]![style]!;
+        if (run.font === SYMBOLS_FAMILY) signRuns += 1;
+        // Glyph 0 is .notdef, the box.
+        expect([run.text, glyphIds(file, run.text).includes(0)]).toEqual([
+          run.text,
+          false,
+        ]);
+      }
+    }
+    expect(signRuns).toBeGreaterThan(4 * 5);
+
+    registerPdfFonts(readFonts());
+    const pdf = await pdfmake.createPdf(definition).getBuffer();
+    expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(pdf.toString("latin1")).toMatch(
+      /\/BaseFont \/[A-Z]{6}\+LiberationSans/,
+    );
   });
 });
 

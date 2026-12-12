@@ -58,6 +58,7 @@ const {
   eventDeciderMemberId,
   isOwnMemberDecision,
   notOwnMemberDecision,
+  newsByOffice,
 } = await import("./news");
 const { PERMISSION_KEYS } = await import("~~/shared/constants/permissions");
 const { EVENT_TYPES } = await import("~~/shared/constants/activity");
@@ -223,6 +224,59 @@ describe("newsValue", () => {
     ).toBeNull();
     expect(
       newsValue("document_correction_requested", { note: "x" }),
+    ).toBeNull();
+  });
+});
+
+describe("newsByOffice (SEG-6)", () => {
+  it("names the office of a staff step its actor took", () => {
+    expect(
+      newsByOffice(
+        "amendment_inadmissible",
+        { as: "secretaria", onReview: true },
+        "cargo",
+        "cargo",
+        null,
+      ),
+    ).toBe("secretaria");
+    // Recorded before the office was kept: the account's current role.
+    expect(
+      newsByOffice("amendment_validated", {}, "cargo", "cargo", "Presidencia"),
+    ).toBe("presidencia");
+    // An account linked to no member.
+    expect(
+      newsByOffice(
+        "amendment_withdrawn",
+        { by: "moderator", as: "mesa" },
+        null,
+        null,
+        null,
+      ),
+    ).toBe("mesa");
+  });
+
+  it("names none when the row names someone else, or for a member's act", () => {
+    // The Mesa recording the main presenter's answer names the presenter.
+    expect(
+      newsByOffice(
+        "position_changed",
+        { by: "moderator" },
+        "cargo",
+        "presenter",
+        "Moderador",
+      ),
+    ).toBeNull();
+    expect(
+      newsByOffice(
+        "amendment_withdrawn",
+        { by: "author" },
+        "cargo",
+        "cargo",
+        "Secretaría",
+      ),
+    ).toBeNull();
+    expect(
+      newsByOffice("amendment_validated", {}, "cargo", "cargo", "CEA"),
     ).toBeNull();
   });
 });
@@ -539,15 +593,43 @@ describe("isNewsEvent", () => {
 
   it("tells authors what was settled about their amendment", () => {
     for (const type of NEWS_OUTCOME_TYPES) {
-      expect(isNewsEvent(onAmendment(type), { ...none, authored: true })).toBe(
-        true,
-      );
+      // An extended deadline tells only when it admitted the amendment.
+      const payload =
+        type === "amendment_late_cleared" ? { admitted: true } : {};
+      expect(
+        isNewsEvent(onAmendment(type, payload), { ...none, authored: true }),
+      ).toBe(true);
     }
     expect(
       isNewsEvent(onAmendment("amendment_created"), {
         ...none,
         authored: true,
       }),
+    ).toBe(false);
+  });
+
+  it("tells authors an extended deadline only when it admitted their amendment", () => {
+    const dates = {
+      closesAt: "2026-12-20T22:59:00.000Z",
+      previousClosesAt: "2026-12-10T22:59:00.000Z",
+    };
+    const author = { ...none, authored: true };
+    expect(
+      isNewsEvent(
+        onAmendment("amendment_late_cleared", { ...dates, admitted: true }),
+        author,
+      ),
+    ).toBe(true);
+    // Not validated yet: only back on time, it still waits for validation.
+    expect(
+      isNewsEvent(onAmendment("amendment_late_cleared", dates), author),
+    ).toBe(false);
+    // Never the presenters' news: not an arrival nor a closure.
+    expect(
+      isNewsEvent(
+        onAmendment("amendment_late_cleared", { ...dates, admitted: true }),
+        { ...none, answered: true },
+      ),
     ).toBe(false);
   });
 

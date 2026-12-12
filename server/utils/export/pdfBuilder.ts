@@ -77,8 +77,6 @@ import {
   createFormatLabeller,
   createTranslator,
   formatExportDate,
-  formatExportDateRange,
-  formatExportDateTime,
   type ExportLocale,
   type Translate,
 } from "./labels";
@@ -136,12 +134,7 @@ export interface ExportDocumentMeta {
   reference: string | null;
   kind: DocumentKind;
   format: DocumentFormat;
-  /** Acronym of the proponent member. */
-  proponent: string | null;
   fileName: string | null;
-  /** Hierarchical number of the agenda item, e.g. "3.1". */
-  agendaNumbering: string | null;
-  agendaTitle: string | null;
   finalVote: ExportVote | null;
   /**
    * Passages its approved text leaves pending conciliation (user's
@@ -246,26 +239,14 @@ export interface ExportAgendaNode {
   title: string;
   /** Printed as `agendaHiddenTitle`: the title is an unpublished document's. */
   titleHidden?: boolean;
+  /**
+   * Its document was withdrawn after it was published and keeps the number
+   * (DOC-6): `agendaWithdrawn` follows the title, in grey.
+   */
+  withdrawn?: boolean;
   description: string | null;
   documents: { title: string; reference: string | null; kind: DocumentKind }[];
   children: ExportAgendaNode[];
-}
-
-export interface AssemblyDocumentEntry {
-  meta: ExportDocumentMeta;
-  /** Null for uploaded PDFs. */
-  source: Exclude<CleanSource, "working"> | null;
-  blocks: Block[];
-}
-
-export interface AssemblyExportData {
-  assembly: ExportAssembly;
-  agenda: ExportAgendaNode[];
-  /** Published documents in agenda order. */
-  documents: AssemblyDocumentEntry[];
-  generatedAt: Date;
-  /** The images their texts show, by asset id. */
-  images?: Record<string, ExportImage>;
 }
 
 // Layout ----------------------------------------------------------------
@@ -339,21 +320,6 @@ const STYLES = {
     fillColor: CREUP_RED,
   },
   tableCell: { fontSize: 9.5 },
-  coverLabel: {
-    fontSize: 30,
-    bold: true,
-    color: CREUP_RED,
-    margin: [0, 140, 0, 6],
-  },
-  coverType: { fontSize: 15, color: "#333333", margin: [0, 0, 0, 18] },
-  coverMeta: { fontSize: 11, color: "#333333", margin: [0, 0, 0, 4] },
-  agendaItem: { fontSize: 11, margin: [0, 5, 0, 1] },
-  agendaDescription: {
-    fontSize: 9.5,
-    color: MUTED_GREY,
-    margin: [0, 0, 0, 1],
-  },
-  agendaDocument: { fontSize: 10, color: "#333333" },
 } satisfies TDocumentDefinitions["styles"];
 
 function truncate(text: string, max: number): string {
@@ -812,23 +778,14 @@ function documentHeading(input: {
   title?: boolean;
   /** False when the text's own approval line already says it. */
   vote?: boolean;
-  outlineId?: string;
-  pageBreak?: boolean;
 }): Content[] {
   const { meta, assembly, locale, t } = input;
   const lines: Content[] = [];
   if (input.title !== false) {
-    // pdfmake reads `id` to nest bookmarks under it; its typings omit it here.
-    const title: ContentText & { id?: string } = {
+    const title: ContentText = {
       text: meta.title || t("untitled"),
       style: "docTitle",
     };
-    if (input.outlineId) {
-      title.id = input.outlineId;
-      title.outline = true;
-      title.outlineText = truncate(meta.title || t("untitled"), 120);
-    }
-    if (input.pageBreak) title.pageBreak = "before";
     lines.push(title);
   }
   const vote = input.vote === false ? null : finalVoteLine(meta, assembly);
@@ -1396,164 +1353,6 @@ export function buildDocumentPdf(
     };
   }
   return definition;
-}
-
-function agendaContent(
-  nodes: ExportAgendaNode[],
-  t: Translate,
-  depth = 0,
-): Content[] {
-  const content: Content[] = [];
-  const indent = depth * 16;
-  for (const node of nodes) {
-    content.push({
-      text: [
-        ...(node.numbering !== null
-          ? [{ text: `${node.numbering}. `, bold: true, color: CREUP_RED }]
-          : []),
-        node.titleHidden ? t("agendaHiddenTitle") : node.title,
-      ],
-      style: "agendaItem",
-      bold: depth === 0,
-      margin: [indent, depth === 0 ? 7 : 3, 0, 1],
-    });
-    if (node.description) {
-      content.push({
-        text: node.description,
-        style: "agendaDescription",
-        margin: [indent + 16, 0, 0, 1],
-      });
-    }
-    if (node.documents.length > 0) {
-      content.push({
-        ul: node.documents.map((doc) => ({
-          text: [
-            doc.title,
-            {
-              text: `  ${[t(`documentKinds.${doc.kind}`), doc.reference].filter(Boolean).join(" · ")}`,
-              color: MUTED_GREY,
-            },
-          ],
-        })),
-        style: "agendaDocument",
-        type: "circle",
-        margin: [indent + 16, 1, 0, 2],
-      });
-    }
-    content.push(...agendaContent(node.children, t, depth + 1));
-  }
-  return content;
-}
-
-/** Assembly dossier: cover, agenda and every published document (clean). */
-export function buildAssemblyPdf(
-  data: AssemblyExportData,
-  locale: ExportLocale,
-  brand?: ExportBrand,
-  options: PdfLayoutOptions = {},
-): TDocumentDefinitions {
-  const t = createTranslator(locale);
-  const { assembly } = data;
-  const typeName = t(`assemblyTypes.${assembly.type}`);
-  const label = formatAssemblyOrdinal(assembly, locale);
-
-  const content: Content[] = [
-    { text: label, style: "coverLabel" },
-    { text: typeName, style: "coverType" },
-    {
-      text: formatExportDateRange(
-        assembly.startDate,
-        assembly.endDate,
-        locale,
-        t,
-      ),
-      style: "coverMeta",
-    },
-    { text: assembly.location, style: "coverMeta" },
-    {
-      text: t("footer.generatedAt", {
-        date: formatExportDateTime(data.generatedAt, locale),
-      }),
-      style: "coverMeta",
-      color: MUTED_GREY,
-    },
-    {
-      text: t("agendaTitle"),
-      style: "sectionTitle",
-      pageBreak: "before",
-      outline: true,
-      outlineText: t("agendaTitle"),
-    },
-    ...(data.agenda.length > 0
-      ? agendaContent(data.agenda, t)
-      : [{ text: t("agendaEmpty"), style: "note" }]),
-  ];
-
-  if (data.documents.length === 0) {
-    content.push({
-      text: t("noPublishedDocuments"),
-      style: "note",
-      margin: [0, 14, 0, 0],
-    });
-  }
-
-  data.documents.forEach((entry, index) => {
-    const outlineId = `export-document-${index}`;
-    const links = new LinkRegistry();
-    const text =
-      entry.meta.format === "file"
-        ? null
-        : withApprovalLine(entry.blocks, entry.meta, assembly);
-    content.push(
-      ...documentHeading({
-        meta: entry.meta,
-        assembly,
-        locale,
-        t,
-        outlineId,
-        pageBreak: true,
-        vote: !text?.filled,
-      }),
-    );
-    if (entry.meta.format === "file") {
-      content.push({
-        text: entry.meta.fileName
-          ? t("fileDocument", { file: entry.meta.fileName })
-          : t("fileDocumentUnnamed"),
-        style: "note",
-      });
-      return;
-    }
-    content.push(
-      ...cleanBody(
-        text?.blocks ?? entry.blocks,
-        {
-          links,
-          outline: { parentId: outlineId },
-          images: data.images,
-          justify: options.justified !== false,
-        },
-        t,
-        entry.source === "consolidated"
-          ? pendingConciliationNotes(entry.meta, locale, t)
-          : undefined,
-      ),
-      ...linksSection(links, t),
-    );
-  });
-
-  return withContentImages(
-    pdfFrame({
-      locale,
-      t,
-      assembly,
-      title: `${label} · ${typeName}`,
-      content,
-      brand,
-      bandLabel: t("band.internalDocument"),
-    }),
-    data.images,
-  );
 }
 
 /** Adds the text's images to the PDF's (the letterhead's logos stay). */

@@ -20,7 +20,9 @@ import {
   documents,
   events,
   members,
+  roles,
   transactionalRevisions,
+  users,
 } from "../../db/schema";
 import type {
   AcceptanceDecision,
@@ -38,7 +40,11 @@ import {
   NEWS_OUTCOME_TYPES,
   NEWS_PRESENTER_TYPES,
 } from "~~/shared/constants/notices";
-import type { MeWorkAssemblyRef, MeWorkNewsDto } from "~~/shared/types/api";
+import type {
+  ActorOffice,
+  MeWorkAssemblyRef,
+  MeWorkNewsDto,
+} from "~~/shared/types/api";
 import { compareAmendmentCodes } from "~~/shared/utils/amendmentOrder";
 import { moderates, reviewsAmendments } from "~~/shared/utils/permissionRules";
 import {
@@ -62,8 +68,10 @@ import {
 } from "./impersonators";
 import { coPresentedBy, withCoProponentIds } from "./presenters";
 import { authorsApproval, countPositionsPending } from "./reviewState";
+import { eventActorOffice, isStaffEvent } from "./eventOffice";
 import {
   canSeeDocument,
+  canSeeExecutiveMembers,
   canSeePositions,
   isDocumentPresenter,
   redactMember,
@@ -371,6 +379,11 @@ export function isNewsEvent(
   if (!(NEWS_OUTCOME_TYPES as readonly string[]).includes(type)) return false;
   // The rejection that closed it already says it.
   if (type === "amendment_withdrawn" && payload.by === "author_rejection") {
+    return false;
+  }
+  // An extended deadline is news only when it admitted the amendment
+  // (validated already, ENM-10); one only put back on time waits as before.
+  if (type === "amendment_late_cleared" && payload.admitted !== true) {
     return false;
   }
   return (
@@ -1247,6 +1260,25 @@ export function newsByMemberId(
   return actorMemberId;
 }
 
+/**
+ * The office a news row's decider acted as (MeWorkNewsDto.byOffice, SEG-6):
+ * only when the row names the event's actor (`byMemberId`, from
+ * newsByMemberId, is the actor's member, or both are none) and the event is
+ * one only the staff records (eventActorOffice: the office recorded with it,
+ * or the current role of its account, `actorRole`, for an older one). Null
+ * otherwise: a member answering for itself stays that member.
+ */
+export function newsByOffice(
+  type: string,
+  payload: Record<string, unknown>,
+  actorMemberId: string | null,
+  byMemberId: string | null,
+  actorRole: string | null | undefined,
+): ActorOffice | null {
+  if (byMemberId !== actorMemberId) return null;
+  return eventActorOffice(type, payload, actorRole);
+}
+
 /** An assembly the home page covers, with what news visibility needs. */
 export interface NewsAssembly {
   ref: MeWorkAssemblyRef;
@@ -1598,6 +1630,12 @@ export async function loadWorkNews(
         onAmendments,
         inArray(events.type, [...NEWS_OUTCOME_TYPES]),
         inArray(events.entityId, [...authoredIds]),
+        // Only an extended deadline that admitted it (isNewsEvent), so the
+        // rest never fill the room.
+        or(
+          ne(events.type, "amendment_late_cleared"),
+          sql`${events.payload}->>'admitted' = 'true'`,
+        ),
       )!,
     );
   }
@@ -1972,6 +2010,29 @@ export async function loadWorkNews(
           .where(inArray(members.id, byIds))
       : [];
   const memberById = new Map(memberRows.map((row) => [row.id, row]));
+  // The current role of whoever did a staff event recorded before the
+  // event kept its office (newsByOffice, SEG-6).
+  const roleUserIds = [
+    ...new Set(
+      single
+        .filter(
+          (row) =>
+            row.actorUserId !== null &&
+            row.payload.as === undefined &&
+            isStaffEvent(row.type, row.payload),
+        )
+        .map((row) => row.actorUserId!),
+    ),
+  ];
+  const roleRows =
+    roleUserIds.length > 0
+      ? await db
+          .select({ id: users.id, role: roles.name })
+          .from(users)
+          .leftJoin(roles, eq(roles.id, users.roleId))
+          .where(inArray(users.id, roleUserIds))
+      : [];
+  const roleByUser = new Map(roleRows.map((row) => [row.id, row.role]));
   // An Admin's act as this very account names the Admin. News are the
   // account's own page, so only its own acts say it ("actuando como tú");
   // Admins read the rest in the activity log.
@@ -2025,6 +2086,19 @@ export async function loadWorkNews(
     }
     const by = byOf(row);
     const member = by ? memberById.get(by) : undefined;
+    const office = newsByOffice(
+      row.type,
+      row.payload,
+      row.actorMemberId,
+      by,
+      row.actorUserId ? roleByUser.get(row.actorUserId) : null,
+    );
+    // Done as an office by a cargo the reader may not see: the office, not
+    // a nameless "CEA" (SEG-6).
+    const byHidden =
+      office !== null &&
+      member?.kind === "executive" &&
+      !canSeeExecutiveMembers(actor);
     const visibleAt = newsVisibleAt(
       row,
       document,
@@ -2036,8 +2110,10 @@ export async function loadWorkNews(
         ? { id: amendment.id, code: amendment.code, kind: amendment.kind }
         : null,
       ownAmendment: amendment !== null && authoredIds.has(amendment.id),
-      // An executive area reads as "CEA" to whoever may not see the areas.
-      by: member ? redactMember(actor, toMemberRef(member)) : null,
+      // An executive area reads as "CEA" to whoever may not see the areas,
+      // or not at all when it acted as an office (`byOffice`).
+      by: member && !byHidden ? redactMember(actor, toMemberRef(member)) : null,
+      ...(office ? { byOffice: office } : {}),
       impersonatedBy: impersonatedByFor(self, row, impersonators),
       ...(isAutomaticAnswer(row.type, row.payload) ? { automatic: true } : {}),
       ...(row.presenter ? { asPresenter: true } : {}),

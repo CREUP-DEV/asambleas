@@ -104,9 +104,12 @@ import {
 } from "~~/shared/utils/liveBloc";
 import { loadCalendarRules } from "./calendarRules";
 import {
+  keepsAgendaNumber,
   publicTitleHiddenItemIds,
   unlistedAgendaItemIds,
+  withdrawnAgendaItemIds,
 } from "~~/shared/utils/agendaNumbering";
+import { loadNumberedDocuments } from "./numberedDocuments";
 import {
   hiddenTitleItemIds,
   isAutoItem,
@@ -651,13 +654,24 @@ export interface AgendaItemMarks {
    * whoever asks.
    */
   publicTitleHidden: boolean;
+  /**
+   * The item carries the title of a document withdrawn after it was
+   * published that keeps its number (withdrawnAgendaItemIds). Absent: no.
+   */
+  withdrawn?: boolean;
   /** From agendaItemSlugs over every item of the assembly; the id otherwise. */
   slug?: string;
 }
 
 export function toAgendaItemDto(
   row: AgendaItemRow,
-  { titleHidden, unlisted, publicTitleHidden, slug = row.id }: AgendaItemMarks,
+  {
+    titleHidden,
+    unlisted,
+    publicTitleHidden,
+    withdrawn = false,
+    slug = row.id,
+  }: AgendaItemMarks,
 ): AgendaItemDto {
   return {
     id: row.id,
@@ -669,6 +683,7 @@ export function toAgendaItemDto(
     unlisted,
     // Never false while the item is unlisted.
     publicTitleHidden: publicTitleHidden || unlisted,
+    ...(withdrawn ? { withdrawn: true } : {}),
     description: titleHidden ? null : row.description,
     order: row.order,
     acceptsSubmissions: row.acceptsSubmissions,
@@ -685,8 +700,9 @@ export function toAgendaItemDto(
 /**
  * Whether the actor may read the title and the description of one item, as
  * loadAgendaDto decides it for the list: the item carries no document's
- * title, or the actor sees that document; a withheld title is the document
- * managers'.
+ * title, or the actor sees that document, or that document was withdrawn
+ * and keeps its number (keepsAgendaNumber, DOC-6); a withheld title is the
+ * document managers'.
  */
 export async function canReadItemTitle(
   actor: Actor,
@@ -702,6 +718,13 @@ export async function canReadItemTitle(
     .from(documents)
     .where(eq(documents.id, documentId));
   if (!row) return true;
+  if (row.status === "withdrawn" && row.publishedAt !== null) {
+    const [held] = await executor
+      .select({ endDate: assemblies.endDate })
+      .from(assemblies)
+      .where(eq(assemblies.id, row.assemblyId));
+    if (held && keepsAgendaNumber(row, held.endDate)) return true;
+  }
   const [document] = await withCoProponentIds([row], executor);
   return document !== undefined && canSeeDocument(actor, document);
 }
@@ -725,7 +748,11 @@ export function loadAgendaItems(
 /**
  * The items of the agenda as a viewer gets them. `documents` are the ones
  * the viewer sees, with their status; `seesWithheld`: the viewer manages
- * documents.
+ * documents. `withdrawn`: the documents withdrawn after they were
+ * published that keep their number (keepsAgendaNumber, DOC-6), whoever
+ * sees them: their items reach every viewer with their title, numbered and
+ * marked `withdrawn`, while the documents stay out of `documents` for
+ * whoever does not see them.
  */
 export function agendaItemDtos(
   items: readonly AgendaItemRow[],
@@ -735,32 +762,45 @@ export function agendaItemDtos(
     status: string;
   }[],
   seesWithheld: boolean,
+  withdrawn: readonly { id: string; agendaItemId: string }[] = [],
 ): AgendaItemDto[] {
+  // The withdrawn ones that keep their number count as read by everyone,
+  // for the agenda only.
+  const seen = new Set(documentSummaries.map((document) => document.id));
+  const listedDocuments = [
+    ...documentSummaries,
+    ...withdrawn.filter((document) => !seen.has(document.id)),
+  ];
   // Without the items that carry the title of a document the actor cannot
   // see (an automatic sub-item, or one kept after its document moved away);
   // one that stays because of what it holds goes without its title.
   // A title withheld after its document was deleted is the managers'.
-  const visible = visibleAgendaItems(items, documentSummaries, seesWithheld);
+  const visible = visibleAgendaItems(items, listedDocuments, seesWithheld);
   const hiddenTitles = hiddenTitleItemIds(
     visible,
-    documentSummaries,
+    listedDocuments,
     seesWithheld,
   );
   // The items someone who sees only the public documents would not get,
   // and those whose title it would not read: the same rules, asked for that
   // viewer. Everyone reads every public document, so the actor's own list
-  // holds them all.
-  const publicDocuments = documentSummaries.filter((document) =>
-    isPublicDocumentStatus(document.status),
-  );
+  // holds them all; the withdrawn ones that keep their number come apart.
+  const publicDocuments = [
+    ...documentSummaries.filter((document) =>
+      isPublicDocumentStatus(document.status),
+    ),
+    ...withdrawn,
+  ];
   const unlisted = unlistedAgendaItemIds(items, publicDocuments);
   const publicTitleHidden = publicTitleHiddenItemIds(items, publicDocuments);
+  const withdrawnItems = withdrawnAgendaItemIds(items, withdrawn);
   const slugs = agendaItemSlugs(items);
   return visible.map((item) =>
     toAgendaItemDto(item, {
       titleHidden: hiddenTitles.has(item.id),
       unlisted: unlisted.has(item.id),
       publicTitleHidden: publicTitleHidden.has(item.id),
+      withdrawn: withdrawnItems.has(item.id),
       slug: slugs.get(item.id),
     }),
   );
@@ -770,12 +810,18 @@ export async function loadAgendaDto(
   actor: Actor,
   assembly: AssemblyRow,
 ): Promise<AgendaDto> {
-  const [items, documentSummaries] = await Promise.all([
+  const [items, documentSummaries, numbered] = await Promise.all([
     loadAgendaItems(assembly.id),
     loadDocumentSummaries(assembly, actor),
+    loadNumberedDocuments(assembly.id),
   ]);
   return {
-    items: agendaItemDtos(items, documentSummaries, canManageDocuments(actor)),
+    items: agendaItemDtos(
+      items,
+      documentSummaries,
+      canManageDocuments(actor),
+      numbered.filter((document) => document.withdrawn),
+    ),
     documents: documentSummaries,
   };
 }
@@ -784,27 +830,29 @@ export async function loadAgendaDto(
  * The items of the assembly that someone who sees only the public documents
  * does not receive (`unlisted`, unlistedAgendaItemIds) and those whose title
  * it does not read (`titleHidden`, publicTitleHiddenItemIds), for an answer
- * that carries one item and not the whole agenda.
+ * that carries one item and not the whole agenda. A document withdrawn that
+ * keeps its number counts as public here (loadNumberedDocuments, DOC-6),
+ * and its items are `withdrawn` (withdrawnAgendaItemIds).
  */
 export async function loadPublicItemMarks(
   assemblyId: string,
   executor: Executor = db,
-): Promise<{ unlisted: Set<string>; titleHidden: Set<string> }> {
+): Promise<{
+  unlisted: Set<string>;
+  titleHidden: Set<string>;
+  withdrawn: Set<string>;
+}> {
   const [items, publicDocuments] = await Promise.all([
     loadAgendaItems(assemblyId, executor),
-    executor
-      .select({ id: documents.id, agendaItemId: documents.agendaItemId })
-      .from(documents)
-      .where(
-        and(
-          eq(documents.assemblyId, assemblyId),
-          inArray(documents.status, VISIBLE_DOCUMENT_STATUSES),
-        ),
-      ),
+    loadNumberedDocuments(assemblyId, executor),
   ]);
   return {
     unlisted: unlistedAgendaItemIds(items, publicDocuments),
     titleHidden: publicTitleHiddenItemIds(items, publicDocuments),
+    withdrawn: withdrawnAgendaItemIds(
+      items,
+      publicDocuments.filter((document) => document.withdrawn),
+    ),
   };
 }
 

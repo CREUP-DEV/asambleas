@@ -17,6 +17,7 @@ import {
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
 import type {
   AcceptanceDto,
+  ActorOffice,
   DecisionDto,
   MemberRef,
 } from "~~/shared/types/api";
@@ -748,4 +749,31 @@ export function redactEventActor<T extends string | null>(
     return who;
   }
   return { actorName: null, actorMember: genericExecutiveMember() };
+}
+
+/**
+ * Who did an event of the history (EventDto), with the office it was done
+ * as (eventActorOffice, SEG-6): whoever sees the cargos reads the person
+ * and the cargo as before, plus the office; whoever may not reads the
+ * office alone (no name, no member), never the generic "CEA" for what the
+ * Secretaría, the Presidencia or the Mesa did. Without an office, as
+ * redactEventActor.
+ */
+export function redactOfficeEventActor<T extends string | null>(
+  actor: Actor,
+  who: { actorName: T; actorMember: MemberRef | null },
+  office: ActorOffice | null,
+): {
+  actorName: T | null;
+  actorMember: MemberRef | null;
+  actorOffice: ActorOffice | null;
+} {
+  if (
+    office &&
+    who.actorMember?.kind === "executive" &&
+    !canSeeExecutiveMembers(actor)
+  ) {
+    return { actorName: null, actorMember: null, actorOffice: office };
+  }
+  return { ...redactEventActor(actor, who), actorOffice: office };
 }

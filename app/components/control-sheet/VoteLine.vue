@@ -100,7 +100,7 @@ const unanimous = computed(() => isUnanimousVote(props.vote));
       <span :class="['text-muted', voided ? 'line-through' : '']">{{
         vote.election && unanimous
           ? t("projection.vote.unanimous")
-          : t(`amendment.vote.methods.${vote.method}`)
+          : t(`session.enums.voteMethod.${vote.method}`)
       }}</span>
     </div>
     <p

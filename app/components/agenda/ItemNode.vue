@@ -94,7 +94,9 @@ export function agendaChildrenId(itemId: string): string {
  * to managers, which items are voted by themselves ("Se vota el punto").
  * An item that is not in the agenda for everyone yet (`unlisted`) shows a
  * neutral mark where its number would be (AgendaItemNumber) and its labels
- * say so instead of a number; everything else works the same.
+ * say so instead of a number; everything else works the same. One whose
+ * document was withdrawn after it was published (`withdrawn`) keeps its
+ * number and title, with the quiet mark «Retirado» (AgendaWithdrawnMark).
  */
 defineOptions({ name: "AgendaItemNode" });
 
@@ -233,6 +235,8 @@ const containerLabel = computed(() => {
           >
             {{ item.title }}
           </NuxtLink>
+          <!-- Merged, the document's own badges already say it -->
+          <AgendaWithdrawnMark v-if="item.withdrawn && !merged" />
         </component>
 
         <!-- The title opens the document: the item's page, for its sub-items -->

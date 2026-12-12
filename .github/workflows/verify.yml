@@ -1,10 +1,15 @@
 # `pnpm verify` (AGENTS.md, "Verification Checklist") on every pull request and
 # every push to main. scripts/deploy.sh runs it too, before anything reaches
 # the VPS; this is the check for a tree that was never deployed from here.
-# No secrets: the suites that need a database are skipped unless their
-# *_DB_TEST variable is set, and the .env is .env.example's placeholders (some
-# suites import server/db or the auth module, which refuse to load without
-# DATABASE_URL, APP_SECRET and the Google client; none of them connects).
+# On a push to main, once verify passes, the `image` job builds the production
+# image of the push's last commit (github.sha) and pushes it to GHCR, for
+# deploy.sh's DEPLOY_SKIP_BUILD=1; an earlier commit of the same push gets no
+# image, and deploy.sh builds it locally (without DEPLOY_SKIP_BUILD).
+# No secrets (the image job only uses the run's own GITHUB_TOKEN): the suites
+# that need a database are skipped unless their *_DB_TEST variable is set,
+# and the .env is .env.example's placeholders (some suites import server/db
+# or the auth module, which refuse to load without DATABASE_URL, APP_SECRET
+# and the Google client; none of them connects).
 name: Verify
 
 on:
@@ -15,9 +20,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the run it supersedes; on main every
+# push runs to the end, so the last commit of each one gets its image and
+# stays deployable.
 concurrency:
-  group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  group: verify-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -82,3 +90,91 @@ jobs:
           restore-keys: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - run: pnpm verify
+
+  # The production image of the last commit of every push to main that passed
+  # verify (a push of several commits builds only its head; the others are
+  # built locally by deploy.sh without DEPLOY_SKIP_BUILD), pushed to GHCR so
+  # `DEPLOY_SKIP_BUILD=1 bash ./scripts/deploy.sh` only has to roll it out
+  # (DEPLOYMENT.md, «Imagen construida en GitHub Actions»). The tag is the
+  # commit's first 8 characters, exactly what deploy.sh computes, and is
+  # never pushed twice (the step before the build); `latest` is
+  # left alone, so it only ever names an image deploy.sh built itself. Nothing
+  # of the VPS is here: deploy.sh runs that part from the PC.
+  image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A job's permissions replace the workflow's, so contents: read again.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # Baked into the bundle at build time (Dockerfile ARGs), like deploy.sh's
+      # NUXT_DEPLOY_* from the local .env: repository variables, public values
+      # (the page sends them to every visitor). Without the two Umami ones the
+      # image has no analytics, as deploy.sh's without them.
+      - name: Image tag and build settings
+        id: meta
+        env:
+          SITE_URL: ${{ vars.NUXT_DEPLOY_SITE_URL || 'https://asambleas.creup.es' }}
+        run: |
+          case "$SITE_URL" in
+            https://*) ;;
+            *)
+              echo "::error::NUXT_DEPLOY_SITE_URL must be the public https origin, got $SITE_URL"
+              exit 1
+              ;;
+          esac
+          echo "tag=${GITHUB_SHA::8}" >>"$GITHUB_OUTPUT"
+          echo "site_url=$SITE_URL" >>"$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tags are immutable: the VPS pulls with --policy missing, and deploy.sh
+      # may already have built and pushed this commit with its own .env's
+      # settings. A tag GHCR has is never pushed again (deploy.sh does the
+      # same); a registry that cannot be asked fails the job rather than risk
+      # overwriting one.
+      - name: Skip a tag GHCR already has
+        id: existing
+        env:
+          IMAGE: ghcr.io/creup-dev/asambleas:${{ steps.meta.outputs.tag }}
+        run: |
+          # Outside the checkout, which is the build context.
+          err="$RUNNER_TEMP/imagetools.err"
+          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>"$err"; then
+            echo "::notice::$IMAGE is already in GHCR; not built nor pushed again"
+            echo "exists=true" >>"$GITHUB_OUTPUT"
+          elif grep -qi 'not found' "$err"; then
+            echo "exists=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "::error::GHCR could not be asked whether it has $IMAGE: $(tail -n 1 "$err")"
+            exit 1
+          fi
+
+      # The checkout as context (.dockerignore applies), not the action's own
+      # git fetch. GitHub's cache keeps the layers (mode=max: the builder
+      # stage's too); the Dockerfile's pnpm cache mount is not exported, so a
+      # lockfile change installs from the network.
+      - uses: docker/build-push-action@v6
+        if: steps.existing.outputs.exists == 'false'
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/creup-dev/asambleas:${{ steps.meta.outputs.tag }}
+          build-args: |
+            NUXT_SITE_URL=${{ steps.meta.outputs.site_url }}
+            NUXT_PUBLIC_UMAMI_HOST=${{ vars.NUXT_DEPLOY_UMAMI_HOST }}
+            NUXT_PUBLIC_UMAMI_WEBSITE_ID=${{ vars.NUXT_DEPLOY_UMAMI_WEBSITE_ID }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

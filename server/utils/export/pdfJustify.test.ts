@@ -12,7 +12,7 @@ import {
   PDF_FONT_FILES,
   pdfmake,
   registerPdfFonts,
-  type RalewayFile,
+  type PdfFontFile,
 } from "./pdfmake";
 import { serializePdfDefinition } from "./pdfSerial";
 
@@ -103,7 +103,7 @@ describe("installWordJustify", () => {
           name,
           readFileSync(resolve(FONTS_DIR, name)),
         ]),
-      ) as Record<RalewayFile, Buffer>,
+      ) as Record<PdfFontFile, Buffer>,
     );
     const load = createRequire(import.meta.url);
     const loaded = load(
@@ -124,8 +124,9 @@ describe("installWordJustify", () => {
       lines.push(line as Line);
     };
     try {
-      // As the export sends it: Łódź and Gdańsk in pieces, Raleway and its
-      // latin-ext cut (pdfSerial.ts), justified over several lines.
+      // As the export sends it: Łódź, Gdańsk and n≥3 in pieces, Raleway,
+      // its latin-ext cut and the sign font (pdfSerial.ts), justified over
+      // several lines.
       const definition = JSON.parse(
         serializePdfDefinition({
           pageSize: { width: 300, height: 800 },
@@ -133,7 +134,7 @@ describe("installWordJustify", () => {
           defaultStyle: { font: "Raleway" },
           content: [
             {
-              text: "Las sedes de Łódź y de Gdańsk acogen la reunión del consejo. ".repeat(
+              text: "Las sedes de Łódź y de Gdańsk acogen la reunión del consejo si n≥3. ".repeat(
                 6,
               ),
               alignment: "justify",
@@ -159,7 +160,7 @@ describe("installWordJustify", () => {
         }
       });
     }
-    // «Ł|ódź», «Gda|ń|sk» and «ód|ź» on every line that has them.
+    // «Ł|ódź», «Gda|ń|sk», «ód|ź» and «n|≥|3» on every line that has them.
     expect(pieces).toBeGreaterThan(0);
   });
 });

@@ -49,6 +49,7 @@ import {
   amendmentLateState,
   isAmendmentPresenter,
   amendmentAuthorsInOrder,
+  withdrawnOnBehalfOf,
   amendmentAcceptBlocked,
   amendmentAnswerable,
   amendmentAwaitsPosition,
@@ -924,6 +925,21 @@ describe("main author", () => {
     expect(
       amendmentAuthorsInOrder({ authors: [ceum], mainAuthorId: null }),
     ).toEqual({ main: ceum, others: [], marked: false });
+  });
+
+  it("a withdrawal speaks for every author but the actor's member", () => {
+    const ugr = { id: "ugr", acronym: "UGR" };
+    const amendment = { authors: [ceum, caub, ugr], mainAuthorId: "caub" };
+    // The main author withdraws: the co-authors.
+    expect(withdrawnOnBehalfOf(amendment, "caub")).toEqual([ceum, ugr]);
+    // A Mesa co-author: the main author first, then the rest.
+    expect(withdrawnOnBehalfOf(amendment, "ugr")).toEqual([caub, ceum]);
+    // The Mesa with no member among the authors: all of them.
+    expect(withdrawnOnBehalfOf(amendment, null)).toEqual([caub, ceum, ugr]);
+    // Alone: nobody else, so the sentence goes.
+    expect(
+      withdrawnOnBehalfOf({ authors: [ceum], mainAuthorId: null }, "ceum"),
+    ).toEqual([]);
   });
 });
 

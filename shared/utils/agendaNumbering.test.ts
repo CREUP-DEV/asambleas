@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   agendaChildGroups,
+  keepsAgendaNumber,
   numberAgendaItems,
   publicTitleHiddenItemIds,
   unlistedAgendaItemIds,
+  withdrawnAgendaItemIds,
   type AgendaOrderItem,
 } from "./agendaNumbering";
 import { visibleAgendaItems } from "./agendaSubmissions";
@@ -301,5 +303,136 @@ describe("publicTitleHiddenItemIds", () => {
     for (const id of ["root", "plain", "published", "child"]) {
       expect(marks.has(id)).toBe(false);
     }
+  });
+});
+
+describe("keepsAgendaNumber (DOC-6)", () => {
+  const after = new Date("2027-04-12T18:00:00Z");
+  const published = new Date("2027-04-01T10:00:00Z");
+
+  it("keeps the number of a public document", () => {
+    for (const status of ["published", "postponed"]) {
+      expect(keepsAgendaNumber({ status, publishedAt: published }, after)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("keeps the number of one withdrawn after it was published", () => {
+    expect(
+      keepsAgendaNumber({ status: "withdrawn", publishedAt: published }, after),
+    ).toBe(true);
+    expect(
+      keepsAgendaNumber(
+        { status: "withdrawn", publishedAt: published.toISOString() },
+        after.toISOString(),
+      ),
+    ).toBe(true);
+  });
+
+  it("gives none to one withdrawn before it was published, nor to a draft", () => {
+    expect(
+      keepsAgendaNumber({ status: "withdrawn", publishedAt: null }, after),
+    ).toBe(false);
+    for (const status of ["draft", "submitted"]) {
+      expect(keepsAgendaNumber({ status, publishedAt: null }, after)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("leaves an assembly that ended before the rule with its archived numbers", () => {
+    const archived = new Date("2026-11-22T14:00:00Z");
+    expect(
+      keepsAgendaNumber(
+        { status: "withdrawn", publishedAt: published },
+        archived,
+      ),
+    ).toBe(false);
+    expect(
+      keepsAgendaNumber(
+        { status: "published", publishedAt: published },
+        archived,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("withdrawnAgendaItemIds", () => {
+  const items = [
+    {
+      id: "auto",
+      generatedForDocumentId: "d1",
+      hiddenWithDocumentId: null,
+      titleWithheld: false,
+    },
+    {
+      id: "moved",
+      generatedForDocumentId: null,
+      hiddenWithDocumentId: "d1",
+      titleWithheld: false,
+    },
+    {
+      id: "other",
+      generatedForDocumentId: "d2",
+      hiddenWithDocumentId: null,
+      titleWithheld: false,
+    },
+  ];
+
+  it("marks the items that carry the title of a withdrawn document", () => {
+    expect([...withdrawnAgendaItemIds(items, [{ id: "d1" }])].sort()).toEqual([
+      "auto",
+      "moved",
+    ]);
+    expect(withdrawnAgendaItemIds(items, []).size).toBe(0);
+  });
+
+  it("keeps the item listed, so the ones after it do not move", () => {
+    const auto = (id: string, order: number, documentId: string) => ({
+      id,
+      parentId: "17",
+      order,
+      generatedForDocumentId: documentId,
+      hiddenWithDocumentId: null,
+      titleWithheld: false,
+    });
+    const rows = [
+      {
+        id: "17",
+        parentId: null,
+        order: 0,
+        generatedForDocumentId: null,
+        hiddenWithDocumentId: null,
+        titleWithheld: false,
+      },
+      auto("first", 0, "d-first"),
+      auto("withdrawn", 1, "d-withdrawn"),
+      auto("last", 2, "d-last"),
+    ];
+    const published = [
+      { id: "d-first", agendaItemId: "first" },
+      { id: "d-last", agendaItemId: "last" },
+    ];
+    const kept = { id: "d-withdrawn", agendaItemId: "withdrawn" };
+    const numbersWith = (documents: typeof published) => {
+      const unlisted = unlistedAgendaItemIds(rows, documents);
+      return Object.fromEntries(
+        numberAgendaItems(
+          rows.map((item) => ({ ...item, unlisted: unlisted.has(item.id) })),
+        ),
+      );
+    };
+    // Counted with the public ones (loadNumberedDocuments): it keeps 1.2.
+    expect(numbersWith([...published, kept])).toMatchObject({
+      first: "1.1",
+      withdrawn: "1.2",
+      last: "1.3",
+    });
+    // Without the rule the last one would move up.
+    expect(numbersWith(published)).toMatchObject({
+      withdrawn: null,
+      last: "1.2",
+    });
   });
 });

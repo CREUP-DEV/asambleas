@@ -246,6 +246,7 @@ class PieceRenderer {
       title: item.title,
       depth: item.depth,
       documents: item.documents,
+      ...(item.withdrawn ? { withdrawn: true } : {}),
     }));
   }
 

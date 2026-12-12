@@ -62,7 +62,14 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // (\dfrac, aligned or cases printed as text) (2026-12-08). 13: the
 // package labels nothing read (root, convocation, agenda, consolidated)
 // left `export.pdf`, whose labels every key fingerprints (2026-12-10).
-export const PACKAGE_RENDERER_VERSION = 13;
+// 14: the signs Raleway lacks (≥, ≤, ≠, →, ←, ↔, ‰, №...) print in
+// Liberation Sans instead of a box (2026-12-11); the agenda prints
+// «Retirado» after the item of a document withdrawn after it was published,
+// which keeps its number (DOC-6, 2026-12-11). The same release drops the
+// presenters, which no PDF prints, from a text's key, and the labels only
+// the assembly dossier printed from `export.pdf` (I18N-12, I18N-13,
+// 2026-12-12): both move every key once, within this version.
+export const PACKAGE_RENDERER_VERSION = 14;
 
 // PACKAGE_LAYOUT_VERSION lives with the states that record it (storage.ts).
 export { PACKAGE_LAYOUT_VERSION };
@@ -124,8 +131,6 @@ export interface PackageDocument {
    * it.
    */
   amended: boolean;
-  /** Who presents it, as the public reads it. */
-  proponent: string | null;
   finalVote: ExportVote | null;
   /**
    * Passages its consolidated text leaves pending conciliation (user's
@@ -174,6 +179,12 @@ export interface PackageItem {
   automaticFor: string | null;
   /** Public documents under it (published and postponed), for the convocatoria. */
   documents: { title: string; reference: string | null }[];
+  /**
+   * It carries the title of a document withdrawn after it was published
+   * that keeps its number (DOC-6): the agenda prints «Retirado» after it,
+   * and its folder stays, empty, so the ones after it keep their names.
+   */
+  withdrawn?: boolean;
 }
 
 export interface PackageAssembly {
@@ -451,6 +462,7 @@ export function planPackage(
     title: item.title,
     depth: item.depth,
     documents: item.documents,
+    ...(item.withdrawn ? { withdrawn: true } : {}),
   }));
   if (assembly.convocationStoredFile) {
     add(
@@ -521,7 +533,6 @@ export function planPackage(
         title: document.title,
         reference: document.reference,
         kind: document.kind,
-        proponent: document.proponent,
         assembly: assemblyInputs(assembly, locale),
       };
       // The text as presented carries no approval: only the consolidated

@@ -185,6 +185,7 @@ export const ACTIVITY_ACTION_ICONS = {
   amendment_published: "i-lucide-eye",
   amendment_admitted: "i-lucide-badge-check",
   amendment_inadmissible: "i-lucide-ban",
+  amendment_late_cleared: "i-lucide-calendar-clock",
   amendment_approved: "i-lucide-circle-check",
   amendment_rejected: "i-lucide-circle-x",
   amendment_reopened: "i-lucide-rotate-ccw",

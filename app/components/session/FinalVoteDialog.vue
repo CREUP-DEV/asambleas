@@ -397,6 +397,7 @@ async function record(): Promise<void> {
           :headcount="session.voteHeadcount.value"
           :methods="finalVoteMethods"
           :announce="announce"
+          :focus-counts="session.pendingPassages.value.length === 0"
           unanimity
         />
 

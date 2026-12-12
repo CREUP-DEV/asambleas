@@ -6,7 +6,8 @@ import type { ExportMetadata } from "./storage";
 
 /**
  * What an export audit row is about: the document of a document export,
- * otherwise the assembly of the dossier.
+ * otherwise the assembly (an export of the assembly dossier, removed on
+ * 2026-12-12, whose rows stay).
  */
 export function exportAuditTarget(data: {
   assemblyId: string;

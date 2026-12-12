@@ -21,6 +21,20 @@ export function reviewQueueKey(assemblyId: string): string {
   return `assembly-review-${assemblyId}`;
 }
 
+/**
+ * The `ui` of a card's selection checkbox (AmendmentCard, DocumentCard):
+ * its 16 px box answers a tap or a click over 44 × 44 px around it (M-072),
+ * without moving anything. It reaches the card's padding at the start and
+ * stops at the 12 px gap (`gap-3`) at the end, so it never takes a click
+ * meant for the title next to it. The box clips what it holds
+ * (`overflow-hidden`, for the rounded corners), so it lets the larger area
+ * out and the checked indicator keeps the corners itself.
+ */
+export const SELECT_TOUCH_UI = {
+  base: "relative overflow-visible after:absolute after:-inset-y-3.5 after:-start-4 after:-end-3",
+  indicator: "rounded-sm",
+} as const;
+
 /** useState key of the pending count shown next to "Validación". */
 export const REVIEW_BADGE_STATE_KEY = "assembly-review-badge";
 

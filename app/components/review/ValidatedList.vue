@@ -7,7 +7,7 @@ import type {
 } from "~~/shared/types/api";
 import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
 import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
-import { affectsReviewQueue } from "./-live";
+import { validatedListLivePlan } from "./-live";
 import { focusAfterUndo } from "./-validated";
 
 /**
@@ -86,10 +86,21 @@ watch(
   { immediate: true },
 );
 
-// Something changed while it is shown: read it again. Hidden, the next
-// opening reads it.
+// Something changed while it is shown: read it again, unless the batch only
+// decided amendments it lists, which leave in place, or decided others,
+// which change nothing (validatedListLivePlan: no read on each vote, VAL-4).
+// A read on its way may have left before the decision: it is read again
+// instead. Hidden, the next opening reads it.
 onLive((events) => {
-  if (!affectsReviewQueue(events)) return;
+  const plan = validatedListLivePlan(events, rows.value, loading.value);
+  if (plan === "none") return;
+  if (plan !== "reload") {
+    const dropped = new Set(plan.drop);
+    rows.value = (rows.value ?? []).filter(
+      (row) => !dropped.has(row.amendment.id),
+    );
+    return;
+  }
   if (props.active) void load();
   else if (loadedOnce) rows.value = null;
 });

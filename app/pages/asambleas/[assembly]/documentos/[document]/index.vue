@@ -719,7 +719,7 @@ watch(
 
 function onTextMode(mode: string | number): void {
   // Side by side takes the whole width: the detail would hide it.
-  if (mode === "compare" && !compareDiff.value) detailOpen.value = false;
+  if (mode === "compare" && !compareDiffShown.value) detailOpen.value = false;
 }
 
 /**
@@ -1667,9 +1667,27 @@ const wideCompare = computed(
 const compareDiff = useLocalStorage<boolean>("document-compare-diff", false, {
   initOnMounted: true,
 });
+/**
+ * The same choice below lg, kept apart and on by default (M-047): there the
+ * two texts stack, one after the other, and a phone would scroll the whole
+ * document twice. "Cambios marcados" in «Vista» still brings the two texts.
+ */
+const compareDiffNarrow = useLocalStorage<boolean>(
+  "document-compare-diff-narrow",
+  true,
+  { initOnMounted: true },
+);
+/** "Comparar" as one text with the changes marked, at the width on show. */
+const compareDiffShown = computed({
+  get: () => (isDesktop.value ? compareDiff.value : compareDiffNarrow.value),
+  set: (diff: boolean) => {
+    if (isDesktop.value) compareDiff.value = diff;
+    else compareDiffNarrow.value = diff;
+  },
+});
 /** "Comparar" in its two columns, original and result. */
 const compareColumns = computed(
-  () => textMode.value === "compare" && !compareDiff.value,
+  () => textMode.value === "compare" && !compareDiffShown.value,
 );
 /**
  * The amendments list hidden by the reader on a wide screen, so the text
@@ -2068,7 +2086,7 @@ const textPageTotal = computed(
 const sidePage = ref<number | null>(null);
 const textPage = computed(() => {
   if (!textPages.value) return null;
-  if (textMode.value === "compare" && !compareDiff.value) return sidePage.value;
+  if (compareColumns.value) return sidePage.value;
   return textView.value?.currentPage ?? null;
 });
 /**
@@ -2637,7 +2655,7 @@ const filteredBlockLabel = computed(() =>
                         />
                         <USwitch
                           v-if="textMode === 'compare'"
-                          v-model="compareDiff"
+                          v-model="compareDiffShown"
                           size="sm"
                           :label="t('workspace.compare.diff')"
                           data-testid="compare-diff"
@@ -2934,7 +2952,7 @@ const filteredBlockLabel = computed(() =>
                   @amendment-click="selectAmendment($event, { fromText: true })"
                 />
               </template>
-              <template v-else-if="textMode === 'compare' && compareDiff">
+              <template v-else-if="textMode === 'compare' && compareDiffShown">
                 <!-- One text, the changes marked on it -->
                 <p class="text-muted text-sm">
                   {{
@@ -2945,7 +2963,7 @@ const filteredBlockLabel = computed(() =>
                 </p>
                 <ContentView
                   ref="textView"
-                  :annotated="consolidation?.annotated ?? []"
+                  :annotated="shownAnnotated"
                   mode="diff"
                   :pages="basePages"
                 />

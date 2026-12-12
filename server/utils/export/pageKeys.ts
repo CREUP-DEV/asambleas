@@ -57,7 +57,6 @@ export type CleanDocumentSource = Pick<
   | "reference"
   | "kind"
   | "format"
-  | "proponent"
   | "finalVote"
   | "pendingConciliation"
   | "baseVersionId"
@@ -132,8 +131,7 @@ export function cleanDocumentPageKey(
 /**
  * What a text's PDF is built from, as the package reads it, or null for a
  * document the package does not hold (not public, that is published or
- * postponed, or an uploaded PDF). The presenters are left out: the PDF's
- * layout does not depend on them.
+ * postponed, or an uploaded PDF).
  */
 export async function pageSource(
   assembly: AssemblyRow,
@@ -159,7 +157,6 @@ export async function pageSource(
       reference: document.reference,
       kind: document.kind,
       format: document.format,
-      proponent: null,
       finalVote: vote ? toExportVote(vote, assemblySettings(assembly)) : null,
       pendingConciliation: document.consolidatedVersionId
         ? (pending.get(document.consolidatedVersionId) ?? [])

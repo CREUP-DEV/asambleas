@@ -166,6 +166,32 @@ export function agendaAncestorIds<T extends AgendaTreeItem>(
 
 // The page of one item ---------------------------------------------------------
 
+/** The address of an item's page last resolved to an item of the agenda. */
+export interface ResolvedAgendaParam {
+  param: string;
+  id: string;
+}
+
+/**
+ * The id of the item an item page's address names: by its slug or, from
+ * older links, its id. When neither matches but this same address resolved
+ * to an item before (`last`), that item is kept: its slug changed because it
+ * was renamed while the page was open, and the page moves the address to the
+ * new slug. A deleted item then still finds nothing, and the page says it is
+ * gone. Any other address falls back to itself, which finds nothing either.
+ */
+export function resolveAgendaItemParam(
+  items: readonly { id: string; slug: string }[],
+  param: string,
+  last: ResolvedAgendaParam | null,
+): string {
+  const match =
+    items.find((entry) => entry.slug === param) ??
+    items.find((entry) => entry.id === param);
+  if (match) return match.id;
+  return last && last.param === param ? last.id : param;
+}
+
 /** The node of an item anywhere in the tree, or null. */
 export function findAgendaNode<T extends AgendaTreeItem>(
   tree: readonly AgendaTreeNode<T>[],

@@ -133,10 +133,7 @@ describe("the lines under a text's title (PLA-5)", () => {
     reference: null,
     kind: "resolution",
     format: "structured",
-    proponent: "UGR",
     fileName: null,
-    agendaNumbering: null,
-    agendaTitle: null,
     finalVote: {
       inFavor: 30,
       against: 2,

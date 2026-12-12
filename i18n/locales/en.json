@@ -140,6 +140,7 @@
       "amendmentSourcesAdmission": "One of the amendments this transactional groups arrived late and the assembly has not yet decided whether to admit it. That has to be decided first.",
       "amendmentsAwaitAuthors": "The main authors of the amendments one of these transactionals replaces have not all accepted it yet.",
       "amendmentsSourcesAdmission": "One of these transactionals groups a late amendment whose admission the assembly has not yet decided. That has to be decided first.",
+      "amendmentWithdrawMainAuthor": "Only the main author can withdraw this amendment. Ask them, or ask the Mesa to withdraw it.",
       "documentVoted": "The document has already been voted on: its text and amendments no longer change.",
       "finalVoteAmendmentsOpen": "Some amendments are still unpublished or undecided: the Secretariat has to publish them, or the Mesa decide them, before the final vote.",
       "documentNotPublished": "The Secretariat has to publish the document before it is debated.",
@@ -1806,6 +1807,7 @@
       "submitted": "Amendment sent to the Secretariat",
       "submittedLate": "It arrived late: the Secretariat will review it and the Mesa will decide whether to admit it.",
       "submitFailed": "The amendment could not be submitted",
+      "withdrawCoauthors": "You also withdraw it on behalf of {names}.",
       "withdrawConfirm": "Withdraw this amendment? It will not be debated.",
       "withdrawReplacingConfirm": "Withdraw this compromise amendment? The amendments it groups have already been replaced and will not come back to the debate.",
       "withdrawn": "Amendment withdrawn",
@@ -1997,6 +1999,7 @@
         "amendment_submitted": "Submitted",
         "amendment_admitted": "Admitted",
         "amendment_inadmissible": "Declared inadmissible",
+        "amendment_late_cleared": "On time after the deadline was extended",
         "amendment_withdrawn": "Withdrawn",
         "amendment_lapsed": "Lapsed",
         "amendment_transacted": "Merged into a compromise amendment",
@@ -2034,6 +2037,7 @@
         "inadmission": "Vote to declare it inadmissible"
       },
       "byPresenter": "Without a vote: the document's presenter accepted it",
+      "lateClearedAdmitted": "Already validated: it is now admitted",
       "byFormalRule": "Without a vote: accepted automatically as a formal amendment",
       "rejectedFormalByPresenter": "Without a vote: the document's presenter rejected it and, as it is a formal amendment, it is not debated unless the Mesa reopens it",
       "closedByRejection": "Closed: a main author rejected it",
@@ -2946,7 +2950,6 @@
         "two_thirds": "two-thirds majority"
       },
       "footer": {
-        "generatedAt": "Generated on {date}",
         "page": "{page} of {total}"
       },
       "links": {
@@ -3011,34 +3014,13 @@
         "formal": "Formal",
         "transactional": "Compromise"
       },
-      "documentKinds": {
-        "positioning": "Position paper",
-        "resolution": "Resolution",
-        "internal_motion": "Internal motion",
-        "executive_report": "Extended Executive Committee report",
-        "regulation": "Regulation",
-        "statutes": "Statutes",
-        "budget": "Budget",
-        "accounts": "Accounts",
-        "work_plan": "Work plan",
-        "agreement": "Agreement",
-        "report": "Report",
-        "minutes": "Minutes",
-        "candidacy": "Candidacy",
-        "venue": "Venue bid",
-        "other": "Other document"
-      },
       "assemblyTypes": {
         "AGO": "Ordinary General Assembly",
         "AGE": "Extraordinary General Assembly",
         "AGET": "Online Extraordinary General Assembly"
       },
-      "agendaTitle": "Agenda",
       "agendaHiddenTitle": "Item of an unpublished document",
-      "agendaEmpty": "The agenda is still empty.",
-      "noPublishedDocuments": "No documents have been published yet.",
-      "fileDocument": "PDF document ({file}). See it on the platform.",
-      "fileDocumentUnnamed": "PDF document. See it on the platform.",
+      "agendaWithdrawn": "(withdrawn)",
       "dateRange": "From {start} to {end}",
       "filename": {
         "annotated": "annotated"
@@ -3486,12 +3468,23 @@
         "validated": "Validated: {amendment} can now be debated.",
         "published": "Published: the whole assembly can now read {amendment}.",
         "correction": "The Secretariat asks you to correct {amendment}. Send it again once it is ready.",
+        "correctionPresidencia": "The Presidency asks you to correct {amendment}. Send it again once it is ready.",
+        "correctionMesa": "The Mesa asks you to correct {amendment}. Send it again once it is ready.",
         "reclassifiedFormal": "The Secretariat has reclassified {amendment} as a formal amendment.",
+        "reclassifiedFormalPresidencia": "The Presidency has reclassified {amendment} as a formal amendment.",
+        "reclassifiedFormalMesa": "The Mesa has reclassified {amendment} as a formal amendment.",
         "reclassifiedContent": "The Secretariat has reclassified {amendment} as a substantive amendment.",
+        "reclassifiedContentPresidencia": "The Presidency has reclassified {amendment} as a substantive amendment.",
+        "reclassifiedContentMesa": "The Mesa has reclassified {amendment} as a substantive amendment.",
         "authorsChanged": "The Secretariat has changed the authors of {amendment}.",
+        "authorsChangedPresidencia": "The Presidency has changed the authors of {amendment}.",
+        "authorsChangedMesa": "The Mesa has changed the authors of {amendment}.",
         "admitted": "The assembly has decided to consider {amendment}: it will be debated.",
+        "lateClearedAdmitted": "The deadline for amendments has been extended: {amendment} is now on time and admitted, and it will be debated.",
         "inadmissible": "Not admitted: {amendment} will not be debated.",
         "inadmissibleReview": "The Secretariat did not admit {amendment}: it cannot be corrected and will not be debated.",
+        "inadmissibleReviewPresidencia": "The Presidency did not admit {amendment}: it cannot be corrected and will not be debated.",
+        "inadmissibleReviewMesa": "The Mesa did not admit {amendment}: it cannot be corrected and will not be debated.",
         "approved": "Approved: {amendment} is incorporated into the text.",
         "incorporated": "The document's presenter accepted {amendment}: it is already in the text without a vote.",
         "rejected": "Rejected: {amendment}. The text stays as it was.",
@@ -3511,6 +3504,8 @@
         "closedBy": "Closed: {amendment} can no longer go ahead, because amendment {code}, which it grouped, has already been decided or withdrawn.",
         "restoredBy": "Back in progress: {amendment}. Amendment {code} has been reopened and every amendment it groups is open again.",
         "validationUndone": "The Secretariat has undone the validation of {amendment}: it is reviewing it again.",
+        "validationUndonePresidencia": "The Presidency has undone the validation of {amendment}: it is reviewing it again.",
+        "validationUndoneMesa": "The Mesa has undone the validation of {amendment}: it is reviewing it again.",
         "arrived": "New on your document: {amendment}.",
         "arrivedAwaiting": "New on your document: {amendment}. It is awaiting an answer."
       },
@@ -4907,7 +4902,7 @@
         "same_in_other_document": "matches one in another document"
       },
       "voteMethod": {
-        "assent": "Assent",
+        "assent": "By assent",
         "show_of_hands": "Show of hands",
         "secret": "Secret ballot",
         "roll_call": "Roll-call vote",
@@ -5100,8 +5095,7 @@
       "summaryEmpty": "Nobody has asked for the floor",
       "errors": {
         "add": "The turn could not be added",
-        "update": "The turn could not be updated",
-        "backToQueue": "{who} could not be put back on the list: add them again."
+        "update": "The turn could not be updated"
       },
       "changedElsewhere": "Someone else on the Mesa has just changed the speaking turns. The list is now up to date.",
       "backToQueue": "Put back on the list",
@@ -5577,6 +5571,8 @@
       "validateOnly": "Validate without publishing",
       "sendBack": "Send back",
       "validateOnlyHelp": "It stays validated, but until you publish it only its authors, the CEA, the Secretariat and the Mesa see it.",
+      "justificationMore": "Show more",
+      "justificationLess": "Show less",
       "publish": "Publish",
       "select": "Select {label}",
       "selectAll": "Select all",
@@ -7041,6 +7037,8 @@
     },
     "answer": {
       "open": "Open compromise amendment {label}",
+      "read": "Read and answer",
+      "readLabel": "Read and answer compromise amendment {label}",
       "question": "Do you accept compromise amendment {label}?",
       "hint": "If you reject it, it is closed and this amendment carries on. If you accept it, it will replace this amendment once every main author accepts it and the Secretariat validates and publishes it.",
       "state": {
@@ -7450,6 +7448,16 @@
     },
     "impersonatedBy": "Done by {admin}, an administrator, acting as you",
     "impersonatedByFor": "Done by {admin}, an administrator, acting as {actor}",
+    "byOffice": {
+      "secretaria": "by the Secretariat",
+      "presidencia": "by the Presidency",
+      "mesa": "by the Mesa"
+    },
+    "byOfficeActor": {
+      "secretaria": "by the Secretariat ({actor})",
+      "presidencia": "by the Presidency ({actor})",
+      "mesa": "by the Mesa ({actor})"
+    },
     "approximateRole": "You may not have had this role then: it is shown based on the role you have now.",
     "notice": {
       "title": "An administrator has acted as you",
@@ -7663,6 +7671,7 @@
       "amendment_published": "Amendment published",
       "amendment_admitted": "Amendment admitted",
       "amendment_inadmissible": "Amendment declared inadmissible",
+      "amendment_late_cleared": "Amendment on time after the deadline was extended",
       "amendment_approved": "Amendment approved",
       "amendment_rejected": "Amendment rejected",
       "amendment_reopened": "Amendment reopened",
@@ -7987,6 +7996,7 @@
         "validatedHeading": "Your amendment has been validated",
         "admittedHeading": "Your amendment has been admitted",
         "admittedLead": "The assembly has admitted your amendment {code} to the document “{title}”, submitted late.",
+        "lateClearedLead": "The deadline for amendments to the document “{title}” has been extended: your amendment {code}, submitted late, is now on time and admitted.",
         "amendmentLead": "The Secretariat has validated your amendment {code} to the document “{title}”.",
         "transactionalLead": "The Secretariat has validated your compromise amendment {code} to the document “{title}”.",
         "lateAddition": "As it was submitted late, the assembly will decide whether to admit it.",

@@ -100,6 +100,7 @@ const {
   applyBulkLapse,
   assertAlternativesUnderLock,
   lockOpenSession,
+  submittedLateUnderLock,
   touchVotedWithoutEffect,
 } = await import("./amendments");
 const documentsModule = await import("./documents");
@@ -445,10 +446,11 @@ describe("amendmentCapabilities", () => {
     });
   });
 
-  it("lets authors withdraw and the main presenter answer admitted amendments", () => {
+  it("lets the main author withdraw and the main presenter answer admitted amendments", () => {
     const caps = amendmentCapabilities({
       ...admitted,
       isAuthor: true,
+      actsForMainAuthor: true,
       isPresenter: true,
     });
     expect(caps).toMatchObject({
@@ -457,6 +459,23 @@ describe("amendmentCapabilities", () => {
       withdraw: true,
       position: true,
     });
+  });
+
+  it("keeps the withdrawal of a joint amendment for its main author (UXM-14)", () => {
+    const coauthor = { ...admitted, isAuthor: true, actsForMainAuthor: false };
+    expect(amendmentCapabilities(coauthor).withdraw).toBe(false);
+    // Absent reads as a co-author.
+    expect(
+      amendmentCapabilities({ ...admitted, isAuthor: true }).withdraw,
+    ).toBe(false);
+    // A co-author that is also the Mesa may, as from the console.
+    expect(
+      amendmentCapabilities({ ...coauthor, moderate: true }).withdraw,
+    ).toBe(true);
+    // Not an author at all: the Mesa withdraws from the console.
+    expect(
+      amendmentCapabilities({ ...admitted, moderate: true }).withdraw,
+    ).toBe(false);
   });
 
   describe("withdrawing a transactional that replaced its sources", () => {
@@ -469,6 +488,7 @@ describe("amendmentCapabilities", () => {
     const inForce = {
       ...admitted,
       isAuthor: true,
+      actsForMainAuthor: true,
       authorsApproval: "accepted" as const,
       acceptances: parties,
     };
@@ -505,12 +525,17 @@ describe("amendmentCapabilities", () => {
     });
 
     it("never touches an amendment that is not a transactional", () => {
-      const plain = { ...admitted, isAuthor: true, authorsApproval: null };
+      const plain = {
+        ...admitted,
+        isAuthor: true,
+        actsForMainAuthor: true,
+        authorsApproval: null,
+      };
       expect(withdrawNeedsMesa(plain)).toBe(false);
       expect(amendmentCapabilities(plain).withdraw).toBe(true);
     });
 
-    it("lets the proposer withdraw an older one left behind by another transactional", () => {
+    it("lets its main author withdraw an older one left behind by another transactional", () => {
       // docs/api.md: one left submitted with a source already closed is never
       // answered again, so its parties never all accept it.
       const leftBehind = {
@@ -575,6 +600,10 @@ describe("amendmentCapabilities", () => {
 
     it("refuses the author's withdrawal on the server with a reason", async () => {
       vi.mocked(actorHelpers.canModerate).mockReturnValue(false);
+      // m1 is the main author (UXM-14), so the main-author check passes.
+      vi.mocked(actorHelpers.actsFor).mockImplementation((who, ids) =>
+        Boolean(who.memberId && ids.includes(who.memberId)),
+      );
       try {
         const party = (memberId: string) => ({
           memberId,
@@ -592,6 +621,8 @@ describe("amendmentCapabilities", () => {
             status: "submitted",
             validatedAt: at,
             acceptances: [party("m1"), party("m2")],
+            authors: [{ memberId: "m1" }, { memberId: "m2" }],
+            meta: { presentingMemberId: "m1" },
           },
         } as unknown as Parameters<typeof withdrawAmendment>[0];
         await expect(withdrawAmendment(ctx)).rejects.toMatchObject({
@@ -600,6 +631,7 @@ describe("amendmentCapabilities", () => {
         });
       } finally {
         vi.mocked(actorHelpers.canModerate).mockReset();
+        vi.mocked(actorHelpers.actsFor).mockReset();
       }
     });
   });
@@ -1738,6 +1770,73 @@ function fakeTx(rows: unknown[], updated: unknown[] = []) {
     update: () => chain(updated),
   } as never;
 }
+
+describe("submittedLateUnderLock (ENM-10)", () => {
+  const milestones = vi.mocked(documentsModule.loadMilestones);
+  const now = new Date("2026-12-15T10:00:00.000Z");
+  const draft = { late: false, correctionRequestedAt: null };
+  const tx = fakeTx([]);
+
+  it("judges against the milestones read in the transaction", async () => {
+    // The window read before the transaction closed on the 10th; an
+    // extension to the 20th committed first and is what counts.
+    milestones.mockResolvedValueOnce({
+      amendments_close: new Date("2026-12-20T22:59:00.000Z"),
+    });
+    await expect(
+      submittedLateUnderLock(tx, {
+        assemblyId: "asm",
+        document: { amendmentsOpenAt: null, amendmentsCloseAt: null },
+        amendment: draft,
+        now,
+      }),
+    ).resolves.toBe(false);
+    expect(milestones).toHaveBeenLastCalledWith("asm", tx);
+
+    milestones.mockResolvedValueOnce({
+      amendments_close: new Date("2026-12-10T22:59:00.000Z"),
+    });
+    await expect(
+      submittedLateUnderLock(tx, {
+        assemblyId: "asm",
+        document: { amendmentsOpenAt: null, amendmentsCloseAt: null },
+        amendment: draft,
+        now,
+      }),
+    ).resolves.toBe(true);
+  });
+
+  it("prefers the locked document's own deadline", async () => {
+    milestones.mockResolvedValue({
+      amendments_close: new Date("2026-12-10T22:59:00.000Z"),
+    });
+    await expect(
+      submittedLateUnderLock(tx, {
+        assemblyId: "asm",
+        document: {
+          amendmentsOpenAt: null,
+          amendmentsCloseAt: new Date("2026-12-20T22:59:00.000Z"),
+        },
+        amendment: draft,
+        now,
+      }),
+    ).resolves.toBe(false);
+    // Sent back for correction: it keeps the timing of its first
+    // presentation, whatever the deadline now.
+    await expect(
+      submittedLateUnderLock(tx, {
+        assemblyId: "asm",
+        document: {
+          amendmentsOpenAt: null,
+          amendmentsCloseAt: new Date("2026-12-20T22:59:00.000Z"),
+        },
+        amendment: { late: true, correctionRequestedAt: now },
+        now,
+      }),
+    ).resolves.toBe(true);
+    milestones.mockReset();
+  });
+});
 
 describe("decisions under the assembly's lock (CON-4)", () => {
   const shareLock = vi.mocked(documentsModule.shareLockAssembly);

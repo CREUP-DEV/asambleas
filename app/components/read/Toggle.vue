@@ -12,8 +12,13 @@ const props = withDefaults(
     kind: "document" | "amendment";
     id: string;
     size?: "xs" | "sm" | "md";
+    /**
+     * Below md only the icon, a finger's target, its words kept for screen
+     * readers (the reading bar's one row on a phone).
+     */
+    iconBelowMd?: boolean;
   }>(),
-  { size: "sm" },
+  { size: "sm", iconBelowMd: false },
 );
 
 const emit = defineEmits<{
@@ -30,6 +35,11 @@ const mark = computed(() =>
     : marks.amendment(props.id),
 );
 const read = computed(() => mark.value?.state === "read");
+const label = computed(() =>
+  read.value
+    ? t(`readMarks.unmark.${props.kind}`)
+    : t(`readMarks.mark.${props.kind}`),
+);
 const busy = ref(false);
 const announcement = ref("");
 
@@ -64,8 +74,12 @@ async function toggle(): Promise<void> {
       color="neutral"
       :variant="read ? 'ghost' : 'soft'"
       :icon="read ? 'i-lucide-eye-off' : 'i-lucide-check'"
-      :label="
-        read ? t(`readMarks.unmark.${kind}`) : t(`readMarks.mark.${kind}`)
+      :label="label"
+      :ui="iconBelowMd ? { label: 'max-md:sr-only' } : undefined"
+      :class="
+        iconBelowMd
+          ? 'max-md:min-h-11 max-md:min-w-11 max-md:justify-center'
+          : undefined
       "
       :loading="busy"
       data-testid="read-toggle"

@@ -66,7 +66,6 @@ const documentRow = {
   consolidatedVersionId: null,
   finalVoteId: null,
   fileName: null,
-  proponent: { acronym: "SG", kind: "executive" },
 };
 
 /** Its item, whose title was withheld when a document never public went. */
@@ -137,6 +136,16 @@ vi.mock("../../db", async () => {
       select: () => ({
         from: (table: Parameters<typeof getTableName>[0]) => ({
           where: async () => selected[getTableName(table)] ?? [],
+          // loadNumberedDocuments joins the assembly for its end date.
+          innerJoin: () => ({
+            where: async () =>
+              (selected[getTableName(table)] ?? []).map((row) => ({
+                status: "published",
+                publishedAt: null,
+                endDate: null,
+                ...(row as object),
+              })),
+          }),
         }),
       }),
     },
@@ -167,8 +176,6 @@ vi.mock("../domain/documentImages", () => ({
 }));
 vi.mock("../domain/presenters", () => ({
   // A second office presents it with the first.
-  loadCoProponents: async () =>
-    new Map([["doc", [{ acronym: "PRES", kind: "executive" }]]]),
   withCoProponentIds: async (rows: object[]) =>
     rows.map((row) => ({ ...row, coProponentMemberIds: ["m-pres"] })),
 }));
@@ -318,21 +325,28 @@ describe("buildDocumentExportData", () => {
     });
     if (data.body.variant !== "annotated") throw new Error("not annotated");
 
-    // Header and annex read like the clean PDF: the real offices.
-    expect(data.document.proponent).toBe("SG, PRES");
+    // The annex reads the real offices.
     expect(data.body.annex.map((row) => row.authors)).toEqual([
       ["SG"],
       ["CEUM", "PRES"],
     ]);
-    // A document manager reads a withheld title, as in the clean PDF.
-    expect(data.document.agendaTitle).toBe("Título de un documento retirado");
     // Still only the published amendments.
     expect(JSON.stringify(data)).not.toMatch(/withdrawn|CEUCO/);
   });
 
-  it("keeps the requester's reading in the clean PDF", async () => {
+  // No PDF prints the presenters nor the agenda item (I18N-13): the data
+  // carries neither, so nothing in the header depends on who asks.
+  it("carries neither the presenters nor the agenda item", async () => {
     const data = await buildDocumentExportData({ ...job, variant: "clean" });
-    expect(data.document.proponent).toBe("SG, PRES");
-    expect(data.document.agendaTitle).toBe("Título de un documento retirado");
+    expect(data.body).toMatchObject({ variant: "clean", source: "base" });
+    expect(data.document).toMatchObject({
+      title: "Resolución sobre becas",
+      reference: "RES 1/2026",
+      kind: "resolution",
+    });
+    for (const field of ["proponent", "agendaNumbering", "agendaTitle"]) {
+      expect(data.document).not.toHaveProperty(field);
+    }
+    expect(JSON.stringify(data)).not.toMatch(/SG|PRES|documento retirado/);
   });
 });

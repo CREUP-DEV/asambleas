@@ -26,10 +26,7 @@ export function cleanDocumentMeta(
     reference: document.reference,
     kind: document.kind,
     format: document.format,
-    proponent: document.proponent,
     fileName: null,
-    agendaNumbering: null,
-    agendaTitle: null,
     finalVote: version === "consolidated" ? document.finalVote : null,
     pendingConciliation:
       version === "consolidated" ? (document.pendingConciliation ?? []) : [],

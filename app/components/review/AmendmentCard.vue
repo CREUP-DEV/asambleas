@@ -14,6 +14,7 @@ import {
   isAwaitingPublication,
   isAwaitingValidation,
   missingAuthors,
+  SELECT_TOUCH_UI,
   type ReviewAmendmentAction,
 } from "./-queue";
 
@@ -21,11 +22,12 @@ import {
  * One amendment in the validation inbox: who presents it, a sentence saying
  * where it stands, its changes over the published text and its
  * justification. The actions depend on where it stands:
- * - waiting for validation: "Validar y publicar" (main), "Validar sin
- *   publicar" and "Devolver" (to its authors to correct, or not admitted:
- *   ReviewCorrectionModal; user's decision of 2026-11-20). A transactional has no "Más":
- *   validating it always publishes it, since it replaces the amendments it
- *   groups, which are public;
+ * - waiting for validation: "Validar y publicar" (main) and "Devolver" (to
+ *   its authors to correct, or not admitted: ReviewCorrectionModal; user's
+ *   decision of 2026-11-20), with "Validar sin publicar" first under "Más".
+ *   A transactional has no "Validar sin publicar": validating it always
+ *   publishes it, since it replaces the amendments it groups, which are
+ *   public;
  * - validated but kept private: "Publicar";
  * - a transactional waiting for the main authors of the amendments it would
  *   replace: none, its status line names who still has to answer;
@@ -236,11 +238,11 @@ const selectBlocked = computed(
 );
 
 /**
- * Validating without publishing is a button of its own, next to "Validar y
- * publicar". Not for a transactional: it replaces public amendments, so
- * validating it publishes it.
+ * Validating without publishing goes first under "Más", with what it does
+ * as the entry's description (a tooltip never opens on a touch screen), so
+ * three actions stay in view (M-071). Not for a transactional nor a formal
+ * one: they are always published when validated.
  */
-/** A transactional and a formal one are always published when validated. */
 const canValidateOnly = computed(
   () =>
     canAct.value &&
@@ -248,8 +250,37 @@ const canValidateOnly = computed(
     !alwaysPublishedOnValidation(props.amendment.kind),
 );
 
+/**
+ * The justification is cut at four lines, with "Ver más" only when it
+ * passes them (measured while cut, so the width decides), so the actions
+ * are not left behind a long one (M-071).
+ */
+const justificationId = useId();
+const justificationEl = useTemplateRef<HTMLElement>("justificationEl");
+const justificationOpen = ref(false);
+const justificationLong = ref(false);
+function measureJustification(): void {
+  const element = justificationEl.value;
+  if (!element || justificationOpen.value) return;
+  justificationLong.value = element.scrollHeight > element.clientHeight + 1;
+}
+useResizeObserver(justificationEl, measureJustification);
+watch(
+  () => props.amendment.justification,
+  () => void nextTick(measureJustification),
+);
+
 const moreItems = computed<DropdownMenuItem[]>(() => {
   const items: DropdownMenuItem[] = [];
+  if (canValidateOnly.value) {
+    items.push({
+      label: t("review.amendments.validateOnly"),
+      description: t("review.amendments.validateOnlyHelp"),
+      icon: "i-lucide-eye-off",
+      disabled: props.disabled,
+      onSelect: () => emit("action", "validate_only"),
+    });
+  }
   if (
     canAct.value &&
     stage.value === "late" &&
@@ -301,6 +332,7 @@ const moreBusy = computed(
   () =>
     props.busy === "reclassify" ||
     props.busy === "unvalidate" ||
+    props.busy === "validate_only" ||
     (stage.value === "publish" && props.busy === "correction") ||
     (stage.value === "late" && props.busy === "publish"),
 );
@@ -317,6 +349,7 @@ const moreBusy = computed(
         v-if="multiSelect && canAct"
         v-model="selected"
         class="mt-0.5"
+        :ui="SELECT_TOUCH_UI"
         :disabled="selectBlocked"
         :aria-label="t('review.amendments.select', { label })"
         :aria-describedby="selectBlocked ? blockedHintId : undefined"
@@ -524,12 +557,31 @@ const moreBusy = computed(
       <p class="text-highlighted text-sm font-medium">
         {{ t("amendment.detail.justification") }}
       </p>
-      <p
-        v-if="amendment.justification"
-        class="content-font text-default text-sm whitespace-pre-line"
-      >
-        {{ amendment.justification }}
-      </p>
+      <template v-if="amendment.justification">
+        <p
+          :id="justificationId"
+          ref="justificationEl"
+          class="content-font text-default text-sm break-words whitespace-pre-line"
+          :class="justificationOpen ? '' : 'line-clamp-4'"
+        >
+          {{ amendment.justification }}
+        </p>
+        <UButton
+          v-if="justificationLong"
+          color="neutral"
+          variant="link"
+          size="xs"
+          class="px-0"
+          :label="
+            justificationOpen
+              ? t('review.amendments.justificationLess')
+              : t('review.amendments.justificationMore')
+          "
+          :aria-expanded="justificationOpen"
+          :aria-controls="justificationId"
+          @click="justificationOpen = !justificationOpen"
+        />
+      </template>
       <p v-else class="text-muted text-sm">
         {{ t("amendment.detail.noJustification") }}
       </p>
@@ -545,21 +597,6 @@ const moreBusy = computed(
           :disabled="disabled && busy !== 'validate_publish'"
           @click="emit('action', 'validate_publish')"
         />
-        <UTooltip
-          v-if="canValidateOnly"
-          :text="t('review.amendments.validateOnlyHelp')"
-        >
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-eye-off"
-            :label="t('review.amendments.validateOnly')"
-            :aria-describedby="titleId"
-            :loading="busy === 'validate_only'"
-            :disabled="disabled && busy !== 'validate_only'"
-            @click="emit('action', 'validate_only')"
-          />
-        </UTooltip>
         <UButton
           color="neutral"
           variant="outline"

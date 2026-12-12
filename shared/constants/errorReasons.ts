@@ -299,6 +299,13 @@ export const AMENDMENTS_SOURCES_ADMISSION_REASON =
   "amendments_sources_admission";
 
 /**
+ * The 403 of a co-author withdrawing an amendment: only its main author
+ * (or the Mesa) withdraws it (user's decision of 2026-12-11, UXM-14).
+ */
+export const AMENDMENT_WITHDRAW_MAIN_AUTHOR_REASON =
+  "amendment_withdraw_main_author";
+
+/**
  * The 409 of a change to a document's amendments once its final vote is
  * recorded: its text no longer changes.
  */
@@ -508,6 +515,8 @@ export const ERROR_REASONS = {
   [AMENDMENTS_AWAIT_AUTHORS_REASON]: "common.errors.amendmentsAwaitAuthors",
   [AMENDMENTS_SOURCES_ADMISSION_REASON]:
     "common.errors.amendmentsSourcesAdmission",
+  [AMENDMENT_WITHDRAW_MAIN_AUTHOR_REASON]:
+    "common.errors.amendmentWithdrawMainAuthor",
   [DOCUMENT_VOTED_REASON]: "common.errors.documentVoted",
   [FINAL_VOTE_AMENDMENTS_OPEN_REASON]: "common.errors.finalVoteAmendmentsOpen",
   [LARGE_DEACTIVATION_REASON]: null,

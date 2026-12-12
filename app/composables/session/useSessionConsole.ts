@@ -2670,7 +2670,16 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
           body,
         }),
       );
-      await refreshAmendments();
+      // The dialog closes as soon as the server answers; the list (with the
+      // wordings the preview reads) is reloaded behind it (MES-4). A
+      // pending reopen after an approval is spent: this passage is worded.
+      if (
+        wordingAfterLapse.value &&
+        passage.amendmentIds.includes(wordingAfterLapse.value)
+      ) {
+        wordingAfterLapse.value = null;
+      }
+      void refreshAmendments();
       toast.add({
         title: t("session.wording.saved"),
         color: "success",
@@ -2693,7 +2702,8 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
           method: "DELETE",
         }),
       );
-      await refreshAmendments();
+      // Closes without waiting for the reload, as setWording (MES-4).
+      void refreshAmendments();
       return true;
     } catch (error) {
       api.notifyError(error, "session.errors.wording");
@@ -2953,7 +2963,9 @@ export function useSessionConsole(assemblyParam: MaybeRefOrGetter<string>) {
     const done = results.length;
     toast.add({
       title: t("session.toasts.assentMany", { count: done }, done),
-      color: done === ids.length ? "success" : "warning",
+      // Against what was sent: the ones skipped above (decided meanwhile,
+      // under a pending transactional, of another document) are no failure.
+      color: done > 0 && done === items.length ? "success" : "warning",
       icon: "i-lucide-check-check",
     });
 

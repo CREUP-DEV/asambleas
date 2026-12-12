@@ -140,6 +140,7 @@
       "amendmentSourcesAdmission": "Transakzio-zuzenketa honek biltzen duen zuzenketaren bat epez kanpo iritsi zen, eta batzarrak oraindik ez du erabaki onartzen duen ala ez. Hori erabaki behar da lehenik.",
       "amendmentsAwaitAuthors": "Transakzio-zuzenketa hauetako batek ordezten dituen zuzenketen egile nagusi guztiek ez dute oraindik onartu.",
       "amendmentsSourcesAdmission": "Transakzio-zuzenketa hauetako batek epez kanpoko zuzenketa bat biltzen du, eta batzarrak oraindik ez du erabaki onartzen duen ala ez. Hori erabaki behar da lehenik.",
+      "amendmentWithdrawMainAuthor": "Egile nagusiak bakarrik erretira dezake zuzenketa hau. Eskatu berari, edo eskatu Mahaiari erretiratzeko.",
       "documentVoted": "Dokumentua bozkatuta dago jada: haren testua eta zuzenketak ez dira gehiago aldatzen.",
       "finalVoteAmendmentsOpen": "Zuzenketa batzuk argitaratu edo erabaki gabe daude: Idazkaritzak argitaratu behar ditu, edo Mahaiak erabaki, azken bozketaren aurretik.",
       "documentNotPublished": "Idazkaritzak dokumentua argitaratu behar du eztabaidatu aurretik.",
@@ -1806,6 +1807,7 @@
       "submitted": "Zuzenketa Idazkaritzara bidalita",
       "submittedLate": "Epez kanpo iritsi da: Idazkaritzak berrikusiko du eta Mahaiak erabakiko du izapidetzeko onartzen duen.",
       "submitFailed": "Ezin izan da zuzenketa aurkeztu",
+      "withdrawCoauthors": "{names} egileen izenean ere erretiratzen duzu.",
       "withdrawConfirm": "Zuzenketa hau erretiratu? Ez da eztabaidatuko.",
       "withdrawReplacingConfirm": "Transakzio-zuzenketa hau erretiratu? Biltzen dituen zuzenketak ordezkatuta geratu ziren jada, eta ez dira eztabaidara itzuliko.",
       "withdrawn": "Zuzenketa erretiratuta",
@@ -1997,6 +1999,7 @@
         "amendment_submitted": "Aurkeztuta",
         "amendment_admitted": "Izapidetzeko onartuta",
         "amendment_inadmissible": "Izapidetzeko ez onartuta",
+        "amendment_late_cleared": "Epe barruan, epea luzatu delako",
         "amendment_withdrawn": "Erretiratuta",
         "amendment_lapsed": "Bertan behera",
         "amendment_transacted": "Transakzio-zuzenketa batean bilduta",
@@ -2034,6 +2037,7 @@
         "inadmission": "Izapidetzeko ez onartzeko bozketa"
       },
       "byPresenter": "Bozketarik gabe: dokumentua aurkezten duenak ontzat eman zuen",
+      "lateClearedAdmitted": "Baliozkotuta zegoen jada: onartuta geratzen da",
       "byFormalRule": "Bozketarik gabe: automatikoki ontzat eman zen, formazkoa delako",
       "rejectedFormalByPresenter": "Bozketarik gabe: dokumentua aurkezten duenak baztertu zuen eta, formazkoa denez, ez da eztabaidatzen Mahaiak berriro irekitzen ez badu",
       "closedByRejection": "Itxita: egile nagusi batek baztertu zuen",
@@ -2076,8 +2080,8 @@
       "methods": {
         "assent": "Baiespenez",
         "show_of_hands": "Esku altxatuta",
-        "secret": "Sekretua",
-        "roll_call": "Izen-deia",
+        "secret": "Boto sekretua",
+        "roll_call": "Izen-deiaren bidezko bozketa",
         "portal": "Bozketa-ataria"
       },
       "majorities": {
@@ -2946,7 +2950,6 @@
         "two_thirds": "bi herenen gehiengoa"
       },
       "footer": {
-        "generatedAt": "Sortuta: {date}",
         "page": "{page} / {total}"
       },
       "links": {
@@ -3011,34 +3014,13 @@
         "formal": "Formazkoa",
         "transactional": "Transakziozkoa"
       },
-      "documentKinds": {
-        "positioning": "Posizionamendua",
-        "resolution": "Ebazpena",
-        "internal_motion": "Barne-mozioa",
-        "executive_report": "Batzorde Exekutibo Zabalduaren txostena",
-        "regulation": "Erregelamendua",
-        "statutes": "Estatutuak",
-        "budget": "Aurrekontua",
-        "accounts": "Kontuak",
-        "work_plan": "Lan-plana",
-        "agreement": "Hitzarmena",
-        "report": "Txostena",
-        "minutes": "Akta",
-        "candidacy": "Hautagaitza",
-        "venue": "Egoitza",
-        "other": "Beste dokumentu bat"
-      },
       "assemblyTypes": {
         "AGO": "Ohiko Batzar Orokorra",
         "AGE": "Ezohiko Batzar Orokorra",
         "AGET": "Ezohiko Batzar Orokor Telematikoa"
       },
-      "agendaTitle": "Gai-zerrenda",
       "agendaHiddenTitle": "Argitaratu gabeko dokumentu baten puntua",
-      "agendaEmpty": "Gai-zerrenda hutsik dago oraindik.",
-      "noPublishedDocuments": "Oraindik ez dago argitaratutako dokumenturik.",
-      "fileDocument": "PDF dokumentua ({file}). Ikusi plataforman.",
-      "fileDocumentUnnamed": "PDF dokumentua. Ikusi plataforman.",
+      "agendaWithdrawn": "(erretiratuta)",
       "dateRange": "{start} eta {end} bitartean",
       "filename": {
         "annotated": "oharrekin"
@@ -3486,12 +3468,23 @@
         "validated": "Balioztatu da {amendment}: eztabaidatu daiteke orain.",
         "published": "Argitaratu da {amendment}: batzar osoak irakur dezake orain.",
         "correction": "Idazkaritzak {amendment} zuzentzeko eskatzen dizu. Prest duzunean, bidali berriro.",
+        "correctionPresidencia": "Lehendakaritzak {amendment} zuzentzeko eskatzen dizu. Prest duzunean, bidali berriro.",
+        "correctionMesa": "Mahaiak {amendment} zuzentzeko eskatzen dizu. Prest duzunean, bidali berriro.",
         "reclassifiedFormal": "Idazkaritzak formazko zuzenketa gisa sailkatu du {amendment}.",
+        "reclassifiedFormalPresidencia": "Lehendakaritzak formazko zuzenketa gisa sailkatu du {amendment}.",
+        "reclassifiedFormalMesa": "Mahaiak formazko zuzenketa gisa sailkatu du {amendment}.",
         "reclassifiedContent": "Idazkaritzak edukizko zuzenketa gisa sailkatu du {amendment}.",
+        "reclassifiedContentPresidencia": "Lehendakaritzak edukizko zuzenketa gisa sailkatu du {amendment}.",
+        "reclassifiedContentMesa": "Mahaiak edukizko zuzenketa gisa sailkatu du {amendment}.",
         "authorsChanged": "Idazkaritzak aldatu egin du nork aurkezten duen {amendment}.",
+        "authorsChangedPresidencia": "Lehendakaritzak aldatu egin du nork aurkezten duen {amendment}.",
+        "authorsChangedMesa": "Mahaiak aldatu egin du nork aurkezten duen {amendment}.",
         "admitted": "Batzarrak {amendment} aztertzea erabaki du: eztabaidatu egingo da.",
+        "lateClearedAdmitted": "Zuzenketak aurkezteko epea luzatu da: {amendment} epe barruan dago orain eta onartuta geratzen da; eztabaidatu egingo da.",
         "inadmissible": "Ez da izapidetzeko onartu {amendment}: ez da eztabaidatuko.",
         "inadmissibleReview": "Idazkaritzak ez du izapidetzeko onartu {amendment}: ezin da zuzendu, eta ez da eztabaidatuko.",
+        "inadmissibleReviewPresidencia": "Lehendakaritzak ez du izapidetzeko onartu {amendment}: ezin da zuzendu, eta ez da eztabaidatuko.",
+        "inadmissibleReviewMesa": "Mahaiak ez du izapidetzeko onartu {amendment}: ezin da zuzendu, eta ez da eztabaidatuko.",
         "approved": "Onartu da {amendment}: haren aldaketa testuan sartzen da.",
         "incorporated": "Dokumentua aurkezten duenak ontzat eman du {amendment}: testuan dago dagoeneko, bozketarik gabe.",
         "rejected": "Baztertu da {amendment}: testua lehen zegoen bezala geratzen da.",
@@ -3511,6 +3504,8 @@
         "closedBy": "Itxi da {amendment}: biltzen zuen {code} zuzenketa erabakita edo erretiratuta dago jada; beraz, ezin du aurrera egin.",
         "restoredBy": "Berriro dago abian {amendment}: {code} zuzenketa berriro ireki da, eta biltzen dituen guztiak zabalik daude berriro.",
         "validationUndone": "Idazkaritzak desegin egin du {amendment} balioztatzea: berriro berrikusiko du.",
+        "validationUndonePresidencia": "Lehendakaritzak desegin egin du {amendment} balioztatzea: berriro berrikusiko du.",
+        "validationUndoneMesa": "Mahaiak desegin egin du {amendment} balioztatzea: berriro berrikusiko du.",
         "arrived": "Zure dokumentura iritsi da {amendment}.",
         "arrivedAwaiting": "Zure dokumentura iritsi da {amendment}, eta erantzunaren zain dago."
       },
@@ -4896,7 +4891,7 @@
       "majority": {
         "simple": "Gehiengo soila",
         "absolute": "Gehiengo osoa",
-        "two_thirds": "Bi heren"
+        "two_thirds": "Bi herenen gehiengoa"
       },
       "relationKind": {
         "incompatible": "bateraezina da honekin:",
@@ -4907,11 +4902,11 @@
         "same_in_other_document": "beste dokumentu bateko honen baliokidea da:"
       },
       "voteMethod": {
-        "assent": "Baiespena",
+        "assent": "Baiespenez",
         "show_of_hands": "Esku altxatuta",
         "secret": "Boto sekretua",
         "roll_call": "Izen-deiaren bidezko bozketa",
-        "portal": "Atari elektronikoa"
+        "portal": "Bozketa-ataria"
       },
       "acceptanceRole": {
         "author": "Egile nagusia",
@@ -5100,8 +5095,7 @@
       "summaryEmpty": "Inork ez du hitza eskatu",
       "errors": {
         "add": "Ezin izan da txanda gehitu",
-        "update": "Ezin izan da txanda eguneratu",
-        "backToQueue": "{who} ezin izan da zerrendara itzuli: gehitu berriro."
+        "update": "Ezin izan da txanda eguneratu"
       },
       "changedElsewhere": "Mahaiko beste pertsona batek txandak aldatu berri ditu. Zerrenda eguneratuta dago.",
       "backToQueue": "Itzuli zerrendara",
@@ -5577,6 +5571,8 @@
       "validateOnly": "Balioztatu argitaratu gabe",
       "sendBack": "Itzuli",
       "validateOnlyHelp": "Balioztatuta geratzen da, baina argitaratu arte egileek, CEAk, Idazkaritzak eta Mahaiak soilik ikusten dute.",
+      "justificationMore": "Ikusi gehiago",
+      "justificationLess": "Ikusi gutxiago",
       "publish": "Argitaratu",
       "select": "Hautatu {label} zuzenketa",
       "selectAll": "Hautatu guztiak",
@@ -7041,6 +7037,8 @@
     },
     "answer": {
       "open": "Ireki {label} transakzio-zuzenketa",
+      "read": "Irakurri eta erantzun",
+      "readLabel": "Irakurri eta erantzun {label} transakzio-zuzenketa",
       "question": "{label} transakzio-zuzenketa ontzat ematen duzu?",
       "hint": "Baztertzen baduzu, itxi egiten da eta zuzenketa honek aurrera jarraitzen du. Ontzat ematen baduzu, zuzenketa hau ordezkatuko du egile nagusi guztiek ontzat ematen dutenean eta Idazkaritzak balioztatu eta argitaratzen duenean.",
       "state": {
@@ -7450,6 +7448,16 @@
     },
     "impersonatedBy": "{admin} administratzaileak egina, zure gisa jardunez",
     "impersonatedByFor": "{admin} administratzaileak egina, {actor} gisa jardunez",
+    "byOffice": {
+      "secretaria": "Idazkaritzak egina",
+      "presidencia": "Lehendakaritzak egina",
+      "mesa": "Mahaiak egina"
+    },
+    "byOfficeActor": {
+      "secretaria": "Idazkaritzak egina ({actor})",
+      "presidencia": "Lehendakaritzak egina ({actor})",
+      "mesa": "Mahaiak egina ({actor})"
+    },
     "approximateRole": "Agian orduan ez zenuen rol hau: orain duzun rolagatik erakusten da.",
     "notice": {
       "title": "Administrazioak zure gisa jardun du",
@@ -7663,6 +7671,7 @@
       "amendment_published": "Zuzenketa argitaratuta",
       "amendment_admitted": "Zuzenketa izapidetzeko onartuta",
       "amendment_inadmissible": "Zuzenketa izapidetzeko ez onartuta",
+      "amendment_late_cleared": "Zuzenketa epe barruan, epea luzatu delako",
       "amendment_approved": "Zuzenketa onartuta",
       "amendment_rejected": "Zuzenketa baztertuta",
       "amendment_reopened": "Zuzenketa berriro irekita",
@@ -7987,6 +7996,7 @@
         "validatedHeading": "Zure zuzenketa balioztatuta dago",
         "admittedHeading": "Zure zuzenketa izapidetzeko onartuta dago",
         "admittedLead": "Batzarrak izapidetzeko onartu du «{title}» dokumentuari epez kanpo aurkeztutako zure {code} zuzenketa.",
+        "lateClearedLead": "«{title}» dokumentuari zuzenketak aurkezteko epea luzatu da: epez kanpo aurkeztutako zure {code} zuzenketa epe barruan dago orain, eta onartuta geratzen da.",
         "amendmentLead": "Idazkaritzak «{title}» dokumentuari egindako zure {code} zuzenketa balioztatu du.",
         "transactionalLead": "Idazkaritzak «{title}» dokumentuari egindako zure {code} transakzio-zuzenketa balioztatu du.",
         "lateAddition": "Epez kanpo dagoenez, batzarrak erabakiko du izapidetzeko onartzen duen.",

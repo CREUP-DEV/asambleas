@@ -140,6 +140,7 @@
       "amendmentSourcesAdmission": "Una de les esmenes que agrupa esta transaccional va arribar fora de termini i l'assemblea encara no ha decidit si l'admet. Cal decidir-ho primer.",
       "amendmentsAwaitAuthors": "Els autors principals de les esmenes que substituïx alguna d'estes transaccionals encara no l'han acceptada tots.",
       "amendmentsSourcesAdmission": "Alguna d'estes transaccionals agrupa una esmena fora de termini l'admissió de la qual l'assemblea encara no ha decidit. Cal decidir-ho primer.",
+      "amendmentWithdrawMainAuthor": "Només l'autor principal pot retirar esta esmena. Demana-li-ho o demana a la Mesa que la retire.",
       "documentVoted": "El document ja s'ha votat: el text i les esmenes ja no canvien.",
       "finalVoteAmendmentsOpen": "Queden esmenes per publicar o per decidir: la Secretaria les ha de publicar, o la Mesa decidir-les, abans de la votació final.",
       "documentNotPublished": "La Secretaria ha de publicar el document abans de debatre'l.",
@@ -1806,6 +1807,7 @@
       "submitted": "Esmena enviada a la Secretaria",
       "submittedLate": "Ha arribat fora de termini: la Secretaria la revisarà i la Mesa decidirà si l'admet.",
       "submitFailed": "No s'ha pogut presentar l'esmena",
+      "withdrawCoauthors": "La retires també en nom de {names}.",
       "withdrawConfirm": "Retirar esta esmena? No es debatrà.",
       "withdrawReplacingConfirm": "Retirar esta transaccional? Les esmenes que agrupa ja van quedar substituïdes i no tornaran al debat.",
       "withdrawn": "Esmena retirada",
@@ -1997,6 +1999,7 @@
         "amendment_submitted": "Presentada",
         "amendment_admitted": "Admesa",
         "amendment_inadmissible": "Inadmesa",
+        "amendment_late_cleared": "Dins de termini en ampliar-se el termini",
         "amendment_withdrawn": "Retirada",
         "amendment_lapsed": "Decaiguda",
         "amendment_transacted": "Absorbida per una transaccional",
@@ -2034,6 +2037,7 @@
         "inadmission": "Votació per a declarar-la inadmissible"
       },
       "byPresenter": "Sense votació: la va acceptar qui presenta el document",
+      "lateClearedAdmitted": "Ja estava validada: queda admesa",
       "byFormalRule": "Sense votació: es va acceptar automàticament perquè és de forma",
       "rejectedFormalByPresenter": "Sense votació: la va rebutjar qui presenta el document i, com que és de forma, no es debat llevat que la Mesa la torne a obrir",
       "closedByRejection": "Tancada: la va rebutjar un autor principal",
@@ -2075,9 +2079,9 @@
       "recordedAt": "Registrada el {date}",
       "methods": {
         "assent": "Per assentiment",
-        "show_of_hands": "A mà alçada",
-        "secret": "Secreta",
-        "roll_call": "Registrada",
+        "show_of_hands": "Mà alçada",
+        "secret": "Vot secret",
+        "roll_call": "Votació registrada",
         "portal": "Portal de votació"
       },
       "majorities": {
@@ -2946,7 +2950,6 @@
         "two_thirds": "majoria de dos terços"
       },
       "footer": {
-        "generatedAt": "Generat el {date}",
         "page": "{page} de {total}"
       },
       "links": {
@@ -3011,34 +3014,13 @@
         "formal": "De forma",
         "transactional": "Transaccional"
       },
-      "documentKinds": {
-        "positioning": "Posicionament",
-        "resolution": "Resolució",
-        "internal_motion": "Moció interna",
-        "executive_report": "Informe de la Comissió Executiva Ampliada",
-        "regulation": "Reglament",
-        "statutes": "Estatuts",
-        "budget": "Pressupost",
-        "accounts": "Comptes",
-        "work_plan": "Pla de treball",
-        "agreement": "Acord",
-        "report": "Informe",
-        "minutes": "Acta",
-        "candidacy": "Candidatura",
-        "venue": "Seu",
-        "other": "Un altre document"
-      },
       "assemblyTypes": {
         "AGO": "Assemblea General Ordinària",
         "AGE": "Assemblea General Extraordinària",
         "AGET": "Assemblea General Extraordinària Telemàtica"
       },
-      "agendaTitle": "Orde del dia",
       "agendaHiddenTitle": "Punt d'un document sense publicar",
-      "agendaEmpty": "L'orde del dia encara està buit.",
-      "noPublishedDocuments": "Encara no hi ha documents publicats.",
-      "fileDocument": "Document en PDF ({file}). Consulta'l en la plataforma.",
-      "fileDocumentUnnamed": "Document en PDF. Consulta'l en la plataforma.",
+      "agendaWithdrawn": "(retirat)",
       "dateRange": "Del {start} al {end}",
       "filename": {
         "annotated": "anotat"
@@ -3486,12 +3468,23 @@
         "validated": "S'ha validat {amendment}: ja es pot debatre.",
         "published": "S'ha publicat {amendment}: ja la pot llegir tota l'assemblea.",
         "correction": "La Secretaria et demana que corregisques {amendment}. Quan la tingues, torna-la a enviar.",
+        "correctionPresidencia": "La Presidència et demana que corregisques {amendment}. Quan la tingues, torna-la a enviar.",
+        "correctionMesa": "La Mesa et demana que corregisques {amendment}. Quan la tingues, torna-la a enviar.",
         "reclassifiedFormal": "La Secretaria ha passat {amendment} a esmena de forma.",
+        "reclassifiedFormalPresidencia": "La Presidència ha passat {amendment} a esmena de forma.",
+        "reclassifiedFormalMesa": "La Mesa ha passat {amendment} a esmena de forma.",
         "reclassifiedContent": "La Secretaria ha passat {amendment} a esmena de contingut.",
+        "reclassifiedContentPresidencia": "La Presidència ha passat {amendment} a esmena de contingut.",
+        "reclassifiedContentMesa": "La Mesa ha passat {amendment} a esmena de contingut.",
         "authorsChanged": "La Secretaria ha canviat qui presenta {amendment}.",
+        "authorsChangedPresidencia": "La Presidència ha canviat qui presenta {amendment}.",
+        "authorsChangedMesa": "La Mesa ha canviat qui presenta {amendment}.",
         "admitted": "L'assemblea ha decidit tractar {amendment}: es debatrà.",
+        "lateClearedAdmitted": "S'ha ampliat el termini d'esmenes: {amendment} queda dins de termini i admesa, i es debatrà.",
         "inadmissible": "No s'ha admés {amendment}: no es debatrà.",
         "inadmissibleReview": "La Secretaria no ha admés {amendment}: no es pot corregir ni es debatrà.",
+        "inadmissibleReviewPresidencia": "La Presidència no ha admés {amendment}: no es pot corregir ni es debatrà.",
+        "inadmissibleReviewMesa": "La Mesa no ha admés {amendment}: no es pot corregir ni es debatrà.",
         "approved": "S'ha aprovat {amendment}: el seu canvi passa al text.",
         "incorporated": "Qui presenta el document va acceptar {amendment}: ja està en el text sense votació.",
         "rejected": "S'ha rebutjat {amendment}: el text queda com estava.",
@@ -3511,6 +3504,8 @@
         "closedBy": "S'ha tancat {amendment}: l'esmena {code}, que agrupava, ja es va decidir o es va retirar, així que no pot tirar endavant.",
         "restoredBy": "Torna a estar en curs {amendment}: s'ha reobert l'esmena {code} i totes les que agrupa tornen a estar obertes.",
         "validationUndone": "La Secretaria ha desfet la validació de {amendment}: la torna a revisar.",
+        "validationUndonePresidencia": "La Presidència ha desfet la validació de {amendment}: la torna a revisar.",
+        "validationUndoneMesa": "La Mesa ha desfet la validació de {amendment}: la torna a revisar.",
         "arrived": "Ha arribat {amendment} al teu document.",
         "arrivedAwaiting": "Ha arribat {amendment} al teu document i espera resposta."
       },
@@ -4896,7 +4891,7 @@
       "majority": {
         "simple": "Majoria simple",
         "absolute": "Majoria absoluta",
-        "two_thirds": "Dos terços"
+        "two_thirds": "Majoria de dos terços"
       },
       "relationKind": {
         "incompatible": "és incompatible amb",
@@ -4907,11 +4902,11 @@
         "same_in_other_document": "equival a una altra d'un altre document"
       },
       "voteMethod": {
-        "assent": "Assentiment",
+        "assent": "Per assentiment",
         "show_of_hands": "Mà alçada",
         "secret": "Vot secret",
         "roll_call": "Votació registrada",
-        "portal": "Portal electrònic"
+        "portal": "Portal de votació"
       },
       "acceptanceRole": {
         "author": "Autor principal",
@@ -5100,8 +5095,7 @@
       "summaryEmpty": "Ningú no ha demanat la paraula",
       "errors": {
         "add": "No s'ha pogut apuntar el torn",
-        "update": "No s'ha pogut actualitzar el torn",
-        "backToQueue": "{who} no ha pogut tornar a la llista: torna a apuntar-lo."
+        "update": "No s'ha pogut actualitzar el torn"
       },
       "changedElsewhere": "Una altra persona de la Mesa acaba de canviar els torns. La llista ja està al dia.",
       "backToQueue": "Retorna a la llista",
@@ -5577,6 +5571,8 @@
       "validateOnly": "Valida sense publicar",
       "sendBack": "Retorna",
       "validateOnlyHelp": "Queda validada, però fins que no la publiques només la veuen els seus autors, la CEA, la Secretaria i la Mesa.",
+      "justificationMore": "Vore'n més",
+      "justificationLess": "Vore'n menys",
       "publish": "Publica",
       "select": "Selecciona {label}",
       "selectAll": "Selecciona-les totes",
@@ -7041,6 +7037,8 @@
     },
     "answer": {
       "open": "Obri la transaccional {label}",
+      "read": "Llig i respon",
+      "readLabel": "Llig i respon la transaccional {label}",
       "question": "Acceptes la transaccional {label}?",
       "hint": "Si la rebutges, es tanca i esta esmena continua endavant. Si l'acceptes, substituirà esta esmena quan l'accepten tots els autors principals i la Secretaria la valide i la publique.",
       "state": {
@@ -7450,6 +7448,16 @@
     },
     "impersonatedBy": "Ho va fer {admin}, de l'administració, actuant com si fores tu",
     "impersonatedByFor": "Ho va fer {admin}, de l'administració, actuant com si fóra {actor}",
+    "byOffice": {
+      "secretaria": "per la Secretaria",
+      "presidencia": "per la Presidència",
+      "mesa": "per la Mesa"
+    },
+    "byOfficeActor": {
+      "secretaria": "per la Secretaria ({actor})",
+      "presidencia": "per la Presidència ({actor})",
+      "mesa": "per la Mesa ({actor})"
+    },
     "approximateRole": "Potser llavors no tenies este rol: es mostra pel rol que tens ara.",
     "notice": {
       "title": "L'administració ha actuat com si fores tu",
@@ -7663,6 +7671,7 @@
       "amendment_published": "Esmena publicada",
       "amendment_admitted": "Esmena admesa",
       "amendment_inadmissible": "Esmena inadmesa",
+      "amendment_late_cleared": "Esmena dins de termini en ampliar-se el termini",
       "amendment_approved": "Esmena aprovada",
       "amendment_rejected": "Esmena rebutjada",
       "amendment_reopened": "Esmena reoberta",
@@ -7987,6 +7996,7 @@
         "validatedHeading": "La teua esmena està validada",
         "admittedHeading": "La teua esmena està admesa",
         "admittedLead": "L'assemblea ha admés la teua esmena {code} al document «{title}», presentada fora de termini.",
+        "lateClearedLead": "S'ha ampliat el termini d'esmenes al document «{title}»: la teua esmena {code}, que s'havia presentat fora de termini, queda dins de termini i admesa.",
         "amendmentLead": "La Secretaria ha validat la teua esmena {code} al document «{title}».",
         "transactionalLead": "La Secretaria ha validat la teua transaccional {code} al document «{title}».",
         "lateAddition": "Com que està fora de termini, l'assemblea decidirà si l'admet.",

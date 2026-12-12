@@ -125,6 +125,17 @@ describe("eventMayNotify", () => {
       eventMayNotify("amendment_lapsed", { reason: "sources_transacted" }),
     ).toBe(true);
   });
+
+  it("queues an extended deadline only when it admitted the amendment", () => {
+    const dates = {
+      closesAt: "2026-12-20T22:59:00.000Z",
+      previousClosesAt: "2026-12-10T22:59:00.000Z",
+    };
+    expect(
+      eventMayNotify("amendment_late_cleared", { ...dates, admitted: true }),
+    ).toBe(true);
+    expect(eventMayNotify("amendment_late_cleared", dates)).toBe(false);
+  });
 });
 
 describe("noticesForEvent", () => {
@@ -244,6 +255,26 @@ describe("noticesForEvent", () => {
         noticesForEvent(event("document_published"), documentFacts(["m2"])),
       ),
     ).toEqual(["submission_validated", "presenter_validated"]);
+  });
+
+  it("tells the authors of a late amendment an extended deadline admitted", () => {
+    const facts = amendmentFacts({ validated: true });
+    expect(
+      noticesForEvent(
+        event("amendment_late_cleared", { admitted: true }),
+        facts,
+      ),
+    ).toEqual([
+      {
+        kind: "presenter_validated",
+        memberIds: ["m2", "m3"],
+        dedupeKey: "presenter_validated:ev1",
+      },
+    ]);
+    // Not validated yet: only on time, nobody is told.
+    expect(
+      noticesForEvent(event("amendment_late_cleared"), amendmentFacts()),
+    ).toEqual([]);
   });
 
   it("asks the document's presenters to answer a validated transactional", () => {

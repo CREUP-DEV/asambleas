@@ -141,10 +141,26 @@ gets the generic presenter
 - amendments: `authors`, `mainAuthorId` and `acceptances` (the offices answer
   as one party: rejected if any did, pending while any is);
 - both histories: `actorMember`, and `actorName` is null when the member
-  acted for is an office; member ids in `payload` become the generic id;
+  acted for is an office; member ids in `payload` become the generic id.
+  An event only the staff records (`isStaffEvent` in
+  `server/utils/domain/eventOffice.ts`: validations, publication,
+  corrections, reclassification, authors changed, admission, the Mesa's
+  withdrawals, lapses and reopenings, votes; never `amendment_created`,
+  `amendment_submitted` nor an author's or presenter's act) carries
+  `actorOffice` (`"secretaria"`, `"presidencia"` or `"mesa"`) when an
+  account of that role did it (an Admin reads as the Secretaría): the
+  office recorded in the payload as `as` by `recordEvent` (migration 0075
+  wrote it on the older events, from their account's role at the deploy),
+  or, for an event it did not fill, the account's current role.
+  Then the reader who may not see the offices gets `actorName` and
+  `actorMember` null instead of the generic "CEA", and the screen says «por
+  la Secretaría» (SEG-6); whoever sees them reads the person and the office
+  too. Optional: a page of an earlier release ignores it;
 - `/api/me/work`: `acceptances[].proposedBy` and every document and
   amendment in it;
 - `/api/me/notices`: `items[].by` and every document and amendment in it;
+  a staff event done as an office carries `byOffice` (as `actorOffice`
+  above, `newsByOffice`) and `by` null instead of "CEA" for that reader;
 - `/api/me/activity`: `actor.member`, and `actor.id` and `actor.name` are
   the generic id and name unless the act is the account's own; member ids
   in `payload`; a member target that is an office has the generic id, the
@@ -636,11 +652,11 @@ true` and `generatedForDocumentId`. The sub-item:
   gives the item a new title. PUT `[item]` answers with the same mask: an
   account with `assembly:manage` that may not read the title (no
   `document:manage`, not a presenter) changes the rest of the item, and
-  what it sends as title and description is ignored. The assembly export
-  does the same with the items of documents that are not public (a
+  what it sends as title and description is ignored. The documentation
+  package does the same with the items of documents that are not public (a
   postponed one is public, as in the platform, though it is not printed)
-  and with withheld titles, for every requester, and a
-  document's export never prints such a title of the item it hangs from.
+  and with withheld titles, for everyone; a document's PDF prints no
+  agenda item at all.
 - has no number while not everyone receives it. Agenda numbers ("17.1") are
   never stored: they are computed from the items, and everyone reads the
   same number for the same item, the one an account that sees only what is
@@ -653,10 +669,20 @@ true` and `generatedForDocumentId`. The sub-item:
   place and never shifts its siblings; clients show "Sin publicar" where
   the number would be, and the convocation leaves it out. An item everyone
   gets without its title (`titleHidden`) is listed and numbered. Screens
-  and PDFs use that one function. The assembly export never holds an
-  unlisted item, and `agendaNumbering` in a document's export data is null
-  while its item is unlisted. PUT `[item]` answers with the flag too; a new
+  and PDFs use that one function. The documentation package never holds an
+  unlisted item. PUT `[item]` answers with the flag too; a new
   item (POST) is always listed.
+- keeps its number when its document is withdrawn after it was published
+  (DOC-6, user's decision of 2026-12-11; `keepsAgendaNumber`): such a
+  document counts as public for the numbering only, so its item reaches
+  every viewer, listed, numbered and with its title, and carries
+  `withdrawn: true` (absent otherwise); clients mark it «Retirado» and the
+  agenda PDFs print «(retirado)» after it. The document stays out of
+  `documents` for whoever does not see it, so `generatedForDocumentId` may
+  name a document the viewer cannot open. A document withdrawn before it
+  was published never had a number. An assembly that ended before
+  `WITHDRAWN_KEEPS_NUMBER_FROM` (2026-12-11) keeps the numbers it was
+  archived with, as its files in Drive and its ZIP are named.
 
 Its events are `agenda_item_created`, `agenda_item_updated` (the title
 following the document) and `agenda_item_deleted`, each with `auto: true` and
@@ -1113,7 +1139,7 @@ otherwise.
 | PUT    | `/[amendment]`                                 | author while the amendment is a draft                            | `AmendmentUpdateBody`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | DELETE | `/[amendment]`                                 | author while the amendment is a draft                            |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | POST   | `/[amendment]/submit`                          | author                                                           | See submission rules below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| POST   | `/[amendment]/withdraw`                        | author or moderator                                              | Allowed until the amendment is decided. Closes the pending transactionals over it. A transactional already in force over amendments of members other than the author's is the Mesa's to withdraw: 409 to its authors (`withdrawNeedsMesa`). Records `amendment_withdrawn` with `{ by: "author" \| "moderator", replacedSources?: true, replacedSourceIds? }`, both set when it withdraws a transactional in force (`replacesSourcesNow`) that replaced sources (`transactedSourceIds`): those stay `transacted`; their authors read it in their notices.                                                                                                                                                                                                                                                                                                                                                                               |
+| POST   | `/[amendment]/withdraw`                        | main author or moderator                                         | Allowed until the amendment is decided. Only its main author withdraws it (user's decision of 2026-12-11): a co-author gets 403 `amendment_withdraw_main_author` (checked again under the lock) and `can.withdraw` false; a transactional's own main author withdraws it, never its parties, and one with no authors only the Mesa. Closes the pending transactionals over it. A transactional already in force over amendments of members other than the author's is the Mesa's to withdraw: 409 to its authors (`withdrawNeedsMesa`). Records `amendment_withdrawn` with `{ by: "author" \| "moderator", replacedSources?: true, replacedSourceIds? }`, both set when it withdraws a transactional in force (`replacesSourcesNow`) that replaced sources (`transactedSourceIds`): those stay `transacted`; their authors read it in their notices.                                                                                   |
 | POST   | `/validate`                                    | `amendment:review`                                               | `ValidateAmendmentsBody`. See validation below. Returns `DocumentAmendmentsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | POST   | `/publish`                                     | `amendment:review`                                               | `PublishAmendmentsBody`. See validation below. Returns `DocumentAmendmentsDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | POST   | `/[amendment]/correction`                      | `amendment:review`                                               | `AmendmentCorrectionBody`. See validation below. Returns `AmendmentDto`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -1441,6 +1467,27 @@ whether to treat it. The Secretaría or the Mesa records that decision with
 answer it, an outcome returns 409 and it cannot be the source of a
 transactional; the final vote waits for it to be decided (declared
 inadmissible, for instance).
+
+Extending the deadline puts them back on time (user's decision of
+2026-12-11, ENM-10; `clearLateOnExtension` in `amendments.ts`, called from
+`lateOnExtension.ts`): when `PATCH .../documents/[document]` moves the
+document's `amendmentsCloseAt`, or `PUT .../calendar` moves the assembly's
+`amendments_close` (for the documents with no deadline of their own), to a
+later date or removes it, in the same transaction every late amendment of
+the document still undecided (presented with `admission` `pending`, or a
+draft sent back for a correction) whose first presentation (its earliest
+`amendment_submitted`) comes before the new deadline gets `late: false`.
+One already validated is also `admitted`, as its validation would have
+done on time (no `decisions` row; its publication stays; a transactional in
+force over it replaces it, a formal one is answered by itself, an
+acceptance incorporates it under `incorporate`). Each records
+`amendment_late_cleared` with `{ closesAt, previousClosesAt, admitted? }`;
+only one with `admitted` tells its authors, by email (`presenter_validated`,
+as an admission) and in the notices. A presentation is judged late under
+the assembly's share lock and the document's lock, against the deadline
+read there, so one racing an extension is judged against the deadline in
+force when it commits. One already admitted, declared inadmissible or decided keeps
+`late`; shortening the deadline, or a voted document, changes nothing.
 
 **Admission.** The body is an `AdmissionBody`, usable one by one or in bulk.
 
@@ -2118,7 +2165,9 @@ What the items carry, by whom (the Mesa's scope is the last one):
   `amendment_correction_requested`, `amendment_reclassified` (the value
   is the kind it became), `amendment_authors_changed` (the value is
   its new code, when it changed), `amendment_admitted`,
-  `amendment_inadmissible`, `amendment_approved`, `amendment_rejected`,
+  `amendment_late_cleared` (only with `admitted`: an extended deadline
+  admitted it), `amendment_inadmissible`, `amendment_approved`,
+  `amendment_rejected`,
   `amendment_withdrawn`, `amendment_lapsed` (with
   `reason: "sources_transacted"` for a transactional closed because
   another one replaced what it grouped), `amendment_transacted` and
@@ -2267,7 +2316,15 @@ presenter, also when the Mesa recorded it, for an answer to an amendment
 took out again (`amendment_reopened` with
 `reason: "position_changed"`): the event's `memberId`, or the document's
 current main presenter for older events without it; otherwise the member
-the actor acted for, or null. `value` is the decision in short: the
+the actor acted for, or null. When `by` is that actor's member (or both
+are none) and the event is one only the staff records, `byOffice` names
+the office the account acted as (`newsByOffice`, SEG-6), and `by` is null
+for a reader who may not see the offices when the member is one; the
+screen adds «por la Secretaría» under the sentences that name nobody
+(validated, published, withdrawn, lapsed, reopened, document published),
+not under those whose subject is the office («La Secretaría te pide…»,
+or «La Presidencia…», «La Mesa…» as `byOffice` says: `officeSubjectKey`)
+nor under the assembly's decisions. `value` is the decision in short: the
 position (`position_changed`), the answer (`acceptance_recorded`), the
 admission left by a validation (`amendment_validated`), the approval
 method (`amendment_approved`, `proponent` when it was incorporated), the
@@ -2922,10 +2979,13 @@ the queue (`speaking_turns`). Schemas: `shared/utils/schemas/speakers.ts`.
   which holds up to 200 turns (409 when full).
 - **Changing.** `updatedAt` is the turn's optimistic lock (409 when stale).
   `status` follows `waiting -> speaking | cancelled`,
-  `speaking -> done | cancelled` and `cancelled -> waiting` (409 otherwise).
-  Giving the floor (`speaking`) ends the turn that had it (`done`), sets
-  `startedAt`; ending or cancelling sets `endedAt`; a restored turn joins the
-  end of the queue. `position` moves a waiting turn to that place of the
+  `speaking -> done | cancelled | waiting` and `cancelled -> waiting` (409
+  otherwise). Giving the floor (`speaking`) ends the turn that had it
+  (`done`), sets `startedAt`; ending or cancelling sets `endedAt`; a restored
+  turn joins the end of the queue, or `position` when given, its `startedAt`
+  and `endedAt` cleared. «Devolver a la lista» on the turn with the floor (given by
+  mistake) is one `speaking -> waiting` change with `position: 0`, so it is
+  never left cancelled halfway. `position` moves a waiting turn to that place of the
   queue (0 speaks next, clamped to the queue; 409 for a turn that is not
   waiting). `speaker` fixes or clears the name. The waiting queue is kept
   numbered `0..n-1`; turns that only move because of another change keep
@@ -2975,18 +3035,21 @@ the Mesa account reads it.
 
 Existing endpoints, now based on structured content:
 
-- `POST /api/assemblies/[assembly]/export` (`assembly:manage`, checked again
-  by the worker): body `{ locale, justified }`. Enqueues the assembly dossier (cover,
-  agenda and every published document) and returns `{ jobId }`. No screen
-  offers it.
+- `POST /api/assemblies/[assembly]/documents/[document]/export` (a
+  document's clean or annotated PDF)
 - `GET /api/exports/[jobId]/status`
 - `GET /api/exports/[jobId]/download`
 
-Both answer only the account that asked for the export or whoever holds the
-key that manages its queue (`document:manage` for a document's,
-`assembly:manage` for an assembly's; `requireExportReader`) and 403 to anyone
+There is no assembly-wide PDF: `POST /api/assemblies/[assembly]/export`, the
+assembly dossier no screen offered, was removed on 2026-12-12 (I18N-12; the
+documentation package covers it).
+
+Both answer only the account that asked for the export or whoever manages
+documents (`document:manage`; `requireExportReader`) and 403 to anyone
 else. A malformed id answers 400, and a well-formed id with no export answers
-404 to any signed-in account, before the reader check. An export's files are
+404 to any signed-in account, before the reader check; so does any export
+of the dossier's queue still on disk (one left queued is never swept, and
+stays harmless). An export's files are
 deleted 7 days after it finished, done or failed (the daily `data-retention`
 job, docs/design.md "Data retention"): from then on both answer 404 too.
 
@@ -2998,13 +3061,15 @@ The PDF builder renders blocks:
 
 - headings, lists and emphasis are kept;
 - the annotated variant marks every amended fragment with its amendment code
-  and ends with an annex of the amendments and their outcomes. Like the clean
-  PDF, it names presenters and authors as the requester reads them (the
-  real executive offices for the Secretaría and the Mesa, the generic
-  "CEA" for a delegate). Its text, codes and annex carry only published
-  amendments, whoever requests it (`publicExportActor` decides which), so
-  an amendment presented but never published never reaches the file;
-- "Presentado por" names the main presenter, then the co-presenters;
+  and ends with an annex of the amendments and their outcomes. Its annex
+  names the authors as the requester reads them (the real executive
+  offices for the Secretaría and the Mesa, the generic "CEA" for a
+  delegate). Its text, codes and annex carry only published amendments,
+  whoever requests it (`publicExportActor` decides which), so an amendment
+  presented but never published never reaches the file;
+- no PDF prints the document's presenters nor its agenda item (I18N-13):
+  the title stands alone above the text, so the header is the same
+  whoever asks;
 - labels come from the locale files.
 
 Every PDF follows the reader's text alignment (user's decision of
@@ -3018,7 +3083,7 @@ the web text hold for both (`pdfPages.test.ts`).
 A consolidated text approved pending conciliation (user's decisions of
 2026-11-21) prints «Aprobado pendiente de conciliar las enmiendas E3 y E5; …»
 under the vote line and opens each pending passage with «[Pendiente de
-conciliar E3 y E5]» (clean PDF, assembly PDF, package PDF and Word copy); the
+conciliar E3 y E5]» (clean PDF, package PDF and Word copy); the
 annotated PDF's annex keeps those passages «Redacción pendiente de conciliar,
 junto con …».
 
@@ -3279,7 +3344,9 @@ who is not a presenter, the submitter or a manager.
 
 **Records written by existing endpoints.** The exports record
 `export.request` (if it cannot be recorded, nothing is queued: 503) and every
-download records `export.download`. `PUT /api/admin/users/[id]/role`,
+download records `export.download`. A PDF export request with the same render
+inputs as a job of the same requester still queued returns that `jobId` and
+is recorded with `reused: true`. `PUT /api/admin/users/[id]/role`,
 `.../permissions`, `PUT /api/admin/roles/[id]/permissions` and
 `PUT /api/members/[id]` write no row when nothing changes; giving or taking
 Admin ends the affected impersonations. `POST /api/members/sync` writes one

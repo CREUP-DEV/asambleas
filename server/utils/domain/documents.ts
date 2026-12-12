@@ -35,6 +35,7 @@ import {
   events,
   liveState,
   members,
+  roles,
   users,
   votes,
 } from "../../db/schema";
@@ -52,6 +53,7 @@ import {
   type Actor,
 } from "./actor";
 import { applyAcceptedAmendmentsRule } from "./acceptedRule";
+import { clearLateOnDocumentDeadline } from "./lateOnExtension";
 import {
   bindAutoItem,
   findRemovableAutoItem,
@@ -100,6 +102,7 @@ import {
   withCoProponentIds,
 } from "./presenters";
 import { resolveAssembly, resolveDocument } from "./resolvers";
+import { eventActorOffice } from "./eventOffice";
 import { toVoteDto, VOTE_MESSAGE_KEYS, type VoteRow } from "./votes";
 import {
   canSeeAmendment,
@@ -111,7 +114,7 @@ import {
   isDocumentPresenter,
   redactCorrectionNote,
   redactDocumentChanges,
-  redactEventActor,
+  redactOfficeEventActor,
   redactPayloadMembers,
   redactPresenters,
   seesAllPresentedAmendments,
@@ -2212,6 +2215,16 @@ export async function updateDocument(
         now: new Date(),
       });
     }
+    // An extended deadline puts its late amendments back on time (ENM-10).
+    if (patch.amendmentsCloseAt !== undefined) {
+      await clearLateOnDocumentDeadline(tx, {
+        actor,
+        assembly,
+        documentId: current.id,
+        milestones: await loadMilestones(assembly.id, tx),
+        previousCloseAt: current.amendmentsCloseAt,
+      });
+    }
 
     const fields = changed.filter((key) => key !== "status");
     if (fields.length > 0) {
@@ -3978,9 +3991,12 @@ export async function loadDocumentHistory(
       memberAcronym: members.acronym,
       memberName: members.name,
       memberKind: members.kind,
+      // The office of an event recorded before it kept one (eventActorOffice).
+      actorRole: roles.name,
     })
     .from(events)
     .leftJoin(users, eq(users.id, events.actorUserId))
+    .leftJoin(roles, eq(roles.id, users.roleId))
     .leftJoin(members, eq(members.id, events.actorMemberId))
     .where(and(eq(events.assemblyId, assembly.id), or(...scope)))
     .orderBy(asc(events.createdAt), asc(events.id));
@@ -4011,19 +4027,23 @@ export async function loadDocumentHistory(
       ),
     ),
     // Neither the area nor the person who acted for it, for those who may
-    // not see the areas.
-    ...redactEventActor(actor, {
-      actorName: row.actorName,
-      actorMember:
-        row.memberId && row.memberAcronym && row.memberName && row.memberKind
-          ? {
-              id: row.memberId,
-              acronym: row.memberAcronym,
-              name: row.memberName,
-              kind: row.memberKind,
-            }
-          : null,
-    }),
+    // not see the areas; the office, when one did it (SEG-6).
+    ...redactOfficeEventActor(
+      actor,
+      {
+        actorName: row.actorName,
+        actorMember:
+          row.memberId && row.memberAcronym && row.memberName && row.memberKind
+            ? {
+                id: row.memberId,
+                acronym: row.memberAcronym,
+                name: row.memberName,
+                kind: row.memberKind,
+              }
+            : null,
+      },
+      eventActorOffice(row.type, row.payload, row.actorRole),
+    ),
     impersonatedBy: impersonatedByFor(actor, row, impersonators),
     createdAt: row.createdAt.toISOString(),
   }));

@@ -17,6 +17,7 @@ export const NOTIFYING_EVENT_TYPES: ReadonlySet<string> = new Set([
   "amendment_correction_requested",
   "amendment_validated",
   "amendment_admitted",
+  "amendment_late_cleared",
   "amendment_inadmissible",
   "amendment_approved",
   "amendment_rejected",
@@ -54,6 +55,11 @@ export function eventMayNotify(
   }
   if (type === "acceptance_recorded") {
     return payload?.decision === "accepted";
+  }
+  // An extended deadline tells the authors only of an amendment it
+  // admitted (validated already); one not validated yet is only on time.
+  if (type === "amendment_late_cleared") {
+    return payload?.admitted === true;
   }
   // What a final vote lapsed for want of validation is news in the
   // platform only (user's decision of 2026-12-09): an annulment may bring

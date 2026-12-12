@@ -35,11 +35,6 @@ export interface SessionSpeakersOptions {
 
 type TurnChange = Omit<SpeakingTurnUpdateBody, "updatedAt">;
 
-interface SendOptions {
-  /** The caller tells the Mesa what went wrong; no toast from here. */
-  quiet?: boolean;
-}
-
 /**
  * Speaking turns the Mesa writes down during the session: who asked for the
  * floor, who has it and who already spoke. Every change returns the whole
@@ -48,9 +43,8 @@ interface SendOptions {
  * it too. A failed background reload keeps the list on screen and says so
  * quietly, without a toast per event.
  *
- * Busy keys: `speaker-add` while a turn is being added, `speaker-{id}`
- * while one turn changes and `speaker-{id}-return` while a turn given the
- * floor by mistake goes back to the list. The server answers every change with the whole
+ * Busy keys: `speaker-add` while a turn is being added and `speaker-{id}`
+ * while one turn changes. The server answers every change with the whole
  * list (`SpeakersDto`); `position` is the 0-based place among the waiting
  * turns, and it records `speakers` live events.
  */
@@ -109,10 +103,7 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
   }
 
   /** Writes a turn down at the end of the queue. */
-  async function add(
-    body: SpeakingTurnBody,
-    send: SendOptions = {},
-  ): Promise<boolean> {
+  async function add(body: SpeakingTurnBody): Promise<boolean> {
     try {
       const result = await options.track("speaker-add", () =>
         api.send<SpeakersDto | SpeakingTurnDto>(url.value, { body }),
@@ -120,7 +111,7 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
       store(result);
       return true;
     } catch (error) {
-      if (!send.quiet) api.notifyError(error, "session.speakers.errors.add");
+      api.notifyError(error, "session.speakers.errors.add");
       return false;
     }
   }
@@ -134,7 +125,6 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
   async function update(
     turn: SpeakingTurnDto,
     change: TurnChange,
-    send: SendOptions = {},
   ): Promise<boolean> {
     const fresh = byId.value.get(turn.id) ?? turn;
     const body: SpeakingTurnUpdateBody = {
@@ -151,9 +141,8 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
       store(result);
       return true;
     } catch (error) {
-      if (api.isConflict(error)) void refresh();
-      if (send.quiet) return false;
       if (api.isConflict(error)) {
+        void refresh();
         toast.add({
           id: "session-speakers-changed",
           title: t("session.speakers.changedElsewhere"),
@@ -259,22 +248,18 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
   async function writeAgain(
     turn: SpeakingTurnDto,
     place: number,
-    send: SendOptions = {},
   ): Promise<boolean> {
     const before = new Set(turns.value.map((other) => other.id));
-    const ok = await add(
-      {
-        memberId: turn.member?.id ?? null,
-        speaker: turn.speaker,
-        ...(turn.agendaItemId ? { agendaItemId: turn.agendaItemId } : {}),
-      },
-      send,
-    );
+    const ok = await add({
+      memberId: turn.member?.id ?? null,
+      speaker: turn.speaker,
+      ...(turn.agendaItemId ? { agendaItemId: turn.agendaItemId } : {}),
+    });
     if (!ok) return false;
     const waiting = view.value.waiting;
     const created = waiting.find((other) => !before.has(other.id));
     if (created && waiting.indexOf(created) > place) {
-      await update(created, { position: place }, send);
+      await update(created, { position: place });
     }
     return true;
   }
@@ -292,14 +277,13 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
   async function restore(
     turn: SpeakingTurnDto,
     place: number,
-    send: SendOptions = {},
   ): Promise<boolean> {
     const listed = byId.value.get(turn.id);
     if (listed?.status === "cancelled") {
-      return update(listed, { status: "waiting", position: place }, send);
+      return update(listed, { status: "waiting", position: place });
     }
     if (listed) return true;
-    return writeAgain(turn, place, send);
+    return writeAgain(turn, place);
   }
 
   /**
@@ -354,26 +338,12 @@ export function useSessionSpeakers(options: SessionSpeakersOptions) {
 
   /**
    * Takes the floor back from a turn given by mistake: it goes back to the
-   * head of the waiting list, as if it had not spoken yet. The server only
-   * allows that in two steps (speaking, cancelled, waiting). Should the
-   * second step fail, the person is off the list: the Mesa is told plainly,
-   * so it writes them down again.
+   * head of the waiting list, as if it had not spoken yet. One write
+   * (speaking to waiting, SAL-3), under the turn's optimistic lock, so it is
+   * never left cancelled halfway.
    */
   function returnToQueue(turn: SpeakingTurnDto): Promise<boolean> {
-    return options.track(`speaker-${turn.id}-return`, async () => {
-      const before = byId.value.get(turn.id) ?? turn;
-      if (!(await update(before, { status: "cancelled" }))) return false;
-      if (await restore(before, 0, { quiet: true })) return true;
-      toast.add({
-        id: `session-speaker-return-${turn.id}`,
-        title: t("session.speakers.errors.backToQueue", {
-          who: sessionTurnWho(before) ?? t("session.speakers.unnamed"),
-        }),
-        color: "error",
-        icon: "i-lucide-circle-alert",
-      });
-      return false;
-    });
+    return update(turn, { status: "waiting", position: 0 });
   }
 
   /** Moves a waiting turn one place up (-1) or down (1). */

@@ -30,12 +30,13 @@ import {
   PDF_FONT_FILES,
   RALEWAY_FILES,
   pdfFontFamilies,
-  type RalewayFile,
+  type PdfFontFile,
 } from "./pdfmake";
 
 /**
  * pdfmake lays a PDF out synchronously: about 1.5 s plus 0.15 s a page, 20 s
- * for a whole assembly's dossier. Run in the app's only process, that froze
+ * for a whole assembly's texts in one PDF (the dossier, removed on
+ * 2026-12-12). Run in the app's only process, that froze
  * the live stream, the Mesa's console and the projection for the whole
  * room. So pdfmake runs in a separate Node process, as mammoth does for DOCX
  * imports (server/utils/content/docx.ts), with its own heap ceiling and a
@@ -74,7 +75,7 @@ export interface PdfRenderLimits {
  * 2400 x 1600 photographs (27 MB of PDF) needs between 64 and 128 MB of heap
  * and stays at 351 MB resident with 128 MB, 388 MB with 192 MB and 450 MB
  * with 320 MB. Measure again on the 1 vCPU, 640 MB box with the largest real
- * dossier (export-worker.timing logs maxRssKb) before raising it. The PDF is
+ * text (export-worker.timing logs maxRssKb) before raising it. The PDF is
  * held twice in the app while it is checked, hence maxPdfBytes.
  */
 export const PDF_RENDER_LIMITS: PdfRenderLimits = {
@@ -484,7 +485,7 @@ function findMathjaxDir(): string {
 /** What the render process reads from stdin: setup line, then definitions. */
 function renderInput(
   definitions: readonly TDocumentDefinitions[],
-  fonts: Record<RalewayFile, Buffer>,
+  fonts: Record<PdfFontFile, Buffer>,
   pages = false,
 ): Buffer {
   const setup = {
@@ -513,7 +514,7 @@ function renderInput(
  */
 export async function renderPdf(
   definition: TDocumentDefinitions,
-  fonts: Record<RalewayFile, Buffer>,
+  fonts: Record<PdfFontFile, Buffer>,
   limits: PdfRenderLimits = PDF_RENDER_LIMITS,
 ): Promise<PdfRenderResult> {
   const { pdfs, maxRssKb, waitedMs } = await renderPdfBatch(
@@ -551,7 +552,7 @@ export interface PdfBatchResult {
  */
 export async function renderPdfBatch(
   definitions: readonly TDocumentDefinitions[],
-  fonts: Record<RalewayFile, Buffer>,
+  fonts: Record<PdfFontFile, Buffer>,
   limits: PdfRenderLimits = PDF_RENDER_LIMITS,
   options: { pages?: boolean; stillNeeded?: () => Promise<boolean> } = {},
 ): Promise<PdfBatchResult> {

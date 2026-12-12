@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { affectsReviewQueue, refetchesAfterWrite } from "./-live";
+import {
+  affectsReviewQueue,
+  refetchesAfterWrite,
+  REVIEW_OUTCOME_TYPES,
+  reviewWatchedIds,
+  reviewWatchedIdsWhile,
+  validatedListLivePlan,
+} from "./-live";
 
 describe("refetchesAfterWrite", () => {
   it("replaces a read on its way, which may have left before the write", () => {
@@ -85,5 +92,201 @@ describe("affectsReviewQueue", () => {
       ]),
     ).toBe(true);
     expect(affectsReviewQueue([])).toBe(false);
+  });
+
+  it("ignores a draft being created: drafts never wait for validation", () => {
+    expect(affectsReviewQueue([{ type: "amendment_created" }])).toBe(false);
+  });
+});
+
+/** A queue row with just what reviewWatchedIds reads. */
+function row(
+  id: string,
+  extra: { sourceIds?: string[]; transactionalIds?: string[] } = {},
+) {
+  return {
+    amendment: {
+      id,
+      sourceIds: extra.sourceIds ?? [],
+      transactionalIds: extra.transactionalIds ?? [],
+    },
+  };
+}
+
+describe("reviewWatchedIds", () => {
+  it("holds the listed amendments, what they group and what groups them", () => {
+    const ids = reviewWatchedIds([
+      row("a1", { transactionalIds: ["t9"] }),
+      row("t1", { sourceIds: ["s1", "s2"] }),
+    ]);
+    expect([...(ids ?? [])].sort()).toEqual(["a1", "s1", "s2", "t1", "t9"]);
+  });
+
+  it("is null while the list is not loaded, and empty for an empty one", () => {
+    expect(reviewWatchedIds(null)).toBeNull();
+    expect(reviewWatchedIds(undefined)).toBeNull();
+    expect(reviewWatchedIds([])?.size).toBe(0);
+  });
+});
+
+describe("reviewWatchedIdsWhile", () => {
+  const rows = [row("a1")];
+  const outcome = [{ type: "amendment_rejected", entityId: "x9" }];
+
+  it("watches the ids held once the read has landed", () => {
+    expect([...(reviewWatchedIdsWhile("success", rows) ?? [])]).toEqual(["a1"]);
+    expect(
+      affectsReviewQueue(outcome, reviewWatchedIdsWhile("success", rows)),
+    ).toBe(false);
+  });
+
+  it("counts every outcome while a read is on its way", () => {
+    expect(reviewWatchedIdsWhile("pending", rows)).toBeNull();
+    expect(
+      affectsReviewQueue(outcome, reviewWatchedIdsWhile("pending", rows)),
+    ).toBe(true);
+  });
+});
+
+describe("affectsReviewQueue with the ids the queue holds", () => {
+  const watched = reviewWatchedIds([
+    row("a1"),
+    row("t1", { sourceIds: ["s1"] }),
+  ]);
+
+  it("ignores a vote on an amendment the queue does not hold", () => {
+    for (const type of REVIEW_OUTCOME_TYPES) {
+      expect(affectsReviewQueue([{ type, entityId: "other" }], watched)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("ignores every vote with an empty queue", () => {
+    expect(
+      affectsReviewQueue(
+        [{ type: "amendment_approved", entityId: "a1" }],
+        reviewWatchedIds([]),
+      ),
+    ).toBe(false);
+  });
+
+  it("reacts to an outcome of a listed amendment or of what one groups", () => {
+    expect(
+      affectsReviewQueue(
+        [{ type: "amendment_withdrawn", entityId: "a1" }],
+        watched,
+      ),
+    ).toBe(true);
+    expect(
+      affectsReviewQueue(
+        [{ type: "amendment_approved", entityId: "s1" }],
+        watched,
+      ),
+    ).toBe(true);
+    expect(
+      affectsReviewQueue(
+        [{ type: "amendment_lapsed", entityId: "t1" }],
+        watched,
+      ),
+    ).toBe(true);
+  });
+
+  it("keeps reacting to submissions, admissions, validations and publications", () => {
+    for (const type of [
+      "amendment_submitted",
+      "amendment_admitted",
+      "amendment_inadmissible",
+      "amendment_validated",
+      "amendment_published",
+      "amendment_reopened",
+      "acceptance_recorded",
+      "document_submitted",
+      "document_published",
+      "document_voted",
+      "poll",
+    ]) {
+      expect(affectsReviewQueue([{ type, entityId: "other" }], watched)).toBe(
+        true,
+      );
+      expect(
+        affectsReviewQueue([{ type, entityId: "other" }], new Set<string>()),
+      ).toBe(true);
+    }
+  });
+});
+
+describe("validatedListLivePlan", () => {
+  const rows = [row("a1"), row("a2")];
+
+  it("does nothing on a batch with nothing of the inbox", () => {
+    expect(validatedListLivePlan([{ type: "vote_recorded" }], rows)).toBe(
+      "none",
+    );
+  });
+
+  it("drops listed amendments decided, with no read", () => {
+    expect(
+      validatedListLivePlan(
+        [
+          { type: "vote_recorded", entityId: "v1" },
+          { type: "amendment_approved", entityId: "a1" },
+          { type: "amendment_rejected", entityId: "x9" },
+        ],
+        rows,
+      ),
+    ).toEqual({ drop: ["a1"] });
+  });
+
+  it("does nothing when only amendments it does not list were decided", () => {
+    expect(
+      validatedListLivePlan(
+        [{ type: "amendment_rejected", entityId: "x9" }],
+        rows,
+      ),
+    ).toBe("none");
+  });
+
+  it("reads again on a withdrawal, which may set grouped ones free", () => {
+    expect(
+      validatedListLivePlan(
+        [
+          { type: "amendment_approved", entityId: "a1" },
+          { type: "amendment_withdrawn", entityId: "t1" },
+        ],
+        rows,
+      ),
+    ).toBe("reload");
+  });
+
+  it("reads again on anything else of the inbox, or with no list yet", () => {
+    expect(validatedListLivePlan([{ type: "amendment_published" }], rows)).toBe(
+      "reload",
+    );
+    expect(
+      validatedListLivePlan(
+        [{ type: "amendment_approved", entityId: "a1" }],
+        null,
+      ),
+    ).toBe("reload");
+  });
+
+  it("decision of an unlisted id while reading → reload", () => {
+    const batch = [{ type: "amendment_rejected", entityId: "x9" }];
+    expect(validatedListLivePlan(batch, rows)).toBe("none");
+    expect(validatedListLivePlan(batch, rows, true)).toBe("reload");
+    expect(
+      validatedListLivePlan(
+        [{ type: "amendment_approved", entityId: "a1" }],
+        rows,
+        true,
+      ),
+    ).toBe("reload");
+  });
+
+  it("does nothing while reading on a batch with nothing of the inbox", () => {
+    expect(validatedListLivePlan([{ type: "vote_recorded" }], rows, true)).toBe(
+      "none",
+    );
   });
 });

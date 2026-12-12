@@ -12,32 +12,24 @@ import {
   documentVersions,
   votes,
 } from "../../db/schema";
-import type {
-  AssemblySettings,
-  MemberKind,
-} from "../../../shared/constants/domain";
+import type { AssemblySettings } from "../../../shared/constants/domain";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
-import { unlistedAgendaItemIds } from "../../../shared/utils/agendaNumbering";
+import { withdrawnAgendaItemIds } from "../../../shared/utils/agendaNumbering";
 import {
   hiddenTitleItemIds,
-  PUBLIC_DOCUMENT_STATUSES,
-  titleDocumentId,
   visibleAgendaItems,
 } from "../../../shared/utils/agendaSubmissions";
+import { loadNumberedDocuments } from "../domain/numberedDocuments";
 import { consolidateApproved } from "../../../shared/utils/content/passages";
 import { positionsArePublic } from "../../../shared/utils/positions";
 import { formatAssemblyLabel } from "../../../shared/utils/slug";
 import { rejectionBase } from "../../../shared/utils/votes";
-import {
-  canManageAssemblies,
-  canManageDocuments,
-  type Actor,
-} from "../domain/actor";
+import type { Actor } from "../domain/actor";
 import { assemblySettings, loadAmendmentVisibility } from "../domain/documents";
 import { loadPassageWordings, wordingInputs } from "../domain/wordings";
 import { getImageDir, imageFileName } from "../domain/documentImages";
 import { logError } from "../core/logger";
-import { loadCoProponents, withCoProponentIds } from "../domain/presenters";
+import { withCoProponentIds } from "../domain/presenters";
 import type { VoteRow } from "../domain/votes";
 import {
   canSeeAssembly,
@@ -51,8 +43,6 @@ import {
   buildAgendaTree,
   buildAnnexRows,
   consolidationInput,
-  presentersLabel,
-  type AgendaTree,
   type AnnexAmendment,
 } from "./mapping";
 import {
@@ -60,8 +50,6 @@ import {
   storedUnappliedAmendments,
 } from "../../../shared/utils/content/pendingPassages";
 import type {
-  AssemblyDocumentEntry,
-  AssemblyExportData,
   DocumentExportData,
   ExportAssembly,
   ExportBody,
@@ -69,7 +57,7 @@ import type {
   ExportVote,
 } from "./pdfBuilder";
 import type { ExportImage } from "./content";
-import type { AssemblyExportJobData, DocumentExportJobData } from "./queue";
+import type { DocumentExportJobData } from "./queue";
 import {
   EXPORT_REFUSAL_MESSAGES,
   ExportRejectedError,
@@ -268,66 +256,22 @@ async function loadAgenda(assemblyId: string) {
     .where(eq(agendaItems.assemblyId, assemblyId));
 }
 
-/** The documents everyone reads, with the item each hangs from. */
-function loadPublicDocuments(assemblyId: string) {
-  return db
-    .select({ id: documents.id, agendaItemId: documents.agendaItemId })
-    .from(documents)
-    .where(
-      and(
-        eq(documents.assemblyId, assemblyId),
-        inArray(documents.status, PUBLIC_DOCUMENT_STATUSES),
-      ),
-    );
-}
-
-type AcronymMember = { acronym: string; kind: MemberKind };
-
 /**
- * The co-presenters' acronyms as the actor reads them. They come in acronym
- * order; when an area reads as "CEA" they are sorted again, since where the
- * area sat would narrow down which one it is.
- */
-function visibleCoAcronyms(
-  actor: Actor,
-  coProponents: readonly AcronymMember[],
-): string[] {
-  const acronyms = coProponents.map((member) => visibleAcronym(actor, member));
-  const hidden = coProponents.some(
-    (member, index) => member.acronym !== acronyms[index],
-  );
-  return hidden
-    ? [...new Set(acronyms)].sort((a, b) => a.localeCompare(b))
-    : acronyms;
-}
-
-/**
- * `actor` is who the header is written for: an executive office is printed
- * as "CEA" for one who may not see the offices (presentersLabel then names
- * it once). Always the requester, for every PDF: the Secretaría's and the
- * Mesa's read the real offices, a delegate's the generic "CEA".
+ * What a PDF prints of a document besides its text: its title, kind and
+ * reference, and the final vote under the title. Nothing in it depends on
+ * who reads (the presenters and the agenda item are not printed, I18N-13).
  */
 export function documentMeta(
-  actor: Actor,
-  document: DocumentRow & { proponent: AcronymMember | null },
-  agenda: AgendaTree,
-  agendaTitles: Map<string, string>,
+  document: DocumentRow,
   finalVote: VoteRow | undefined,
   settings: Pick<AssemblySettings, "denominator">,
-  coProponents: readonly AcronymMember[] = [],
 ): ExportDocumentMeta {
   return {
     title: document.title,
     reference: document.reference,
     kind: document.kind,
     format: document.format,
-    proponent: presentersLabel(
-      document.proponent ? visibleAcronym(actor, document.proponent) : null,
-      visibleCoAcronyms(actor, coProponents),
-    ),
     fileName: document.fileName,
-    agendaNumbering: agenda.numbering.get(document.agendaItemId) ?? null,
-    agendaTitle: agendaTitles.get(document.agendaItemId) ?? null,
     finalVote: finalVote ? toExportVote(finalVote, settings) : null,
     generated: document.generated ?? null,
   };
@@ -564,7 +508,6 @@ export async function buildDocumentExportData(
       eq(documents.id, job.documentId),
       eq(documents.assemblyId, assembly.id),
     ),
-    with: { proponent: { columns: { acronym: true, kind: true } } },
   });
   // Co-presenters see a draft like its main presenter.
   const document = row ? (await withCoProponentIds([row]))[0] : undefined;
@@ -575,46 +518,14 @@ export async function buildDocumentExportData(
   }
   const refusal = exportRefusal(actor, document, job.variant);
   if (refusal) throw new ExportRejectedError(EXPORT_REFUSAL_MESSAGES[refusal]);
-  // Every PDF is written for its requester, the annotated one too.
-  const reader = actor;
 
-  const [agendaRows, publicDocuments, finalVotes, coProponents, body] =
-    await Promise.all([
-      loadAgenda(assembly.id),
-      loadPublicDocuments(assembly.id),
-      loadVotes([document.finalVoteId]),
-      loadCoProponents([document.id]),
-      job.variant === "annotated"
-        ? annotatedBody(actor, document)
-        : cleanBody(actor, document),
-    ]);
-  // The number everyone reads for its item: none while the item is not in
-  // the agenda for everyone (the document is not public yet).
-  const unlisted = unlistedAgendaItemIds(agendaRows, publicDocuments);
-  const agenda = buildAgendaTree(
-    agendaRows.map((row) =>
-      unlisted.has(row.id) ? { ...row, unlisted: true } : row,
-    ),
-  );
-  const agendaTitles = new Map(agendaRows.map((row) => [row.id, row.title]));
-  // The item it hangs from may carry the title of another document (it was
-  // that one's automatic sub-item): never print it for a requester who
-  // cannot see that document.
-  const item = agendaRows.find((row) => row.id === document.agendaItemId);
-  const titleOf = item ? titleDocumentId(item) : null;
-  if (item && titleOf && titleOf !== document.id) {
-    const other = await db.query.documents.findFirst({
-      where: eq(documents.id, titleOf),
-    });
-    const [source] = other ? await withCoProponentIds([other]) : [];
-    if (source && !canSeeDocument(reader, source)) {
-      agendaTitles.delete(item.id);
-    }
-  }
-  // Nor a title withheld since its document was deleted.
-  if (item?.titleWithheld && !canManageDocuments(reader)) {
-    agendaTitles.delete(item.id);
-  }
+  // The annex names the authors as the requester reads them.
+  const [finalVotes, body] = await Promise.all([
+    loadVotes([document.finalVoteId]),
+    job.variant === "annotated"
+      ? annotatedBody(actor, document)
+      : cleanBody(actor, document),
+  ]);
   const [images, pendingConciliation] = await Promise.all([
     loadExportImages([document.id], body.blocks),
     loadPendingConciliation([document.consolidatedVersionId]),
@@ -625,13 +536,9 @@ export async function buildDocumentExportData(
     assembly: toExportAssembly(assembly),
     document: {
       ...documentMeta(
-        reader,
         document,
-        agenda,
-        agendaTitles,
         document.finalVoteId ? finalVotes.get(document.finalVoteId) : undefined,
         assemblySettings(assembly),
-        coProponents.get(document.id) ?? [],
       ),
       pendingConciliation: document.consolidatedVersionId
         ? (pendingConciliation.get(document.consolidatedVersionId) ?? [])
@@ -642,7 +549,7 @@ export async function buildDocumentExportData(
   };
 }
 
-// Assembly export -------------------------------------------------------------
+// The published agenda --------------------------------------------------------
 
 /**
  * The agenda as everyone reads it, with the documents it publishes: the
@@ -651,136 +558,56 @@ export async function buildDocumentExportData(
  * no export prints. An item that carries the title of a document that is
  * not public (its automatic sub-item, or one kept after it moved away or
  * was deleted) is left out, or kept without that title (`titleHidden`) when
- * it holds something published. The same for every requester, managers
- * included: the dossier and the documentation package go round.
+ * it holds something published. The item of a document withdrawn after it
+ * was published that keeps its number (loadNumberedDocuments, DOC-6) stays,
+ * with its title, marked `withdrawn`; the document is not printed. The same
+ * for every requester, managers included: the documentation package goes
+ * round.
  */
 export async function loadPublishedAgenda(assemblyId: string) {
-  const [allAgendaRows, documentRows, postponedRows] = await Promise.all([
-    loadAgenda(assemblyId),
-    db.query.documents.findMany({
-      where: and(
-        eq(documents.assemblyId, assemblyId),
-        eq(documents.status, "published"),
-      ),
-      with: { proponent: { columns: { acronym: true, kind: true } } },
-      orderBy: [asc(documents.createdAt), asc(documents.id)],
-    }),
-    db.query.documents.findMany({
-      where: and(
-        eq(documents.assemblyId, assemblyId),
-        eq(documents.status, "postponed"),
-      ),
-      columns: {
-        id: true,
-        agendaItemId: true,
-        title: true,
-        reference: true,
-      },
-      orderBy: [asc(documents.createdAt), asc(documents.id)],
-    }),
-  ]);
-  // The items that carry a postponed document's title keep it.
-  const publicDocuments = [...documentRows, ...postponedRows];
+  const [allAgendaRows, documentRows, postponedRows, numbered] =
+    await Promise.all([
+      loadAgenda(assemblyId),
+      db.query.documents.findMany({
+        where: and(
+          eq(documents.assemblyId, assemblyId),
+          eq(documents.status, "published"),
+        ),
+        orderBy: [asc(documents.createdAt), asc(documents.id)],
+      }),
+      db.query.documents.findMany({
+        where: and(
+          eq(documents.assemblyId, assemblyId),
+          eq(documents.status, "postponed"),
+        ),
+        columns: {
+          id: true,
+          agendaItemId: true,
+          title: true,
+          reference: true,
+        },
+        orderBy: [asc(documents.createdAt), asc(documents.id)],
+      }),
+      loadNumberedDocuments(assemblyId),
+    ]);
+  // The items that carry a postponed document's title keep it, and so do
+  // those of a withdrawn one that keeps its number.
+  const withdrawn = numbered.filter((document) => document.withdrawn);
+  const publicDocuments = [...documentRows, ...postponedRows, ...withdrawn];
   const keptRows = visibleAgendaItems(allAgendaRows, publicDocuments);
   const hiddenTitles = hiddenTitleItemIds(keptRows, publicDocuments);
+  const withdrawnItems = withdrawnAgendaItemIds(keptRows, withdrawn);
   const agendaRows = keptRows.map((row) =>
     hiddenTitles.has(row.id)
       ? { ...row, title: "", description: null, titleHidden: true }
-      : row,
+      : withdrawnItems.has(row.id)
+        ? { ...row, withdrawn: true }
+        : row,
   );
   return {
     agendaRows,
     documentRows,
     postponed: postponedRows,
     agenda: buildAgendaTree(agendaRows, documentRows),
-  };
-}
-
-/**
- * Cover, agenda and every published document in agenda order. Only
- * published documents are listed, so the dossier never reveals drafts or
- * submissions under review, whoever requests it. Only managers request it,
- * and they see the executive offices, but the file goes round: its
- * presenters are printed as anyone reads them, the offices as "CEA".
- */
-export async function buildAssemblyExportData(
-  job: AssemblyExportJobData,
-): Promise<AssemblyExportData> {
-  const actor = await requireExportActor(job.requestedBy);
-  // Checked again: the job may outlive the requester's role.
-  if (!canManageAssemblies(actor)) {
-    throw new ExportRejectedError("The requester no longer manages assemblies");
-  }
-  const assembly = await requireExportAssembly(actor, job.assemblyId);
-
-  const { agendaRows, documentRows, agenda } = await loadPublishedAgenda(
-    assembly.id,
-  );
-  const agendaTitles = new Map(agendaRows.map((row) => [row.id, row.title]));
-  const versionOf = (document: DocumentRow) =>
-    document.format === "structured"
-      ? (document.consolidatedVersionId ?? document.baseVersionId)
-      : null;
-
-  const [finalVotes, versions, coProponents, pendingConciliation] =
-    await Promise.all([
-      loadVotes(documentRows.map((document) => document.finalVoteId)),
-      loadVersionBlocks(
-        documentRows.map(versionOf).filter((id): id is string => Boolean(id)),
-      ),
-      loadCoProponents(documentRows.map((document) => document.id)),
-      loadPendingConciliation(
-        documentRows.map((document) =>
-          document.format === "structured"
-            ? document.consolidatedVersionId
-            : null,
-        ),
-      ),
-    ]);
-
-  // Written for the requester, like every PDF (managers only: real offices).
-  const reader = actor;
-  const byId = new Map(documentRows.map((document) => [document.id, document]));
-  const entries: AssemblyDocumentEntry[] = agenda.documentOrder.map((id) => {
-    const document = byId.get(id)!;
-    const versionId = versionOf(document);
-    return {
-      meta: {
-        ...documentMeta(
-          reader,
-          document,
-          agenda,
-          agendaTitles,
-          document.finalVoteId
-            ? finalVotes.get(document.finalVoteId)
-            : undefined,
-          assemblySettings(assembly),
-          coProponents.get(document.id) ?? [],
-        ),
-        pendingConciliation: document.consolidatedVersionId
-          ? (pendingConciliation.get(document.consolidatedVersionId) ?? [])
-          : [],
-      },
-      source:
-        document.format === "file"
-          ? null
-          : document.consolidatedVersionId
-            ? "consolidated"
-            : "base",
-      blocks: versionId ? (versions.get(versionId) ?? []) : [],
-    };
-  });
-
-  const images = await loadExportImages(
-    documentRows.map((document) => document.id),
-    entries.flatMap((entry) => entry.blocks),
-  );
-
-  return {
-    assembly: toExportAssembly(assembly),
-    agenda: agenda.nodes,
-    documents: entries,
-    generatedAt: new Date(),
-    images,
   };
 }

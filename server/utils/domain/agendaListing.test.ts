@@ -201,3 +201,58 @@ describe("AgendaItemDto.publicTitleHidden", () => {
     });
   });
 });
+
+describe("agendaItemDtos with a document withdrawn after publication (DOC-6)", () => {
+  /** 17 Resoluciones: 17.1 withdrawn after it was published, 17.2 published. */
+  const withdrawnItems = [
+    row("resolutions", null, 0, { acceptsSubmissions: true }),
+    row("gone", "resolutions", 0, { generatedForDocumentId: "d-gone" }),
+    row("kept", "resolutions", 1, { generatedForDocumentId: "d-kept" }),
+  ];
+  const withdrawnDocuments = [
+    { id: "d-gone", agendaItemId: "gone", status: "withdrawn" },
+    { id: "d-kept", agendaItemId: "kept", status: "published" },
+  ];
+  const keeps = [{ id: "d-gone", agendaItemId: "gone" }];
+
+  it("keeps its number, title and the mark for an attendee who cannot see it", () => {
+    const dtos = agendaItemDtos(
+      withdrawnItems,
+      withdrawnDocuments.filter((document) => document.status === "published"),
+      false,
+      keeps,
+    );
+    expect(dtos.find((item) => item.id === "gone")).toMatchObject({
+      title: "gone",
+      titleHidden: false,
+      unlisted: false,
+      publicTitleHidden: false,
+      withdrawn: true,
+    });
+    expect(numbered(dtos)).toMatchObject({ gone: "1.1", kept: "1.2" });
+    expect(dtos.find((item) => item.id === "kept")).not.toHaveProperty(
+      "withdrawn",
+    );
+  });
+
+  it("gives managers the same numbers", () => {
+    const forSecretaria = numbered(
+      agendaItemDtos(withdrawnItems, withdrawnDocuments, true, keeps),
+    );
+    expect(forSecretaria).toMatchObject({ gone: "1.1", kept: "1.2" });
+  });
+
+  it("drops it as before when it does not keep its number", () => {
+    const dtos = agendaItemDtos(withdrawnItems, withdrawnDocuments, true);
+    expect(dtos.find((item) => item.id === "gone")).toMatchObject({
+      unlisted: true,
+    });
+    expect(numbered(dtos)).toMatchObject({ gone: null, kept: "1.1" });
+    const attendee = agendaItemDtos(
+      withdrawnItems,
+      withdrawnDocuments.filter((document) => document.status === "published"),
+      false,
+    );
+    expect(attendee.map((item) => item.id)).toEqual(["resolutions", "kept"]);
+  });
+});

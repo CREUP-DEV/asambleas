@@ -1,13 +1,13 @@
 import { BRAND_FILES, type ExportBrand } from "./brand";
-import { PDF_FONT_FILES, type RalewayFile } from "./pdfmake";
+import { PDF_FONT_FILES, type PdfFontFile } from "./pdfmake";
 
 /**
- * The files every export lays out with: Raleway for the render process and
+ * The files every export lays out with: the PDF fonts for the render process and
  * the letterhead's logos, read once from the server's bundled assets (a
  * build has no files on disk to read them from).
  */
 
-let fonts: Record<RalewayFile, Buffer> | null = null;
+let fonts: Record<PdfFontFile, Buffer> | null = null;
 let brand: ExportBrand | null = null;
 
 async function readServerAsset(path: string): Promise<Buffer> {
@@ -18,7 +18,7 @@ async function readServerAsset(path: string): Promise<Buffer> {
   return Buffer.isBuffer(raw) ? raw : Buffer.from(raw as Uint8Array);
 }
 
-function readServerFont(name: RalewayFile): Promise<Buffer> {
+function readServerFont(name: PdfFontFile): Promise<Buffer> {
   return readServerAsset(`fonts/${name}`);
 }
 
@@ -37,13 +37,16 @@ export async function loadBrand(): Promise<ExportBrand> {
   return brand;
 }
 
-/** Raleway and its latin-ext cut for the render process, read once. */
-export async function loadPdfFonts(): Promise<Record<RalewayFile, Buffer>> {
+/**
+ * Raleway, its latin-ext cut and the sign font (Liberation Sans) for the
+ * render process, read once.
+ */
+export async function loadPdfFonts(): Promise<Record<PdfFontFile, Buffer>> {
   if (fonts) return fonts;
   const names = PDF_FONT_FILES;
   const buffers = await Promise.all(names.map(readServerFont));
   fonts = Object.fromEntries(
     names.map((name, i) => [name, buffers[i]!]),
-  ) as Record<RalewayFile, Buffer>;
+  ) as Record<PdfFontFile, Buffer>;
   return fonts;
 }

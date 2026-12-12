@@ -435,6 +435,8 @@ export const EVENT_TYPES = [
   "amendment_published",
   "amendment_admitted",
   "amendment_inadmissible",
+  // An extended deadline put a late one back on time (ENM-10).
+  "amendment_late_cleared",
   "amendment_approved",
   "amendment_rejected",
   "amendment_reopened",
@@ -632,6 +634,7 @@ const EVENT_CATEGORIES: Record<EventType, ActivityCategory> = {
   amendment_published: "amendment",
   amendment_admitted: "amendment",
   amendment_inadmissible: "amendment",
+  amendment_late_cleared: "amendment",
   amendment_approved: "amendment",
   amendment_rejected: "amendment",
   amendment_reopened: "amendment",

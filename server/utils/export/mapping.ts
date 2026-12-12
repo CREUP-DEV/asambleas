@@ -53,6 +53,12 @@ export interface AgendaRow {
    * (unlistedAgendaItemIds): it has no number.
    */
   unlisted?: boolean;
+  /**
+   * The item carries the title of a document withdrawn after it was
+   * published that keeps its number (withdrawnAgendaItemIds, DOC-6): the
+   * PDF prints `agendaWithdrawn` after its title.
+   */
+  withdrawn?: boolean;
 }
 
 export interface AgendaDocumentRow {
@@ -100,6 +106,7 @@ export function buildAgendaTree(
         numbering: numbering.get(item.id) ?? null,
         title: item.titleHidden ? "" : item.title,
         ...(item.titleHidden ? { titleHidden: true } : {}),
+        ...(item.withdrawn && !item.titleHidden ? { withdrawn: true } : {}),
         description: item.description,
         documents: itemDocuments.map((document) => ({
           title: document.title,
@@ -335,22 +342,4 @@ export function buildAnnexRows(input: {
           : null,
       };
     });
-}
-
-/**
- * Who presents the document, as the PDF names it: the main presenter, then
- * its co-presenters (already in acronym order). Null when nobody does.
- */
-export function presentersLabel(
-  mainAcronym: string | null | undefined,
-  coAcronyms: readonly string[],
-): string | null {
-  const acronyms = [
-    ...new Set(
-      [mainAcronym, ...coAcronyms].filter((acronym): acronym is string =>
-        Boolean(acronym),
-      ),
-    ),
-  ];
-  return acronyms.length > 0 ? acronyms.join(", ") : null;
 }
