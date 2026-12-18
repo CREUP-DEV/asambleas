@@ -57,6 +57,8 @@ const STAFF_EVENT_TYPES: ReadonlySet<string> = new Set([
   "decision_recorded",
   "document_published",
   "document_status_changed",
+  "document_late_treated",
+  "document_late_not_treated",
   "document_correction_requested",
   "document_form_correction_rejected",
   "document_voted",

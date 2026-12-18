@@ -22,14 +22,14 @@ import {
 import { loadNumberedDocuments } from "../domain/numberedDocuments";
 import { consolidateApproved } from "../../../shared/utils/content/passages";
 import { positionsArePublic } from "../../../shared/utils/positions";
-import { formatAssemblyLabel } from "../../../shared/utils/slug";
+import { formatAssemblyLabel } from "../../../shared/utils/assemblyName";
 import { rejectionBase } from "../../../shared/utils/votes";
 import type { Actor } from "../domain/actor";
 import { assemblySettings, loadAmendmentVisibility } from "../domain/documents";
 import { loadPassageWordings, wordingInputs } from "../domain/wordings";
 import { getImageDir, imageFileName } from "../domain/documentImages";
 import { logError } from "../core/logger";
-import { withCoProponentIds } from "../domain/presenters";
+import { withCoPresenterIds } from "../domain/presenters";
 import type { VoteRow } from "../domain/votes";
 import {
   canSeeAssembly,
@@ -388,7 +388,7 @@ export async function annotatedBody(
   const [baseBlocks, amendmentRows, { visible }] = await Promise.all([
     loadVersionBlocks([baseVersionId]),
     loadAnnexAmendments(actor, document.id),
-    loadAmendmentVisibility(publicExportActor(), document),
+    loadAmendmentVisibility(db, publicExportActor(), document),
   ]);
 
   // Only what everyone may read: an amendment that is not published stays
@@ -523,7 +523,7 @@ export async function buildDocumentExportData(
     ),
   });
   // Co-presenters see a draft like its main presenter.
-  const document = row ? (await withCoProponentIds([row]))[0] : undefined;
+  const document = row ? (await withCoPresenterIds(db, [row]))[0] : undefined;
   if (!document || !canSeeDocument(actor, document)) {
     throw new ExportRejectedError(
       "The document is gone or hidden from the requester",
@@ -601,7 +601,7 @@ export async function loadPublishedAgenda(assemblyId: string) {
         },
         orderBy: [asc(documents.createdAt), asc(documents.id)],
       }),
-      loadNumberedDocuments(assemblyId),
+      loadNumberedDocuments(db, assemblyId),
     ]);
   // The items that carry a postponed document's title keep it, and so do
   // those of a withdrawn one that keeps its number.

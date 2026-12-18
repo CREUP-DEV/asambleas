@@ -1,6 +1,13 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod/v4";
 import { intranetIdSchema } from "~~/shared/utils/schemas/member";
+import {
+  fingerprintSecret,
+  intranetApiToken,
+  intranetApiUrlSetting,
+  isProduction,
+  roleApiUrlSetting,
+} from "../core/env";
 import { logError, logWarn } from "../core/logger";
 import {
   intranetRosterResponseSchema,
@@ -18,8 +25,8 @@ import {
  *   university_acronym }`
  *   for an email, or 404 `{"error":"not_found"}` when the intranet has no
  *   such account (lookupIntranetRole).
- * Every request sends `Accept: application/json` and the API token when one
- * is configured (intranetAuthHeaders). In production only `https:` URLs are
+ * Every request goes through intranetFetch: `Accept`, the API token when one
+ * is configured (intranetAuthHeaders) and INTRANET_TIMEOUT_MS. In production only `https:` URLs are
  * used, or `http:` toward an internal host with no dot (isIntranetUrlAllowed).
  */
 
@@ -35,6 +42,15 @@ const ROSTER_PATHS: Record<RosterListKind, string> = {
 // Configuration ---------------------------------------------------------------
 
 type IntranetUrlVariable = "NUXT_INTRANET_API_URL" | "NUXT_ROLE_API_URL";
+
+/** Each variable trimmed, or undefined (server/utils/core/env.ts). */
+const INTRANET_URL_SETTINGS: Record<
+  IntranetUrlVariable,
+  () => string | undefined
+> = {
+  NUXT_INTRANET_API_URL: () => intranetApiUrlSetting(),
+  NUXT_ROLE_API_URL: () => roleApiUrlSetting(),
+};
 
 /** Configuration problems already logged: each one is logged once per process. */
 const loggedConfigProblems = new Set<string>();
@@ -75,7 +91,7 @@ function isInternalServiceHost(hostname: string): boolean {
  */
 export function isIntranetUrlAllowed(
   url: URL,
-  production: boolean = process.env.NODE_ENV === "production",
+  production: boolean = isProduction(),
 ): boolean {
   if (url.protocol === "https:") return true;
   if (url.protocol !== "http:") return false;
@@ -89,7 +105,7 @@ export function isIntranetUrlAllowed(
  * once.
  */
 function readIntranetUrl(variable: IntranetUrlVariable): URL | null {
-  const raw = process.env[variable]?.trim();
+  const raw = INTRANET_URL_SETTINGS[variable]();
   if (!raw) return null;
   let url: URL;
   try {
@@ -134,7 +150,7 @@ export function getRoleApiUrl(): string | null {
 }
 
 function intranetToken(): string | null {
-  return process.env.NUXT_INTRANET_API_TOKEN?.trim() || null;
+  return intranetApiToken();
 }
 
 /**
@@ -184,6 +200,47 @@ export function intranetUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`;
 }
 
+/** What an Intranet request asks for, besides its URL (intranetFetch). */
+export interface IntranetRequest {
+  /** The `Accept` header. */
+  accept: "application/json" | "image/*";
+  /**
+   * A JSON body: the request is then a `POST` with
+   * `Content-Type: application/json`. Without it, a `GET`.
+   */
+  json?: unknown;
+  /** Whether to send the token (intranetAuthHeaders). Default true. */
+  authenticated?: boolean;
+  /** `manual` never follows a redirect. Default: fetch's own (`follow`). */
+  redirect?: RequestInit["redirect"];
+}
+
+/**
+ * The one way to call the Intranet: `Accept`, then `Content-Type` when
+ * there is a JSON body, then the token (unless `authenticated` is false),
+ * within INTRANET_TIMEOUT_MS. Rejects as fetch does (network error, timeout);
+ * each caller keeps its own way of failing and reads the answer itself.
+ */
+export function intranetFetch(
+  url: string,
+  request: IntranetRequest,
+): Promise<Response> {
+  const { accept, json, authenticated = true, redirect } = request;
+  const post = json !== undefined;
+  return fetch(url, {
+    ...(post ? { method: "POST" } : {}),
+    headers: {
+      Accept: accept,
+      ...(post ? { "Content-Type": "application/json" } : {}),
+      // The intranet API token, when configured (never logged).
+      ...(authenticated ? intranetAuthHeaders() : {}),
+    },
+    ...(post ? { body: JSON.stringify(json) } : {}),
+    ...(redirect ? { redirect } : {}),
+    signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
+  });
+}
+
 // Log correlation -------------------------------------------------------------
 
 /** Hex characters of the HMAC kept as the account reference. */
@@ -192,15 +249,14 @@ const ACCOUNT_REF_LENGTH = 12;
 /**
  * A reference to correlate the log lines of one account without writing its
  * email: the first 12 hex characters of HMAC-SHA256 over the trimmed,
- * lowercased email, keyed with the server secret (`BETTER_AUTH_SECRET`, or
- * `APP_SECRET`, the one better-auth is given). Log it under the key
+ * lowercased email, keyed with `APP_SECRET`, the secret better-auth is
+ * given. Log it under the key
  * `accountRef`: the logger redacts every key named like `email`. Null when
  * no secret is set, since a plain hash of an email can be reversed with a
  * list of addresses.
  */
 export function emailFingerprint(email: string): string | null {
-  const secret =
-    process.env.BETTER_AUTH_SECRET?.trim() || process.env.APP_SECRET?.trim();
+  const secret = fingerprintSecret();
   if (!secret) return null;
   return createHmac("sha256", secret)
     .update(email.trim().toLowerCase())
@@ -327,16 +383,10 @@ export async function lookupIntranetRole(
 
   let response: Response;
   try {
-    response = await fetch(url, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        // The intranet API token, when configured (never logged).
-        ...(authenticated ? intranetAuthHeaders() : {}),
-      },
-      body: JSON.stringify({ email }),
-      signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
+    response = await intranetFetch(url, {
+      accept: "application/json",
+      json: { email },
+      authenticated,
     });
   } catch (error) {
     const name = error instanceof Error ? error.name : "unknown";
@@ -387,9 +437,8 @@ export async function fetchIntranetRoster(
   const path = ROSTER_PATHS[kind];
   let response: Response;
   try {
-    response = await fetch(intranetUrl(base, path), {
-      headers: { Accept: "application/json", ...intranetAuthHeaders() },
-      signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
+    response = await intranetFetch(intranetUrl(base, path), {
+      accept: "application/json",
     });
   } catch (error) {
     throw new IntranetUnavailableError(

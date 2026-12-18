@@ -154,10 +154,9 @@ export async function applyAcceptedAmendmentsRule(
   );
   const keepsSources = new Set(sources.map((row) => row.transactionalId));
 
-  const presenterSeesValidated = await loadAnswersOnValidation(
-    { proponentMemberId: input.mainPresenterId },
-    tx,
-  );
+  const presenterSeesValidated = await loadAnswersOnValidation(tx, {
+    proponentMemberId: input.mainPresenterId,
+  });
   const plan = acceptedRulePlan(
     locked.map((row) => ({
       ...row,

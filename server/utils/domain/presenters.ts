@@ -32,8 +32,8 @@ function group<T>(rows: { key: string; value: T }[]): Map<string, T[]> {
 
 /** Co-presenters of these documents, by acronym. */
 export async function loadCoProponents(
+  executor: Executor,
   documentIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, MemberRef[]>> {
   if (documentIds.length === 0) return new Map();
   const rows = await executor
@@ -52,8 +52,8 @@ export async function loadCoProponents(
 
 /** Member ids of the co-presenters of these documents. */
 export async function loadCoProponentIds(
+  executor: Executor,
   documentIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, string[]>> {
   if (documentIds.length === 0) return new Map();
   const rows = await executor
@@ -69,13 +69,13 @@ export async function loadCoProponentIds(
 }
 
 /** Document rows with their co-presenters (`coProponentMemberIds`). */
-export async function withCoProponentIds<T extends { id: string }>(
+export async function withCoPresenterIds<T extends { id: string }>(
+  executor: Executor,
   rows: T[],
-  executor: Executor = db,
 ): Promise<(T & { coProponentMemberIds: string[] })[]> {
   const ids = await loadCoProponentIds(
-    rows.map((row) => row.id),
     executor,
+    rows.map((row) => row.id),
   );
   return rows.map((row) => ({
     ...row,
@@ -123,8 +123,8 @@ export function coPresentedBy(memberId: string): SQL {
  * see it while it is private, as its parties (their main authors) do.
  */
 export async function loadSourceAuthorIds(
+  executor: Executor,
   transactionalIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, string[]>> {
   if (transactionalIds.length === 0) return new Map();
   const rows = await executor

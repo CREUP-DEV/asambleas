@@ -4,7 +4,7 @@ import {
   recordFinalVote,
   resolveDocumentRoute,
 } from "../../../../../utils/domain/documents";
-import { controlsProjection } from "../../../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../../../utils/domain/projectionRequests";
 import type { FinalVoteResultDto } from "~~/shared/types/api";
 import { finalVoteSchema } from "~~/shared/utils/schemas/document";
 

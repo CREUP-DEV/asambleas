@@ -9,14 +9,17 @@ import {
   DEFAULT_AMENDMENT_SORT,
   type AmendmentSortKey,
   type SheetSort,
-} from "./-filters";
+} from "~/composables/control-sheet/-filters";
 import {
   amendmentSheetKind,
   amendmentTreatedControl,
   type AmendmentSheetRow,
   type TreatedBox,
-} from "./-model";
-import { amendmentOwnNotes, type OwnSheetNotes } from "./-readers";
+} from "~/composables/control-sheet/-model";
+import {
+  amendmentOwnNotes,
+  type OwnSheetNotes,
+} from "~/composables/control-sheet/-readers";
 import { rowClickOpens } from "./-rowClick";
 
 /**

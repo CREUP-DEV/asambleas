@@ -6,7 +6,7 @@ import { liveScrollBodySchema } from "~~/shared/utils/schemas/assembly";
 import { db } from "../../../db";
 import { liveState } from "../../../db/schema";
 import { requireCan } from "../../../utils/domain/actor";
-import { controlsProjection } from "../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../utils/domain/projectionRequests";
 import {
   publishLiveScroll,
   takeLiveScrollTicket,

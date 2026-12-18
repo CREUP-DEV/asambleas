@@ -3,6 +3,10 @@ import {
   NOTIFICATION_AUDIENCE,
   type NotificationKind,
 } from "~~/shared/constants/notifications";
+import type {
+  AcceptanceDecision,
+  AmendmentStatus,
+} from "~~/shared/constants/domain";
 import { assemblyDayOffset } from "~~/shared/utils/calendar";
 
 /**
@@ -32,11 +36,11 @@ export interface PlanFacts {
   /** An amendment event: the amendment (null when gone). */
   amendment: {
     transactional: boolean;
-    status: string;
+    status: AmendmentStatus;
     validated: boolean;
     authorIds: string[];
     /** A transactional's parties (role "author") and their answers. */
-    parties: { memberId: string; decision: string }[];
+    parties: { memberId: string; decision: AcceptanceDecision }[];
     /**
      * The member that presented a transactional (`meta.proposerMemberId`),
      * null when the Mesa did or for any other amendment.

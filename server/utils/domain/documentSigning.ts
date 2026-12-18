@@ -108,7 +108,7 @@ async function signableDocument(
   if (storedUnappliedAmendments(version?.unapplied).length > 0) {
     fail(409, "Incorpora antes al texto las enmiendas aprobadas que faltan");
   }
-  const closer = await loadSigningCloser(document);
+  const closer = await loadSigningCloser(db, document);
   if (!closer) {
     fail(
       409,
@@ -143,7 +143,7 @@ export async function prepareDocumentForSigning(
     ctx.assembly,
     subjectOf(ctx.document, closer),
   );
-  return loadDocumentDto(ctx.assembly, ctx.document.id, ctx.actor);
+  return loadDocumentDto(db, ctx.assembly, ctx.document.id, ctx.actor);
 }
 
 /** The document prepared to sign, for whoever signs it to download. */
@@ -166,7 +166,7 @@ export async function attachSignedDocument(
     subjectOf(ctx.document, null),
     file,
   );
-  return loadDocumentDto(ctx.assembly, ctx.document.id, ctx.actor);
+  return loadDocumentDto(db, ctx.assembly, ctx.document.id, ctx.actor);
 }
 
 /** Takes the signed PDF away; `updatedAt` is the signing's lock. */
@@ -182,5 +182,5 @@ export async function removeSignedDocument(
     SIGNING_EVENTS.removed,
     updatedAt,
   );
-  return loadDocumentDto(ctx.assembly, ctx.document.id, ctx.actor);
+  return loadDocumentDto(db, ctx.assembly, ctx.document.id, ctx.actor);
 }

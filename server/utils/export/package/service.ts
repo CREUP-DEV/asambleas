@@ -13,7 +13,7 @@ import {
   loadExportLabels,
   type ExportLocale,
 } from "../labels";
-import { getExportQueue, PACKAGE_QUEUE_NAME } from "../queue";
+import { getAppJobs, PACKAGE_QUEUE_NAME } from "../queue";
 import { availablePackageEntries } from "./sources";
 import {
   filterPackagePlan,
@@ -244,7 +244,7 @@ async function queueBuild(
   format: PackageFormat,
 ): Promise<void> {
   const key = packageKey(assemblyId, locale, format);
-  const boss = await getExportQueue();
+  const boss = await getAppJobs();
   // Null when one already waits for its turn (the queue's stately policy).
   await boss.send(
     PACKAGE_QUEUE_NAME,

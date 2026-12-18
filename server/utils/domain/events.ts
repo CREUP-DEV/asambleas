@@ -86,7 +86,8 @@ export async function recordEvent(
     /**
      * A type of the catalogue (EVENT_TYPES in shared/constants/activity.ts),
      * so a new event cannot be recorded before it is declared there with
-     * its payload keys (MAN-7). Live-only notices (notifyLive) keep `string`.
+     * its payload keys (MAN-7). A live-only notice (LIVE_ONLY_TYPES) goes
+     * through notifyLive, never here.
      */
     type: EventType;
     payload?: Record<string, unknown>;

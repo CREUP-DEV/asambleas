@@ -30,7 +30,7 @@ import {
   type SeatingPlanMode,
   type SeatingPlanPreview,
   type SeatingPlanView,
-} from "./-model";
+} from "~/composables/seating/-model";
 
 /**
  * The room drawn as one SVG (docs/seating-plan.md, section 7): tables,

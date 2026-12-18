@@ -44,9 +44,14 @@ export function useSessionPosition(session: SessionConsole) {
       return t("session.position.auto");
     }
     return isSessionPositionByMesa(amendment.position)
-      ? t(`session.position.by${positionRecorderKey(amendment.position)}`, {
-          member: presenter.value,
-        })
+      ? t(
+          positionRecorderKey(amendment.position, {
+            mesa: "session.position.byMesa",
+            secretaria: "session.position.bySecretaria",
+            presidencia: "session.position.byPresidencia",
+          }),
+          { member: presenter.value },
+        )
       : t("session.position.by", { member: presenter.value });
   }
 

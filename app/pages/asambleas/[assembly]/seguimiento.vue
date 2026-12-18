@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { DocumentSummaryDto } from "~~/shared/types/api";
 import {
@@ -12,7 +13,8 @@ import {
  * Documentation tracking (document:manage): per agenda item, every document
  * with who presents it, its internal deadline and where it stands, with the
  * counts on top (each one a filter). The Secretaría adds the documents it
- * expects from each member here and moves their deadlines in edit mode.
+ * expects from each member here and moves their deadlines in edit mode,
+ * while the assembly takes changes (a closed one only from an Admin).
  *
  * Reads the shared agenda (useAssemblyAgenda), which already follows live
  * events.
@@ -33,6 +35,7 @@ useHead({
 });
 
 const allowed = computed(() => can(PERMISSION_KEYS.DOCUMENT_MANAGE));
+const writable = useAssemblyWritable();
 
 const { data: agenda, pending, error, refresh } = await useAssemblyAgenda();
 
@@ -79,7 +82,7 @@ const hasDrafts = computed(() =>
 );
 
 function documentPath(document: DocumentSummaryDto): string {
-  return sectionPath(`documentos/${encodeURIComponent(document.slug)}`);
+  return documentPagePath(sectionPath(), document.slug);
 }
 
 const filterLabel = computed(() =>
@@ -145,7 +148,7 @@ async function onDeadlineSaved() {
         </div>
         <div class="flex flex-wrap gap-2">
           <UButton
-            v-if="hasDrafts"
+            v-if="hasDrafts && writable"
             color="neutral"
             variant="outline"
             :icon="editing ? 'i-lucide-check' : 'i-lucide-calendar-cog'"
@@ -155,7 +158,7 @@ async function onDeadlineSaved() {
             @click="toggleEditing"
           />
           <UButton
-            v-if="agendaOptions.length > 0"
+            v-if="agendaOptions.length > 0 && writable"
             icon="i-lucide-file-plus"
             :label="t('tracking.add')"
             @click="addOpen = true"
@@ -222,7 +225,7 @@ async function onDeadlineSaved() {
         :description="t('tracking.emptyDescription')"
         variant="outline"
       >
-        <template #action>
+        <template v-if="writable" #action>
           <UButton
             icon="i-lucide-file-plus"
             :label="t('tracking.add')"

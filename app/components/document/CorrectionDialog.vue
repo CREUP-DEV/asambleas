@@ -37,6 +37,9 @@ const { send, notifyError, isConflict } = useApi();
 
 const note = ref("");
 const touched = ref(false);
+const noteInput = useTemplateRef<{ textareaRef?: HTMLTextAreaElement }>(
+  "noteInput",
+);
 const sending = ref(false);
 /** The last send hit a conflict: the document was reloaded meanwhile. */
 const conflict = ref(false);
@@ -88,7 +91,12 @@ const presenterList = computed(() =>
 
 async function confirm(): Promise<void> {
   touched.value = true;
-  if (sending.value || reloading.value || trimmed.value.length === 0) return;
+  if (sending.value || reloading.value) return;
+  if (trimmed.value.length === 0) {
+    // Back to the note, which now says it is required (ACC-8).
+    noteInput.value?.textareaRef?.focus();
+    return;
+  }
   sending.value = true;
   conflict.value = false;
   const updatedAt = props.document.updatedAt;
@@ -162,6 +170,7 @@ async function confirm(): Promise<void> {
         required
       >
         <UTextarea
+          ref="noteInput"
           v-model="note"
           :rows="4"
           autoresize

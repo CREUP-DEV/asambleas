@@ -403,7 +403,7 @@ describe("screenTitleReadable", () => {
 
   it("hides the title of a draft from a Mesa account that cannot read it", async () => {
     await expect(
-      screenTitleReadable(MESA, item, fakeExecutor([draftDocument], [])),
+      screenTitleReadable(fakeExecutor([draftDocument], []), MESA, item),
     ).resolves.toBe(false);
   });
 
@@ -411,14 +411,14 @@ describe("screenTitleReadable", () => {
     // The Mesa reads a document sent to the Secretaría.
     await expect(
       screenTitleReadable(
+        fakeExecutor([{ ...draftDocument, status: "submitted" }], []),
         MESA,
         item,
-        fakeExecutor([{ ...draftDocument, status: "submitted" }], []),
       ),
     ).resolves.toBe(true);
     // An item that carries no document's title.
     await expect(
-      screenTitleReadable(MESA, row("plain", null, 0), fakeExecutor()),
+      screenTitleReadable(fakeExecutor(), MESA, row("plain", null, 0)),
     ).resolves.toBe(true);
   });
 
@@ -426,13 +426,13 @@ describe("screenTitleReadable", () => {
     const admin = testActor({ id: MESA_ID, role: SYSTEM_ROLES.ADMIN });
     await expect(
       screenTitleReadable(
+        fakeExecutor(),
         admin,
         row("withheld", null, 0, { titleWithheld: true }),
-        fakeExecutor(),
       ),
     ).resolves.toBe(false);
     await expect(
-      screenTitleReadable(undefined, row("plain", null, 0), fakeExecutor()),
+      screenTitleReadable(fakeExecutor(), undefined, row("plain", null, 0)),
     ).resolves.toBe(false);
   });
 });

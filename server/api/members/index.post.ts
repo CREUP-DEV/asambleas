@@ -1,22 +1,13 @@
-import { createError, defineEventHandler, setResponseStatus } from "h3";
+import { defineEventHandler, setResponseStatus } from "h3";
 import { readBodyWith } from "../../utils/core/http";
-import { sql } from "drizzle-orm";
 import type { MemberDto } from "~~/shared/types/api";
-import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { memberCreateBodySchema } from "~~/shared/utils/schemas/member";
-import { db } from "../../db";
-import { members } from "../../db/schema";
 import { requireActor, requireCan } from "../../utils/domain/actor";
-import { recordAudit } from "../../utils/domain/audit";
-import { toMemberDto } from "../../utils/members/dto";
-import {
-  memberAcronymTaken,
-  throwMemberMutationError,
-} from "../../utils/members/refusals";
-import { memberAuditState } from "../../utils/members/sync";
+import { throwMemberMutationError } from "../../utils/members/refusals";
+import { createMember } from "../../utils/members/writes";
 
-/** Creates a member by hand, typically an executive area (audit `member.create`). */
+/** Creates a member by hand, typically an executive area (createMember). */
 export default defineEventHandler(async (event): Promise<MemberDto> => {
   const actor = await requireActor(event);
   requireCan(actor, PERMISSION_KEYS.MEMBER_MANAGE);
@@ -26,48 +17,9 @@ export default defineEventHandler(async (event): Promise<MemberDto> => {
   });
 
   try {
-    const member = await db.transaction(async (tx) => {
-      const [duplicate] = await tx
-        .select({ id: members.id })
-        .from(members)
-        .where(sql`lower(${members.acronym}) = lower(${body.acronym})`)
-        .limit(1);
-      if (duplicate) {
-        memberAcronymTaken();
-      }
-
-      const [created] = await tx
-        .insert(members)
-        .values({
-          kind: body.kind,
-          acronym: body.acronym,
-          name: body.name,
-          university: body.university ?? null,
-          region: body.region ?? null,
-          source: "manual",
-          active: true,
-        })
-        .returning();
-      if (!created) {
-        throw createError({
-          statusCode: 500,
-          message: "No se pudo crear el miembro",
-        });
-      }
-
-      await recordAudit(tx, {
-        event,
-        actor,
-        action: AUDIT_ACTIONS.MEMBER_CREATE,
-        targetType: "member",
-        targetId: created.id,
-        after: memberAuditState(created),
-      });
-      return created;
-    });
-
+    const member = await createMember(event, actor, body);
     setResponseStatus(event, 201);
-    return toMemberDto(member);
+    return member;
   } catch (error) {
     throwMemberMutationError("members.create", error, event);
   }

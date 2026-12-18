@@ -1,4 +1,5 @@
 import type { Job, PgBoss } from "pg-boss";
+import { isRosterSyncSwitchOn } from "../core/env";
 import { logError, logInfo, logWarn } from "../core/logger";
 import {
   isAccessRecheckEnabled,
@@ -17,14 +18,14 @@ import { ASSEMBLY_TIME_ZONE } from "../../../shared/utils/calendar";
  *   such a run writes `members.sync_blocked` and logs a warning, and someone
  *   with `member:manage` runs the sync by hand from Miembros to confirm it.
  *   It runs only when NUXT_INTRANET_API_URL is usable and
- *   NUXT_INTRANET_ROSTER_SYNC is not "false".
+ *   the switch NUXT_INTRANET_ROSTER_SYNC is not off (core/env.ts).
  * - The access re-check (server/utils/auth/accessRecheck.ts) runs at 05:30:
  *   accounts with a live session that the Intranet deleted lose access. It
  *   runs whenever an authenticated role lookup is configured, whatever
  *   NUXT_INTRANET_ROSTER_SYNC says.
  *
- * Set up by server/plugins/intranet-schedules.ts on the app's one pg-boss
- * instance, the export queue's (startIntranetSchedules).
+ * Set up by server/plugins/jobs.ts on the app's one pg-boss instance, the
+ * app jobs (startIntranetSchedules).
  */
 
 export const ROSTER_SYNC_QUEUE = "members-roster-sync";
@@ -40,20 +41,9 @@ export const ACCESS_RECHECK_CRON = "30 5 * * *";
 /** Retries after a run the Intranet cut short. */
 export const ACCESS_RECHECK_RETRY_LIMIT = 2;
 
-/**
- * NUXT_INTRANET_ROSTER_SYNC: only the word `false` (any case, spaces
- * trimmed) turns the daily sync off; unset, blank or anything else keeps it.
- */
-export function isRosterSyncSwitchOn(value: string | undefined): boolean {
-  return value?.trim().toLowerCase() !== "false";
-}
-
 /** Whether the daily sync should run now (read on every call). */
 export function isRosterSyncScheduleEnabled(): boolean {
-  return (
-    isRosterSyncSwitchOn(process.env.NUXT_INTRANET_ROSTER_SYNC) &&
-    getIntranetApiBaseUrl() !== null
-  );
+  return isRosterSyncSwitchOn() && getIntranetApiBaseUrl() !== null;
 }
 
 /**
@@ -210,9 +200,9 @@ export async function setupAccessRecheckSchedule(
 }
 
 /**
- * Sets both jobs up on the app's pg-boss instance (the export queue's,
- * server/utils/export/queue.ts), as a starter of it (onExportQueueStart in
- * server/plugins/intranet-schedules.ts): their workers come up with the
+ * Sets both jobs up on the app's pg-boss instance (the app jobs,
+ * server/utils/export/queue.ts), as a starter of it (onAppJobsStart in
+ * server/plugins/jobs.ts): their workers come up with the
  * instance whoever starts it. Never throws: problems are logged. With both
  * jobs off, only their queues exist and nothing is scheduled.
  */

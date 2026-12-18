@@ -69,8 +69,9 @@ import { titleDocumentPayload } from "./agendaWrites";
 import { shareLockAssembly, type DocumentRow } from "./documents";
 import { recordEvent, type Executor } from "./events";
 import { impersonatedByFor, loadImpersonators } from "./impersonators";
-import { withCoProponentIds } from "./presenters";
+import { withCoPresenterIds } from "./presenters";
 import { loadAwaitingVote } from "./sessionProgress";
+import { assemblyWritable } from "~~/shared/utils/closedAssembly";
 import {
   awaitingAnswerCounts,
   loadPresentedDocuments,
@@ -135,8 +136,8 @@ export function requireControlSheetReader(actor: Actor): void {
 const userName = sql<string>`coalesce(${users.externalName}, ${users.name})`;
 
 async function loadUserNames(
+  executor: Executor,
   ids: Iterable<string | null>,
-  executor: Executor = db,
 ): Promise<Map<string, string>> {
   const list = [...new Set([...ids].filter((id): id is string => !!id))];
   if (list.length === 0) return new Map();
@@ -222,7 +223,7 @@ export async function loadVisibleDocuments(actor: Actor, assemblyId: string) {
         ascending(table.id),
       ],
     })
-    .then((list) => withCoProponentIds(list));
+    .then((list) => withCoPresenterIds(db, list));
   return rows.filter((row) => canSeeDocument(actor, row));
 }
 
@@ -238,7 +239,7 @@ export async function loadReaderItems(
   visibleDocuments?: Awaited<ReturnType<typeof loadVisibleDocuments>>,
 ): Promise<{ items: Map<string, AgendaItemRow>; titleHidden: Set<string> }> {
   const [items, seen] = await Promise.all([
-    loadAgendaItems(assemblyId),
+    loadAgendaItems(db, assemblyId),
     visibleDocuments ?? loadVisibleDocuments(actor, assemblyId),
   ]);
   const seesWithheld = canManageDocuments(actor);
@@ -427,7 +428,7 @@ export async function loadControlSheet(
       .select()
       .from(controlSheetItems)
       .where(eq(controlSheetItems.assemblyId, assembly.id)),
-    loadItemVoteRows(assembly.id),
+    loadItemVoteRows(db, assembly.id),
     loadAwaitingVote(db, assembly.id),
   ]);
 
@@ -481,7 +482,11 @@ export async function loadControlSheet(
   // «Mis documentos» (user's decision of 2026-11-21): the documents the
   // reader presents, and what of each waits for its presenters' answer.
   const presented = await loadPresentedDocuments(actor, visibleDocuments);
-  const awaiting = awaitingAnswerCounts(visibleRows, presented);
+  const awaiting = awaitingAnswerCounts(
+    visibleRows,
+    presented,
+    assemblyWritable(actor, assembly),
+  );
   // «Mis enmiendas» (UXM-13): those the reader's member signs.
   const ownCounts = ownAmendmentCounts(visibleRows, actor.memberId);
 
@@ -534,7 +539,7 @@ export async function loadControlSheet(
   // Rows of items the reader does not get stay out, as the items do.
   const itemRows = itemSheet.filter((row) => itemsById.has(row.agendaItemId));
   const names = internal
-    ? await loadUserNames([
+    ? await loadUserNames(db, [
         ...itemRows.flatMap(itemRowUsers),
         ...amendmentSheet.flatMap(amendmentRowUsers),
       ])
@@ -657,7 +662,7 @@ export async function loadDocumentSheetObservations(
       (a, b) =>
         (order.get(a.amendmentId) ?? 0) - (order.get(b.amendmentId) ?? 0),
     );
-  const names = await loadUserNames([
+  const names = await loadUserNames(db, [
     itemRow?.observationsUpdatedByUserId ?? null,
     ...written.map((row) => row.observationsUpdatedByUserId),
   ]);
@@ -713,7 +718,7 @@ export async function resolveSheetAmendment(
   param: string | undefined,
 ): Promise<{ id: string; documentId: string }> {
   if (!isEntityId(param)) notFound("Enmienda no encontrada");
-  const [row] = await findAmendmentsByIds([param]);
+  const [row] = await findAmendmentsByIds(db, [param]);
   if (!row || row.status === "draft") fail(404, "Enmienda no encontrada");
   const [document] = await db.query.documents
     .findMany({
@@ -722,7 +727,7 @@ export async function resolveSheetAmendment(
         eq(documents.assemblyId, assembly.id),
       ),
     })
-    .then((list) => withCoProponentIds(list));
+    .then((list) => withCoPresenterIds(db, list));
   if (
     !document ||
     !canSeeDocument(actor, document) ||
@@ -919,7 +924,7 @@ export async function updateSheetItem(
       stale.push("treated");
     }
     if (stale.length > 0) {
-      const names = await loadUserNames(itemRowUsers(row), tx);
+      const names = await loadUserNames(tx, itemRowUsers(row));
       fail(
         409,
         "Alguien ha cambiado este punto de la hoja mientras lo editabas",
@@ -997,7 +1002,7 @@ export async function updateSheetItem(
         });
       }
     }
-    const names = await loadUserNames(itemRowUsers(current), tx);
+    const names = await loadUserNames(tx, itemRowUsers(current));
     return shown(toItemRowDto(current, names));
   });
 }
@@ -1060,7 +1065,7 @@ export async function updateSheetAmendment(
       stale.push("treated");
     }
     if (stale.length > 0) {
-      const names = await loadUserNames(amendmentRowUsers(row), tx);
+      const names = await loadUserNames(tx, amendmentRowUsers(row));
       fail(
         409,
         "Alguien ha cambiado esta enmienda de la hoja mientras la editabas",
@@ -1141,7 +1146,7 @@ export async function updateSheetAmendment(
         });
       }
     }
-    const names = await loadUserNames(amendmentRowUsers(current), tx);
+    const names = await loadUserNames(tx, amendmentRowUsers(current));
     return toAmendmentRowDto(current, amendment.documentId, names);
   });
 }

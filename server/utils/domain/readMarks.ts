@@ -18,6 +18,8 @@ import { recordAudit } from "./audit";
 import type { Executor } from "./events";
 import { loadCoProponentIds } from "./presenters";
 import { publicAmendmentWhere } from "./publicAmendments";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
+import type { GeneratedDocumentKind } from "~~/shared/constants/domain";
 
 /**
  * Read marks (docs/design.md, "Read marks"): what an account marked as
@@ -59,10 +61,10 @@ interface MarkableAmendment {
 export function documentRevision(document: {
   baseVersionId: string | null;
   fileUrl: string | null;
-  generated: "agreements_record" | null;
+  generated: GeneratedDocumentKind | null;
 }): string {
   const text =
-    document.generated === "agreements_record"
+    document.generated === AGREEMENTS_RECORD
       ? document.generated
       : (document.baseVersionId ?? "");
   return `${text}|${document.fileUrl ?? ""}`;
@@ -92,13 +94,14 @@ async function loadMarkable(
   if (documentIds.length === 0) return { documents: [], amendments: [] };
 
   const [coProponents, amendmentRows] = await Promise.all([
-    loadCoProponentIds(documentIds, executor),
+    loadCoProponentIds(executor, documentIds),
     executor
       .select({
         id: amendments.id,
         documentId: amendments.documentId,
         status: amendments.status,
-        revision: sql<string>`md5(${amendments.ops}::text || '|' || ${amendments.justification})`,
+        // Stored by Postgres with the row (SRV-6, 0076).
+        revision: amendments.contentHash,
       })
       .from(amendments)
       .where(
@@ -147,9 +150,9 @@ async function loadMarkable(
 
 /** The account's read marks over everything it can mark in the assembly. */
 export async function loadReadMarks(
+  executor: Executor,
   actor: Actor,
   assembly: Pick<AssemblyRow, "id">,
-  executor: Executor = db,
 ): Promise<ReadMarksDto> {
   return marksOf(
     actor,

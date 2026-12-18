@@ -33,7 +33,7 @@ vi.mock("../auth/rbac", () => ({
 vi.mock("./config", () => ({
   readDriveConfig: () => (state.configured ? {} : null),
 }));
-vi.mock("../domain/review", () => ({
+vi.mock("../domain/workRefs", () => ({
   assemblyRef: (row: { id: string }) => ({
     id: row.id,
     slug: `${row.id}-slug`,

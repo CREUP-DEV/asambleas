@@ -25,8 +25,9 @@ import { MEMBER_REF_SELECT } from "../members/refs";
 import { canModerate, canNoteSpeakers, type Actor } from "./actor";
 import { loadVisibleAmendmentIds, shareLockAssembly } from "./documents";
 import type { AssemblyRow } from "./assemblies";
-import type { Executor } from "./events";
+import type { Executor, Tx } from "./events";
 import { recordEvent } from "./events";
+import { applyLiveChange } from "./liveStateWrites";
 import { assertSessionOpen } from "./sessionOpen";
 import { assertAssemblyOpen } from "./documentRefusals";
 import { speakerUpdateClearsOnly } from "~~/shared/utils/sessionGate";
@@ -108,7 +109,7 @@ function toTurnDto(
  * assembly's status read under the first, or 404.
  */
 async function lockSpeakers(
-  tx: Executor,
+  tx: Tx,
   assemblyId: string,
 ): Promise<Pick<AssemblyRow, "status">> {
   const assembly = await shareLockAssembly(tx, assemblyId);
@@ -258,6 +259,7 @@ export async function loadSpokenTurns(
       .from(amendments)
       .where(inArray(amendments.id, amendmentIds));
     visible = await loadVisibleAmendmentIds(
+      db,
       actor,
       owners.map((row) => row.documentId),
     );
@@ -684,39 +686,15 @@ export async function closeSpeakingTurns(
     });
   }
 
-  const [hidden] = await tx
-    .update(liveState)
-    .set({ speakersVisible: false, updatedByUserId: actor.user.id })
-    .where(
-      and(
-        eq(liveState.assemblyId, assemblyId),
-        eq(liveState.speakersVisible, true),
-      ),
-    )
-    .returning();
-  if (!hidden) return;
-  await recordEvent(tx, {
+  await applyLiveChange(tx, {
     assemblyId,
-    entityType: "live",
-    entityId: assemblyId,
-    type: "live_changed",
-    payload: {
-      changed: ["speakersVisible"],
-      agendaItemId: hidden.agendaItemId,
-      documentId: hidden.documentId,
-      amendmentId: hidden.amendmentId,
-      voteId: hidden.voteId,
-      speakersVisible: false,
+    actor,
+    write: {
+      set: { speakersVisible: false, updatedByUserId: actor.user.id },
+      onlyIf: eq(liveState.speakersVisible, true),
     },
-    actor,
-  });
-  await recordEvent(tx, {
-    assemblyId,
-    entityType: "speakers",
-    entityId: assemblyId,
-    type: "speakers_visibility_changed",
-    payload: { visible: false, reason: "assembly_closed" },
-    actor,
+    change: (hidden) => ({ kind: "speakersHidden", ids: hidden }),
+    speakersVisibility: { visible: false, reason: "assembly_closed" },
   });
 }
 
@@ -791,7 +769,7 @@ export async function noteSpeaker(
         .where(eq(amendments.id, amendmentId));
       const readable =
         owner?.assemblyId === assembly.id &&
-        (await loadVisibleAmendmentIds(actor, [owner.documentId], tx)).has(
+        (await loadVisibleAmendmentIds(tx, actor, [owner.documentId])).has(
           amendmentId,
         );
       if (!owner || !readable) {

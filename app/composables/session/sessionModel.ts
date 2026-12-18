@@ -4,6 +4,7 @@
  * composable and the components stay thin.
  */
 import type {
+  AdmissionBody,
   AgendaItemDto,
   AmendmentDto,
   ApprovalWarnings,
@@ -25,6 +26,7 @@ import type {
   AssemblySettings,
   AssemblyStatus,
   DocumentStatus,
+  LateDocumentDecision,
   Majority,
   VoteMethod,
 } from "~~/shared/constants/domain";
@@ -592,7 +594,7 @@ export function isSessionUndecided(amendment: AmendmentDto): boolean {
   );
 }
 
-export type SessionAdmissionDecision = "admitted" | "inadmissible";
+export type SessionAdmissionDecision = AdmissionBody["decision"];
 
 /**
  * Whether the server accepts `decision` for the amendment (the admission
@@ -1147,6 +1149,8 @@ export function sessionFinalVoteBlockers(
 export type SessionFinalVoteReason =
   | { key: "notVoted" }
   | { key: "notPublished" }
+  | { key: "notTreated" }
+  | { key: "lateUndecided" }
   | { key: "amendmentsLoading" }
   | { key: "undecided"; count: number }
   | { key: "superseded"; count: number }
@@ -1162,16 +1166,31 @@ export type SessionFinalVoteReason =
  * reason too.
  */
 export function sessionFinalVoteReasons(input: {
-  document: { voted: boolean; status: string } | null;
+  document: { voted: boolean; status: DocumentStatus } | null;
   amendmentsLoaded: boolean;
   blockers: ReturnType<typeof sessionFinalVoteBlockers>;
   /** Passages where approved amendments collide that the Mesa has not worded. */
   pendingWordings?: number;
+  /**
+   * The assembly's decision on the document if it came in late (its
+   * summary's `lateDecision`): «No tratarlo» holds the vote back, as the
+   * server does (owner's decision of 2026-12-16).
+   */
+  lateDecision?: LateDocumentDecision | null;
+  /**
+   * It came in late and the assembly has not decided to treat it yet
+   * (awaitsLateDecision on its summary): the vote waits for «Tratarlo», as
+   * the server's 409 `document_late_undecided` (owner's decision of
+   * 2026-12-16).
+   */
+  lateUndecided?: boolean;
 }): SessionFinalVoteReason[] {
   const { document, blockers } = input;
   if (!document) return [];
   if (!document.voted) return [{ key: "notVoted" }];
   if (document.status !== "published") return [{ key: "notPublished" }];
+  if (input.lateDecision === "not_treated") return [{ key: "notTreated" }];
+  if (input.lateUndecided) return [{ key: "lateUndecided" }];
   if (!input.amendmentsLoaded) return [{ key: "amendmentsLoading" }];
   const reasons: SessionFinalVoteReason[] = [];
   for (const key of [

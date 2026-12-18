@@ -7,17 +7,16 @@ import {
 import { isTooLarge, readCapped, type CappedBody } from "../core/cappedRead";
 import { logWarn } from "../core/logger";
 import {
-  INTRANET_TIMEOUT_MS,
   IntranetUnavailableError,
   getIntranetApiBaseUrl,
-  intranetAuthHeaders,
+  intranetFetch,
   intranetUrl,
 } from "../members/intranet";
 
 /**
  * The Intranet's routes of the seating view (docs/intranet.md, «Rutas de la
  * vista de la sala»), on the private group of NUXT_INTRANET_API_URL, with
- * its token (intranetAuthHeaders) and isIntranetUrlAllowed through
+ * its token (intranetFetch) and isIntranetUrlAllowed through
  * getIntranetApiBaseUrl:
  *
  * - `GET {base}/asambleas/{type}/{number}/asistentes`: the accounts and
@@ -107,10 +106,10 @@ export async function fetchAssemblyAttendees(
 
   let response: Response;
   try {
-    response = await fetch(intranetUrl(base, attendeesPath(type, number)), {
-      headers: { Accept: "application/json", ...intranetAuthHeaders() },
-      signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
-    });
+    response = await intranetFetch(
+      intranetUrl(base, attendeesPath(type, number)),
+      { accept: "application/json" },
+    );
   } catch (error) {
     const name = error instanceof Error ? error.name : "unknown";
     return fail(
@@ -187,9 +186,8 @@ export async function fetchSeatingImage(
   if (!base) throw new IntranetUnavailableError(path, "unconfigured");
   let response: Response;
   try {
-    response = await fetch(intranetUrl(base, path), {
-      headers: { Accept: "image/*", ...intranetAuthHeaders() },
-      signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
+    response = await intranetFetch(intranetUrl(base, path), {
+      accept: "image/*",
     });
   } catch (error) {
     throw new IntranetUnavailableError(

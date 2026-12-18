@@ -10,7 +10,7 @@ import {
 
 /**
  * 409 unless the request's console controls the projection
- * (controlsProjection in projectionControl.ts): only it moves what is on
+ * (controlsProjection in projectionRequests.ts): only it moves what is on
  * screen.
  */
 export function assertControlsProjection(controls: boolean): void {

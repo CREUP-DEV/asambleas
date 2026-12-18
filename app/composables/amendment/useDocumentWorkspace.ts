@@ -1,6 +1,8 @@
 import type { Block } from "~~/shared/types/content";
 import { errorStatus } from "../api/useApi";
 import { useCurrentAssembly } from "../assembly/useCurrentAssembly";
+import { amendmentsApi, assemblyApi } from "../document/-apiPaths";
+import { documentPagePath } from "../document/documentLinks";
 import { useDocument } from "../document/useDocument";
 import { useDocumentHandover } from "./documentHandover";
 import { useDocumentAmendments } from "./useDocumentAmendments";
@@ -74,14 +76,16 @@ export function useDocumentWorkspace() {
   const amendmentsUrl = computed(() => {
     const assemblyId = hub.assembly.value?.id ?? assemblyParam.value;
     const documentId = document.value?.id ?? documentParam.value;
-    return `/api/assemblies/${encodeURIComponent(assemblyId)}/documents/${encodeURIComponent(documentId)}/amendments`;
+    return amendmentsApi(assemblyApi(assemblyId), documentId);
   });
 
-  /** Localized path of a page of this document ("" = the workspace). */
-  function documentPath(page = ""): string {
-    const slug = document.value?.slug ?? documentParam.value;
-    const path = `documentos/${encodeURIComponent(slug)}`;
-    return hub.sectionPath(page ? `${path}/${page}` : path);
+  /** Localized path of a page of this document (none = the workspace). */
+  function documentPath(page?: "editar" | "revisar" | "consolidado"): string {
+    return documentPagePath(
+      hub.sectionPath(),
+      document.value?.slug ?? documentParam.value,
+      page,
+    );
   }
 
   /** Only the first load: a refresh keeps showing the current document. */

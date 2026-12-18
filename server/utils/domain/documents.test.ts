@@ -9,13 +9,19 @@ vi.mock("h3", () => ({
   getRouterParam: vi.fn(),
 }));
 vi.mock("../../db", () => ({ db: {} }));
-vi.mock("./actor", () => ({
+// visibility.ts takes the predicates from ./actorRules, which actor.ts
+// re-exports: one set of mocks serves both.
+const actorRules = vi.hoisted(() => ({
   actsFor: vi.fn(),
   canManageAssemblies: vi.fn(),
   canManageDocuments: vi.fn(),
   canModerate: vi.fn(),
   canRecordResults: vi.fn(),
   canReviewAmendments: vi.fn(),
+}));
+vi.mock("./actorRules", () => actorRules);
+vi.mock("./actor", () => ({
+  ...actorRules,
   requireActor: vi.fn(),
 }));
 vi.mock("./events", () => ({ recordEvent: vi.fn() }));
@@ -29,6 +35,7 @@ const {
   assemblySettings,
   assertStatusChange,
   deleteBlocker,
+  documentCapabilities,
   groupDocumentFiles,
   isExpectedDocument,
   PDF_URL_PREFIX,
@@ -50,6 +57,8 @@ const { DEFAULT_ASSEMBLY_SETTINGS } =
   await import("../../../shared/constants/domain");
 
 type DocumentRow = Parameters<typeof assertStatusChange>[0];
+type CapabilityActor = Parameters<typeof documentCapabilities>[0];
+type PresentedRow = Parameters<typeof documentCapabilities>[2];
 type NextStatus = Parameters<typeof assertStatusChange>[1];
 
 const at = new Date("2026-11-01T10:00:00Z");
@@ -771,7 +780,8 @@ describe("the final vote counted under the assembly's lock (CON-3)", () => {
   it("refuses while amendments are unpublished or undecided, saying which and why", async () => {
     vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
     // By assent (no headcount read): the assembly, the document, its
-    // co-presenters, then its amendments.
+    // co-presenters, the milestones (it did not come in late), then its
+    // amendments.
     stubTransaction([
       [{ status: "in_session", settings: DEFAULT_ASSEMBLY_SETTINGS }],
       [
@@ -783,6 +793,7 @@ describe("the final vote counted under the assembly's lock (CON-3)", () => {
           majority: "simple",
         },
       ],
+      [],
       [],
       [
         // Published and undecided: the Mesa decides it first.
@@ -827,6 +838,89 @@ describe("the final vote counted under the assembly's lock (CON-3)", () => {
         ],
       },
     });
+  });
+
+  /** A document sent after `documents_close`, read under the lock. */
+  const lateDocument = {
+    id: "doc",
+    assemblyId: "asm",
+    kind: "positioning",
+    status: "published",
+    voted: true,
+    finalVoteId: null,
+    majority: "simple",
+    agendaItemId: null,
+    dueAt: null,
+    submittedAt: new Date(at.getTime() + 60_000),
+    publishedAt: new Date(at.getTime() + 120_000),
+  };
+  const closedAt = [{ key: "documents_close", at }];
+  const voteByAssent = () =>
+    recordFinalVote(
+      {
+        actor: {},
+        assembly: {
+          id: "asm",
+          status: "in_session",
+          settings: DEFAULT_ASSEMBLY_SETTINGS,
+        },
+        document: { id: "doc" },
+      } as never,
+      { vote: { method: "assent" } } as never,
+    );
+
+  it("refuses a late document the assembly has not decided to treat", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    // The assembly, the document, its co-presenters, the milestones, its
+    // first presentation, then no decision on it.
+    const { tables } = stubTransaction([
+      [{ status: "in_session", settings: DEFAULT_ASSEMBLY_SETTINGS }],
+      [lateDocument],
+      [],
+      closedAt,
+      // No earlier presentation (no correction since).
+      [],
+      [],
+    ]);
+    await expect(voteByAssent()).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reason: "document_late_undecided" },
+    });
+    expect(tables).toHaveLength(6);
+  });
+
+  it("refuses a late document the assembly decided not to treat", async () => {
+    vi.mocked(actorHelpers.canRecordResults).mockReturnValue(true);
+    // «No tratarlo» by assent, then «Tratarlo» voted down: still not treated.
+    const { tables } = stubTransaction([
+      [{ status: "in_session", settings: DEFAULT_ASSEMBLY_SETTINGS }],
+      [lateDocument],
+      [],
+      closedAt,
+      // No earlier presentation (no correction since).
+      [],
+      [
+        {
+          id: "d1",
+          kind: "inadmission_document",
+          documentId: "doc",
+          decidedAt: at,
+          voteResult: null,
+        },
+        {
+          id: "d2",
+          kind: "admit_late_document",
+          documentId: "doc",
+          decidedAt: new Date(at.getTime() + 1000),
+          voteResult: "rejected",
+        },
+      ],
+    ]);
+    await expect(voteByAssent()).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reason: "document_not_treated" },
+    });
+    expect(tables).toHaveLength(6);
   });
 });
 
@@ -876,5 +970,57 @@ describe("groupDocumentFiles", () => {
       [{ documentId: "d1", prepared: null, signed: `/elsewhere/${signed}` }],
     );
     expect(d1?.signing).toEqual({ prepared: null, signed: null });
+  });
+});
+
+describe("documentCapabilities in a closed assembly (owner's decision of 2026-12-16)", () => {
+  const submitted = {
+    ...doc({ status: "submitted", submittedAt: at }),
+    format: "structured",
+    amendable: true,
+    proponentMemberId: null,
+    coProponentMemberIds: [],
+    submittedByUserId: null,
+    consolidatedVersionId: null,
+  } as unknown as PresentedRow;
+  const window = { opensAt: null, closesAt: null };
+  const actor = (isAdmin: boolean) =>
+    ({
+      isAdmin,
+      memberId: null,
+      user: { id: "u1" },
+      can: () => true,
+    }) as unknown as CapabilityActor;
+  const capabilities = (isAdmin: boolean, status: "in_session" | "closed") =>
+    documentCapabilities(actor(isAdmin), { status }, submitted, window, false);
+
+  it("turns the Secretaría's writes off, keeping what it reads", () => {
+    vi.mocked(actorHelpers.canManageDocuments).mockReturnValue(true);
+    vi.mocked(actorHelpers.canModerate).mockReturnValue(true);
+    expect(capabilities(false, "in_session")).toMatchObject({
+      edit: true,
+      publish: true,
+      delete: true,
+      withdraw: true,
+    });
+    expect(capabilities(false, "closed")).toMatchObject({
+      edit: false,
+      publish: false,
+      delete: false,
+      position: false,
+      withdraw: false,
+      postpone: false,
+      restore: false,
+      manage: true,
+      moderate: true,
+    });
+  });
+
+  it("leaves an Admin every write", () => {
+    vi.mocked(actorHelpers.canManageDocuments).mockReturnValue(true);
+    vi.mocked(actorHelpers.canModerate).mockReturnValue(true);
+    expect(capabilities(true, "closed")).toEqual(
+      capabilities(true, "in_session"),
+    );
   });
 });

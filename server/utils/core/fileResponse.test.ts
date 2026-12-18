@@ -1,27 +1,41 @@
 import { describe, expect, it } from "vitest";
 import {
   attachmentDisposition,
+  exportDisposition,
   FILE_CACHE,
   inlineDisposition,
 } from "./fileResponse";
 import { REVALIDATED_FILE_CACHE_CONTROL } from "./fileValidators";
 
-// The headers the file routes have always sent (ARQ-43): moving them here
-// changed no byte of them.
+// One rule names a file in every route (ARQ-43, owner's decision of
+// 2026-12-16): the same ASCII fallback inline and as a download, and the
+// real name as filename*.
 
 describe("inlineDisposition", () => {
-  it("drops accents and writes any other non-ASCII as _ in the fallback", () => {
+  it("folds «ª» and accents in the fallback, as a download does", () => {
     expect(inlineDisposition("Acta 80.ª AGO.pdf")).toBe(
-      `inline; filename="Acta 80._ AGO.pdf"; filename*=UTF-8''Acta%2080.%C2%AA%20AGO.pdf`,
+      `inline; filename="Acta 80.a AGO.pdf"; filename*=UTF-8''Acta%2080.%C2%AA%20AGO.pdf`,
     );
-    expect(inlineDisposition("Órgano.pdf")).toBe(
-      `inline; filename="Organo.pdf"; filename*=UTF-8''%C3%93rgano.pdf`,
+    expect(inlineDisposition("Órgano 2.º.pdf")).toBe(
+      `inline; filename="Organo 2.o.pdf"; filename*=UTF-8''%C3%93rgano%202.%C2%BA.pdf`,
+    );
+    // The same fallback as the download of the same name.
+    const name = "Acta 80.ª AGO (l'Alt).pdf";
+    const fallback = (header: string) => /filename="([^"]*)"/.exec(header)?.[1];
+    expect(fallback(inlineDisposition(name))).toBe(
+      fallback(attachmentDisposition(name)),
     );
   });
 
   it("never lets a quote or a backslash close the fallback", () => {
     expect(inlineDisposition('a"b\\c.pdf')).toBe(
-      `inline; filename="a_b_c.pdf"; filename*=UTF-8''a%22b%5Cc.pdf`,
+      `inline; filename="abc.pdf"; filename*=UTF-8''a%22b%5Cc.pdf`,
+    );
+  });
+
+  it("falls back to a PDF's name when nothing but the extension is ASCII", () => {
+    expect(inlineDisposition("Ψήφισμα.pdf")).toBe(
+      `inline; filename="documento.pdf"; filename*=UTF-8''%CE%A8%CE%AE%CF%86%CE%B9%CF%83%CE%BC%CE%B1.pdf`,
     );
   });
 });
@@ -39,6 +53,21 @@ describe("attachmentDisposition", () => {
     );
     expect(attachmentDisposition("日本", "acta.pdf")).toContain(
       'filename="acta.pdf"',
+    );
+  });
+
+  it("keeps the real file's extension in the fallback", () => {
+    // A signed PDF named in Greek is never offered as a ZIP.
+    expect(attachmentDisposition("Ψήφισμα.pdf")).toContain(
+      'filename="documentacion.pdf"',
+    );
+  });
+});
+
+describe("exportDisposition", () => {
+  it("names the export's file as every download, filename* included", () => {
+    expect(exportDisposition("acta-80-ago-2026.pdf")).toBe(
+      `attachment; filename="acta-80-ago-2026.pdf"; filename*=UTF-8''acta-80-ago-2026.pdf`,
     );
   });
 });

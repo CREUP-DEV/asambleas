@@ -103,7 +103,11 @@ function outcomeOf(row: LiveAmendmentRow): Outcome | null {
       text: label,
       counts: `${vote.inFavor} / ${vote.against} / ${thirdCount(vote)}`,
       spoken: `${label}. ${t(
-        voteTextKey("projection.resultCounts", vote.method),
+        voteTextKey(
+          vote.method,
+          "projection.resultCounts",
+          "projection.resultCountsSecret",
+        ),
         {
           inFavor: vote.inFavor,
           against: vote.against,

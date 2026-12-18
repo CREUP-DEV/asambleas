@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   MAX_CO_PROPONENTS,
   CORRECTION_NOTE_MAX_LENGTH,
@@ -9,10 +10,13 @@ import {
 } from "../../constants/document";
 import {
   ACCEPTED_AMENDMENT_RULES,
+  DECISION_METHODS,
   DOCUMENT_FORMATS,
   DOCUMENT_KINDS,
+  LATE_DOCUMENT_DECISIONS,
   MAJORITIES,
 } from "../../constants/domain";
+import { NOTE_MAX_LENGTH } from "../../constants/amendment";
 import { READING_BEAT_MAX_SECONDS } from "../documentViews";
 import type {
   AmendmentCorrectionBody,
@@ -22,15 +26,16 @@ import type {
   UndoValidationBody,
   DocumentCreateBody,
   DocumentUpdateBody,
-  FinalVoteAnnulBody,
+  FinalVoteVoidBody,
   FinalVoteBody,
   FormCorrectionBody,
   FormCorrectionDecisionBody,
   FormCorrectionWithdrawBody,
+  LateDocumentDecisionBody,
 } from "../../types/api";
 import { BULK_DOCUMENTS_MAX } from "../agendaSubmissions";
 import { passageWordingBodySchema } from "./amendment";
-import { blocksSchema } from "./content";
+import { blocksSchema, normalizeText } from "./content";
 import { voteInputSchema } from "./vote";
 import {
   entityIdSchema,
@@ -41,7 +46,7 @@ import {
 /**
  * Request bodies of the document endpoints. They mirror the types in
  * shared/types/api.ts (DocumentCreateBody, DocumentUpdateBody,
- * DocumentContentBody, CorrectionBody, FinalVoteBody, FinalVoteAnnulBody).
+ * DocumentContentBody, CorrectionBody, FinalVoteBody, FinalVoteVoidBody).
  */
 
 /** Members presenting a document jointly with its main presenter. */
@@ -243,8 +248,8 @@ export const finalVoteSchema = z.object({
   allowPendingPassages: z.boolean().optional(),
 });
 
-/** Body of DELETE .../final-vote (FinalVoteAnnulBody). An empty note is null. */
-export const finalVoteAnnulSchema = z.object({
+/** Body of DELETE .../final-vote (FinalVoteVoidBody). An empty note is null. */
+export const finalVoteVoidSchema = z.object({
   updatedAt: updatedAtSchema,
   note: z
     .string()
@@ -255,28 +260,56 @@ export const finalVoteAnnulSchema = z.object({
     .optional(),
 });
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _DocumentSchemaChecks = [
-  Assignable<DocumentCreateBody, z.output<typeof documentCreateSchema>>,
-  Assignable<BulkDocumentsBody, z.output<typeof bulkDocumentsSchema>>,
-  Assignable<DocumentUpdateBody, z.output<typeof documentUpdateSchema>>,
-  Assignable<CorrectionBody, z.output<typeof correctionBodySchema>>,
-  Assignable<
-    AmendmentCorrectionBody,
-    z.output<typeof amendmentCorrectionBodySchema>
-  >,
-  Assignable<UndoValidationBody, z.output<typeof undoValidationBodySchema>>,
-  Assignable<FinalVoteBody, z.output<typeof finalVoteSchema>>,
-  Assignable<FinalVoteAnnulBody, z.output<typeof finalVoteAnnulSchema>>,
-  Assignable<FormCorrectionBody, z.output<typeof formCorrectionSchema>>,
-  Assignable<ConciliationBody, z.output<typeof conciliationSchema>>,
-  Assignable<
-    FormCorrectionDecisionBody,
-    z.output<typeof formCorrectionDecisionSchema>
-  >,
-  Assignable<
-    FormCorrectionWithdrawBody,
-    z.output<typeof formCorrectionWithdrawSchema>
-  >,
-];
+/**
+ * Body of POST .../late-decision (LateDocumentDecisionBody): «Tratarlo» or
+ * «No tratarlo» on a late document, as the amendments' admission body
+ * (admissionBodySchema): a vote is required when the method is a vote.
+ */
+export const lateDocumentDecisionSchema = z
+  .object({
+    decision: z.enum(LATE_DOCUMENT_DECISIONS),
+    method: z.enum(DECISION_METHODS),
+    note: z
+      .string()
+      .max(NOTE_MAX_LENGTH)
+      .transform((value) => normalizeText(value).trim() || null)
+      .nullable()
+      .optional(),
+    vote: voteInputSchema.nullable().optional(),
+  })
+  .refine((body) => body.method !== "vote" || Boolean(body.vote), {
+    message: "vote_required",
+    path: ["vote"],
+  });
+
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _DocumentSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<DocumentCreateBody, z.output<typeof documentCreateSchema>>,
+    BodyMatches<BulkDocumentsBody, z.output<typeof bulkDocumentsSchema>>,
+    BodyMatches<DocumentUpdateBody, z.output<typeof documentUpdateSchema>>,
+    BodyMatches<CorrectionBody, z.output<typeof correctionBodySchema>>,
+    BodyMatches<
+      AmendmentCorrectionBody,
+      z.output<typeof amendmentCorrectionBodySchema>
+    >,
+    BodyMatches<UndoValidationBody, z.output<typeof undoValidationBodySchema>>,
+    BodyMatches<FinalVoteBody, z.output<typeof finalVoteSchema>>,
+    BodyMatches<FinalVoteVoidBody, z.output<typeof finalVoteVoidSchema>>,
+    BodyMatches<FormCorrectionBody, z.output<typeof formCorrectionSchema>>,
+    BodyMatches<ConciliationBody, z.output<typeof conciliationSchema>>,
+    BodyMatches<
+      FormCorrectionDecisionBody,
+      z.output<typeof formCorrectionDecisionSchema>
+    >,
+    BodyMatches<
+      FormCorrectionWithdrawBody,
+      z.output<typeof formCorrectionWithdrawSchema>
+    >,
+    BodyMatches<
+      LateDocumentDecisionBody,
+      z.output<typeof lateDocumentDecisionSchema>
+    >,
+  ]
+>;

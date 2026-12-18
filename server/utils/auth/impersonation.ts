@@ -320,8 +320,8 @@ const targetAvatars = alias(userAvatars, "impersonation_target_avatar");
  * says whether it lost access to the platform.
  */
 export async function findOpenImpersonation(
+  executor: Executor,
   sessionId: string,
-  executor: Executor = db,
 ): Promise<{
   row: ImpersonationRow;
   target: AuthUserWithRole | null;
@@ -483,7 +483,7 @@ export async function resolveImpersonation(
   const { realUser } = input;
   if (!isAdminRole(realUser.role?.name)) return null;
 
-  const found = await findOpenImpersonation(input.sessionId);
+  const found = await findOpenImpersonation(db, input.sessionId);
   if (!found) return null;
 
   const decision = decideImpersonation({

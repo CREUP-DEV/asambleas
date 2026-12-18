@@ -6,8 +6,10 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { db } from "../../db";
 import { documentImages } from "../../db/schema";
+import type { StoredImageDto } from "../../../shared/types/api";
 import type { AmendmentOp, Block } from "../../../shared/types/content";
 import { IMAGE_ASSET_PATTERN } from "../../../shared/types/content";
+import { acceptedImageFormat, type SourceFormat } from "../core/images";
 import { loadSharp } from "../core/sharp";
 import { getUploadDir } from "../core/uploadPaths";
 import { logError } from "../core/logger";
@@ -32,11 +34,6 @@ const IMAGE_MAX_INPUT_PIXELS = 64_000_000;
 const IMAGE_MAX_SIDE = 2400;
 /** Images one document may hold, drafts and published versions together. */
 export const DOCUMENT_MAX_IMAGES = 200;
-
-const PNG_SIGNATURE = Buffer.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-]);
-const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
 
 const EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg" } as const;
 type ImageMime = keyof typeof EXTENSIONS;
@@ -68,20 +65,19 @@ export interface ProcessedImage {
  */
 export type ImageSource = "upload" | "import";
 
-type ImageKind = "png" | "jpeg" | "gif" | "webp" | "tiff";
-
-/** The picture's format, by its first bytes (its signature). */
-function kindOf(input: Buffer): ImageKind | null {
-  if (input.subarray(0, 8).equals(PNG_SIGNATURE)) return "png";
-  if (input.subarray(0, 3).equals(JPEG_SIGNATURE)) return "jpeg";
-  const head = input.subarray(0, 12).toString("latin1");
-  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return "gif";
-  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "webp";
-  if (head.startsWith("II*\u0000") || head.startsWith("MM\u0000*")) {
-    return "tiff";
-  }
-  return null;
-}
+/**
+ * The formats each source takes, by the picture's bytes (sniffImageFormat,
+ * core/images.ts; ARQ-40). Never SVG nor AVIF, though both are told apart:
+ * the same images as before the check moved there (owner's decision of
+ * 2026-12-16; documentImages.test.ts pins them).
+ */
+export const DOCUMENT_IMAGE_FORMATS: Record<
+  ImageSource,
+  ReadonlySet<SourceFormat>
+> = {
+  upload: new Set(["png", "jpeg"]),
+  import: new Set(["png", "jpeg", "gif", "webp", "tiff"]),
+};
 
 /**
  * Checks a picture and writes it again (see the module comment). Anything
@@ -91,10 +87,8 @@ export async function processImage(
   input: Buffer,
   source: ImageSource = "upload",
 ): Promise<ProcessedImage> {
-  const kind = kindOf(input);
-  const accepted =
-    kind === "png" || kind === "jpeg" || (source === "import" && kind !== null);
-  if (!accepted) fail(415, "Solo se admiten imágenes PNG o JPEG");
+  const kind = acceptedImageFormat(input, DOCUMENT_IMAGE_FORMATS[source]);
+  if (!kind) fail(415, "Solo se admiten imágenes PNG o JPEG");
   // A JPEG stays JPEG; the rest, which may be transparent, becomes PNG.
   const jpeg = kind === "jpeg";
   // Outside the try: sharp failing to load is the server's, not the file's.
@@ -141,12 +135,6 @@ export function imageAssetId(documentId: string, input: Buffer): string {
     .update(input)
     .digest("hex")
     .slice(0, 24);
-}
-
-export interface StoredImageDto {
-  asset: string;
-  width: number;
-  height: number;
 }
 
 /** Images go only into the text of a structured draft not yet frozen. */

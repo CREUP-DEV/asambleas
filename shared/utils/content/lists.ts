@@ -148,6 +148,28 @@ interface ListWalk<T extends ListBlock> {
    * counted item of its list shows after it.
    */
   struck?: (block: T, next: number, index: number) => void;
+  /**
+   * True where something the blocks do not hold ends every open list before
+   * this block: a fragment's «[…]» (renderAnnotated's gap).
+   */
+  breaks?: (block: T, index: number) => boolean;
+  /** Called for every list item with its place in the lists (listPlan). */
+  item?: (block: T, index: number, place: ListPlace) => void;
+}
+
+/** A list item's place in the lists, as every renderer lays it out. */
+export interface ListPlace {
+  /** Its level, within 0..LIST_MAX_LEVEL. */
+  level: number;
+  /**
+   * Whether it opens a list at its level (a new <ol>/<ul>, a new counter)
+   * rather than carrying on the one open there: none is open at its level,
+   * the open one is of another kind, or, ordered, has another marker, or
+   * the item starts its list again (`start`). Bullets ignore markers.
+   */
+  opens: boolean;
+  /** The number it shows: ordered items that count only. */
+  number?: number;
 }
 
 /**
@@ -177,6 +199,7 @@ function walkLists<T extends ListBlock>(
       open.length = 0;
       container = here;
     }
+    if (walk.breaks?.(block, index)) open.length = 0;
     if (block.type !== "list_item") {
       open.length = 0;
       return;
@@ -192,6 +215,11 @@ function walkLists<T extends ListBlock>(
       current.marker === marker
         ? current.next
         : undefined;
+    const opens =
+      current === undefined ||
+      current.list !== list ||
+      (list === "ordered" &&
+        (current.marker !== marker || block.start !== undefined));
     const counts = list !== "ordered" || (walk.counted?.(block, index) ?? true);
     if (!counts) {
       // A struck item takes no number. One with `start` still starts its
@@ -202,6 +230,7 @@ function walkLists<T extends ListBlock>(
         open[level] = { list, marker, next: 1 };
       }
       walk.struck?.(block, open[level]!.next, index);
+      walk.item?.(block, index, { level, opens });
       return;
     }
     const start =
@@ -214,8 +243,40 @@ function walkLists<T extends ListBlock>(
     }
     open[level] = { list, marker, next: n + 1 };
     if (list === "ordered") numbers.set(block.id, n);
+    walk.item?.(
+      block,
+      index,
+      list === "ordered" ? { level, opens, number: n } : { level, opens },
+    );
   });
   return numbers;
+}
+
+/**
+ * Each list item's place in the lists, by its index in `blocks` (null for
+ * the other blocks): its level, whether it opens a list and the number it
+ * shows (see walkLists). The screen (wrapFlow in render.ts) and the PDF
+ * (assembleFlow in export/content.ts) keep their own stacks, to nest the
+ * HTML lists and lay out pdfmake's, but take from here when a list opens
+ * and what each item shows, so neither counts on its own (ARQ-14). Items
+ * `counted` leaves out take no number; `breaks` ends every list before a
+ * block, where a fragment leaves text out.
+ */
+export function listPlan<T extends ListBlock>(
+  blocks: readonly T[],
+  options: {
+    counted?: (block: T, index: number) => boolean;
+    breaks?: (block: T, index: number) => boolean;
+  } = {},
+): (ListPlace | null)[] {
+  const plan: (ListPlace | null)[] = blocks.map(() => null);
+  walkLists(blocks, {
+    ...options,
+    item: (_block, index, place) => {
+      plan[index] = place;
+    },
+  });
+  return plan;
 }
 
 /**

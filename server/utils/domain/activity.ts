@@ -85,11 +85,8 @@ import {
   encodeActivityCursor,
   type ControlSheetActivityQuery,
 } from "~~/shared/utils/schemas/activity";
-import {
-  buildAssemblySlug,
-  formatAssemblyLabel,
-  parseAssemblySlug,
-} from "~~/shared/utils/slug";
+import { formatAssemblyLabel } from "~~/shared/utils/assemblyName";
+import { buildAssemblySlug, parseAssemblySlug } from "~~/shared/utils/slug";
 import { ENTITY_ID_PATTERN } from "~~/shared/constants/ids";
 import { deletedTitleWithheld } from "~~/shared/utils/agendaSubmissions";
 import {
@@ -110,6 +107,7 @@ import {
   type Actor,
 } from "./actor";
 import { redactAmendmentEventPayload } from "./amendments";
+import { isLateDocumentDecisionKind } from "~~/shared/utils/lateDocument";
 import { canSeeDocumentCorrection } from "./documents";
 import { eventActorOffice } from "./eventOffice";
 import { loadExecutiveMask } from "./executiveMembers";
@@ -901,6 +899,7 @@ export const EVENT_PAYLOAD_KEYS: Record<EventType, readonly string[]> = {
   agenda_reopened: [],
   convocation_uploaded: ["fileName", "replaced"],
   convocation_removed: ["fileName"],
+  convocation_version_deleted: ["fileName"],
   agenda_item_created: ["title", "afterFinal", "auto"],
   agenda_item_updated: ["changes", "afterFinal", "auto"],
   agenda_item_deleted: [
@@ -973,6 +972,8 @@ export const EVENT_PAYLOAD_KEYS: Record<EventType, readonly string[]> = {
   document_created: ["title", "kind", "format", "acceptedAmendments"],
   document_updated: ["fields", "changes"],
   document_status_changed: ["from", "to"],
+  document_late_treated: ["method", "voteResult"],
+  document_late_not_treated: ["method", "voteResult"],
   document_content_updated: ["blockCount"],
   document_file_uploaded: ["fileName", "replaced", "previousFileName"],
   document_image_uploaded: ["width", "height"],
@@ -1495,10 +1496,15 @@ export function collectActivityIds(rows: RawActivityRow[]): ActivityIds {
           if (documentId) ids.documents.add(documentId);
           break;
         }
-        case "decision":
+        case "decision": {
           ids.decisions.add(row.targetId);
-          for (const id of texts(payload.subjectIds)) ids.amendments.add(id);
+          // A late document's decision names the document, never amendments.
+          const into = isLateDocumentDecisionKind(text(payload.kind) ?? "")
+            ? ids.documents
+            : ids.amendments;
+          for (const id of texts(payload.subjectIds)) into.add(id);
           break;
+        }
         case "control_sheet": {
           const subjectId = text(payload.subjectId);
           if (!subjectId) break;
@@ -1635,7 +1641,7 @@ async function loadAmendmentInfo(
       })
       .from(amendmentAcceptances)
       .where(inArray(amendmentAcceptances.amendmentId, ids)),
-    loadSourceAuthorIds(ids),
+    loadSourceAuthorIds(db, ids),
   ]);
   const group = (list: { amendmentId: string; memberId: string }[]) => {
     const map = new Map<string, string[]>();
@@ -1683,7 +1689,7 @@ async function loadDocumentInfo(
       })
       .from(documents)
       .where(inArray(documents.id, ids)),
-    loadCoProponentIds(ids),
+    loadCoProponentIds(db, ids),
   ]);
   return new Map(
     rows.map((row) => [
@@ -1832,7 +1838,10 @@ export async function loadActivityLookups(
   }
   for (const row of decisionRows) {
     lookups.decisions.set(row.id, { ...row, subjectIds: row.subjectIds ?? [] });
-    for (const id of row.subjectIds ?? []) ids.amendments.add(id);
+    const into = isLateDocumentDecisionKind(row.kind)
+      ? ids.documents
+      : ids.amendments;
+    for (const id of row.subjectIds ?? []) into.add(id);
   }
   for (const row of agendaRows) lookups.agendaItems.set(row.id, row.title);
   for (const row of roleRows) lookups.roles.set(row.id, row.name);
@@ -1977,6 +1986,15 @@ function visibleDecision(
   lookups: ActivityLookups,
   decision: DecisionInfo,
 ): DecisionDto | null {
+  // A late document's decision: whoever sees the document (it was public
+  // when decided; filterVisibleDecisions keeps the same rule).
+  if (isLateDocumentDecisionKind(decision.kind)) {
+    const seen = decision.subjectIds.every((id) => {
+      const document = lookups.documents.get(id);
+      return document !== undefined && canSeeDocument(actor, document);
+    });
+    return seen ? decisionDto(decision) : null;
+  }
   const [kept] = filterDecisionsByAmendment([decisionDto(decision)], (id) =>
     amendmentVisible(actor, lookups, id),
   );
@@ -2678,7 +2696,7 @@ export async function loadMeActivity(
     : undefined;
   const tenure = query.tab === "to" ? await loadRoleTenure(actor.user.id) : [];
   // Every executive area, for an account that may not see them.
-  const mask = await loadExecutiveMask(actor);
+  const mask = await loadExecutiveMask(db, actor);
   const branches = meActivityBranches({
     tab: query.tab,
     userId: actor.user.id,
@@ -2806,7 +2824,7 @@ export async function loadControlSheetActivity(
     where.push(aboutAnyOf(ids));
   }
   const branches: ActivityBranch[] = [{ kind: "event", where }];
-  const mask = await loadExecutiveMask(actor);
+  const mask = await loadExecutiveMask(db, actor);
   return collectActivityPage({
     cursor: query.cursor,
     limit: query.limit,

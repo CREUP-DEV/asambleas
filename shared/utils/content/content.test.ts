@@ -8,7 +8,7 @@ import {
   cellFillOf,
   nearestCellFill,
 } from "../../constants/cellFills";
-import { hashContent } from "../diff";
+import { hashContent } from "../hash";
 import type {
   AmendmentOp,
   Block,
@@ -28,12 +28,8 @@ import {
   rangesCollide,
   samePoint,
 } from "./overlaps";
-import {
-  isShownFormatSegment,
-  isTinyChange,
-  renderAnnotated,
-  renderBlocks,
-} from "./render";
+import { isShownFormatSegment } from "./formatNotes";
+import { isTinyChange, renderAnnotated, renderBlocks } from "./render";
 
 let counter = 0;
 const newId = () => `new${String(counter++).padStart(4, "0")}`;
@@ -803,10 +799,10 @@ describe("render", () => {
 
   it("renders headings as styled paragraphs when asked", () => {
     expect(renderBlocks([base[0]!], { headings: false })).toBe(
-      '<p data-block-id="h001" class="cx-heading cx-heading-2">3. Devolución de la beca</p>',
+      '<p data-block-id="h001" class="cx-heading" data-cx-level="1">3. Devolución de la beca</p>',
     );
     expect(renderBlocks([base[0]!])).toBe(
-      '<h2 data-block-id="h001">3. Devolución de la beca</h2>',
+      '<h2 data-block-id="h001" data-cx-level="1">3. Devolución de la beca</h2>',
     );
 
     const heading: Block = {
@@ -825,10 +821,10 @@ describe("render", () => {
     const inserted = annotated.find((block) => block.id === "h002")!;
     const html = renderAnnotated([inserted], { mode: "diff", headings: false });
     expect(html).toBe(
-      '<p data-block-id="h002" data-amendment-id="A" class="cx-heading cx-heading-3 cx-block-inserted"><ins class="cx-ins" data-amendment-id="A">4. Plazos</ins></p>',
+      '<p data-block-id="h002" data-amendment-id="A" class="cx-heading cx-block-inserted" data-cx-level="2"><ins class="cx-ins" data-amendment-id="A">4. Plazos</ins></p>',
     );
     expect(renderAnnotated([inserted], { mode: "diff" })).toBe(
-      '<h3 data-block-id="h002" data-amendment-id="A" class="cx-block-inserted"><ins class="cx-ins" data-amendment-id="A">4. Plazos</ins></h3>',
+      '<h3 data-block-id="h002" data-amendment-id="A" class="cx-block-inserted" data-cx-level="2"><ins class="cx-ins" data-amendment-id="A">4. Plazos</ins></h3>',
     );
   });
 });
@@ -1622,7 +1618,9 @@ describe("alignment", () => {
   it("renders the alignment as a class", () => {
     const html = renderBlocks(aligned);
     expect(html).toContain('class="cx-align-right">Última actualización');
-    expect(html).toMatch(/<h2 [^>]*class="cx-align-center">Firma<\/h2>/);
+    expect(html).toMatch(
+      /<h2 [^>]*class="cx-align-center" data-cx-level="1">Firma<\/h2>/,
+    );
   });
 
   it("survives a round trip through the editor, left as the default", () => {
@@ -2245,16 +2243,17 @@ describe("format changes", () => {
     const edited: Block = { ...base[2]!, type: "heading", level: 2 };
     const ops = diffPassage([base[2]!], [edited], "b001", newId);
     const { annotated } = consolidate(base, [{ id: "A", ops }]);
+    // The amendment in focus is ringed by ContentView on the DOM
+    // (applyAmendmentFocus), never written into the HTML (MES-5).
     const html = renderAnnotated([annotated[2]!], {
       mode: "diff",
       diffLabels: labels,
-      focus: "A",
     });
     expect(html).toBe(
-      '<h3 data-block-id="b002">' +
+      '<h3 data-block-id="b002" data-cx-level="2">' +
         "Las universidades habilitarán un procedimiento de alegaciones." +
         '<span class="cx-fmt-label">Cambia el formato: ' +
-        '<span class="cx-fmt-part cx-focus" data-amendment-id="A">heading 2</span>' +
+        '<span class="cx-fmt-part" data-amendment-id="A">heading 2</span>' +
         "</span></h3>",
     );
     expect(renderAnnotated([annotated[2]!], { mode: "clean" })).toBe(
@@ -2266,7 +2265,7 @@ describe("format changes", () => {
         label: () => "7",
       }),
     ).toBe(
-      '<h3 data-block-id="b002"><span class="cx-prov" data-amendment-id="A">' +
+      '<h3 data-block-id="b002" data-cx-level="2"><span class="cx-prov" data-amendment-id="A">' +
         "Las universidades habilitarán un procedimiento de alegaciones.</span>" +
         '<sup class="cx-ref" aria-hidden="true">7</sup></h3>',
     );

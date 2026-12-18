@@ -73,7 +73,7 @@ const createNotifiedQueue = vi.fn(async () => undefined);
 vi.mock("../export/queue", () => ({
   NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
   createNotifiedQueue,
-  getExportQueue: vi.fn(async () => ({ insert: queueInsert })),
+  getAppJobs: vi.fn(async () => ({ insert: queueInsert })),
 }));
 vi.mock("./intranet", async (original) => ({
   ...(await original<typeof import("./intranet")>()),
@@ -92,7 +92,7 @@ const {
   stopSeatingImages,
   sweepSeatingPhotoFiles,
 } = await import("./images");
-const { SVG_RENDER_LIMITS } = await import("./svgRender");
+const { SVG_RENDER_LIMITS } = await import("../core/svgRender");
 
 const PLAN = "p1b2c3d4e5f6g7h8i9j0k1l2";
 const PERSON = "a1b2c3d4e5f6g7h8i9j0k1l2";
@@ -137,7 +137,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   stopSeatingImages();
-  vi.unstubAllEnvs();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -182,7 +181,7 @@ describe("renderSeatingImage", () => {
     expect(meta.hasAlpha).toBe(false);
   });
 
-  // An SVG is drawn in a Node process of its own (svgRender.ts): starting
+  // An SVG is drawn in a Node process of its own (core/svgRender.ts): starting
   // one and loading sharp takes seconds when the whole suite runs at once,
   // and at its usual low priority the suite's own workers starve it.
   const SLOW = { ...SVG_RENDER_LIMITS, timeoutMs: 60_000, priority: 0 };
@@ -213,6 +212,77 @@ describe("renderSeatingImage", () => {
       expect(await renderSeatingImage(SVG, "logo", SLOW)).not.toBeNull();
     },
   );
+
+  // Pinned before the drawing moved to core/images.ts (renderSquareWebp,
+  // ARQ-40): what each kind takes, by the image's bytes.
+  it.each([
+    ["jpeg", true, true],
+    ["png", true, true],
+    ["webp", true, true],
+    ["avif", true, true],
+    ["gif", false, true],
+    ["tiff", false, false],
+  ] as const)("a %s: photo %s, logo %s", async (format, photo, logo) => {
+    const input = await sharp(await png(60, 40))
+      [format]()
+      .toBuffer();
+    for (const [kind, taken] of [
+      ["photo", photo],
+      ["logo", logo],
+    ] as const) {
+      const out = await renderSeatingImage(input, kind);
+      if (!taken) {
+        expect(out).toBeNull();
+        continue;
+      }
+      expect(out).not.toBeNull();
+      const meta = await sharp(out!).metadata();
+      expect(meta).toMatchObject({ format: "webp", width: 192, height: 192 });
+    }
+  });
+
+  it("crops a photo and turns it upright, and fits a logo on white", async () => {
+    // Wide, half red and half blue, stored sideways (orientation 6).
+    const sideways = await sharp({
+      create: { width: 200, height: 100, channels: 3, background: "#ff0000" },
+    })
+      .composite([
+        {
+          input: await sharp({
+            create: {
+              width: 100,
+              height: 100,
+              channels: 3,
+              background: "#0000ff",
+            },
+          })
+            .png()
+            .toBuffer(),
+          left: 100,
+          top: 0,
+        },
+      ])
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const pixel = async (image: Buffer, left: number, top: number) => {
+      const { data } = await sharp(image)
+        .extract({ left, top, width: 1, height: 1 })
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      return [...data].slice(0, 3);
+    };
+    // Upright it is tall, red above blue; the square crop keeps its centre.
+    const photo = (await renderSeatingImage(sideways, "photo"))!;
+    const [topRed, , topBlue] = await pixel(photo, 96, 2);
+    const [bottomRed, , bottomBlue] = await pixel(photo, 96, 189);
+    expect(topRed! > 200 && topBlue! < 60).toBe(true);
+    expect(bottomBlue! > 200 && bottomRed! < 60).toBe(true);
+    // A logo is never turned: fitted whole, wide, white above and below.
+    const logo = (await renderSeatingImage(sideways, "logo"))!;
+    const corner = await pixel(logo, 96, 2);
+    expect(corner.every((value) => value > 240)).toBe(true);
+  });
 
   it("refuses an SVG photo, a format it does not take and broken bytes", async () => {
     expect(await renderSeatingImage(SVG, "photo")).toBeNull();

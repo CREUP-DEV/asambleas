@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * The admin section's gate (`auth.ts`) filters by no permission key, so
+ * The admin section's gate (`adminSection.ts`) filters by no permission key, so
  * every handler under server/api/admin must check its own before anything
  * else: the first `await` inside `defineEventHandler` is one of these
  * calls. A handler that skips it would be open to any signed-in account.
@@ -35,8 +35,9 @@ describe("admin endpoints", () => {
   const files = handlerFiles(adminDir);
 
   it("are all found", () => {
-    // 17 on 2026-11-24: a wrong path must not pass with nothing checked.
-    expect(files.length).toBeGreaterThanOrEqual(17);
+    // 16 on 2026-12-17 (GET /api/admin/permissions removed, ARQ-48): a
+    // wrong path must not pass with nothing checked.
+    expect(files.length).toBeGreaterThanOrEqual(16);
   });
 
   it.each(files.map((file) => [relative(adminDir, file), file]))(

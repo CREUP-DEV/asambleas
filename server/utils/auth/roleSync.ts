@@ -8,6 +8,7 @@ import {
   type AuditAction,
 } from "~~/shared/constants/activity";
 import { PROTECTED_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
+import { initialAdminEmail } from "../core/env";
 import { logInfo, logWarn } from "../core/logger";
 import { recordAudit } from "../domain/audit";
 import {
@@ -62,7 +63,7 @@ export function roleSyncOutcome(lookup: IntranetRoleLookup): RoleSyncOutcome {
 const INTRANET_DELETED: AccessRevokedReason = "intranet_deleted";
 
 function getInitialAdminEmail(): string {
-  return (process.env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
+  return initialAdminEmail();
 }
 
 /**

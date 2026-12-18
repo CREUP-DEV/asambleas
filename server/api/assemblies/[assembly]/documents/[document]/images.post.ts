@@ -6,10 +6,9 @@ import {
   resolveDocumentRoute,
   type UploadedFile,
 } from "../../../../../utils/domain/documents";
-import {
-  storeDocumentImage,
-  type StoredImageDto,
-} from "../../../../../utils/domain/documentImages";
+import type { StoredImageDto } from "~~/shared/types/api";
+import { storeDocumentImage } from "../../../../../utils/domain/documentImages";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 const TOO_LARGE_MESSAGE = `La imagen supera el límite de ${DOCUMENT_IMAGE_MAX_BYTES / (1024 * 1024)} MB`;
 
@@ -18,6 +17,7 @@ export default defineEventHandler(async (event): Promise<StoredImageDto> => {
   const ctx = await resolveDocumentRoute(event);
   // Refuse before reading a large body the actor may not upload.
   requireDocumentEditor(ctx.actor, ctx.document);
+  assertAssemblyWritable(ctx.actor, ctx.assembly);
   let file: UploadedFile;
   try {
     file = await readUploadedFile(

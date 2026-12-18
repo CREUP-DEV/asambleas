@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assemblyApi, documentApi } from "~/composables/document/-apiPaths";
 import { toLocaleCode } from "~~/shared/constants/locales";
 import type { ExportVariant } from "~~/shared/constants/export";
 import type {
@@ -22,6 +23,11 @@ import type {
  * gives up only after half an hour. Asking again while the same export
  * still waits in the queue gets that job back from the server
  * (enqueueExport), so «Reintentar» never piles up renders.
+ *
+ * The annotated PDF names the CEA offices to whoever sees them, so it is
+ * internal (SEG-5): once it is ready for such a reader, an info button
+ * beside the download points to the documentation package («Descargar con
+ * enmiendas»), built as a public reader, for filing or sending it outside.
  */
 const props = withDefaults(
   defineProps<{
@@ -68,6 +74,7 @@ const POLL_TIMEOUT_MS = 30 * 60_000;
 const { t, locale } = useI18n();
 const api = useApi();
 const { justifiedText } = useAccessibilityPreferences();
+const { seesExecutiveMembers } = useMe();
 const toast = useToast();
 
 const state = ref<ExportState>("idle");
@@ -80,7 +87,7 @@ let generation = 0;
 const endpoint = computed(() => {
   if (props.exportUrl) return props.exportUrl;
   if (!props.assembly || !props.document) return null;
-  return `/api/assemblies/${encodeURIComponent(props.assembly)}/documents/${encodeURIComponent(props.document)}/export`;
+  return `${documentApi(assemblyApi(props.assembly), props.document)}/export`;
 });
 
 const downloadUrl = computed(() =>
@@ -123,6 +130,14 @@ const doneTexts = computed(() => {
     again: t("workspace.export.again"),
   };
 });
+
+/** The annotated PDF, ready for someone it names the CEA offices to. */
+const showsInternalHint = computed(
+  () =>
+    props.variant === "annotated" &&
+    state.value === "done" &&
+    seesExecutiveMembers.value,
+);
 
 const busyLabel = computed(() =>
   state.value === "starting" ? t("export.starting") : t("export.generating"),
@@ -290,6 +305,22 @@ defineExpose({ start });
       "
       @click="start"
     />
+    <!-- Internal (SEG-5): where to get what may go outside. -->
+    <UPopover v-if="showsInternalHint" :content="{ align: 'start' }">
+      <UButton
+        icon="i-lucide-info"
+        color="neutral"
+        variant="ghost"
+        :size="size"
+        :aria-label="t('workspace.export.internalLabel')"
+        data-testid="export-internal-hint"
+      />
+      <template #content>
+        <p class="text-default max-w-[min(22rem,calc(100vw-2rem))] p-3 text-sm">
+          {{ t("workspace.export.internalHint") }}
+        </p>
+      </template>
+    </UPopover>
     <!-- Started from a menu, the menu asks for it again. -->
     <UButton
       v-if="state === 'done' && !hideIdle"

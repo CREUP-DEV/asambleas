@@ -5,7 +5,6 @@ import {
   getQuery,
   type EventStreamMessage,
 } from "h3";
-import { toLiveEventDto } from "../../../utils/domain/assemblies";
 import type { AuthEventContext } from "../../../utils/auth/requireAuth";
 import { liveMessageReaches } from "../../../utils/live/audienceFilter";
 import { subscribeToAssembly } from "../../../utils/live/hub";
@@ -23,6 +22,7 @@ import {
   liveHeartbeat,
   livePushChannels,
   serializeOnce,
+  toLiveEventDto,
 } from "../../../utils/live/sse";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
 import { requireActor } from "../../../utils/domain/actor";

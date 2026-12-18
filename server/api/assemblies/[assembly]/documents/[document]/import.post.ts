@@ -8,6 +8,7 @@ import {
 import { convertDocx, DOCX_MAX_BYTES } from "../../../../../utils/content/docx";
 import { documentImageImporter } from "../../../../../utils/domain/documentImages";
 import type { DocxImportDto } from "~~/shared/types/api";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 /**
  * Converts an uploaded DOCX into blocks for the editor to review. The text is
@@ -22,6 +23,7 @@ export default defineEventHandler(async (event): Promise<DocxImportDto> => {
   const ctx = await resolveDocumentRoute(event);
   const { actor, document } = ctx;
   requireTextEditor(actor, document);
+  assertAssemblyWritable(ctx.actor, ctx.assembly);
   const file = await readUploadedFile(
     event,
     DOCX_MAX_BYTES,

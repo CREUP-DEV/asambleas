@@ -15,6 +15,7 @@ import type {
   ApprovalMethod,
   DocumentFormat,
   DocumentKind,
+  GeneratedDocumentKind,
   Majority,
   VoteMethod,
   VoteResult,
@@ -33,7 +34,9 @@ import {
   RECORD_SIGNATURE_SPACER,
 } from "../../../shared/utils/agreementsRecord";
 import { annexStart } from "../../../shared/utils/content/writtenClosing";
-import { formatAssemblyOrdinal } from "../../../shared/utils/slug";
+import { pendingConciliationNotes } from "../../../shared/utils/content/pendingPassages";
+import { joinCodes } from "../../../shared/utils/content/joinCodes";
+import { formatAssemblyOrdinal } from "../../../shared/utils/assemblyName";
 import {
   thirdCount,
   voteTextKey,
@@ -76,6 +79,7 @@ import {
 import {
   EXPORT_INTL_LOCALES,
   createFormatLabeller,
+  formatNoteWords,
   createTranslator,
   formatExportDate,
   formatExportDateTime,
@@ -83,6 +87,7 @@ import {
   type Translate,
 } from "./labels";
 import { PAGE_NUMBER_MARK, PAGE_TOTAL_MARK, pdfFunction } from "./pdfSerial";
+import { AGREEMENTS_RECORD } from "../../../shared/constants/domain";
 
 export type { ExportLocale } from "./labels";
 export type { ExportBrand } from "./brand";
@@ -155,7 +160,7 @@ export interface ExportDocumentMeta {
    * acuerdos carries its own approval as its last agreement and the
    * association's name down the band, as CREUP's record does.
    */
-  generated?: "agreements_record" | null;
+  generated?: GeneratedDocumentKind | null;
 }
 
 export interface ExportAnnexRow {
@@ -569,7 +574,7 @@ function voteCounts(
   >,
   t: Translate,
 ): string {
-  return t(voteTextKey("voteCounts", vote.method), {
+  return t(voteTextKey(vote.method, "voteCounts", "voteCountsSecret"), {
     inFavor: vote.inFavor,
     against: vote.against,
     abstentions: vote.abstentions,
@@ -649,14 +654,6 @@ function finalVoteLine(
   // As CREUP's templates write it under the title: the text's own size,
   // not bold (user's decisions of 2026-11-26).
   return text ? { text, style: "voteLine", margin: [0, 2, 0, 1] } : null;
-}
-
-/** «E3 y E5», as the locale joins a list. */
-function joinCodes(codes: readonly string[], locale: ExportLocale): string {
-  return new Intl.ListFormat(EXPORT_INTL_LOCALES[locale], {
-    style: "long",
-    type: "conjunction",
-  }).format(codes);
 }
 
 /**
@@ -754,26 +751,16 @@ export function documentLeadLines(
   return lines;
 }
 
-/** The note that opens each pending passage in the clean text. */
-export function pendingConciliationNotes(
-  meta: ExportDocumentMeta,
+/**
+ * The words of the note that opens a pending passage in the clean text
+ * («Pendiente de conciliar E3 y E5»), for pendingConciliationNotes.
+ */
+export function pendingPassageNote(
   locale: ExportLocale,
   t: Translate,
-): Map<string, string> {
-  const notes = new Map<string, string>();
-  if (meta.finalVote?.result !== "approved") return notes;
-  for (const passage of meta.pendingConciliation ?? []) {
-    // An unapplied amendment has no block (blockId null): only the lead
-    // line says it.
-    if (!passage.blockId || notes.has(passage.blockId)) continue;
-    notes.set(
-      passage.blockId,
-      t("pendingConciliation.passage", {
-        codes: joinCodes(passage.codes, locale),
-      }),
-    );
-  }
-  return notes;
+): (codes: readonly string[]) => string {
+  return (codes) =>
+    t("pendingConciliation.passage", { codes: joinCodes(codes, locale) });
 }
 
 function documentHeading(input: {
@@ -1288,7 +1275,7 @@ export function buildDocumentPdf(
   if (body.variant === "clean") {
     content.push(
       ...heading,
-      ...(meta.generated === "agreements_record" || data.signingClosing
+      ...(meta.generated === AGREEMENTS_RECORD || data.signingClosing
         ? agreementsRecordBody(
             data.signingClosing
               ? withClosingBeforeAnnexes(
@@ -1305,7 +1292,7 @@ export function buildDocumentPdf(
             data.signature,
             data.signingClosing ? { kind: meta.kind, cover } : undefined,
             body.source === "consolidated"
-              ? pendingConciliationNotes(meta, locale, t)
+              ? pendingConciliationNotes(meta, pendingPassageNote(locale, t))
               : undefined,
           )
         : indexedBody(
@@ -1315,7 +1302,7 @@ export function buildDocumentPdf(
             meta.kind,
             cover,
             body.source === "consolidated"
-              ? pendingConciliationNotes(meta, locale, t)
+              ? pendingConciliationNotes(meta, pendingPassageNote(locale, t))
               : undefined,
           )),
       ...linksSection(links, t),
@@ -1342,6 +1329,7 @@ export function buildDocumentPdf(
               body.codes[id] ??
               (body.wordingIds?.includes(id) ? t("mesaCode") : "?"),
             formatLabel: createFormatLabeller(locale),
+            formatWords: formatNoteWords(locale),
           })),
       ...linksSection(links, t),
       ...annexSection(body.annex, t, body.namesExecutiveOffices === true),
@@ -1366,7 +1354,7 @@ export function buildDocumentPdf(
   withContentImages(definition, data.images);
   if (
     data.signature &&
-    (meta.generated === "agreements_record" || data.signingClosing)
+    (meta.generated === AGREEMENTS_RECORD || data.signingClosing)
   ) {
     definition.images = {
       ...definition.images,

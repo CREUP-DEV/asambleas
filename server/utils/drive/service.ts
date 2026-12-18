@@ -259,9 +259,10 @@ function syncStore(assemblyId: string, rootFolderId: string): DriveSyncStore {
     async markWritten() {
       await db.transaction(async (tx) => {
         // The assembly's row first, as its deletion takes it (FOR UPDATE,
-        // index.delete.ts) before the binding goes with it: a deletion
-        // under way keeps this waiting and then finds nothing, and one
-        // after it reads the row this commits (driveRetractionPending).
+        // deleteAssembly in domain/assemblyWrites.ts) before the binding
+        // goes with it: a deletion under way keeps this waiting and then
+        // finds nothing, and one after it reads the row this commits
+        // (driveRetractionPending).
         const [assembly] = await tx
           .select({ id: assemblies.id })
           .from(assemblies)
@@ -707,8 +708,8 @@ export async function recordDriveFailure(
  * here or finds the assembly gone before it writes (markWritten).
  */
 export async function driveRetractionPending(
+  executor: typeof db | Tx,
   assemblyId: string,
-  executor: typeof db | Tx = db,
 ): Promise<boolean> {
   if (!readDriveConfig()) return false;
   const rows = await executor.execute<{ pending: boolean }>(sql`

@@ -17,7 +17,7 @@ import {
   isSessionPendingAdmission,
   sessionTransactionalParties,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { widenedEdit } from "~/composables/amendment/transactional";
 import {
   isTransactionalComposerCopy,
@@ -54,7 +54,7 @@ import { useDraftCopy } from "~/composables/amendment/useDraftCopy";
  * (`useDraftCopy`): after a reload or a crash, opening the panel on that
  * document offers «Recuperar» once.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const open = computed({

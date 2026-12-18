@@ -6,6 +6,7 @@ import {
   loadAmendmentContext,
   reclassifyAmendment,
 } from "../../../../../../../utils/domain/amendments";
+import { assertAssemblyWritable } from "../../../../../../../utils/domain/closedAssembly";
 
 /**
  * The Secretaría moves a presented, undecided amendment between "de forma"
@@ -13,6 +14,7 @@ import {
  */
 export default defineEventHandler(async (event): Promise<AmendmentDto> => {
   const ctx = await loadAmendmentContext(event);
+  assertAssemblyWritable(ctx.actor, ctx.assembly);
   const body = await readBodyWith(event, reclassifyBodySchema, { empty: {} });
   return reclassifyAmendment(ctx, body);
 });

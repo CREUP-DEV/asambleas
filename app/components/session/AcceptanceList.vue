@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { AcceptanceDto, AmendmentDto } from "~~/shared/types/api";
+import type { AcceptanceDecision } from "~~/shared/constants/domain";
 import {
   isSessionReplacing,
   isSessionSuperseded,
   sessionPartySourceIds,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * The parties of a transactional and their answers: the main author of each
@@ -26,7 +27,7 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
  */
 const props = defineProps<{ amendment: AmendmentDto }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t, locale } = useI18n();
 
 /** It replaced what it groups: the answers that made it happen are final. */
@@ -38,12 +39,17 @@ const replacing = computed(
 const superseded = computed(() =>
   isSessionSuperseded(props.amendment, session.byId.value),
 );
-/** No answer can be recorded or changed any more. */
+/**
+ * No answer can be recorded or changed any more, nor in a closed assembly
+ * but by an Admin (useAssemblyWritable).
+ */
+const writable = useAssemblyWritable();
 const locked = computed(
   () =>
     props.amendment.status !== "submitted" ||
     replacing.value ||
-    superseded.value,
+    superseded.value ||
+    !writable.value,
 );
 const accepted = computed(
   () =>
@@ -84,7 +90,7 @@ function busyFor(memberId: string): boolean {
   );
 }
 
-type Answer = "accepted" | "rejected";
+type Answer = Extract<AcceptanceDecision, "accepted" | "rejected">;
 
 /** The answer being recorded for each party, to show it as loading. */
 const sending = ref<Record<string, Answer>>({});

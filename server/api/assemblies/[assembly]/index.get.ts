@@ -1,3 +1,4 @@
+import { db } from "../../../db";
 import { defineEventHandler } from "h3";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { loadAssemblyDto } from "../../../utils/domain/assemblies";
@@ -8,5 +9,5 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event, {
     viewer: true,
   });
-  return loadAssemblyDto(actor, assembly);
+  return loadAssemblyDto(db, actor, assembly);
 });

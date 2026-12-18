@@ -290,8 +290,8 @@ describe("the ballots each method takes (user's decision of 2026-11-19)", () => 
     ]);
     expect(thirdCount({ abstentions: 3, blank: 4, method: "secret" })).toBe(4);
     expect(thirdCount({ abstentions: 3, blank: 4, method: "portal" })).toBe(3);
-    expect(voteTextKey("a.b", "secret")).toBe("a.bSecret");
-    expect(voteTextKey("a.b", "show_of_hands")).toBe("a.b");
+    expect(voteTextKey("secret", "a.b", "a.bSecret")).toBe("a.bSecret");
+    expect(voteTextKey("show_of_hands", "a.b", "a.bSecret")).toBe("a.b");
   });
 });
 

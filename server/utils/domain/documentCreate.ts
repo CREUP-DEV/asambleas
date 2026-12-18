@@ -30,6 +30,7 @@ import {
 import {
   DOCUMENT_KIND_DEFAULTS,
   type AcceptedAmendmentRule,
+  type AssemblyStatus,
   type DocumentFormat,
   type DocumentKind,
   type Majority,
@@ -82,7 +83,7 @@ interface PlannedDocument {
 /** What every member (not a manager) needs to present a document at all. */
 async function requireMemberMayCreate(
   actor: Actor,
-  assembly: { id: string; status: string },
+  assembly: { id: string; status: AssemblyStatus },
   inputs: readonly NewDocumentInput[],
 ): Promise<void> {
   if (inputs.some((input) => input.dueAt)) {
@@ -99,7 +100,7 @@ async function requireMemberMayCreate(
   }
   // Each document by its own deadline (presentationDeadlinePassed): a
   // candidacy until candidacies_close, a report at any time.
-  const milestones = await loadMilestones(assembly.id);
+  const milestones = await loadMilestones(db, assembly.id);
   const now = new Date();
   for (const [index, input] of inputs.entries()) {
     await withIndex(inputs.length > 1 ? index : null, () => {
@@ -148,7 +149,7 @@ async function planDocument(
   // explicit null leaves it empty (with no co-presenters).
   // An account that does not see the executive areas cannot add one, and
   // the generic "CEA" id is never a member (422 `executive_member`).
-  const named = await resolveBodyMembers(actor, {
+  const named = await resolveBodyMembers(db, actor, {
     listed: input.coProponentMemberIds,
     named: input.proponentMemberId,
     current: [],
@@ -166,12 +167,13 @@ async function planDocument(
   }
   const { proponentMemberId, coProponentMemberIds } = presenters;
   if (proponentMemberId && proponentMemberId !== actor.memberId) {
-    await requireMember(proponentMemberId);
+    await requireMember(db, proponentMemberId);
   }
   await requireMembers(
+    db,
     coProponentMemberIds.filter((id) => id !== actor.memberId),
   );
-  await requirePresentersMayPresent(input.kind, [
+  await requirePresentersMayPresent(db, input.kind, [
     proponentMemberId,
     ...coProponentMemberIds,
   ]);
@@ -236,7 +238,7 @@ async function planDocument(
 export async function createDocuments(
   ctx: {
     actor: Actor;
-    assembly: { id: string; status: string };
+    assembly: { id: string; status: AssemblyStatus };
     agendaItemId: string;
   },
   inputs: readonly NewDocumentInput[],

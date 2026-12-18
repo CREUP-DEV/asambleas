@@ -8,7 +8,7 @@ import {
 import {
   amendmentStateCellStyle,
   resultCellStyle,
-} from "~/components/control-sheet/-export";
+} from "~/composables/control-sheet/-export";
 import {
   CONTROL_SHEET_RESULT_COLORS,
   CONTROL_SHEET_STATE_COLORS,

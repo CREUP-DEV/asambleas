@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * After a decision, offers to mark as lapsed ("decae") the undecided
@@ -8,7 +8,7 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
  * goes on (rejected, withdrawn, lapsed or declared inadmissible, SES-14).
  * Nothing is ticked: the Mesa picks which ones lapse.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const open = computed({

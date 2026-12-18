@@ -10,9 +10,8 @@ import { db } from "../../db";
 import { members, roles, users } from "../../db/schema";
 import { logWarn } from "../core/logger";
 import {
-  INTRANET_TIMEOUT_MS,
   getIntranetApiBaseUrl,
-  intranetAuthHeaders,
+  intranetFetch,
   intranetUrl,
 } from "../members/intranet";
 import { isTooLarge, readCapped } from "../core/cappedRead";
@@ -77,12 +76,9 @@ export async function fetchRegisteredAccounts(
     return { status: "failed" };
   };
   try {
-    const response = await fetch(
+    const response = await intranetFetch(
       intranetUrl(base, registeredPath(type, number)),
-      {
-        headers: { Accept: "application/json", ...intranetAuthHeaders() },
-        signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
-      },
+      { accept: "application/json" },
     );
     const body = await readCapped(response, EXPECTED_MAX_BYTES);
     if (isTooLarge(body)) return fail("too_large", response.status);

@@ -1,15 +1,15 @@
 import { readBodyWith } from "../../../../../utils/core/http";
 import { defineEventHandler } from "h3";
 import {
-  annulFinalVote,
+  voidFinalVote,
   resolveDocumentRoute,
 } from "../../../../../utils/domain/documents";
 import type { DocumentDto } from "~~/shared/types/api";
-import { finalVoteAnnulSchema } from "~~/shared/utils/schemas/document";
+import { finalVoteVoidSchema } from "~~/shared/utils/schemas/document";
 
-/** Annuls a wrongly recorded final vote. Body: FinalVoteAnnulBody. */
+/** Annuls a wrongly recorded final vote. Body: FinalVoteVoidBody. */
 export default defineEventHandler(async (event): Promise<DocumentDto> => {
   const ctx = await resolveDocumentRoute(event);
-  const body = await readBodyWith(event, finalVoteAnnulSchema, { empty: {} });
-  return annulFinalVote(ctx, body);
+  const body = await readBodyWith(event, finalVoteVoidSchema, { empty: {} });
+  return voidFinalVote(ctx, body);
 });

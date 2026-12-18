@@ -54,10 +54,12 @@ import {
   type PositionsPublication,
 } from "~~/shared/utils/positions";
 import { toMemberRef } from "../members/dto";
+import { loadMemberRefs } from "../members/refs";
 import type { Actor } from "./actor";
 import {
   canSeeLoadedAmendment,
   findAmendmentSummariesByIds,
+  findTransactionalsAwaitingMember,
 } from "./amendments";
 import type { SIGNATURE_VOIDED_EVENT } from "./agreementsSignedFile";
 import { signedTextVersionId } from "./signedText";
@@ -67,9 +69,10 @@ import {
   loadImpersonators,
   seesImpersonator,
 } from "./impersonators";
-import { coPresentedBy, withCoProponentIds } from "./presenters";
+import { coPresentedBy, withCoPresenterIds } from "./presenters";
 import { authorsApproval, countPositionsPending } from "./reviewState";
 import { eventActorOffice, isStaffEvent } from "./eventOffice";
+import { documentVoted } from "./documentGates";
 import {
   canSeeDocument,
   canSeeExecutiveMembers,
@@ -79,6 +82,7 @@ import {
   seesOthersValidatedAmendments,
   seesUnpublishedPositions,
 } from "./visibility";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 
 /**
  * The notices («Avisos», GET /api/me/notices, MeNoticesDto.items): what
@@ -166,6 +170,17 @@ import {
  *   only while it is not signed again for its text in force
  *   (signatureVoidStands), and also when the account's own act caused it:
  *   it is a pending task, not news of someone else's act. Never by email.
+ * - For a party of a transactional (the main author of an amendment it
+ *   groups) whose answer it still waits for (awaitsPartyAnswer, through
+ *   findTransactionalsAwaitingMember, as the home page's «Responder» task;
+ *   user's decision of 2026-12-16, UXM-8): «Te toca responder», one row
+ *   per transactional, on the latest event that left it waiting for that
+ *   answer (isPartyAnswerNews: presented awaiting its parties, or reopened),
+ *   only while the answer is pending in a document published and not
+ *   voted (partyAnswerStands), its own acts too since it is a task (as the
+ *   signers'). That event tells nothing else to the party: a transactional
+ *   back by itself (isAutomaticRestore) is said by this row instead
+ *   (partyAnswerRowIds). Never by email: the request has its own.
  * Decisions the member took itself are left out, and so is anything the
  * actor cannot see. A transactional closing or coming back by itself is
  * nobody's decision (isAutomaticChange): it names nobody (`by` null) and
@@ -1036,6 +1051,104 @@ export function signingRowsOnce<
   });
 }
 
+// The parties' scope -------------------------------------------------------------
+
+/**
+ * Candidate events read for the parties' scope, apart from the rest: one
+ * notice per transactional still waiting for the member's answer, so this
+ * is room for its presentation and a few reopenings of each. It cuts only
+ * itself (mergeNewsRows, `cutsOthers: false`).
+ */
+export const NEWS_PARTY_CANDIDATES = NEWS_LIMIT;
+
+/**
+ * Whether an event may be the «Te toca responder» row of a transactional
+ * that waits for the member's answer as a party (`awaiting`,
+ * findTransactionalsAwaitingMember): one that left it waiting for that
+ * answer, its presentation awaiting its parties (amendment_submitted with
+ * `awaitsAuthors`) or its reopening (amendment_reopened: back by itself,
+ * isAutomaticRestore, or by the Mesa).
+ */
+export function isPartyAnswerNews(
+  event: {
+    entityType: string;
+    type: string;
+    payload: Record<string, unknown>;
+  },
+  awaiting: boolean,
+): boolean {
+  return (
+    awaiting &&
+    event.entityType === "amendment" &&
+    ((event.type === "amendment_submitted" &&
+      event.payload.awaitsAuthors === true) ||
+      event.type === "amendment_reopened")
+  );
+}
+
+/** The events isPartyAnswerNews keeps, about the transactionals `ids`. */
+function partyAnswerCandidatesWhere(ids: string[]): SQL {
+  return and(
+    eq(events.entityType, "amendment"),
+    inArray(events.entityId, ids),
+    or(
+      and(
+        eq(events.type, "amendment_submitted"),
+        sql`${events.payload}->>'awaitsAuthors' = 'true'`,
+      ),
+      eq(events.type, "amendment_reopened"),
+    ),
+  )!;
+}
+
+/**
+ * The events (newest first) that are the parties' rows: per transactional
+ * of `awaitingIds`, its latest event isPartyAnswerNews keeps, so the
+ * request is told once, from the moment it last asked. That row says
+ * nothing else: a transactional back by itself is told to a party still to
+ * answer as «Te toca responder» (one notice per fact). The older events
+ * keep their own sentences (a restore before a later closure).
+ */
+export function partyAnswerRowIds(
+  rows: readonly {
+    id: string;
+    entityType: string;
+    entityId: string;
+    type: string;
+    payload: Record<string, unknown>;
+  }[],
+  awaitingIds: ReadonlySet<string>,
+): Set<string> {
+  const seen = new Set<string>();
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!isPartyAnswerNews(row, awaitingIds.has(row.entityId))) continue;
+    if (seen.has(row.entityId)) continue;
+    seen.add(row.entityId);
+    ids.add(row.id);
+  }
+  return ids;
+}
+
+/**
+ * Whether a parties' row still stands: the member still awaits the
+ * transactional's answer (`awaiting`, read now) and its document is
+ * published and not voted, as the home page's task reads it
+ * (openPublishedDocuments in review.ts).
+ */
+export function partyAnswerStands(
+  awaiting: boolean,
+  document: {
+    status: string;
+    finalVoteId: string | null;
+    consolidatedVersionId: string | null;
+  },
+): boolean {
+  return (
+    awaiting && document.status === "published" && !documentVoted(document)
+  );
+}
+
 /**
  * Whether the amendment still waits for the main presenter's answer and the
  * reader's member is that main presenter (MeWorkNewsDto.awaitsAnswer):
@@ -1165,22 +1278,33 @@ export function groupNewsRuns<T extends { createdAt: Date }>(
  * kept from the others either: the list never skips a stretch of the
  * member's news. A query with `cutsOthers: false` (the Mesa's) cuts only
  * itself: what it left out is its own older events, and the other
- * queries' older rows stay.
+ * queries' older rows stay. A `pending` query (a task that stands until
+ * done: «Firmar», «Te toca responder») is never cut by the others either,
+ * so thirty newer notices do not hide a signature or an answer still due.
  */
 export function mergeNewsRows<T extends { id: string; createdAt: Date }>(
-  ...queries: { rows: readonly T[]; limit: number; cutsOthers?: boolean }[]
+  ...queries: {
+    rows: readonly T[];
+    limit: number;
+    cutsOthers?: boolean;
+    pending?: boolean;
+  }[]
 ): T[] {
   const byId = new Map<string, T>();
+  const kept = new Set<string>();
   let since = Number.NEGATIVE_INFINITY;
-  for (const { rows, limit, cutsOthers = true } of queries) {
-    for (const row of rows) byId.set(row.id, row);
+  for (const { rows, limit, cutsOthers = true, pending = false } of queries) {
+    for (const row of rows) {
+      byId.set(row.id, row);
+      if (pending) kept.add(row.id);
+    }
     const oldest = rows[rows.length - 1];
     if (cutsOthers && rows.length >= limit && oldest) {
       since = Math.max(since, oldest.createdAt.getTime());
     }
   }
   return [...byId.values()]
-    .filter((row) => row.createdAt.getTime() >= since)
+    .filter((row) => kept.has(row.id) || row.createdAt.getTime() >= since)
     .sort(
       (a, b) =>
         b.createdAt.getTime() - a.createdAt.getTime() ||
@@ -1452,8 +1576,9 @@ export interface WorkNews {
    * The documents a notice may come from: the ones the member presents
    * (main or co-presenter) and those of the amendments it wrote. The
    * amendments it answers as a presenter, and the transactionals over its
-   * own, are on those same documents. Also the documents the member
-   * signs (signedByMember): a new signature ends their notice.
+   * own, are on those same documents (so are the transactionals waiting
+   * for its answer as a party). Also the documents the member signs
+   * (signedByMember): a new signature ends their notice.
    */
   watchDocumentIds: string[];
   /**
@@ -1531,6 +1656,8 @@ async function readMemberScope(memberId: string, inAssemblies: SQL) {
       .selectDistinct({
         id: amendmentSources.transactionalId,
         sourceId: amendmentSources.sourceId,
+        // The source's document, which is the transactional's.
+        documentId: amendments.documentId,
       })
       .from(amendmentSources)
       .innerJoin(
@@ -1610,6 +1737,20 @@ export async function loadWorkNews(
   const answeredIds = new Set(answered.map((row) => row.id));
   const authoredIds = new Set(authored.map((row) => row.id));
   const overOwnIds = new Set(overOwn.map((row) => row.id));
+  // The parties' scope: the transactionals over the member's amendments
+  // still waiting for its answer, by the home task's own rule
+  // (findTransactionalsAwaitingMember), read only when there are some over
+  // its amendments.
+  const awaitingIds = new Set(
+    memberId && overOwn.length > 0
+      ? (
+          await findTransactionalsAwaitingMember(
+            [...new Set(overOwn.map((row) => row.documentId))],
+            memberId,
+          )
+        ).map((row) => row.id)
+      : [],
+  );
   // Documents the member presented amendments to (drafts aside) and does
   // not present (NewsScope.amended).
   const amendedIds = new Set(
@@ -1746,12 +1887,14 @@ export async function loadWorkNews(
     scopes.length === 0 &&
     presenterScopes.length === 0 &&
     !mesa &&
-    !signing
+    !signing &&
+    awaitingIds.size === 0
   ) {
     return none;
   }
 
-  // `ownActs`: the account's own acts are read too (the signers' scope).
+  // `ownActs`: the account's own acts are read too (the signers' and the
+  // parties' scopes).
   // Otherwise neither the account's nor its member's decisions are read
   // (isOthersDecision), so they never fill a query's room and cut the
   // older news out (mergeNewsRows).
@@ -1790,27 +1933,55 @@ export async function loadWorkNews(
   // The Mesa's scope over the assembly's amendments, read apart with its
   // own room (NEWS_MESA_CANDIDATES), so a deadline's validations never
   // push the member's news out of a shared one, nor out of the merge. The
-  // signers' scope likewise, with the account's own acts.
-  const [general, presenter, mesaEvents, signingEvents] = await Promise.all([
-    scopes.length > 0 ? readEvents(or(...scopes)!, NEWS_CANDIDATES) : [],
-    presenterScopes.length > 0
-      ? readEvents(or(...presenterScopes)!, NEWS_PRESENTER_CANDIDATES)
-      : [],
-    mesa ? readEvents(mesaCandidatesWhere(mesa), NEWS_MESA_CANDIDATES) : [],
-    signing
-      ? readEvents(
-          signingCandidatesWhere(ownSignedIds),
-          NEWS_SIGNING_CANDIDATES,
-          true,
-        )
-      : [],
-  ]);
-  const candidates = mergeNewsRows(
+  // signers' and the parties' scopes likewise, with the account's own acts.
+  const [general, presenter, mesaEvents, signingEvents, partyEvents] =
+    await Promise.all([
+      scopes.length > 0 ? readEvents(or(...scopes)!, NEWS_CANDIDATES) : [],
+      presenterScopes.length > 0
+        ? readEvents(or(...presenterScopes)!, NEWS_PRESENTER_CANDIDATES)
+        : [],
+      mesa ? readEvents(mesaCandidatesWhere(mesa), NEWS_MESA_CANDIDATES) : [],
+      signing
+        ? readEvents(
+            signingCandidatesWhere(ownSignedIds),
+            NEWS_SIGNING_CANDIDATES,
+            true,
+          )
+        : [],
+      awaitingIds.size > 0
+        ? readEvents(
+            partyAnswerCandidatesWhere([...awaitingIds]),
+            NEWS_PARTY_CANDIDATES,
+            true,
+          )
+        : [],
+    ]);
+  const merged = mergeNewsRows(
     { rows: general, limit: NEWS_CANDIDATES },
     { rows: presenter, limit: NEWS_PRESENTER_CANDIDATES },
     { rows: mesaEvents, limit: NEWS_MESA_CANDIDATES, cutsOthers: false },
-    { rows: signingEvents, limit: NEWS_SIGNING_CANDIDATES, cutsOthers: false },
-  ).flatMap((row) => {
+    {
+      rows: signingEvents,
+      limit: NEWS_SIGNING_CANDIDATES,
+      cutsOthers: false,
+      pending: true,
+    },
+    {
+      rows: partyEvents,
+      limit: NEWS_PARTY_CANDIDATES,
+      cutsOthers: false,
+      pending: true,
+    },
+  );
+  // A party's «Te toca responder» takes the event that last asked for its
+  // answer, whatever else that event would have told it.
+  const partyRowIds = partyAnswerRowIds(merged, awaitingIds);
+  const candidates = merged.flatMap((row) => {
+    if (partyRowIds.has(row.id)) {
+      return [
+        { ...row, presenter: false, mesa: null, signing: false, party: true },
+      ];
+    }
     const scope: NewsScope = {
       presented: presentedIds.has(row.entityId),
       answered: answeredIds.has(row.entityId),
@@ -1820,9 +1991,9 @@ export async function loadWorkNews(
       amended: row.entityType === "document" && amendedIds.has(row.entityId),
     };
     const role = newsRowRole(row, scope, mesa, { answeredIds, authoredIds });
-    if (role) return [{ ...row, ...role, signing: false }];
+    if (role) return [{ ...row, ...role, signing: false, party: false }];
     return isSigningNews(row, signing)
-      ? [{ ...row, presenter: false, mesa: null, signing: true }]
+      ? [{ ...row, presenter: false, mesa: null, signing: true, party: false }]
       : [];
   });
   if (candidates.length === 0) return none;
@@ -1883,7 +2054,8 @@ export async function loadWorkNews(
     revisionRows.map((row) => [row.id, row.status]),
   );
   const amendmentById = new Map(amendmentRows.map((row) => [row.id, row]));
-  const documentRows = await withCoProponentIds(
+  const documentRows = await withCoPresenterIds(
+    db,
     await db
       .select({
         id: documents.id,
@@ -1953,6 +2125,17 @@ export async function loadWorkNews(
         assemblyById.has(row.assemblyId) &&
         signedIds.has(document.id) &&
         signatureVoidStands(document, signedById.get(row.entityId))
+      );
+    }
+    if (row.party) {
+      // The parties' rows: a pending task, so the reader's own acts count
+      // too, while its answer is still due.
+      const amendment = amendmentById.get(row.entityId);
+      return (
+        amendment !== undefined &&
+        assemblyById.has(row.assemblyId) &&
+        partyAnswerStands(awaitingIds.has(row.entityId), document) &&
+        canSeeLoadedAmendment(actor, amendment, document)
       );
     }
     if (row.mesa !== null) {
@@ -2038,9 +2221,11 @@ export async function loadWorkNews(
   const groups = groupNewsRuns(
     signingRowsOnce(mesaRowsOnce(presenterRowsOnce(visible))),
     (row) => {
-      const amendment = isDocumentNews(row)
-        ? undefined
-        : amendmentById.get(row.entityId);
+      // A party's request stays alone.
+      const amendment =
+        isDocumentNews(row) || row.party
+          ? undefined
+          : amendmentById.get(row.entityId);
       return amendment
         ? newsRunKey({
             ...row,
@@ -2080,19 +2265,8 @@ export async function loadWorkNews(
   const byIds = [
     ...new Set(single.map(byOf).filter((id): id is string => id !== null)),
   ];
-  const memberRows =
-    byIds.length > 0
-      ? await db
-          .select({
-            id: members.id,
-            acronym: members.acronym,
-            name: members.name,
-            kind: members.kind,
-          })
-          .from(members)
-          .where(inArray(members.id, byIds))
-      : [];
-  const memberById = new Map(memberRows.map((row) => [row.id, row]));
+  // The shared loader (ARQ-47): the same four columns, no query for none.
+  const memberById = await loadMemberRefs(byIds);
   // The current role of whoever did a staff event recorded before the
   // event kept its office (newsByOffice, SEG-6).
   const roleUserIds = [
@@ -2202,14 +2376,15 @@ export async function loadWorkNews(
       ...(row.presenter ? { asPresenter: true } : {}),
       ...(!row.signing && amendedRow(row) ? { amendedDocument: true } : {}),
       ...(row.mesa !== null ? { asMesa: true } : {}),
-      ...(row.signing && document.generated === "agreements_record"
+      ...(row.party ? { asParty: true } : {}),
+      ...(row.signing && document.generated === AGREEMENTS_RECORD
         ? { agreementsRecord: true }
         : {}),
       // A document nothing votes (a report) is signed on its own page, as
       // its «Firmar» task leads (loadWorkSigning's `place`): it has no
       // consolidated text. A voted one without it is hidden above.
       ...(row.signing &&
-      document.generated !== "agreements_record" &&
+      document.generated !== AGREEMENTS_RECORD &&
       document.consolidatedVersionId === null
         ? { signedOnDocument: true }
         : {}),

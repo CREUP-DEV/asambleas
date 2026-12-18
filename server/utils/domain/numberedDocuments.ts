@@ -1,5 +1,4 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { db } from "../../db";
 import { assemblies, documents } from "../../db/schema";
 import { keepsAgendaNumber } from "../../../shared/utils/agendaNumbering";
 import { PUBLIC_DOCUMENT_STATUSES } from "../../../shared/utils/agendaSubmissions";
@@ -21,8 +20,8 @@ export interface NumberedDocument {
  * never a reason to show a withdrawn document to anyone.
  */
 export async function loadNumberedDocuments(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<NumberedDocument[]> {
   const rows = await executor
     .select({

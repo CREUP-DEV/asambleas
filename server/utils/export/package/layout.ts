@@ -6,6 +6,7 @@ import type {
   PackageItem,
   PackageSource,
 } from "./plan";
+import { AGREEMENTS_RECORD } from "../../../../shared/constants/domain";
 
 /**
  * Where each file of an assembly's documentation goes and what it is
@@ -175,7 +176,7 @@ export function documentStem(
   code: string,
   document: Pick<PackageDocument, "title" | "reference" | "generated">,
 ): string {
-  if (document.generated === "agreements_record") {
+  if (document.generated === AGREEMENTS_RECORD) {
     return `${code}_Acta_Acuerdos`;
   }
   const reference = referenceCode(document.reference);
@@ -225,7 +226,7 @@ export const DOCUMENTATION_FOLDER_NAME = "02. Documentación";
 export function singleText(
   document: Pick<PackageDocument, "amended" | "generated">,
 ): boolean {
-  return document.generated === "agreements_record" || !document.amended;
+  return document.generated === AGREEMENTS_RECORD || !document.amended;
 }
 
 /** Names already given in a folder: a second one gets « (2)». */

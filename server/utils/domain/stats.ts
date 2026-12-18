@@ -48,7 +48,8 @@ import type {
 } from "~~/shared/types/api";
 import { orderMembers } from "~~/shared/utils/memberOrder";
 import { readStateOf } from "~~/shared/utils/readMarks";
-import { buildAssemblySlug, formatAssemblyLabel } from "~~/shared/utils/slug";
+import { formatAssemblyLabel } from "~~/shared/utils/assemblyName";
+import { buildAssemblySlug } from "~~/shared/utils/slug";
 import type { AssemblyRow } from "./assemblies";
 import { loadCoProponentIds } from "./presenters";
 import { MEMBER_REF_COLUMNS, toMemberRefOrNull } from "../members/dto";
@@ -264,16 +265,19 @@ async function loadPublished(assemblyId: string): Promise<{
   if (documentIds.length === 0) return { documents: [], amendments: [] };
 
   const [coProponents, amendmentRows] = await Promise.all([
-    loadCoProponentIds(documentIds),
+    loadCoProponentIds(db, documentIds),
     db
       .select({
         id: amendments.id,
         documentId: amendments.documentId,
         code: amendments.code,
-        revision: sql<string>`md5(${amendments.ops}::text || '|' || ${amendments.justification})`,
+        revision: amendments.contentHash,
       })
       .from(amendments)
       .where(
+        // Wider than publicAmendmentWhere on purpose: a published amendment
+        // withdrawn later was in the room's hands, so the marks made on it
+        // before still count in the statistics.
         and(
           inArray(amendments.documentId, documentIds),
           ne(amendments.status, "draft"),
@@ -627,6 +631,7 @@ async function loadMemberWork(assemblyId: string) {
       and(eq(documents.assemblyId, assemblyId), ne(documents.status, "draft")),
     );
   const coProponents = await loadCoProponentIds(
+    db,
     presentedDocuments.map((row) => row.id),
   );
 

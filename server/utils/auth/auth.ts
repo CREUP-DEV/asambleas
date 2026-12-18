@@ -5,9 +5,11 @@ import { betterAuth } from "better-auth/minimal";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import {
-  getOptionalConfigUrl,
-  requireConfigString,
-} from "~~/shared/utils/config";
+  appSecret,
+  authBaseUrl,
+  googleClient,
+  isProduction,
+} from "../core/env";
 import {
   SESSION_COOKIE_NAME_DEV,
   SESSION_COOKIE_NAME_PROD,
@@ -318,20 +320,12 @@ export async function afterSessionCreate(session: {
   void refreshUserAvatar(session.userId);
 }
 
-function getAuthBaseUrl() {
-  return (
-    getOptionalConfigUrl(process.env.BETTER_AUTH_URL, "BETTER_AUTH_URL") ||
-    getOptionalConfigUrl(process.env.NUXT_SITE_URL, "NUXT_SITE_URL") ||
-    undefined
-  );
-}
-
 function getTrustedOrigins() {
-  const origin = getAuthBaseUrl();
+  const origin = authBaseUrl();
   return origin ? [origin] : [];
 }
 
-const isProd = process.env.NODE_ENV === "production";
+const isProd = isProduction();
 
 /**
  * Self-service account endpoints that better-auth exposes by default. Names
@@ -351,9 +345,9 @@ const DISABLED_AUTH_PATHS = [
 ];
 
 export const auth = betterAuth({
-  baseURL: getAuthBaseUrl(),
+  baseURL: authBaseUrl(),
   disabledPaths: DISABLED_AUTH_PATHS,
-  secret: requireConfigString(process.env.APP_SECRET, "APP_SECRET"),
+  secret: appSecret(),
   database: drizzleAdapter(db, {
     provider: "pg",
     schema: {
@@ -371,14 +365,8 @@ export const auth = betterAuth({
   },
   socialProviders: {
     google: {
-      clientId: requireConfigString(
-        process.env.GOOGLE_CLIENT_ID,
-        "GOOGLE_CLIENT_ID",
-      ),
-      clientSecret: requireConfigString(
-        process.env.GOOGLE_CLIENT_SECRET,
-        "GOOGLE_CLIENT_SECRET",
-      ),
+      // clientId, then clientSecret, read here as before (after APP_SECRET).
+      ...googleClient(),
       // Google always shows its account chooser, so whoever signed in with a
       // personal Gmail can pick the account the Intranet knows instead of
       // being sent back to the same one after signing out.

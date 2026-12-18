@@ -353,26 +353,45 @@ export const MEMBER_MENU_UI = {
 export const MEMBER_MENU_FILTER_FIELDS = ["label", "description"];
 
 /**
- * Who answered for a document's main presenter, as the suffix of the i18n
- * keys that say it ("answersByMesa", "answersBySecretaria"...): the Mesa,
- * the Secretaría or the Presidencia (PositionDto.recorder; the Mesa when
- * the server does not say).
+ * The key that says who answered for a document's main presenter, of the
+ * three given whole (ARQ-37: no suffix glued to a key, so a check of the
+ * keys in use sees them): the Mesa's, the Secretaría's or the
+ * Presidencia's (PositionDto.recorder; the Mesa when the server does not
+ * say).
  */
-export function positionRecorderKey(
+export function positionRecorderKey<K extends string>(
   position:
     | { recorder?: "mesa" | "secretaria" | "presidencia" | null }
     | null
     | undefined,
-): "Mesa" | "Secretaria" | "Presidencia" {
+  keys: { mesa: K; secretaria: K; presidencia: K },
+): K {
   switch (position?.recorder) {
     case "secretaria":
-      return "Secretaria";
+      return keys.secretaria;
     case "presidencia":
-      return "Presidencia";
+      return keys.presidencia;
     default:
-      return "Mesa";
+      return keys.mesa;
   }
 }
+
+/** «Aprobada por la Mesa…», by who answered (positionRecorderKey). */
+export const APPROVED_BY_RECORDER_KEYS = {
+  mesa: "amendment.detail.approvedByMesa",
+  secretaria: "amendment.detail.approvedBySecretaria",
+  presidencia: "amendment.detail.approvedByPresidencia",
+} as const;
+
+/**
+ * The groups of «La Mesa, en nombre de…, la ha aceptado», by who answered
+ * (positionRecorderKey), each followed by `.${position}`.
+ */
+export const ANSWERS_BY_RECORDER_KEYS = {
+  mesa: "amendment.position.answersByMesa",
+  secretaria: "amendment.position.answersBySecretaria",
+  presidencia: "amendment.position.answersByPresidencia",
+} as const;
 
 /**
  * A member named in a sentence ("en nombre de Presidencia"): its name, not

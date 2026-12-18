@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../db", () => ({ db: {} }));
 vi.mock("../export/queue", () => ({
-  getExportQueue: vi.fn(),
+  getAppJobs: vi.fn(),
   PACKAGE_QUEUE_NAME: "assembly-package",
 }));
 vi.mock("../export/package/load", () => ({ loadPackageSource: vi.fn() }));

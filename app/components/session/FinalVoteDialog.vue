@@ -15,7 +15,7 @@ import {
   sessionFinalVoteResult,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { useVoteBaseText } from "~/composables/session/useVoteBaseText";
 import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
@@ -41,7 +41,7 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * conciliation by an explicit choice (user's decisions of 2026-11-21,
  * `allowPendingPassages`): the text is then approved pending conciliation.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const open = computed({
@@ -429,7 +429,11 @@ async function record(): Promise<void> {
                     ? t("session.itemVote.unanimous")
                     : t("session.enums.approvalMethod.assent")
                   : `${t(`session.enums.voteMethod.${vote.method}`)} · ${t(
-                      voteTextKey("session.card.voteCounts", vote.method),
+                      voteTextKey(
+                        vote.method,
+                        "session.card.voteCounts",
+                        "session.card.voteCountsSecret",
+                      ),
                       {
                         inFavor: vote.inFavor ?? 0,
                         against: vote.against ?? 0,

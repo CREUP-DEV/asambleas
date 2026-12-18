@@ -1,34 +1,62 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
+import { SYSTEM_ROLES } from "~~/shared/constants/roles";
+import { describeDb, useScratchData } from "../../testing/db";
 import type { LiveMessage } from "../domain/events";
 
 /**
- * Opt-in check, against a real database, that the amendments push
+ * Check, against a real database, that the amendments push
  * (./amendmentsPush.ts) answers every reader what GET .../amendments?ids=
  * would: one read of the database for the whole room
  * (loadAmendmentsByIds), each reader's answer projected from it
  * (projectAmendmentsPush), against each reader's own read
- * (listDocumentAmendmentsByIds):
- *
- *   AMENDMENTS_PUSH_DB_TEST=1 AMENDMENTS_PUSH_ASSEMBLY=80-ago \
- *     pnpm exec vitest run server/utils/live/amendmentsPush.db.test.ts
- *
- * Read only. It takes the documents of that assembly with the most
- * amendments and up to three accounts of each role (with and without a
- * member), plus accounts of the amendments' authors. Skipped otherwise,
- * and nothing touching the database is imported then.
+ * (listDocumentAmendmentsByIds). In `pnpm test:db` (DB_TEST,
+ * server/testing/db.ts), on the demo the setup seeds: the 80.ª AGO's
+ * documents with the most amendments. It makes the readers: an account of
+ * each role with and without a member, an account with no role, and one of
+ * each of the amendments' authors; it deletes them at the end.
  */
 vi.mock("../auth/requireAuth", () => ({
   getAuthUserWithRole: vi.fn(),
   requireAuth: vi.fn(),
 }));
 
-const enabled = Boolean(process.env.AMENDMENTS_PUSH_DB_TEST);
+/** The demo's assembly (drizzle/seed.ts, SEED_DEMO). */
+const DEMO_ASSEMBLY = "80-ago";
 
-describe.skipIf(!enabled)("amendments push, on the database", () => {
-  afterAll(async () => {
-    if (!enabled) return;
+describeDb("amendments push, on the database", () => {
+  const data = useScratchData();
+
+  beforeAll(async () => {
     const { db } = await import("../../db");
-    await db.$client.end();
+    const schema = await import("../../db/schema");
+    const { eq } = await import("drizzle-orm");
+    const members = await db
+      .select({ id: schema.members.id, kind: schema.members.kind })
+      .from(schema.members)
+      .orderBy(schema.members.acronym);
+    const ofKind = (kind: string) =>
+      members.find((member) => member.kind === kind)?.id;
+    for (const role of [...Object.values(SYSTEM_ROLES), undefined]) {
+      await data.user({ role });
+      const kind =
+        role === SYSTEM_ROLES.CEA
+          ? "executive"
+          : role === SYSTEM_ROLES.SECTORIAL
+            ? "sectorial"
+            : "asociado";
+      await data.user({ role, memberId: ofKind(kind) });
+    }
+    const authors = await db
+      .selectDistinct({ memberId: schema.amendmentAuthors.memberId })
+      .from(schema.amendmentAuthors)
+      .innerJoin(
+        schema.amendments,
+        eq(schema.amendments.id, schema.amendmentAuthors.amendmentId),
+      )
+      .limit(8);
+    for (const { memberId } of authors) {
+      await data.user({ role: SYSTEM_ROLES.ASOCIADO, memberId });
+    }
   });
 
   it(
@@ -50,9 +78,7 @@ describe.skipIf(!enabled)("amendments push, on the database", () => {
       const domain = await import("../domain/amendments");
       const { projectAmendmentsPush } = await import("./amendmentsPush");
 
-      const parsed = parseAssemblySlug(
-        process.env.AMENDMENTS_PUSH_ASSEMBLY ?? "",
-      );
+      const parsed = parseAssemblySlug(DEMO_ASSEMBLY);
       expect(parsed).not.toBeNull();
       const assembly = (await db.query.assemblies.findFirst({
         where: and(
@@ -116,10 +142,13 @@ describe.skipIf(!enabled)("amendments push, on the database", () => {
         const document = {
           ...row!,
           coProponentMemberIds:
-            (await loadCoProponentIds([documentId])).get(documentId) ?? [],
+            (await loadCoProponentIds(db, [documentId])).get(documentId) ?? [],
         };
-        const milestones = await loadMilestones(assembly.id);
-        const presenterSeesValidated = await loadAnswersOnValidation(document);
+        const milestones = await loadMilestones(db, assembly.id);
+        const presenterSeesValidated = await loadAnswersOnValidation(
+          db,
+          document,
+        );
         const ids = (
           await db
             .select({ id: schema.amendments.id })

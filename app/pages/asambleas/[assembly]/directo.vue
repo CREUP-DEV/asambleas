@@ -19,9 +19,16 @@ import {
 } from "~/composables/amendment/documentHandover";
 import { partialAmendmentsRefetch } from "~/composables/amendment/partialAmendments";
 import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
+import { HEADCOUNTS_FOR_LIVE } from "~~/shared/constants/headcount";
 import { notesSpeakers } from "~~/shared/utils/permissionRules";
 import { positionsArePublic } from "~~/shared/utils/positions";
 import { errorStatus } from "~/composables/api/useApi";
+import {
+  documentPagePath,
+  openAmendmentPath,
+} from "~/composables/document/documentLinks";
+import { documentApi } from "~/composables/document/-apiPaths";
+import { useMemberDirectory } from "~/composables/members/useMemberDirectory";
 import { agendaWithTitles } from "~/utils/agendaTitles";
 import { affectsDocumentDto } from "~/composables/assembly/-liveFilters";
 import { holdEarlyLive } from "~/composables/assembly/-liveWiring";
@@ -48,7 +55,10 @@ import {
   liveAmendmentNote,
   liveAmendmentRows,
   liveDebatedOutcome,
+  liveBlocAssent,
   liveBlocEntries,
+  liveBlocSnapshot,
+  livePendingAnswers,
   liveSpeakers,
   liveVoteAmendments,
   liveVoteGroupSubject,
@@ -73,7 +83,8 @@ import {
  * window (LiveViewAmendmentWindow), without leaving the page. Whoever notes
  * the speakers (the Mesa and session:record_speakers) notes here who spoke
  * on what is in debate (SpeakerNotesEditor); nobody else fetches anything
- * of it.
+ * of it. A transactional of the document in debate that waits for the
+ * reader's answer gets one discreet line with the way to answer it (UXM-8).
  *
  * Open to everyone who can see the assembly, at any time: before the
  * session and after it, it says so and points to what can be read
@@ -168,14 +179,38 @@ const documentHandover = useDocumentHandover(stream);
 
 const { result: agendaFetch, markBehind: markAgendaBehind } =
   useSharedAgendaFetch({ immediate: inSession.value });
+// What the room reads (`?for=live`), the Mesa included: the latest count
+// whole and the earlier ones' figures, never the roll call it does not show
+// here (HOJ-8).
 const headcountsFetch = useAsyncData(
   () => `live-view-headcounts-${assemblyKey.value}`,
   () =>
     inSession.value
-      ? api.get<HeadcountsDto>(`${apiBase.value}/headcounts`).catch(nullIfGone)
+      ? api
+          .get<HeadcountsDto>(`${apiBase.value}/headcounts`, {
+            for: HEADCOUNTS_FOR_LIVE,
+          })
+          .catch(nullIfGone)
       : Promise.resolve(null),
   { lazy: true },
 );
+
+// Whoever notes the speakers picks members from the page's directory
+// (useMemberDirectory: one read per page load, which the speakers' names
+// share), handed to the editor, which then never reads them itself on
+// each mount (HOJ-8). Asked for before the await below, so it is usually
+// there when the editor first shows.
+const { can } = useMe();
+const canNoteSpeakers = computed(() => notesSpeakers(can));
+const memberDirectory = useMemberDirectory();
+const noteMembers = computed(() => [...memberDirectory.byId.value.values()]);
+function loadNoteMembers(): void {
+  if (import.meta.client && canNoteSpeakers.value && inSession.value) {
+    void memberDirectory.load();
+  }
+}
+loadNoteMembers();
+watch(inSession, loadNoteMembers);
 /**
  * The live state in order (`updatedAt`): pushed on the stream after each
  * move of the Mesa (onLiveState), read on a poll, a reconnection, a change
@@ -250,9 +285,7 @@ const live = computed<LiveStateDto | null>(() =>
 );
 const documentId = computed(() => live.value?.documentId ?? null);
 const documentUrl = computed(() =>
-  documentId.value
-    ? `${apiBase.value}/documents/${encodeURIComponent(documentId.value)}`
-    : null,
+  documentId.value ? documentApi(apiBase.value, documentId.value) : null,
 );
 
 // Coming from the page of the document in debate (still mounted while this
@@ -712,6 +745,33 @@ const blocApproved = computed(
   () => blocEntries.value.filter((entry) => entry.approved).length,
 );
 
+/**
+ * The transactionals of the document in debate that wait for the reader's
+ * answer (livePendingAnswers, the rule of Inicio's «Responder» task), read
+ * from the list the page holds and follows live: no read of its own. One
+ * discreet line, with the first of them to open where it is answered.
+ */
+const pendingAnswers = computed(() =>
+  documentPath.value ? livePendingAnswers(amendments.value) : [],
+);
+const pendingAnswerLine = computed(() => {
+  const list = pendingAnswers.value;
+  if (list.length === 0) return null;
+  if (list.length > 1) {
+    return t("liveView.pendingAnswer.several", { count: list.length });
+  }
+  const code = liveAmendmentCode(list[0]);
+  return code
+    ? t("liveView.pendingAnswer.code", { code })
+    : t("liveView.pendingAnswer.noCode");
+});
+const pendingAnswerPath = computed(() => {
+  const first = pendingAnswers.value[0];
+  return first && documentPath.value
+    ? openAmendmentPath(documentPath.value, first.id)
+    : null;
+});
+
 const nothingInDebate = computed(
   () => !live.value?.agendaItemId && !documentId.value,
 );
@@ -778,9 +838,7 @@ const voteQuestion = computed(() =>
 );
 
 const documentPath = computed(() =>
-  document.value
-    ? `${sectionPath("documentos")}/${encodeURIComponent(document.value.slug)}`
-    : null,
+  document.value ? documentPagePath(sectionPath(), document.value.slug) : null,
 );
 const showAmendments = computed(
   () =>
@@ -837,8 +895,6 @@ watch(documentId, () => {
 
 // Who spoke on what is in debate, for whoever notes it --------------------------
 
-const { can } = useMe();
-const canNoteSpeakers = computed(() => notesSpeakers(can));
 const spokenTurns = ref<SpeakingTurnDto[]>([]);
 /**
  * Counts the reads and the editor's own saves: a read that one of them
@@ -1023,6 +1079,36 @@ watch(
         t(`session.enums.amendmentKind.${debated.value.amendment.kind}`),
       state: t(`liveView.state.${outcome}.label`),
     });
+  },
+);
+
+// The bloc on screen approved by assent: its chips turn green and nothing
+// else changes, so the line says it once (ACC-ENM-10, liveBlocAssent). The
+// amendment in debate gives way to the bloc, and a bloc vote replaces it,
+// so neither of the lines above says it too.
+watch(
+  () =>
+    liveBlocSnapshot(
+      live.value?.amendmentBloc,
+      blocPurpose.value,
+      blocEntries.value,
+      amendments.value,
+    ),
+  (current, previous) => {
+    if (!announceDebate) return;
+    const assent = liveBlocAssent(previous ?? null, current);
+    if (!assent) return;
+    announcement.value =
+      assent.approved === assent.total
+        ? t(
+            "liveView.announce.blocAssent",
+            { count: assent.total },
+            assent.total,
+          )
+        : t("liveView.announce.blocAssentPartial", {
+            approved: assent.approved,
+            total: assent.total,
+          });
   },
 );
 
@@ -1219,6 +1305,28 @@ watch(recessLine, (line, previous) => {
         </template>
       </UAlert>
 
+      <!-- A transactional waiting for the reader's answer (UXM-8) -->
+      <p
+        v-if="pendingAnswerLine && pendingAnswerPath"
+        class="text-default flex flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+      >
+        <UIcon
+          name="i-lucide-handshake"
+          class="text-muted size-4 shrink-0"
+          aria-hidden="true"
+        />
+        <span id="live-pending-answer">{{ pendingAnswerLine }}</span>
+        <UButton
+          :to="pendingAnswerPath"
+          variant="link"
+          color="primary"
+          trailing-icon="i-lucide-arrow-right"
+          class="px-0"
+          aria-describedby="live-pending-answer"
+          :label="t('liveView.pendingAnswer.action')"
+        />
+      </p>
+
       <!--
         From xl the page has two columns: the debate, the notes, the result
         and the amendments on the left; who has the floor and the attendance
@@ -1328,6 +1436,7 @@ watch(recessLine, (line, previous) => {
                 :amendment-id="debated?.amendment.id ?? null"
                 :turns="spokenTurns"
                 :writable="true"
+                :members="noteMembers"
                 @updated="onSpokenTurnsUpdated"
               />
             </div>

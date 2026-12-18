@@ -87,10 +87,11 @@ describe("readDriveConfig", () => {
     }
   });
 
-  it("is paused only by the word false", () => {
+  it("is paused by the switch off, on when blank or unknown", () => {
     expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "FALSE" })).toBeNull();
-    expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "0" })).not.toBeNull();
+    expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "0" })).toBeNull();
     expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "" })).not.toBeNull();
+    expect(readDriveConfig({ ...full, NUXT_DRIVE_SYNC: "x" })).not.toBeNull();
   });
 });
 

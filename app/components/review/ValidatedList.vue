@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { amendmentsApi } from "~/composables/document/-apiPaths";
 import type {
   AmendmentDto,
   ReviewQueueAmendmentDto,
@@ -30,7 +31,6 @@ import { focusAfterUndo } from "./-validated";
  */
 const props = defineProps<{
   active: boolean;
-  apiBase: string;
   assemblyId: string;
   /** Localized path of a document of the assembly, by its slug. */
   documentPath: (slug: string) => string;
@@ -46,7 +46,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const api = useApi();
 const toast = useToast();
-const { onLive } = useCurrentAssembly();
+const { apiBase, onLive } = useCurrentAssembly();
 
 const rows = ref<ReviewQueueAmendmentDto[] | null>(null);
 const loading = ref(false);
@@ -63,7 +63,7 @@ async function load(): Promise<void> {
   failed.value = false;
   try {
     const data = await api.get<ReviewValidatedDto>(
-      `${props.apiBase}/review/validated`,
+      `${apiBase.value}/review/validated`,
     );
     rows.value = data.amendments;
     loadedOnce = true;
@@ -201,7 +201,7 @@ async function undo(): Promise<void> {
   try {
     const body: UndoValidationBody = { updatedAt: amendment.updatedAt };
     const updated = await api.send<AmendmentDto>(
-      `${props.apiBase}/documents/${encodeURIComponent(amendment.documentId)}/amendments/${encodeURIComponent(amendment.id)}/unvalidate`,
+      `${amendmentsApi(apiBase.value, amendment.documentId, amendment.id)}/unvalidate`,
       { method: "POST", body: { ...body } },
     );
     focusNext = {

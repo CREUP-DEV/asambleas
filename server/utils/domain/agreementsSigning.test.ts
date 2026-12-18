@@ -103,9 +103,8 @@ vi.mock("../export/pdfBuilder", () => ({
   buildDocumentPdf: vi.fn(() => ({})),
 }));
 vi.mock("../members/intranet", () => ({
-  INTRANET_TIMEOUT_MS: 1000,
   getIntranetApiBaseUrl: () => null,
-  intranetAuthHeaders: () => ({}),
+  intranetFetch: vi.fn(),
   intranetUrl: () => "",
 }));
 vi.mock("../core/sharp", () => ({ loadSharp: vi.fn() }));
@@ -113,7 +112,7 @@ vi.mock("../core/cappedRead", () => ({
   isTooLarge: () => false,
   readCapped: vi.fn(),
 }));
-vi.mock("../seating/images", () => ({ sniffImageFormat: () => null }));
+vi.mock("../core/images", () => ({ sniffImageFormat: () => null }));
 
 const { attachSigned, prepareForSigning, preparedSigningFile, removeSigned } =
   await import("./agreementsSigning");

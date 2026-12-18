@@ -38,7 +38,7 @@ const umamiOrigin =
 // a per-IP budget on the assembly API is a budget for the whole room, Mesa
 // included: one burst of votes or a wave of SSE reconnections would answer
 // 429 to everyone until the window ends. Those routes go without it (they
-// all need a Google session first, `server/handlers/protected.ts`).
+// all need a Google session first, `server/handlers/protectedSection.ts`).
 //
 // A route-level `false` wins over the global object: nuxt-security merges
 // every matching rule with defu, most specific first (radix3 `matchAll`,
@@ -325,8 +325,8 @@ const routeRules = {
   NitroRouteConfig & { security?: NuxtSecurityRouteRules }
 >;
 
-const adminHandler = "./server/handlers/auth.ts";
-const protectedHandler = "./server/handlers/protected.ts";
+const adminHandler = "./server/handlers/adminSection.ts";
+const protectedHandler = "./server/handlers/protectedSection.ts";
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -416,9 +416,10 @@ export default defineNuxtConfig({
     },
   },
   imports: {
-    // Every module under composables/ is global, `use*` or not; a pure one
-    // is still imported by path (ARQ-6, AGENTS.md "Repository Map").
-    dirs: ["composables/**"],
+    // Only the `use*.ts` modules under composables/ are global (with the
+    // .ts files at the root of utils/, Nuxt's default); a pure module there
+    // is imported by path (ARQ-6, AGENTS.md "Repository Map").
+    dirs: ["composables/**/use*.ts"],
   },
   modules: [
     "nuxt-security",

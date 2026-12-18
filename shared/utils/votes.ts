@@ -164,12 +164,18 @@ export function shownVoteCounts(
 }
 
 /**
- * The i18n key of a one-line count text: `base` («A favor 10 · En contra 2
- * · Abstenciones 3») or its `Secret` twin, which names the blank ballots
- * instead. Both take inFavor, against, abstentions and blank.
+ * The i18n key of a one-line count text: `key` («A favor 10 · En contra 2
+ * · Abstenciones 3») or, for a secret vote, `secretKey`, which names the
+ * blank ballots instead. Both take inFavor, against, abstentions and blank.
+ * Both keys are written whole (ARQ-37), so a check of the keys in use sees
+ * them.
  */
-export function voteTextKey(base: string, method: VoteMethod): string {
-  return method === "secret" ? `${base}Secret` : base;
+export function voteTextKey<K extends string>(
+  method: VoteMethod,
+  key: K,
+  secretKey: K,
+): K {
+  return method === "secret" ? secretKey : key;
 }
 
 /**

@@ -52,12 +52,19 @@ const summary = computed(() =>
     ? alternativesText.summary(props.vote)
     : isAssent.value
       ? methodLabel.value
-      : t(voteTextKey("amendment.vote.inline", props.vote.method), {
-          inFavor: props.vote.inFavor,
-          against: props.vote.against,
-          abstentions: props.vote.abstentions,
-          blank: props.vote.blank,
-        }),
+      : t(
+          voteTextKey(
+            props.vote.method,
+            "amendment.vote.inline",
+            "amendment.vote.inlineSecret",
+          ),
+          {
+            inFavor: props.vote.inFavor,
+            against: props.vote.against,
+            abstentions: props.vote.abstentions,
+            blank: props.vote.blank,
+          },
+        ),
 );
 </script>
 

@@ -5,9 +5,9 @@ import {
   isSessionDebatable,
   isSessionUnpublished,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { useSessionStageLabel } from "~/composables/session/useSessionStageLabel";
-import { amendmentSheetKind } from "~/components/control-sheet/-model";
+import { amendmentSheetKind } from "~/composables/control-sheet/-model";
 import { SESSION_STAGE_COLORS } from "~/utils/statusColors";
 import { STATUS_DOT } from "~/utils/statusTone";
 
@@ -27,7 +27,7 @@ import { STATUS_DOT } from "~/utils/statusTone";
  */
 const props = defineProps<{ amendment: AmendmentDto }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const id = computed(() => props.amendment.id);

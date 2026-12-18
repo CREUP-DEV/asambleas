@@ -1,3 +1,4 @@
+import { db } from "../../db";
 import type { LiveStateDto, LiveStatePushDto } from "~~/shared/types/api";
 import type { Actor } from "../domain/actor";
 import { loadLiveStateDto, loadPublicItemMarks } from "../domain/assemblies";
@@ -17,7 +18,7 @@ export async function liveStateFor(
   assemblyId: string,
   state?: LiveStateDto,
 ): Promise<LiveStateDto> {
-  const loaded = state ?? (await loadLiveStateDto(assemblyId));
+  const loaded = state ?? (await loadLiveStateDto(db, assemblyId));
   if (liveVoteItemId(loaded) === null) return loaded;
   const { items, titleHidden } = await loadReaderItems(actor, assemblyId);
   return redactLiveVote(loaded, {
@@ -36,11 +37,11 @@ export async function liveStateFor(
 export async function loadPublicLiveState(
   assemblyId: string,
 ): Promise<LiveStatePushDto> {
-  const state = await loadLiveStateDto(assemblyId);
+  const state = await loadLiveStateDto(db, assemblyId);
   if (liveVoteItemId(state) === null) {
     return { state, voteQuestionRedacted: false };
   }
-  const marks = await loadPublicItemMarks(assemblyId);
+  const marks = await loadPublicItemMarks(db, assemblyId);
   const redacted = redactLiveVote(state, {
     titleHidden: marks.titleHidden,
     unlisted: (itemId) => marks.unlisted.has(itemId),

@@ -151,23 +151,22 @@ const dueInPast = computed(
 );
 const saving = ref(false);
 
-// Members, loaded on first open.
-const members = ref<MemberDto[]>([]);
-const membersLoading = ref(false);
-const membersFailed = ref(false);
+// The active members, loaded on first open under the list's shared key
+// (ARQ-23). Never the generic "CEA": it is not a member anyone presents for.
+const activeMembers = useMembers("active", { immediate: false });
+const members = computed<MemberDto[]>(() =>
+  addableMembers(activeMembers.data.value ?? []),
+);
+const membersLoading = computed(() => activeMembers.status.value === "pending");
+const membersFailed = computed(() => activeMembers.status.value === "error");
 
 async function loadMembers() {
-  if (members.value.length > 0 || membersLoading.value) return;
-  membersLoading.value = true;
-  membersFailed.value = false;
-  try {
-    // Never the generic "CEA": it is not a member anyone presents for.
-    members.value = addableMembers(await api.get<MemberDto[]>("/api/members"));
-  } catch (error) {
-    membersFailed.value = true;
-    api.notifyError(error, "tracking.expected.membersError");
-  } finally {
-    membersLoading.value = false;
+  await activeMembers.load();
+  if (membersFailed.value) {
+    api.notifyError(
+      activeMembers.error.value,
+      "tracking.expected.membersError",
+    );
   }
 }
 

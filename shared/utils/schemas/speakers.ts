@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import { SPEAKER_NAME_MAX_LENGTH } from "../../constants/speakers";
 import { SPEAKING_TURN_STATUSES } from "../../constants/domain";
 import type {
@@ -65,13 +66,15 @@ export const speakerNoteBodySchema = z.object({
   speaker: speakerNameSchema,
 });
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _SpeakerSchemaChecks = [
-  Assignable<SpeakingTurnBody, z.output<typeof speakingTurnBodySchema>>,
-  Assignable<
-    SpeakingTurnUpdateBody,
-    z.output<typeof speakingTurnUpdateBodySchema>
-  >,
-  Assignable<SpeakerNoteBody, z.output<typeof speakerNoteBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _SpeakerSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<SpeakingTurnBody, z.output<typeof speakingTurnBodySchema>>,
+    BodyMatches<
+      SpeakingTurnUpdateBody,
+      z.output<typeof speakingTurnUpdateBodySchema>
+    >,
+    BodyMatches<SpeakerNoteBody, z.output<typeof speakerNoteBodySchema>>,
+  ]
+>;

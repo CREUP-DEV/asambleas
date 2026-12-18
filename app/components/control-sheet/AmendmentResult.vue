@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { amendmentsApi } from "~/composables/document/-apiPaths";
 import { amendmentVoteMajority } from "~~/shared/constants/domain";
 import type {
   AmendmentDto,
@@ -17,7 +18,7 @@ import {
   sessionMissingAcceptances,
 } from "~/composables/session/sessionModel";
 import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
-import type { ItemVoteContext } from "./-model";
+import type { ItemVoteContext } from "~/composables/control-sheet/-model";
 
 /**
  * Recording an amendment's result from the control sheet (user's decision
@@ -27,8 +28,8 @@ import type { ItemVoteContext } from "./-model";
  * (POST .../outcome), with `project: false`: nothing goes on screen and the
  * projection stays where the Mesa has it. For the Mesa and whoever holds
  * assembly:vote_result, while the session is open (taking a decision back
- * only needs the assembly not closed), never once the document has its
- * final vote.
+ * only needs the assembly to take changes: not closed, or an Admin, as
+ * useAssemblyWritable says), never once the document has its final vote.
  */
 const props = defineProps<{
   amendment: AmendmentDto;
@@ -54,13 +55,14 @@ const toast = useToast();
 
 const inSession = computed(() => props.context.status === "in_session");
 const finalVoted = computed(() => props.finalVoted);
+const writable = useAssemblyWritable();
 
 const decidable = computed(
   () =>
     inSession.value && !finalVoted.value && isSessionDecidable(props.amendment),
 );
 const reopenable = computed(() => {
-  if (finalVoted.value || props.context.status === "closed") return false;
+  if (finalVoted.value || !writable.value) return false;
   const byId = new Map(props.amendments.map((item) => [item.id, item]));
   return isSessionReopenable(props.amendment, byId);
 });
@@ -113,7 +115,7 @@ async function run(action: OutcomeAction): Promise<boolean> {
   };
   try {
     const result = await api.send<AmendmentOutcomeDto>(
-      `${props.apiBase}/documents/${encodeURIComponent(props.amendment.documentId)}/amendments/${encodeURIComponent(props.amendment.id)}/outcome`,
+      `${amendmentsApi(props.apiBase, props.amendment.documentId, props.amendment.id)}/outcome`,
       { body },
     );
     toast.add({

@@ -138,14 +138,29 @@ export function closingPresentationSchedule(
 
 /**
  * Whether a document was sent after its deadline (lateAfterAt), the
- * deadline's own minute on time (isPastDeadline).
+ * deadline's own minute on time (isPastDeadline). An internal deadline the
+ * Secretaría set (`dueAt`, an expected document) later than the kind's
+ * governs instead (owner's decision of 2026-12-17): sent before it, the
+ * document is on time. It only ever moves the deadline later: an expected
+ * document overdue on an earlier `dueAt` is flagged by the tracking panel,
+ * not read late. `submittedAt` is the first presentation (a resending after
+ * a correction keeps the first time: loadFirstSubmissions on the server).
  */
 export function sentAfterDeadline(
-  document: { kind: DocumentKind; submittedAt: string | Date | null },
+  document: {
+    kind: DocumentKind;
+    submittedAt: string | Date | null;
+    dueAt?: string | Date | null;
+  },
   milestoneAt: (key: MilestoneKey) => string | Date | null | undefined,
 ): boolean {
-  const due = lateAfterAt(document.kind, milestoneAt);
-  if (!due || document.submittedAt === null) return false;
+  const kindDue = lateAfterAt(document.kind, milestoneAt);
+  if (!kindDue || document.submittedAt === null) return false;
+  const due =
+    document.dueAt &&
+    new Date(document.dueAt).getTime() > new Date(kindDue).getTime()
+      ? document.dueAt
+      : kindDue;
   return isPastDeadline(due, document.submittedAt);
 }
 
@@ -162,6 +177,7 @@ export function documentCameLate(
     kind: DocumentKind;
     submittedAt: string | Date | null;
     publishedAt: string | Date | null;
+    dueAt?: string | Date | null;
   },
   expected: boolean,
   milestoneAt: (key: MilestoneKey) => string | Date | null | undefined,

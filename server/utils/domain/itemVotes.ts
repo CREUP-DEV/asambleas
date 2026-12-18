@@ -29,7 +29,7 @@ import {
   projectItemVote,
   shareLockAssembly,
 } from "./documents";
-import { recordEvent, type Executor } from "./events";
+import { recordEvent, type Executor, type Tx } from "./events";
 import { assertSessionOpen } from "./sessionOpen";
 import {
   fillPresent,
@@ -150,7 +150,7 @@ async function findAssemblyVote(
 }
 
 /** The vote row locked NO KEY UPDATE ("Row locks" in documents.ts), or 404. */
-async function lockVote(tx: Executor, assemblyId: string, voteId: string) {
+async function lockVote(tx: Tx, assemblyId: string, voteId: string) {
   const [row] = await tx
     .select()
     .from(votes)
@@ -182,7 +182,7 @@ async function itemTitlePayload(
  * not queue behind each other, and each must read the votes the other
  * stored before it checks what its form saw (CON-8).
  */
-async function lockItemVotes(tx: Executor, itemId: string): Promise<void> {
+async function lockItemVotes(tx: Tx, itemId: string): Promise<void> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${`item_vote:${itemId}`}))`,
   );
@@ -385,10 +385,10 @@ export async function recordItemVote(
     const rollCall =
       body.vote.method === "roll_call" && (body.vote.ballots?.length ?? 0) > 0
         ? await resolveRollCallBallots(
+            tx,
             assembly.id,
             body.vote.ballots!,
             0,
-            tx,
             body.vote.rollCallHeadcountId,
           )
         : null;
@@ -401,7 +401,7 @@ export async function recordItemVote(
           body.vote,
           body.vote.method === "assent"
             ? null
-            : await latestHeadcount(assembly.id, tx),
+            : await latestHeadcount(tx, assembly.id),
           settings,
         );
     const vote = based.vote;
@@ -705,7 +705,7 @@ export async function loadItemVotes(
   requireItemVoteReader(actor);
   const [{ items, titleHidden }, rows] = await Promise.all([
     loadReaderItems(actor, assembly.id),
-    loadItemVoteRows(assembly.id),
+    loadItemVoteRows(db, assembly.id),
   ]);
   // The control sheet's rule (loadControlSheet): only the items the reader
   // gets, and no question on one it gets without its title.

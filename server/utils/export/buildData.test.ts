@@ -176,7 +176,7 @@ vi.mock("../domain/documentImages", () => ({
 }));
 vi.mock("../domain/presenters", () => ({
   // A second office presents it with the first.
-  withCoProponentIds: async (rows: object[]) =>
+  withCoPresenterIds: async (_executor: unknown, rows: object[]) =>
     rows.map((row) => ({ ...row, coProponentMemberIds: ["m-pres"] })),
 }));
 vi.mock("../domain/documents", async () => {
@@ -187,7 +187,7 @@ vi.mock("../domain/documents", async () => {
   return {
     // The base a rejected final vote names (toExportVote).
     assemblySettings: () => ({ denominator: "valid_votes" }),
-    loadAmendmentVisibility: async (actor: Actor) => {
+    loadAmendmentVisibility: async (_executor: unknown, actor: Actor) => {
       seen.push(actor);
       const visible = new Set(
         rows

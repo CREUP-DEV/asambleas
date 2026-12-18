@@ -20,7 +20,7 @@ import {
   cleanFileName,
   STORED_PDF_NAME,
 } from "../../../utils/domain/documents";
-import { withCoProponentIds } from "../../../utils/domain/presenters";
+import { withCoPresenterIds } from "../../../utils/domain/presenters";
 import {
   canSeeAssembly,
   canSeeDocument,
@@ -77,7 +77,7 @@ export default defineEventHandler(async (event) => {
     !hasSigning(row) ||
     row.signedVersionId !== signedTextVersionId(row) ||
     !canSeeAssembly(actor, { status: row.assemblyStatus }) ||
-    !canSeeDocument(actor, (await withCoProponentIds([row]))[0]!)
+    !canSeeDocument(actor, (await withCoPresenterIds(db, [row]))[0]!)
   ) {
     notFound(NOT_FOUND_MESSAGE);
   }

@@ -18,6 +18,8 @@ export interface AmendmentLinksContext {
    * panel, the document page…). Without it the code only previews.
    */
   open?: (id: string) => void;
+  /** `open` goes to a new tab: «Ver la enmienda» says so (DRV-11). */
+  newTab?: boolean;
   /**
    * The text of the document the amendment changes, for the preview's
    * diff; null when the page does not have it (the preview then names it

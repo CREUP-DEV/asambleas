@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AmendmentDto } from "~~/shared/types/api";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * Before the Mesa decides an amendment: whether it acts on text approved
@@ -19,7 +19,7 @@ const props = withDefaults(
   { compact: false },
 );
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const impact = computed(() => session.impactOf(props.amendment));

@@ -1,5 +1,5 @@
 import type { AssemblyPackageStatusDto } from "~~/shared/types/api";
-import type { LocaleCode } from "~~/shared/constants/locales";
+import type { ExportLocale } from "~~/shared/constants/export";
 import type { PackageSelection } from "~~/shared/utils/schemas/export";
 
 /**
@@ -29,7 +29,7 @@ export interface PackageJob {
 export interface PackageTarget {
   /** The assembly's API base, "/api/assemblies/80-ago". */
   apiBase: string;
-  locale: LocaleCode;
+  locale: ExportLocale;
   editable: boolean;
   /** PDFs with justified text (the reader's preference). */
   justified: boolean;

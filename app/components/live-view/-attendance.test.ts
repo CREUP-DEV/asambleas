@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LiveType } from "~~/shared/constants/activity";
 import type {
   HeadcountDto,
   HeadcountMemberDto,
@@ -109,11 +110,12 @@ describe("liveAttendance", () => {
   });
 
   it("refreshes on headcount events and polls only", () => {
+    // Any type: the filter goes by entity.
     const event = (entityType: string, type = "x") => ({
       assemblyId: "a",
       entityType,
       entityId: "e",
-      type,
+      type: type as LiveType,
     });
     expect(affectsHeadcounts([event("headcount")])).toBe(true);
     expect(affectsHeadcounts([event("live", "poll")])).toBe(true);

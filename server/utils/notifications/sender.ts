@@ -99,8 +99,8 @@ function isKind(value: string): value is NotificationKind {
  * so it holds one connection instead of waiting for a second one (SRV-7).
  */
 async function loadEvent(
+  executor: Executor,
   id: string,
-  executor: Executor = db,
 ): Promise<NotifyingEvent | null> {
   const [row] = await executor
     .select({
@@ -123,7 +123,7 @@ async function loadEvent(
 
 /** Turns committed events into deliveries. Returns how many it read. */
 export async function processOutbox(): Promise<number> {
-  const { settings } = await loadNotificationSettings();
+  const { settings } = await loadNotificationSettings(db);
   return db.transaction(async (tx) => {
     const rows = await tx
       .select({
@@ -140,9 +140,9 @@ export async function processOutbox(): Promise<number> {
       try {
         // A savepoint: one event that fails leaves the others going.
         await tx.transaction(async (sp) => {
-          const event = await loadEvent(row.eventId, sp);
+          const event = await loadEvent(sp, row.eventId);
           const planned = event
-            ? await planDeliveries(event, settings, sp)
+            ? await planDeliveries(sp, event, settings)
             : [];
           if (event && planned.length > 0) {
             await sp
@@ -287,7 +287,7 @@ async function noticeFor(
   // A deadline reminder has no event: its key names the document. Any other
   // row whose event was deleted (event_id set null) is gone.
   const event = row.eventId
-    ? await loadEvent(row.eventId)
+    ? await loadEvent(db, row.eventId)
     : deadlineReminderEvent(row);
   if (!event) return "gone";
   const result = await composeNotice({
@@ -351,7 +351,7 @@ export async function sendImmediate(): Promise<number> {
     );
     return rows.length;
   }
-  const { settings } = await loadNotificationSettings();
+  const { settings } = await loadNotificationSettings(db);
   const origin = siteOrigin();
   for (const row of rows) {
     try {
@@ -401,7 +401,7 @@ export async function sendDigests(): Promise<number> {
       ),
     );
   const config = readSmtpConfig();
-  const { settings } = await loadNotificationSettings();
+  const { settings } = await loadNotificationSettings(db);
   const origin = siteOrigin();
   let sent = 0;
   for (const { userId } of pending) {
@@ -478,7 +478,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export async function queueDueReminders(
   now: Date = new Date(),
 ): Promise<{ queued: number; immediate: boolean }> {
-  const { settings } = await loadNotificationSettings();
+  const { settings } = await loadNotificationSettings(db);
   const config = settings.kinds.presenter_deadline_reminder;
   if (!settings.enabled || !config.enabled) {
     return { queued: 0, immediate: false };
@@ -512,7 +512,10 @@ export async function queueDueReminders(
   });
   if (due.length === 0) return { queued: 0, immediate: false };
 
-  const co = await loadCoProponentIds(due.map((row) => row.id));
+  const co = await loadCoProponentIds(
+    db,
+    due.map((row) => row.id),
+  );
   const presenters = new Map(
     due.map((row) => [
       row.id,
@@ -522,7 +525,7 @@ export async function queueDueReminders(
       ]),
     ]),
   );
-  const accounts = await loadMemberAccounts([
+  const accounts = await loadMemberAccounts(db, [
     ...new Set([...presenters.values()].flatMap((ids) => [...ids])),
   ]);
   const values: {

@@ -1,3 +1,4 @@
+import { db } from "../../../db";
 import { defineEventHandler } from "h3";
 import type { ReadMarksDto } from "~~/shared/types/api";
 import { loadReadMarks } from "../../../utils/domain/readMarks";
@@ -9,5 +10,5 @@ import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
  */
 export default defineEventHandler(async (event): Promise<ReadMarksDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
-  return loadReadMarks(actor, assembly);
+  return loadReadMarks(db, actor, assembly);
 });

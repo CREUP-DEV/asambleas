@@ -8,7 +8,7 @@ import {
   sessionEmptyVote,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
@@ -22,7 +22,7 @@ import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
  * not carried, every one is rejected. Approving them by assent stays in
  * «Aprobar en bloque por asentimiento».
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 /** Every counted method; the voting portal only in an AGET. */

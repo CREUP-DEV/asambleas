@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { sql } from "drizzle-orm";
 import { logWarn } from "../core/logger";
+import type { LiveType } from "../../../shared/constants/activity";
 import type { Executor } from "../../db/types";
 import type { EntityType } from "../domain/events";
 import type { LiveAudience } from "./audience";
@@ -18,7 +19,12 @@ export interface LiveMessage {
   assemblyId: string;
   entityType: EntityType;
   entityId: string;
-  type: string;
+  /**
+   * An event of the catalogue (EVENT_TYPES) or a live-only notice
+   * (LIVE_ONLY_TYPES: `poll`, `seating_images_ready`), so a misspelt or
+   * undeclared type does not compile (MAN-7).
+   */
+  type: LiveType;
   /** Present for document-scoped changes, so clients refresh only what changed. */
   documentId?: string;
   /**

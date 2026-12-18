@@ -1,4 +1,6 @@
 import type { EventStreamMessage } from "h3";
+import type { LiveEventDto } from "~~/shared/types/api";
+import type { LiveMessage } from "./notify";
 
 /** How often the live stream sends a `ping`. */
 export const LIVE_HEARTBEAT_INTERVAL_MS = 25_000;
@@ -79,4 +81,14 @@ export function livePushChannels(query: unknown): ReadonlySet<LivePushChannel> {
   if (typeof query !== "string") return new Set(LEGACY_PUSH_CHANNELS);
   const asked = new Set(query.split(",").map((name) => name.trim()));
   return new Set(LIVE_PUSH_CHANNELS.filter((name) => asked.has(name)));
+}
+
+/** The SSE payload: ids only, without the assembly id the stream already scopes. */
+export function toLiveEventDto(message: LiveMessage): LiveEventDto {
+  return {
+    entityType: message.entityType,
+    entityId: message.entityId,
+    type: message.type,
+    ...(message.documentId ? { documentId: message.documentId } : {}),
+  };
 }

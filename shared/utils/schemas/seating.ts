@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import { SEATING_LIMITS } from "../../constants/seating";
 import { SEATING_MANUAL_GROUP_KINDS } from "../../constants/domain";
 import type {
@@ -204,10 +205,9 @@ export const seatingLayoutSchema = z
     }
   });
 
-// Compile-time check: a parsed layout is a SeatingLayout.
-export type _SeatingLayoutSchemaCheck = Assignable<
-  SeatingLayout,
-  z.output<typeof seatingLayoutSchema>
+// Compile-time check (./checks.ts): a parsed layout is a SeatingLayout.
+export type _SeatingLayoutSchemaCheck = SchemaChecks<
+  [BodyMatches<SeatingLayout, z.output<typeof seatingLayoutSchema>>]
 >;
 
 /** PUT .../seating/layout (SeatingLayoutBody). */
@@ -438,29 +438,31 @@ function firstById<T extends { id: number }>(rows: readonly T[]): T[] {
   });
 }
 
-// Compile-time check: the parsed bodies are assignable to their API types.
-type Assignable<T, U extends T> = U;
-export type _SeatingSchemaChecks = [
-  Assignable<SeatingLayoutBody, z.output<typeof seatingLayoutBodySchema>>,
-  Assignable<
-    SeatingAssignmentsBody,
-    z.output<typeof seatingAssignmentsBodySchema>
-  >,
-  Assignable<
-    SeatingGroupCreateBody,
-    z.output<typeof seatingGroupCreateBodySchema>
-  >,
-  Assignable<
-    SeatingGroupUpdateBody,
-    z.output<typeof seatingGroupUpdateBodySchema>
-  >,
-  Assignable<
-    SeatingPersonCreateBody,
-    z.output<typeof seatingPersonCreateBodySchema>
-  >,
-  Assignable<
-    SeatingPersonUpdateBody,
-    z.output<typeof seatingPersonUpdateBodySchema>
-  >,
-  Assignable<SeatingSourceBody, z.output<typeof seatingSourceBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _SeatingSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<SeatingLayoutBody, z.output<typeof seatingLayoutBodySchema>>,
+    BodyMatches<
+      SeatingAssignmentsBody,
+      z.output<typeof seatingAssignmentsBodySchema>
+    >,
+    BodyMatches<
+      SeatingGroupCreateBody,
+      z.output<typeof seatingGroupCreateBodySchema>
+    >,
+    BodyMatches<
+      SeatingGroupUpdateBody,
+      z.output<typeof seatingGroupUpdateBodySchema>
+    >,
+    BodyMatches<
+      SeatingPersonCreateBody,
+      z.output<typeof seatingPersonCreateBodySchema>
+    >,
+    BodyMatches<
+      SeatingPersonUpdateBody,
+      z.output<typeof seatingPersonUpdateBodySchema>
+    >,
+    BodyMatches<SeatingSourceBody, z.output<typeof seatingSourceBodySchema>>,
+  ]
+>;

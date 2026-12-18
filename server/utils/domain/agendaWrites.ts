@@ -9,9 +9,11 @@ import {
   speakingTurns,
   votes,
 } from "../../db/schema";
+import type { DocumentStatus } from "~~/shared/constants/domain";
 import type { Actor } from "./actor";
 import { diffChanges } from "./changes";
-import { recordEvent, type Executor } from "./events";
+import { recordEvent, type Executor, type Tx } from "./events";
+import { applyLiveChange } from "./liveStateWrites";
 import {
   autoItemRemovable,
   deletedTitleWithheld,
@@ -45,7 +47,7 @@ type AgendaItemRow = typeof agendaItems.$inferSelect;
  * sub-item (create, bulk create, a rename, a move and a delete).
  */
 export async function lockAssembly(
-  tx: Executor,
+  tx: Tx,
   assemblyId: string,
 ): Promise<AssemblyRow> {
   const [row] = await tx
@@ -294,7 +296,7 @@ export async function withholdItemTitles(
   tx: Executor,
   input: {
     assemblyId: string;
-    document: { id: string; status: string };
+    document: { id: string; status: DocumentStatus };
     exceptItemId: string | null;
     actor: Actor;
   },
@@ -392,29 +394,27 @@ async function repointSession(
   if (!live?.agendaItemId || !input.fromItemIds.includes(live.agendaItemId)) {
     return;
   }
-  await tx
-    .update(liveState)
-    .set({
-      agendaItemId: input.toItemId,
-      updatedByUserId: input.actor.user.id,
-      updatedAt: sql`now()`,
-    })
-    .where(eq(liveState.assemblyId, input.assemblyId));
-  await recordEvent(tx, {
+  // Its own shape, not the PUT's (liveChangedPayload, `repointed`):
+  // `changed` and the four ids; the activity shows `changed`.
+  await applyLiveChange(tx, {
     assemblyId: input.assemblyId,
-    entityType: "live",
-    entityId: input.assemblyId,
-    type: "live_changed",
-    // Its own shape, not the PUT's (updateLiveState writes the whole
-    // pointer): `changed` and the four ids; the activity shows `changed`.
-    payload: {
-      changed: ["agendaItemId"],
-      agendaItemId: input.toItemId,
-      documentId: live.documentId,
-      amendmentId: live.amendmentId,
-      voteId: live.voteId,
-    },
     actor: input.actor,
+    write: {
+      set: {
+        agendaItemId: input.toItemId,
+        updatedByUserId: input.actor.user.id,
+        updatedAt: sql`now()`,
+      },
+    },
+    change: {
+      kind: "repointed",
+      ids: {
+        agendaItemId: input.toItemId,
+        documentId: live.documentId,
+        amendmentId: live.amendmentId,
+        voteId: live.voteId,
+      },
+    },
   });
 }
 

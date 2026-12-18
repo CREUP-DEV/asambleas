@@ -1,3 +1,4 @@
+import { db } from "../../../db";
 import { readBodyWith } from "../../../utils/core/http";
 import { defineEventHandler } from "h3";
 import type { AssemblyDto } from "~~/shared/types/api";
@@ -22,7 +23,7 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
 
   try {
     await changeAssemblyStatus(actor, assembly, body);
-    return await loadAssemblyDto(actor, assembly.id);
+    return await loadAssemblyDto(db, actor, assembly.id);
   } catch (error) {
     throwAssemblyMutationError("assemblies.status", error, event);
   }

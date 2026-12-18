@@ -6,7 +6,10 @@ import type {
   ListMarker,
 } from "../../../shared/types/content";
 import { consolidate } from "../../../shared/utils/content/consolidate";
-import { orderedListNumbers } from "../../../shared/utils/content/lists";
+import {
+  listPlan,
+  orderedListNumbers,
+} from "../../../shared/utils/content/lists";
 import { LinkRegistry, annotatedToPdf } from "./content";
 
 // The PDF of an amendment's diff numbers its ordered items as the HTML diff
@@ -187,5 +190,49 @@ describe("PDF list numbers of an annotated diff", () => {
         htmlNumbers(annotated),
       );
     }
+  });
+});
+
+// The screen (wrapFlow) and the PDF (assembleFlow) both take from listPlan
+// when a list opens and what each item shows (ARQ-14).
+describe("listPlan", () => {
+  const ul = (id: string, extra: Partial<Block> = {}): Block =>
+    li(id, { list: "bullet", marker: undefined, ...extra });
+  const places = (blocks: Block[], options = {}) =>
+    listPlan(blocks, options).map((place) =>
+      place
+        ? `${place.level}${place.opens ? "+" : ""}${place.number ?? ""}`
+        : "-",
+    );
+
+  it("opens a list where the marker or the kind changes, or the item starts again", () => {
+    expect(
+      places([
+        li("a"),
+        li("b"),
+        li("c", { marker: "1." }),
+        li("d", { marker: "1.", start: 7 }),
+        ul("e"),
+        ul("f", { marker: "i." }),
+        p("g"),
+        li("h"),
+      ]),
+    ).toEqual(["0+1", "02", "0+1", "0+7", "0+", "0", "-", "0+1"]);
+  });
+
+  it("nests deeper levels and carries a level on after them", () => {
+    expect(
+      places([li("a"), li("b", { level: 2 }), li("c", { level: 1 }), li("d")]),
+    ).toEqual(["0+1", "2+1", "1+1", "02"]);
+  });
+
+  it("gives an uncounted item no number and ends every list at a break", () => {
+    const blocks = [li("a"), li("b"), li("c", { start: 5 }), li("d"), li("e")];
+    expect(
+      places(blocks, {
+        counted: (block: Block) => block.id !== "b" && block.id !== "c",
+        breaks: (block: Block) => block.id === "e",
+      }),
+    ).toEqual(["0+1", "0", "0+", "05", "0+1"]);
   });
 });

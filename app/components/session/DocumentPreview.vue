@@ -20,7 +20,7 @@ import {
 } from "~/composables/session/pointerState";
 import { usePointerFade } from "~/composables/session/usePointerFade";
 import { usePendingConciliation } from "~/composables/document/pendingConciliation";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import {
   pointAt,
   readViewAnchor,
@@ -59,7 +59,7 @@ const props = defineProps<{ document: DocumentDto }>();
 
 const { t } = useI18n();
 const api = useApi();
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 
 const SEND_MS = 120;
 const POINTER_SEND_MS = 40;

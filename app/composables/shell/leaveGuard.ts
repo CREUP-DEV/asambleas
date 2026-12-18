@@ -2,8 +2,8 @@
  * Pure rule behind `useLeaveGuard`: no Vue or router APIs here, so it is
  * unit-tested on its own (leaveGuard.test.ts).
  *
- * Every export is auto-imported app-wide (`imports.dirs: composables/**`),
- * hence the explicit name.
+ * Not auto-imported (only `use*.ts` modules of composables/ are, ARQ-6):
+ * import it by path.
  */
 
 /** The part of a route the rule reads. */

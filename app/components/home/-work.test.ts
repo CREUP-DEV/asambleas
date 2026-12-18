@@ -25,6 +25,7 @@ import {
   officeSubjectKey,
   homeWorkNewsLink,
   homeWorkNewsPath,
+  homeTaskPath,
   homeWorkProponentCounts,
   homeWorkProponentDueAt,
   homeWorkReviewPending,
@@ -353,6 +354,37 @@ describe("home work", () => {
     expect(
       at("2026-12-01T23:00:00Z").get("amendment-open")?.amendmentsClose,
     ).toEqual({ at: closesAt, past: true });
+  });
+
+  it("says where a draft acts, as «Mías» does (UXM-11)", () => {
+    const where = { heading: "3. Devolución", paragraph: 2 };
+    const tasks = new Map(
+      homeWorkTasks(
+        empty({
+          amendments: [
+            amend("draft", { status: "draft", reviewState: null, where }),
+            amend("fix", {
+              status: "draft",
+              reviewState: "correction_requested",
+              correctionNote: "Revisa el párrafo",
+              where: { heading: "Artículo 15", paragraph: 0, item: "k)" },
+            }),
+            amend("nowhere", { status: "draft", reviewState: null }),
+          ],
+        }),
+        NOW,
+      ).map((task) => [task.key, task]),
+    );
+    expect(tasks.get("amendment-draft")).toMatchObject({
+      kind: "amendment_draft",
+      where,
+    });
+    // A correction is a draft too: its place stays.
+    expect(tasks.get("amendment-fix")).toMatchObject({
+      kind: "amendment_correction",
+      where: { heading: "Artículo 15", item: "k)" },
+    });
+    expect(tasks.get("amendment-nowhere")).not.toHaveProperty("where");
   });
 
   it("keeps the deadline's own minute on time (MAN-6)", () => {
@@ -1752,5 +1784,77 @@ describe("a copy in Drive failing", () => {
       ago.slug,
       "81-ago",
     ]);
+  });
+});
+
+describe("a transactional waiting for the member's answer (UXM-8)", () => {
+  const turn = (over: Partial<MeWorkNewsDto> = {}) =>
+    homeWorkNewsItem(
+      news("n", {
+        type: "amendment_submitted",
+        asParty: true,
+        amendment: { id: "t2", code: "T2", kind: "transactional" },
+        value: null,
+        ...over,
+      }),
+    );
+
+  it("says it is the member's turn, naming the transactional and nobody", () => {
+    const item = turn();
+    expect(item.sentence.key).toBe("home.news.acceptance.yourTurn");
+    expect(item.phrase).toEqual({
+      key: "home.news.phrase.transactional",
+      params: { code: "T2" },
+    });
+    expect(item.who).toBeNull();
+    expect(item.office).toBeNull();
+    expect(item.tone).toBe("neutral");
+    // Before it has a code, and on the reopening that asked again.
+    expect(
+      turn({ amendment: { id: "t2", code: null, kind: "transactional" } })
+        .phrase,
+    ).toEqual({ key: "home.news.phrase.someTransactional", params: {} });
+    expect(turn({ type: "amendment_reopened", value: "A2" }).sentence.key).toBe(
+      "home.news.acceptance.yourTurn",
+    );
+  });
+
+  it("leads where the «Responder» task does", () => {
+    const [task] = homeWorkTasks(
+      empty({ acceptances: [answer("t2", ["A1"])] }),
+      NOW,
+    );
+    expect(task!.kind).toBe("transactional_answer");
+    expect(homeWorkNewsPath(turn())).toBe(homeTaskPath(task!));
+    expect(homeWorkNewsPath(turn())).toBe(
+      `/asambleas/${ago.slug}/documentos/d1?enmienda=t2`,
+    );
+  });
+});
+
+describe("homeTaskPath (ARQ-24: the same URLs as before)", () => {
+  const task = (
+    target: Parameters<typeof homeTaskPath>[0]["target"],
+    amendment: { id: string } | null = null,
+  ) =>
+    ({
+      target,
+      assembly: ago,
+      document: { slug: "informe cea" },
+      amendment,
+    }) as unknown as Parameters<typeof homeTaskPath>[0];
+
+  it("leads to the document, its subpages or the acta de acuerdos", () => {
+    const base = `/asambleas/${ago.slug}/documentos/informe%20cea`;
+    expect(homeTaskPath(task("edit"))).toBe(`${base}/editar`);
+    expect(homeTaskPath(task("review"))).toBe(`${base}/revisar`);
+    expect(homeTaskPath(task("consolidated"))).toBe(`${base}/consolidado`);
+    expect(homeTaskPath(task("document"))).toBe(base);
+    expect(homeTaskPath(task("document", { id: "e/1" }))).toBe(
+      `${base}?enmienda=e%2F1`,
+    );
+    expect(homeTaskPath(task("agreements"))).toBe(
+      `/asambleas/${ago.slug}/acta-de-acuerdos`,
+    );
   });
 });

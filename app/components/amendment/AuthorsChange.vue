@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import type {
-  AmendmentAuthorsBody,
-  AmendmentDto,
-  MemberDto,
-} from "~~/shared/types/api";
+import type { AmendmentAuthorsBody, AmendmentDto } from "~~/shared/types/api";
 import { authorsChange } from "~~/shared/utils/amendmentAuthors";
 import {
   amendmentAuthorsInOrder,
@@ -38,6 +34,7 @@ const toast = useToast();
 const open = ref(false);
 const busy = ref(false);
 const attempted = ref(false);
+const fieldsBox = useTemplateRef<HTMLElement>("fieldsBox");
 
 const currentNames = computed(() => {
   const { main, others } = amendmentAuthorsInOrder(props.amendment);
@@ -49,13 +46,8 @@ const currentNames = computed(() => {
 const {
   data: members,
   status: membersStatus,
-  execute: loadMembers,
-} = useLazyReadFetch<MemberDto[]>("/api/members", {
-  key: "amendment-authors-change-members",
-  server: false,
-  immediate: false,
-  default: () => [],
-});
+  load: loadMembers,
+} = useMembers("active", { immediate: false });
 
 const authorIds = ref<string[]>([]);
 const mainAuthorId = ref<string | undefined>(undefined);
@@ -65,7 +57,7 @@ function start(): void {
   mainAuthorId.value = props.amendment.mainAuthorId ?? undefined;
   attempted.value = false;
   open.value = true;
-  if (membersStatus.value === "idle") void loadMembers();
+  void loadMembers();
 }
 
 /** Active members, plus the ones already presenting it. Never the generic "CEA". */
@@ -115,7 +107,10 @@ const canSave = computed(
 async function save(): Promise<void> {
   attempted.value = true;
   const main = mainAuthor.value.value;
-  if (!canSave.value || !main) return;
+  if (!canSave.value || !main) {
+    void focusFirstInvalidField(fieldsBox.value);
+    return;
+  }
   busy.value = true;
   try {
     const body: AmendmentAuthorsBody = {
@@ -172,7 +167,7 @@ async function save(): Promise<void> {
       :dismissible="!busy"
     >
       <template #body>
-        <div class="flex flex-col gap-4">
+        <div ref="fieldsBox" class="flex flex-col gap-4">
           <UFormField
             :label="t('amendment.authorsChange.authors')"
             required

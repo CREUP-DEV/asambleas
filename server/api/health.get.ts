@@ -8,6 +8,7 @@ import {
 import { sql } from "drizzle-orm";
 import { db, getDatabasePoolStats } from "../db";
 import { exportQueueHealth } from "../utils/export/queue";
+import { databaseUrl } from "../utils/core/env";
 
 const DATABASE_PROBE_TIMEOUT_MS = 5000;
 
@@ -49,7 +50,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // Queue check — failure degrades (exports fail but core app still serves data)
-  if (!process.env.DATABASE_URL) {
+  if (!databaseUrl()) {
     checks.queue = "unconfigured";
     if (overallStatus === "ok") overallStatus = "degraded";
   } else {

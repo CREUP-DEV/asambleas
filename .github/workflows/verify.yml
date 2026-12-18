@@ -5,11 +5,12 @@
 # image of the push's last commit (github.sha) and pushes it to GHCR, for
 # deploy.sh's DEPLOY_SKIP_BUILD=1; an earlier commit of the same push gets no
 # image, and deploy.sh builds it locally (without DEPLOY_SKIP_BUILD).
-# No secrets (the image job only uses the run's own GITHUB_TOKEN): the suites
-# that need a database are skipped unless their *_DB_TEST variable is set,
-# and the .env is .env.example's placeholders (some suites import server/db
-# or the auth module, which refuse to load without DATABASE_URL, APP_SECRET
-# and the Google client; none of them connects).
+# No secrets (the image job only uses the run's own GITHUB_TOKEN): the .env
+# is .env.example's placeholders (some suites import server/db or the auth
+# module, which refuse to load without DATABASE_URL, APP_SECRET and the
+# Google client; none of them connects). The suites on a real database
+# (`*.db.test.ts`), which verify skips, run after it with `pnpm test:db` on
+# the job's PostgreSQL service.
 name: Verify
 
 on:
@@ -41,6 +42,27 @@ jobs:
       # instead of Node's default. A public repository's runner has 16 GB.
       NODE_OPTIONS: --max-old-space-size=6144
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    # Only for `pnpm test:db`, the last step: the major and the ICU locale of
+    # docker-compose.yml, and .env.example's user, which is the image's
+    # superuser (the suites create and drop their scratch database,
+    # creup_asambleas_test, through the `postgres` database). No command
+    # line here, so no `-c timezone=`: TZ sets initdb's default instead.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: creup_asambleas
+          POSTGRES_PASSWORD: creup_dev_password
+          POSTGRES_DB: creup_asambleas
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=es-ES
+          TZ: Europe/Madrid
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -108,6 +130,15 @@ jobs:
           restore-keys: tsc-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - run: pnpm verify
+
+      # The suites on a real database (docs/verification.md, «Database
+      # suites»), after verify and in the same job: one install, and the
+      # image job's `needs: verify` waits for them too. The scratch database
+      # is made, migrated, seeded and dropped by the run itself
+      # (server/testing/dbGlobalSetup.ts), on the service above.
+      - run: pnpm test:db
+        env:
+          TEST_DATABASE_URL: postgresql://creup_asambleas:creup_dev_password@localhost:5432/creup_asambleas_test
 
   # The production image of the last commit of every push to main that passed
   # verify (a push of several commits builds only its head; the others are

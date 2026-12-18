@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="K extends string">
-import { nextSort, type SheetSort } from "./-filters";
+import { nextSort, type SheetSort } from "~/composables/control-sheet/-filters";
 
 /**
  * A column header of the control sheet's tables that sorts by its column:

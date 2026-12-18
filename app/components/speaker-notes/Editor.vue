@@ -88,19 +88,15 @@ const entries = computed<SpokenEntry[]>(() => {
   return [...byKey.values()];
 });
 
-// Members to pick from: the caller's, else read once, when the editor
-// first shows.
-const fetchedMembers = ref<MemberDto[]>([]);
-onMounted(async () => {
-  if (props.members?.length) return;
-  try {
-    fetchedMembers.value = await api.get<MemberDto[]>("/api/members");
-  } catch {
-    // The name field still works; the next time it opens reads them again.
-  }
+// Members to pick from: the caller's, else the active ones (their shared
+// key, ARQ-23), read when the editor first shows. Without them the name
+// field still works; the next time it opens reads them again.
+const activeMembers = useMembers("active", { immediate: false });
+onMounted(() => {
+  if (!props.members?.length) void activeMembers.load();
 });
 const members = computed<readonly MemberDto[]>(() =>
-  props.members?.length ? props.members : fetchedMembers.value,
+  props.members?.length ? props.members : (activeMembers.data.value ?? []),
 );
 const memberItems = computed(() =>
   orderMembers(members.value.filter((member) => member.active)).map(

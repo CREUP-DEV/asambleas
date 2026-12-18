@@ -1,5 +1,4 @@
 import { and, asc, eq } from "drizzle-orm";
-import { db } from "../../db";
 import { votes } from "../../db/schema";
 import type { Executor } from "./events";
 import type { VoteDto } from "~~/shared/types/api";
@@ -88,8 +87,8 @@ export function toItemVoteDto(
  * items their reader gets.
  */
 export async function loadItemVoteRows(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<VoteRow[]> {
   return executor
     .select()

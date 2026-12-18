@@ -18,8 +18,8 @@ export const STATUS_DOT: Record<StatusColor, string> = {
 };
 
 /**
- * A result written in its colour on the page, not on a tint (AGENTS.md lets
- * only a result keep its colour): the projection's list of amendments and
+ * A result written in its colour on the page, not on a tint
+ * (docs/ui-and-accessibility.md lets only a result keep its colour): the projection's list of amendments and
  * result headings, and the live view's VoteResult. Error is a step lighter
  * than the others in light mode.
  */

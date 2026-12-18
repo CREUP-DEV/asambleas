@@ -8,12 +8,7 @@ import {
   type ProponentPosition,
   type RelationKind,
 } from "~~/shared/constants/domain";
-import type {
-  DecisionDto,
-  EventDto,
-  MemberDto,
-  MemberRef,
-} from "~~/shared/types/api";
+import type { DecisionDto, EventDto, MemberRef } from "~~/shared/types/api";
 import { authorsChangeSide } from "~~/shared/utils/amendmentAuthors";
 import {
   FINAL_VOTE_ANNULLED_REASON,
@@ -121,26 +116,19 @@ async function loadDecisions(list: EventDto[]): Promise<void> {
 }
 
 /**
- * Every member, inactive ones included, read once when an event names
- * members the amendment may no longer have (amendment_authors_changed).
+ * Every member, inactive ones included (the `all` list, under its shared
+ * key, ARQ-23), read when an event names members the amendment may no
+ * longer have (amendment_authors_changed). A failed read leaves the entry
+ * saying who changed it and when; the names are a bonus.
  */
-const allMembers = shallowRef<MemberRef[]>([]);
-let membersRequested = false;
+const allMembersList = useMembers("all", { immediate: false });
+const allMembers = computed<MemberRef[]>(() => allMembersList.data.value ?? []);
 
-async function loadMembers(list: EventDto[]): Promise<void> {
-  if (
-    membersRequested ||
-    !list.some((event) => event.type === "amendment_authors_changed")
-  ) {
-    return;
+function loadMembers(list: EventDto[]): Promise<void> {
+  if (!list.some((event) => event.type === "amendment_authors_changed")) {
+    return Promise.resolve();
   }
-  membersRequested = true;
-  try {
-    allMembers.value = await api.get<MemberDto[]>("/api/members", { all: 1 });
-  } catch {
-    // The entry still says who changed it and when; the names are a bonus.
-    membersRequested = false;
-  }
+  return allMembersList.load();
 }
 
 async function load(): Promise<void> {
@@ -417,12 +405,19 @@ function admissionDetail(
         : null,
     result ? t(`common.status.vote.${result}`) : null,
     vote && vote.method !== "assent"
-      ? t(voteTextKey("amendment.vote.inline", vote.method), {
-          inFavor: vote.inFavor,
-          against: vote.against,
-          abstentions: vote.abstentions,
-          blank: vote.blank,
-        })
+      ? t(
+          voteTextKey(
+            vote.method,
+            "amendment.vote.inline",
+            "amendment.vote.inlineSecret",
+          ),
+          {
+            inFavor: vote.inFavor,
+            against: vote.against,
+            abstentions: vote.abstentions,
+            blank: vote.blank,
+          },
+        )
       : null,
     decision?.note?.trim() || null,
   ];

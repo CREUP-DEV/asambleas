@@ -18,7 +18,9 @@ import { assemblyPath } from "~/composables/assembly/-sections";
 /**
  * Assembly settings: basic data (number, type, dates, place), the
  * per-assembly policies with an explanation of each, the copy in Google
- * Drive, and deletion while the assembly is a draft. Managers only.
+ * Drive, and deletion while the assembly is a draft. Managers only. A
+ * closed assembly shows its data and policies read-only, but to an Admin
+ * (useAssemblyWritable); its status and Drive stay.
  */
 
 const { t } = useI18n();
@@ -29,6 +31,7 @@ const api = useApi();
 const localePath = useLocalePath();
 const current = useCurrentAssembly();
 const { assembly, sectionPath } = current;
+const writable = useAssemblyWritable();
 
 useHead({
   title: () =>
@@ -359,6 +362,7 @@ async function confirmDelete() {
         <p class="text-muted text-sm">
           {{ t("assembly.settingsPage.intro") }}
         </p>
+        <AssemblyClosedNotice />
       </div>
 
       <!-- Status: every change, also offered in «Sesión» and «Convocatoria» -->
@@ -406,7 +410,7 @@ async function confirmDelete() {
               v-model="basics.number"
               :min="1"
               :max="9999"
-              :disabled="savingBasics"
+              :disabled="savingBasics || !writable"
               class="w-full"
             />
           </UFormField>
@@ -420,7 +424,7 @@ async function confirmDelete() {
               v-model="basics.type"
               :items="typeItems"
               value-key="value"
-              :disabled="savingBasics || typeLocked"
+              :disabled="savingBasics || typeLocked || !writable"
               class="w-full"
             />
           </UFormField>
@@ -433,7 +437,7 @@ async function confirmDelete() {
             <CalendarDateTimeInput
               v-model="basics.startDate"
               :aria-label="t('assembly.basics.startDate')"
-              :disabled="savingBasics"
+              :disabled="savingBasics || !writable"
               required
             />
           </UFormField>
@@ -446,7 +450,7 @@ async function confirmDelete() {
             <CalendarDateTimeInput
               v-model="basics.endDate"
               :aria-label="t('assembly.basics.endDate')"
-              :disabled="savingBasics"
+              :disabled="savingBasics || !writable"
               required
             />
           </UFormField>
@@ -459,7 +463,7 @@ async function confirmDelete() {
             <UInput
               v-model="basics.location"
               :maxlength="ASSEMBLY_LOCATION_MAX_LENGTH"
-              :disabled="savingBasics"
+              :disabled="savingBasics || !writable"
               class="w-full"
             />
           </UFormField>
@@ -491,7 +495,7 @@ async function confirmDelete() {
             :title="t('assembly.basics.slugChanges')"
           />
         </UForm>
-        <template #footer>
+        <template v-if="writable" #footer>
           <div class="flex flex-wrap justify-end gap-2">
             <UButton
               color="neutral"
@@ -567,7 +571,7 @@ async function confirmDelete() {
               :items="settingItems(key)"
               value-key="value"
               variant="card"
-              :disabled="savingSettings"
+              :disabled="savingSettings || !writable"
               :aria-labelledby="`setting-${key}-label`"
               :aria-describedby="`setting-${key}-help`"
               @update:model-value="setSetting(key, $event)"
@@ -584,7 +588,7 @@ async function confirmDelete() {
           />
           <span>{{ t("assembly.settings.acceptedPerDocument") }}</span>
         </p>
-        <template #footer>
+        <template v-if="writable" #footer>
           <div class="flex flex-wrap justify-end gap-2">
             <UButton
               color="neutral"

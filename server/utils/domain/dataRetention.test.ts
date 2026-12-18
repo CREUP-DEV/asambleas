@@ -314,7 +314,6 @@ describe("sweepExpiredExports", () => {
   });
 
   afterEach(async () => {
-    vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -386,7 +385,6 @@ describe("runDataRetention", () => {
   });
 
   afterEach(async () => {
-    vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   });
 

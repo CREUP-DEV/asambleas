@@ -17,6 +17,26 @@ describe("document links", () => {
     );
   });
 
+  it("builds what the local helpers built by hand (ARQ-24)", () => {
+    const basePath = "/en/asambleas/80-ago";
+    const sectionPath = (section?: string) =>
+      section ? `${basePath}/${section}` : basePath;
+    for (const slug of ["informe-cea", "a b/Ã±"]) {
+      const page = sectionPath(`documentos/${encodeURIComponent(slug)}`);
+      expect(documentPagePath(sectionPath(), slug)).toBe(page);
+      expect(documentPagePath(sectionPath(), slug)).toBe(
+        `${sectionPath("documentos")}/${encodeURIComponent(slug)}`,
+      );
+      for (const sub of ["editar", "revisar", "consolidado"] as const) {
+        expect(documentPagePath(sectionPath(), slug, sub)).toBe(
+          `${page}/${sub}`,
+        );
+      }
+    }
+    // The query of home/-work.ts on its own, with no path before it.
+    expect(openAmendmentPath("", "a b&c")).toBe("?enmienda=a%20b%26c");
+  });
+
   it("opens one amendment on a document's page", () => {
     expect(openAmendmentPath("/a/documentos/x", "abc/1")).toBe(
       "/a/documentos/x?enmienda=abc%2F1",

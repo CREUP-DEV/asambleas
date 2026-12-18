@@ -8,12 +8,14 @@ import {
 } from "../../../../../utils/domain/seating";
 import { throwMutationError } from "../../../../../utils/errors";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 /** Changes a person of the room (seating:edit), with its optimistic lock. */
 export default defineEventHandler(
   async (event): Promise<SeatingPersonResultDto> => {
     const { actor, assembly } = await resolveAssemblyRoute(event);
     requireSeatingEditor(actor);
+    assertAssemblyWritable(actor, assembly);
     const body = await readBodyWith(event, seatingPersonUpdateBodySchema);
     try {
       return await updateSeatingPerson(

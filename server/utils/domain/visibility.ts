@@ -26,13 +26,13 @@ import {
   positionsArePublic,
   type PositionsPublication,
 } from "~~/shared/utils/positions";
+import type { Actor } from "./actor";
 import {
   actsFor,
   canManageDocuments,
   canModerate,
   canReviewAmendments,
-  type Actor,
-} from "./actor";
+} from "./actorRules";
 import { seesDraftAssemblies } from "~~/shared/utils/permissionRules";
 import { isPublicAmendment } from "./publicAmendments";
 
@@ -383,7 +383,8 @@ export function decisionAmendmentIds(decisions: DecisionDto[]): string[] {
  * none of them, so its note and vote do not reveal amendments that are still
  * private (not published). A decision that keeps at least one subject keeps
  * its note: it is the reason its visible amendment was admitted or refused.
- * Other kinds are returned unchanged.
+ * Other kinds are returned unchanged: a late document's decision names a
+ * document, which filterVisibleDecisions and the activity check instead.
  */
 export function filterDecisionsByAmendment(
   decisions: DecisionDto[],

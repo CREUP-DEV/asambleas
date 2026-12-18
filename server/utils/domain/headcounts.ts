@@ -69,7 +69,7 @@ import { isStale, STALE_WRITE_DATA } from "../optimisticLock";
 import { canManageDocuments, canModerate, type Actor } from "./actor";
 import { lockAssembly } from "./agendaWrites";
 import type { AssemblyRow } from "./assemblies";
-import { loadCalendarRules } from "./calendarRules";
+import { loadCalendarRules } from "./calendarRulesStore";
 import { diffChanges } from "./changes";
 import type { Executor } from "./events";
 import { recordEvent } from "./events";
@@ -177,7 +177,7 @@ async function quorumOf(
 ): Promise<QuorumThreshold> {
   return quorumRulesOf(
     assembly.type,
-    await loadCalendarRules(assembly.type, executor),
+    await loadCalendarRules(executor, assembly.type),
   );
 }
 
@@ -269,11 +269,14 @@ function groupBy<T extends { headcountId: string }>(
  * everyone who sees the assembly, for transparency: who was in the room, the
  * delegations and the quorum are shown in the live view and on the
  * projection. Who was counted goes to everyone but the Mesa for the latest
- * count only (headcountsForReader).
+ * count only (headcountsForReader). `live` (`?for=live`, the live view)
+ * answers the Mesa as the room too (readsWholeHeadcounts): that page shows
+ * the latest count and the earlier ones' figures, never the roll call.
  */
 export async function loadHeadcounts(
   actor: Actor,
   assembly: AssemblyRow,
+  options: { live?: boolean } = {},
 ): Promise<HeadcountsDto> {
   const rows = await db
     .select()
@@ -294,7 +297,7 @@ export async function loadHeadcounts(
             .where(inArray(headcountGuests.headcountId, ids)),
         ])
       : [[], []];
-  const mesa = canModerate(actor);
+  const mesa = readsWholeHeadcounts(actor, options.live ?? false);
   // Everyone else reads who was counted in the latest count only
   // (headcountsForReader): only its members are named.
   const named = mesa
@@ -348,6 +351,16 @@ export async function loadHeadcounts(
     guests: invited,
     quorum,
   };
+}
+
+/**
+ * Whether a read of the headcounts gets them whole, with the roll call and
+ * the invited accounts a new count lists: only the Mesa, which takes and
+ * corrects them, and never for the live view (`live`), which reads what the
+ * room reads whoever asks (HOJ-8).
+ */
+export function readsWholeHeadcounts(actor: Actor, live: boolean): boolean {
+  return !live && canModerate(actor);
 }
 
 /**
@@ -478,7 +491,7 @@ export async function recordHeadcount(
     const locked = await lockAssembly(tx, assembly.id);
     assertCountable(locked);
     if (body.expectedLatestId !== undefined) {
-      const latest = await latestHeadcount(assembly.id, tx);
+      const latest = await latestHeadcount(tx, assembly.id);
       if (!headcountSeenHolds(body.expectedLatestId, latest)) {
         fail(409, "Se ha guardado otro recuento mientras tanto", {
           reason: HEADCOUNT_TAKEN_REASON,
@@ -1039,8 +1052,8 @@ export async function loadAttendance(
 
 /** The count in force: the latest one taken in the assembly. */
 export async function latestHeadcount(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<Pick<HeadcountRow, "id" | "present"> | null> {
   const [row] = await executor
     .select({ id: headcounts.id, present: headcounts.present })
@@ -1060,10 +1073,10 @@ export async function latestHeadcount(
  * waits until the vote commits.
  */
 export async function withHeadcount(
+  executor: Executor,
   assemblyId: string,
   vote: VoteInput,
   settings: Pick<AssemblySettings, "denominator">,
-  executor: Executor = db,
 ): Promise<{
   vote: VoteInput;
   headcountId: string | null;
@@ -1073,10 +1086,10 @@ export async function withHeadcount(
   if (vote.method === "assent") return { vote, headcountId: null };
   if (vote.method === "roll_call" && (vote.ballots?.length ?? 0) > 0) {
     const resolved = await resolveRollCallBallots(
+      executor,
       assemblyId,
       vote.ballots!,
       0,
-      executor,
       vote.rollCallHeadcountId,
     );
     return {
@@ -1085,7 +1098,7 @@ export async function withHeadcount(
       ballots: resolved.ballots,
     };
   }
-  const latest = await latestHeadcount(assemblyId, executor);
+  const latest = await latestHeadcount(executor, assemblyId);
   return fillPresent(vote, latest, settings);
 }
 
@@ -1115,18 +1128,17 @@ export function withRollCallCounts(
  * does not take (`optionCount` for a vote between alternatives).
  */
 export async function resolveRollCallBallots(
+  executor: Executor,
   assemblyId: string,
   ballots: readonly VoteBallotInput[],
   optionCount = 0,
-  executor: Executor = db,
-  /** The headcount the roll call was called from, when the form says. */
   calledFrom?: string,
 ): Promise<{
   ballots: VoteBallot[];
   counts: RollCallCounts;
   headcountId: string;
 }> {
-  const latest = await latestHeadcount(assemblyId, executor);
+  const latest = await latestHeadcount(executor, assemblyId);
   if (!latest) {
     fail(
       409,

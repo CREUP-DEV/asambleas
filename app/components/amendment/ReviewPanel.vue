@@ -26,7 +26,7 @@ import {
 import {
   canRecordAdmission,
   type AdmissionChoice,
-} from "~/components/review/-queue";
+} from "~/composables/review/-queue";
 
 /**
  * Where an amendment stands with the Secretaría, as a sentence that says
@@ -117,6 +117,8 @@ const api = useApi();
 const toast = useToast();
 const { member } = useMe();
 const { assembly } = useCurrentAssembly();
+/** Fixing a draft sent back: never in a closed assembly but as an Admin. */
+const writable = useAssemblyWritable();
 
 type Busy =
   | "validate_publish"
@@ -544,7 +546,7 @@ async function askCorrection(): Promise<void> {
 
     <!-- Authors: fix the draft and send it again. -->
     <div
-      v-if="view?.key === 'correction' && amendment.can.edit"
+      v-if="view?.key === 'correction' && amendment.can.edit && writable"
       class="flex flex-wrap gap-2"
     >
       <UButton

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { voteDto } from "~~/shared/testing/dtos";
+import type { LiveType } from "~~/shared/constants/activity";
+import { amendmentDto, voteDto } from "~~/shared/testing/dtos";
 import type {
   AmendmentDto,
   LiveEventDto,
@@ -74,51 +75,17 @@ const speakers = (turns: SpeakingTurnDto[], visible = true): SpeakersDto => ({
 const amendment = (
   id: string,
   over: Partial<AmendmentDto> = {},
-): AmendmentDto => ({
-  id,
-  documentId: "d1",
-  number: 1,
-  code: id.toUpperCase(),
-  kind: "partial",
-  status: "submitted",
-  admission: "admitted",
-  late: false,
-  ops: [],
-  globalReplace: null,
-  justification: "",
-  positionKey: 0,
-  changeKinds: [],
-  authors: [],
-  mainAuthorId: null,
-  submittedAt: "2026-11-01T00:00:00Z",
-  validatedAt: "2026-11-02T00:00:00Z",
-  publishedAt: "2026-11-02T00:00:00Z",
-  reviewState: "published",
-  correctionNote: null,
-  decidedAt: null,
-  approvalMethod: null,
-  outcomeNote: null,
-  outcomeVote: null,
-  position: null,
-  sourceIds: [],
-  transactionalIds: [],
-  acceptances: [],
-  updatedAt: "2026-11-02T00:00:00Z",
-  can: {
-    edit: false,
-    submit: false,
-    withdraw: false,
-    accept: false,
-    position: false,
-    moderate: false,
-    review: false,
-    validate: false,
-    publish: false,
-    unvalidate: false,
-    revise: false,
-  },
-  ...over,
-});
+): AmendmentDto =>
+  amendmentDto(id, [], {
+    documentId: "d1",
+    number: 1,
+    code: id.toUpperCase(),
+    submittedAt: "2026-11-01T00:00:00Z",
+    validatedAt: "2026-11-02T00:00:00Z",
+    publishedAt: "2026-11-02T00:00:00Z",
+    updatedAt: "2026-11-02T00:00:00Z",
+    ...over,
+  });
 
 const vote = (over: Partial<VoteDto> = {}): VoteDto =>
   voteDto({
@@ -222,7 +189,7 @@ describe("live speakers", () => {
   });
 
   it("reads the turns that spoke again only when they may change", () => {
-    const event = (type: string, entityType = "speakers"): LiveEventDto => ({
+    const event = (type: LiveType, entityType = "speakers"): LiveEventDto => ({
       type,
       entityType,
       entityId: "x",
@@ -235,7 +202,7 @@ describe("live speakers", () => {
       "speaking_turn_updated",
       "speaking_turn_noted",
       "speaking_turn_unnoted",
-    ]) {
+    ] as const) {
       expect(affectsSpokenTurns([event(type)]), type).toBe(true);
     }
     expect(affectsSpokenTurns([event("poll", "assembly")])).toBe(true);
@@ -267,14 +234,16 @@ describe("live speakers", () => {
     ).toBe(false);
     expect(affectsAgenda([event({ type: "poll" })])).toBe(true);
     for (const entityType of ["assembly", "agenda_item", "document"]) {
-      expect(affectsAgenda([event({ type: "changed", entityType })])).toBe(
-        true,
-      );
+      expect(
+        affectsAgenda([
+          event({ type: "changed" as string as LiveType, entityType }),
+        ]),
+      ).toBe(true);
     }
   });
 
   it("leaves the agenda alone when a document changes no title", () => {
-    const document = (type: string): LiveEventDto => ({
+    const document = (type: LiveType): LiveEventDto => ({
       type,
       entityType: "document",
       entityId: "acta",
@@ -292,7 +261,7 @@ describe("live speakers", () => {
       "passage_conciliated",
       "document_positions_debate_started",
       "passage_worded",
-    ]) {
+    ] as const) {
       expect(affectsAgenda([document(type)]), type).toBe(false);
     }
     for (const type of [
@@ -300,7 +269,7 @@ describe("live speakers", () => {
       "document_published",
       "document_status_changed",
       "document_content_updated",
-    ]) {
+    ] as const) {
       expect(affectsAgenda([document(type)]), type).toBe(true);
     }
   });
@@ -1401,5 +1370,69 @@ describe("a secret vote being counted", () => {
         { amendments: [], document: null },
       ),
     ).toEqual({ kind: "decision" });
+  });
+});
+
+describe("a vote on treating a late document (2026-12-16)", () => {
+  const shown = { id: "doc", title: "Ponencia", reference: "P-3" };
+  const decisionVote = (result: "approved" | "rejected") =>
+    vote({ subjectType: "decision", subjectId: "dec", result });
+  const context = (
+    kind: "admit_late_document" | "inadmission_document",
+    document: typeof shown | null = shown,
+  ) => ({
+    amendments: [],
+    document,
+    decision: { kind, subjectIds: ["doc"] },
+  });
+
+  it("says what the vote made of it, both ways, naming the document shown", () => {
+    expect(
+      liveVoteSubject(decisionVote("approved"), context("admit_late_document")),
+    ).toEqual({ kind: "lateDocument", treated: true, title: "P-3" });
+    // A failed vote to treat it leaves it untreated, and the reverse.
+    expect(
+      liveVoteSubject(decisionVote("rejected"), context("admit_late_document")),
+    ).toMatchObject({ treated: false });
+    expect(
+      liveVoteSubject(
+        decisionVote("approved"),
+        context("inadmission_document"),
+      ),
+    ).toMatchObject({ treated: false });
+    expect(
+      liveVoteSubject(
+        decisionVote("rejected"),
+        context("inadmission_document", { ...shown, id: "other" }),
+      ),
+    ).toEqual({ kind: "lateDocument", treated: true, title: null });
+  });
+
+  it("titles the result by what it made of the document, said once", () => {
+    const subject = liveVoteSubject(
+      decisionVote("rejected"),
+      context("inadmission_document"),
+    );
+    expect(liveVoteOutcome("rejected", subject)).toEqual({
+      positive: true,
+      key: "projection.vote.lateDocument.outcomeTreated",
+      count: 1,
+    });
+    const t = (key: string, params?: Record<string, unknown>) =>
+      `${key}${params ? JSON.stringify(params) : ""}`;
+    expect(liveVoteSubjectText(subject!, t)).toBe(
+      'projection.vote.lateDocument.treated{"title":"P-3"}',
+    );
+    expect(
+      liveVoteSubjectText(
+        { kind: "lateDocument", treated: false, title: null },
+        t,
+      ),
+    ).toBe(
+      'projection.vote.lateDocument.notTreated{"title":"projection.vote.lateDocument.unknown"}',
+    );
+    expect(liveVoteAnnouncement("Se trata: P-3", "rejected", subject, t)).toBe(
+      "Se trata: P-3",
+    );
   });
 });

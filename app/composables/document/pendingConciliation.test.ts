@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { Block } from "~~/shared/types/content";
 import {
   amendmentCodeIn,
-  joinCodes,
   pendingPassageMarks,
   pendingPassagesOfVersion,
   sameBlocks,
@@ -85,17 +84,6 @@ describe("amendmentCodeIn", () => {
     expect(label("a")).toBe("E3");
     expect(label("b")).toBe("#5");
     expect(label("x")).toBe("?");
-  });
-});
-
-describe("joinCodes", () => {
-  it("joins codes the locale's way", () => {
-    expect(joinCodes(["E3", "E5"], "es")).toBe("E3 y E5");
-    // British English, the app's English: no serial comma.
-    expect(joinCodes(["E3", "E5", "E7"], "en")).toBe("E3, E5 and E7");
-    expect(joinCodes(["E3"], "es")).toBe("E3");
-    // "val" is no language Intl knows: it joins as Valencian through its tag.
-    expect(joinCodes(["E3", "E5"], "val")).toBe("E3 i E5");
   });
 });
 

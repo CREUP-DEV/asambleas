@@ -1,5 +1,4 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { db } from "../../db";
 import { documents, roles, users } from "../../db/schema";
 import {
   findAmendmentsByIds,
@@ -46,7 +45,7 @@ async function loadDocumentPresenterIds(
     .select({ proponentMemberId: documents.proponentMemberId })
     .from(documents)
     .where(eq(documents.id, documentId));
-  const co = (await loadCoProponentIds([documentId], executor)).get(documentId);
+  const co = (await loadCoProponentIds(executor, [documentId])).get(documentId);
   return [
     ...(row?.proponentMemberId ? [row.proponentMemberId] : []),
     ...(co ?? []),
@@ -55,8 +54,8 @@ async function loadDocumentPresenterIds(
 
 /** The accounts with access that act for these members. */
 export async function loadMemberAccounts(
+  executor: Executor,
   memberIds: readonly string[],
-  executor: Executor = db,
 ): Promise<{ id: string; memberId: string | null }[]> {
   if (memberIds.length === 0) return [];
   return executor
@@ -84,7 +83,7 @@ async function loadFacts(
     };
   }
   if (event.entityType === "amendment") {
-    const [row] = await findAmendmentsByIds([event.entityId], executor);
+    const [row] = await findAmendmentsByIds(executor, [event.entityId]);
     return {
       // A transactional's document presenters answer it once validated
       // (presenter_transactional).
@@ -121,9 +120,9 @@ async function loadFacts(
  * and notice, for accounts with access only, nobody about their own act.
  */
 export async function planDeliveries(
+  executor: Executor,
   event: NotifyingEvent,
   settings: NotificationSettings,
-  executor: Executor = db,
 ): Promise<PlannedDelivery[]> {
   if (!settings.enabled) return [];
   const notices = noticesForEvent(
@@ -148,7 +147,7 @@ export async function planDeliveries(
           and(inArray(roles.name, config.roles), isNull(users.accessRevokedAt)),
         );
     } else {
-      accounts = await loadMemberAccounts(notice.memberIds, executor);
+      accounts = await loadMemberAccounts(executor, notice.memberIds);
     }
     for (const account of accounts) {
       if (ownAct && account.id === event.actorUserId) continue;

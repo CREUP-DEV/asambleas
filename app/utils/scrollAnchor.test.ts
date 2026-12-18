@@ -49,27 +49,40 @@ describe("anchors over a text drawn again", () => {
     );
   });
 
+  // [where the anchor is applied, where the ContentView is drawn]: the
+  // projection's page draws the text, useProjectionMesaPosition applies the
+  // Mesa's anchor.
   it.each([
-    "app/components/live-view/DocumentWindow.vue",
-    "app/pages/proyeccion/[assembly].vue",
-  ])("%s applies its anchor again on redrawn", (path) => {
-    const source = read(path);
-    expect(source).toContain("applyScrollAnchor(");
-    const views = [...source.matchAll(/<ContentView\b[^>]*>/g)];
+    [
+      "app/components/live-view/DocumentWindow.vue",
+      "app/components/live-view/DocumentWindow.vue",
+    ],
+    [
+      "app/composables/projection/useProjectionMesaPosition.ts",
+      "app/pages/proyeccion/[assembly].vue",
+    ],
+  ])("%s applies its anchor again on redrawn (%s)", (anchorPath, viewPath) => {
+    expect(read(anchorPath)).toContain("applyScrollAnchor(");
+    const views = [...read(viewPath).matchAll(/<ContentView\b[^>]*>/g)];
     expect(views.length).toBeGreaterThan(0);
     for (const [tag] of views) expect(tag).toMatch(/@redrawn="\w+"/);
   });
 
   it("no other file applies an anchor without being listed above", () => {
-    const users = ["app/components", "app/pages"].flatMap((dir) =>
-      readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
-        .filter((file) => file.endsWith(".vue"))
-        .map((file) => `${dir}/${file.replaceAll("\\", "/")}`)
-        .filter((file) => read(file).includes("applyScrollAnchor(")),
+    const users = ["app/components", "app/pages", "app/composables"].flatMap(
+      (dir) =>
+        readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })
+          .filter(
+            (file) =>
+              file.endsWith(".vue") ||
+              (file.endsWith(".ts") && !file.endsWith(".test.ts")),
+          )
+          .map((file) => `${dir}/${file.replaceAll("\\", "/")}`)
+          .filter((file) => read(file).includes("applyScrollAnchor(")),
     );
     expect(users.sort()).toEqual([
       "app/components/live-view/DocumentWindow.vue",
-      "app/pages/proyeccion/[assembly].vue",
+      "app/composables/projection/useProjectionMesaPosition.ts",
     ]);
   });
 });

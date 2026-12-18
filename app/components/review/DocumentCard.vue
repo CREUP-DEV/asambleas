@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DocumentSummaryDto } from "~~/shared/types/api";
 import { lateNeedsAssembly } from "~~/shared/utils/documentDeadline";
-import { SELECT_TOUCH_UI } from "./-queue";
+import { SELECT_TOUCH_UI } from "~/composables/review/-queue";
 
 /**
  * A presented document waiting for the Secretaría: what it is, who presents
@@ -13,6 +13,8 @@ import { SELECT_TOUCH_UI } from "./-queue";
  * `selectable` a checkbox adds it to the bulk validation, and `late` marks
  * one sent after its deadline (documentDeadlineKey), saying the assembly
  * has to agree to treat it unless it is a report (lateNeedsAssembly).
+ * A closed assembly offers neither action but to an Admin
+ * (useAssemblyWritable).
  */
 const props = withDefaults(
   defineProps<{
@@ -48,6 +50,7 @@ const { t, locale } = useI18n();
 const now = useAppNow();
 
 const titleId = useId();
+const writable = useAssemblyWritable();
 
 const submittedRelative = computed(() =>
   props.document.submittedAt
@@ -168,6 +171,7 @@ const submittedMoment = computed(() => {
 
     <div class="flex flex-wrap gap-2">
       <UButton
+        v-if="writable"
         icon="i-lucide-check-check"
         :label="t('review.documents.publish')"
         :aria-describedby="titleId"
@@ -176,6 +180,7 @@ const submittedMoment = computed(() => {
         @click="emit('publish')"
       />
       <UButton
+        v-if="writable"
         color="neutral"
         variant="outline"
         icon="i-lucide-undo-2"

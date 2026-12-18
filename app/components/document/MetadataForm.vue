@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { assemblyApi, documentApi } from "~/composables/document/-apiPaths";
 import type { FormError, FormErrorEvent, FormSubmitEvent } from "@nuxt/ui";
 import {
   DOCUMENT_KIND_DEFAULTS,
@@ -413,6 +414,9 @@ const kindDefaults = computed(() => DOCUMENT_KIND_DEFAULTS[state.kind]);
  * A published document whose kind changes to one with another prefix gets
  * a new official reference, or none (DAT-4): said under the kind before it
  * is saved. Never in a closed assembly nor once voted (the server keeps it).
+ * Whether it gets back the number it held under that prefix depends on its
+ * history and on who holds that number now, which the form does not read:
+ * the note names both outcomes.
  */
 const referenceNote = computed(() => {
   const reference = props.document.reference;
@@ -650,13 +654,8 @@ const currentAgendaTitle = computed(
 const {
   data: members,
   status: membersStatus,
-  execute: fetchMembers,
-} = useReadFetch<MemberDto[]>("/api/members", {
-  key: "members:active",
-  lazy: true,
-  default: () => [],
-  immediate: manager.value,
-});
+  load: fetchMembers,
+} = useMembers("active", { immediate: manager.value });
 
 /**
  * The members that may present a document of the kind chosen: a sectorial
@@ -675,7 +674,7 @@ const presentableMembers = computed<MemberDto[]>(() =>
 
 /** Presenters load the members when they unfold "varios miembros". */
 function loadMembers(): void {
-  if (membersStatus.value === "idle") void fetchMembers();
+  void fetchMembers();
 }
 
 /** Members to name among the presenters, even if inactive or not loaded. */
@@ -870,7 +869,7 @@ async function doPersist(notify: boolean): Promise<boolean> {
   saving.value = true;
   try {
     const updated = await send<DocumentDto>(
-      `/api/assemblies/${encodeURIComponent(props.assembly.id)}/documents/${encodeURIComponent(props.document.id)}`,
+      documentApi(assemblyApi(props.assembly.id), props.document.id),
       { method: "PUT", body: buildBody() },
     );
     resyncNext = true;

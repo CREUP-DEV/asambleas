@@ -61,14 +61,21 @@ export function useItemVoteText() {
     return (
       electionLine(vote) ??
       assentLine(vote) ??
-      t(voteTextKey("session.itemVote.status.spoken", vote.method), {
-        result: result(vote),
-        method: t(`session.enums.voteMethod.${vote.method}`),
-        inFavor: vote.inFavor,
-        against: vote.against,
-        abstentions: vote.abstentions,
-        blank: vote.blank,
-      })
+      t(
+        voteTextKey(
+          vote.method,
+          "session.itemVote.status.spoken",
+          "session.itemVote.status.spokenSecret",
+        ),
+        {
+          result: result(vote),
+          method: t(`session.enums.voteMethod.${vote.method}`),
+          inFavor: vote.inFavor,
+          against: vote.against,
+          abstentions: vote.abstentions,
+          blank: vote.blank,
+        },
+      )
     );
   }
 

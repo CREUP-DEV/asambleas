@@ -20,7 +20,7 @@ const resolveAssemblyRoute = vi.fn(async () => ({ actor, assembly }));
 /** What happened, in order: the row's lock, the copy's check, the rest. */
 const steps: string[] = [];
 const driveRetractionPending = vi.fn(
-  async (_id: string, _executor: unknown) => false,
+  async (_executor: unknown, _id: string) => false,
 );
 const requestDriveSyncNow = vi.fn(async (_id: string) => true);
 const removeAssemblyPackages = vi.fn();
@@ -182,7 +182,7 @@ function expectNoFilesTouched(): void {
 describe("DELETE /api/assemblies/[assembly]", () => {
   it("deletes a draft whose copy has nothing left to retire, asking Drive for nothing", async () => {
     await expect(handler(event)).resolves.toEqual({ success: true });
-    expect(driveRetractionPending).toHaveBeenCalledWith("a1", tx);
+    expect(driveRetractionPending).toHaveBeenCalledWith(tx, "a1");
     expect(requestDriveSyncNow).not.toHaveBeenCalled();
     expect(transaction).toHaveBeenCalledTimes(1);
     // The row locked, then the copy read, then the deletion itself; the

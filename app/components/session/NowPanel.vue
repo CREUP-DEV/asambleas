@@ -10,10 +10,14 @@ import {
   sessionSubItemsLeft,
 } from "~/composables/session/sessionModel";
 import { admissionDecisionOf } from "~/composables/session/admissionProposal";
+import {
+  awaitsLateDecision,
+  lateDecisionApplies,
+} from "~~/shared/utils/lateDocument";
 import { liveBlocOutcome } from "~/components/live-view/-model";
 import { useFinalVoteReasonText } from "~/composables/session/useFinalVoteReasonText";
 import { useItemVoteText } from "~/composables/session/useItemVoteText";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { useSessionStageLabel } from "~/composables/session/useSessionStageLabel";
 
 /**
@@ -48,7 +52,7 @@ import { useSessionStageLabel } from "~/composables/session/useSessionStageLabel
  * and where it stands, so a change made from another Mesa device is
  * announced too (a region inserted with its content usually is not).
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 // What this console debates: the projection with control, else its own.
@@ -102,6 +106,8 @@ const screenLine = computed(() => {
 const liveBusy = computed(() => Boolean(session.busy.value.live));
 /** Nothing goes on screen or is recorded before the session opens. */
 const closed = computed(() => !session.inSession.value);
+/** The Mesa's wordings: none in a closed assembly but from an Admin. */
+const writable = useAssemblyWritable();
 
 const liveRow = computed(() => {
   const id = live.value?.agendaItemId;
@@ -186,6 +192,27 @@ const cardDocuments = computed<DocumentSummaryDto[]>(() => {
   if (itemDocuments.value.length > 0) return itemDocuments.value;
   return liveDocumentSummary.value ? [liveDocumentSummary.value] : [];
 });
+
+/**
+ * A late document's decision on its card (owner's decision of 2026-12-16):
+ * `pending` while the assembly has not decided whether it treats it
+ * (awaitsLateDecision), the decision once recorded, until its final vote;
+ * null for any other document. Reports and documents not voted by
+ * themselves never get it (lateDecisionApplies).
+ */
+function lateLine(
+  item: DocumentSummaryDto,
+): "pending" | "treated" | "not_treated" | null {
+  if (awaitsLateDecision(item)) return "pending";
+  if (
+    !item.late ||
+    !lateDecisionApplies(item) ||
+    item.finalVoteResult != null
+  ) {
+    return null;
+  }
+  return item.lateDecision ?? null;
+}
 
 /** Puts a document in debate, or takes the one in debate out of it. */
 function toggleDocument(item: DocumentSummaryDto): void {
@@ -738,6 +765,79 @@ const announcement = computed(() => {
             </UTooltip>
           </div>
 
+          <!-- Came in late (UXS-5): the assembly decides whether it treats
+               it, recorded here, before its debate; once decided, one
+               muted line and the way to correct it. -->
+          <div
+            v-if="lateLine(item) === 'pending'"
+            class="mt-2 flex flex-wrap items-center gap-2 text-xs"
+          >
+            <span class="text-warning flex min-w-40 flex-1 items-start gap-1.5">
+              <UIcon
+                name="i-lucide-clock-alert"
+                class="mt-px size-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              {{ t("session.lateDocument.pending") }}
+            </span>
+            <template v-if="session.canModerate.value">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="outline"
+                icon="i-lucide-check"
+                :label="t('session.lateDocument.treated')"
+                :aria-label="
+                  t('session.lateDocument.treatNamed', { title: item.title })
+                "
+                :disabled="closed"
+                @click="session.openLateDocument(item.id, 'treated')"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-octagon-x"
+                :label="t('session.lateDocument.not_treated')"
+                :aria-label="
+                  t('session.lateDocument.notTreatNamed', { title: item.title })
+                "
+                :disabled="closed"
+                @click="session.openLateDocument(item.id, 'not_treated')"
+              />
+            </template>
+          </div>
+          <div
+            v-else-if="lateLine(item)"
+            class="text-muted mt-2 flex flex-wrap items-center gap-x-2 text-xs"
+          >
+            <span>
+              {{
+                lateLine(item) === "treated"
+                  ? t("session.lateDocument.decidedTreated")
+                  : t("session.lateDocument.decidedNotTreated")
+              }}
+            </span>
+            <UButton
+              v-if="session.canModerate.value"
+              size="xs"
+              color="neutral"
+              variant="link"
+              class="p-0"
+              :label="t('session.lateDocument.correct')"
+              :aria-label="
+                t('session.lateDocument.correctNamed', { title: item.title })
+              "
+              :disabled="closed"
+              @click="
+                session.openLateDocument(
+                  item.id,
+                  lateLine(item) === 'treated' ? 'not_treated' : 'treated',
+                )
+              "
+            />
+          </div>
+
           <!-- Where the document in debate stands, and its next step. -->
           <div
             v-if="item.id === selectedId"
@@ -771,6 +871,7 @@ const announcement = computed(() => {
                   !next &&
                   !finalVote &&
                   document.can.moderate &&
+                  writable &&
                   session.pendingPassages.value.length > 0
                 "
                 class="flex flex-wrap gap-2"

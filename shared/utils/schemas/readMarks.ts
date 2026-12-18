@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import { READ_MARKS_MAX_IDS } from "../../constants/readMarks";
 import type { ReadMarksBody } from "../../types/api";
 import { entityIdSchema } from "./primitives";
@@ -17,8 +18,8 @@ export const readMarksBodySchema = z
       (body.documentIds?.length ?? 0) + (body.amendmentIds?.length ?? 0) > 0,
   );
 
-// Compile-time check: the parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _ReadMarksSchemaChecks = [
-  Assignable<ReadMarksBody, z.output<typeof readMarksBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _ReadMarksSchemaChecks = SchemaChecks<
+  [BodyMatches<ReadMarksBody, z.output<typeof readMarksBodySchema>>]
+>;

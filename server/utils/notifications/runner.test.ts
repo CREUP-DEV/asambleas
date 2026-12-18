@@ -59,7 +59,7 @@ describe("startDigestSchedule", () => {
     );
     await stopNotifications();
     expect(boss.offWork).toHaveBeenCalledWith(NOTIFICATION_DIGEST_QUEUE);
-    // The instance is the app's: export-worker.ts stops it.
+    // The instance is the app's: server/plugins/jobs.ts stops it.
     expect(boss.stop).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { revealIn } from "./-reveal";
+import { RAIL_EXPANDED } from "./-sectionShown";
 
 /**
  * The console's side column (speakers, headcounts, agenda, final text)
@@ -20,7 +21,8 @@ import { revealIn } from "./-reveal";
  * clock).
  *
  * The sections stay mounted while folded (their forms and lists survive);
- * folded they are inert, out of the tab order.
+ * folded they are inert, out of the tab order. Content that only costs
+ * while mounted asks whether it shows (useSectionShown, MES-5).
  */
 export interface SideRailItem {
   /** The SessionFoldPanel's id: the strip scrolls to `session-fold-<id>`. */
@@ -52,6 +54,8 @@ const opened = ref(false);
 const expanded = computed(
   () => pinnedHere.value || hovered.value || opened.value,
 );
+provide(RAIL_EXPANDED, expanded);
+
 /** The section last opened from the strip: Escape gives its icon the focus. */
 const lastOpened = ref<string | null>(null);
 

@@ -824,7 +824,7 @@ export async function composeNotice(input: {
   let amendment: LoadedAmendment | null = null;
   let documentId: string;
   if (event.entityType === "amendment") {
-    [amendment = null] = await findAmendmentsByIds([event.entityId]);
+    [amendment = null] = await findAmendmentsByIds(db, [event.entityId]);
     if (!amendment) return { skip: "gone" };
     documentId = amendment.documentId;
   } else if (event.entityType === "document") {
@@ -844,7 +844,7 @@ export async function composeNotice(input: {
       .from(assemblies)
       .where(eq(assemblies.id, event.assemblyId)),
     db.select().from(documents).where(eq(documents.id, documentId)),
-    loadCoProponentIds([documentId]),
+    loadCoProponentIds(db, [documentId]),
   ]);
   if (!assembly || !documentRow) return { skip: "gone" };
   const document = {
@@ -870,7 +870,7 @@ export async function composeNotice(input: {
       .select({ id: members.id, acronym: members.acronym, kind: members.kind })
       .from(members)
       .where(inArray(members.id, [...memberIds])),
-    sourceIds.length > 0 ? findAmendmentsByIds(sourceIds) : [],
+    sourceIds.length > 0 ? findAmendmentsByIds(db, sourceIds) : [],
   ]);
 
   await loadEmailLabels(input.locale);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AmendmentSheetRow } from "./-model";
+import type { AmendmentSheetRow } from "~/composables/control-sheet/-model";
 
 /**
  * «Respuesta del proponente» of an amendment in the control sheet, for the

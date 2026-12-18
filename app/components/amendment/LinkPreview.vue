@@ -14,6 +14,8 @@ defineProps<{
   /** The document's text; without it, no diff. */
   base: Block[] | null;
   canOpen: boolean;
+  /** «Ver la enmienda» opens a new tab, and says so (DRV-11). */
+  newTab?: boolean;
 }>();
 
 const emit = defineEmits<{ open: [] }>();
@@ -58,6 +60,12 @@ const { t } = useI18n();
       class="max-sm:min-h-11"
       icon="i-lucide-arrow-right"
       :label="t('amendment.links.open')"
+      :trailing-icon="newTab ? 'i-lucide-external-link' : undefined"
+      :aria-label="
+        newTab
+          ? `${t('amendment.links.open')} ${t('document.file.opensNewTab')}`
+          : undefined
+      "
       @click="emit('open')"
     />
   </div>

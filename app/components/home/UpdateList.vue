@@ -5,6 +5,7 @@ import {
   type HomeWorkUpdateKind,
 } from "~/components/home/-work";
 import { assemblyPath } from "~/composables/assembly/-sections";
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { statusLabelKey } from "~/utils/statusColors";
 
 /**
@@ -93,7 +94,7 @@ function sentence(update: HomeWorkUpdate): string {
 /** The document, with the amendment open when the update is about one. */
 function path(update: HomeWorkUpdate): string {
   return localePath(
-    `${assemblyPath(update.assembly.slug, "documents")}/${encodeURIComponent(update.document.slug)}${homeWorkAmendmentQuery(update.amendment)}`,
+    `${documentPagePath(assemblyPath(update.assembly.slug), update.document.slug)}${homeWorkAmendmentQuery(update.amendment)}`,
   );
 }
 </script>

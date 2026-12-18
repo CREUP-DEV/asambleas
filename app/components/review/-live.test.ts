@@ -131,7 +131,7 @@ describe("reviewWatchedIds", () => {
 
 describe("reviewWatchedIdsWhile", () => {
   const rows = [row("a1")];
-  const outcome = [{ type: "amendment_rejected", entityId: "x9" }];
+  const outcome = [{ type: "amendment_rejected", entityId: "x9" }] as const;
 
   it("watches the ids held once the read has landed", () => {
     expect([...(reviewWatchedIdsWhile("success", rows) ?? [])]).toEqual(["a1"]);
@@ -205,7 +205,7 @@ describe("affectsReviewQueue with the ids the queue holds", () => {
       "document_published",
       "document_voted",
       "poll",
-    ]) {
+    ] as const) {
       expect(affectsReviewQueue([{ type, entityId: "other" }], watched)).toBe(
         true,
       );
@@ -272,7 +272,7 @@ describe("validatedListLivePlan", () => {
   });
 
   it("decision of an unlisted id while reading → reload", () => {
-    const batch = [{ type: "amendment_rejected", entityId: "x9" }];
+    const batch = [{ type: "amendment_rejected", entityId: "x9" }] as const;
     expect(validatedListLivePlan(batch, rows)).toBe("none");
     expect(validatedListLivePlan(batch, rows, true)).toBe("reload");
     expect(

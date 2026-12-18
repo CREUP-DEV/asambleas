@@ -55,18 +55,18 @@ let uploads: string;
 
 beforeAll(async () => {
   uploads = await mkdtemp(join(tmpdir(), "avatars-route-"));
-  vi.stubEnv("UPLOAD_STORAGE_DIR", uploads);
   await mkdir(join(uploads, "avatars"), { recursive: true });
   await writeFile(join(uploads, "avatars", NAME), "webp");
   await writeFile(join(uploads, "avatars", OLD), "webp");
 });
 
 afterAll(async () => {
-  vi.unstubAllEnvs();
   await rm(uploads, { recursive: true, force: true });
 });
 
 beforeEach(() => {
+  // Each test: Vitest unstubs every env before each one (unstubEnvs).
+  vi.stubEnv("UPLOAD_STORAGE_DIR", uploads);
   requireActor.mockReset();
   requireActor.mockResolvedValue({ user: { id: "someone" } });
   sendStream.mockClear();

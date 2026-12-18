@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import type {
   AgreementRecordTextBody,
   AgreementsRecordCreateBody,
@@ -37,14 +38,17 @@ export const signedRemoveQuerySchema = z.object({
   updatedAt: updatedAtSchema,
 });
 
-type Assignable<T, U extends T> = U;
-export type _AgreementsRecordBodiesMatch = [
-  Assignable<
-    AgreementsRecordCreateBody,
-    z.output<typeof agreementsRecordCreateBodySchema>
-  >,
-  Assignable<
-    AgreementRecordTextBody,
-    z.output<typeof agreementRecordTextBodySchema>
-  >,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _AgreementsRecordBodiesMatch = SchemaChecks<
+  [
+    BodyMatches<
+      AgreementsRecordCreateBody,
+      z.output<typeof agreementsRecordCreateBodySchema>
+    >,
+    BodyMatches<
+      AgreementRecordTextBody,
+      z.output<typeof agreementRecordTextBodySchema>
+    >,
+  ]
+>;

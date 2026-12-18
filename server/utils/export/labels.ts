@@ -146,14 +146,17 @@ export function interpolate(message: string, params?: ExportParams): string {
 /**
  * The parts of the locale files a generated PDF or Word file prints: the
  * export's own namespace, the convocatoria's wording and its calendar's
- * milestones (createAppTranslator), and the formatting changes' labels
- * (createFormatLabeller).
+ * milestones (createAppTranslator), and the formatting changes' labels and
+ * the words of their note (createFormatLabeller, formatNoteWords).
  */
 const PRINTED_NAMESPACES = [
   NAMESPACE,
   "convocation",
   "calendar.milestones",
   "common.content.format",
+  "common.content.formatted",
+  "common.content.formatQuote",
+  "common.content.formatSpace",
 ];
 
 const fingerprints = new Map<ExportLocale, string>();
@@ -220,6 +223,28 @@ export function createFormatLabeller(
     const path = `common.content.format.${change.code}`;
     const message = lookup(own, path) ?? lookup(fallback, path);
     return message ? interpolate(message, { value: change.value ?? "" }) : "";
+  };
+}
+
+/**
+ * The other words of a block's format note in the annotated PDF, as the
+ * screen's (`common.content`): its opening («Cambia el formato:»), how it
+ * quotes the text it changes («de») and what a blank text reads as.
+ */
+export function formatNoteWords(locale: ExportLocale): {
+  formatted?: string;
+  quote: (text: string) => string;
+  space?: string;
+} {
+  const { own, fallback } = messagesOf(locale);
+  const word = (key: string) =>
+    lookup(own, `common.content.${key}`) ??
+    lookup(fallback, `common.content.${key}`);
+  const quote = word("formatQuote");
+  return {
+    formatted: word("formatted"),
+    quote: (text) => (quote ? interpolate(quote, { text }) : `«${text}»`),
+    space: word("formatSpace"),
   };
 }
 

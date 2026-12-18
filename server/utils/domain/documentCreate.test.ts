@@ -8,8 +8,14 @@ vi.mock("h3", () => ({
   }) => Object.assign(new Error(input.message), input),
 }));
 vi.mock("../../db", () => ({ db: {} }));
-vi.mock("./actor", () => ({
+// visibility.ts takes the predicates from ./actorRules, which actor.ts
+// re-exports: one set of mocks serves both.
+const actorRules = vi.hoisted(() => ({
   canManageDocuments: vi.fn(() => false),
+}));
+vi.mock("./actorRules", () => actorRules);
+vi.mock("./actor", () => ({
+  ...actorRules,
   UNLINKED_ACCOUNT_MESSAGE: "unlinked",
 }));
 vi.mock("./agendaWrites", () => ({
@@ -56,7 +62,10 @@ const member = {
 
 type Input = Parameters<typeof createDocuments>[1][number];
 
-function create(status: string, kinds: Input["kind"][] = ["resolution"]) {
+function create(
+  status: Ctx["assembly"]["status"],
+  kinds: Input["kind"][] = ["resolution"],
+) {
   return createDocuments(
     { actor: member, assembly: { id: "a1", status }, agendaItemId: "i1" },
     kinds.map((kind) => ({ title: "Documento", kind }) as Input),
@@ -94,7 +103,7 @@ describe("createDocuments by a member", () => {
 
   it("names a past documents_close, not a stale read", async () => {
     betweenDeadlines();
-    await expect(create("published")).rejects.toMatchObject({
+    await expect(create("convened")).rejects.toMatchObject({
       statusCode: 409,
       data: { reason: DOCUMENTS_DEADLINE_PASSED_REASON },
     });
@@ -102,13 +111,13 @@ describe("createDocuments by a member", () => {
 
   it("takes a candidacy or a venue until candidacies_close", async () => {
     betweenDeadlines();
-    await expect(create("published", ["candidacy"])).rejects.toBe(PLANNED);
-    await expect(create("published", ["venue"])).rejects.toBe(PLANNED);
+    await expect(create("convened", ["candidacy"])).rejects.toBe(PLANNED);
+    await expect(create("convened", ["venue"])).rejects.toBe(PLANNED);
   });
 
   it("takes a report past documents_close", async () => {
     betweenDeadlines();
-    await expect(create("published", ["report"])).rejects.toBe(PLANNED);
+    await expect(create("convened", ["report"])).rejects.toBe(PLANNED);
   });
 
   it("takes a report past reports_close too: it only reads late", async () => {
@@ -116,14 +125,14 @@ describe("createDocuments by a member", () => {
       documents_close: new Date(Date.now() - 2 * 86_400_000),
       reports_close: new Date(Date.now() - 86_400_000),
     });
-    await expect(create("published", ["report"])).rejects.toBe(PLANNED);
+    await expect(create("convened", ["report"])).rejects.toBe(PLANNED);
   });
 
   it("refuses a candidacy past candidacies_close", async () => {
     vi.mocked(documentHelpers.loadMilestones).mockResolvedValue({
       candidacies_close: new Date(Date.now() - 86_400_000),
     });
-    await expect(create("published", ["candidacy"])).rejects.toMatchObject({
+    await expect(create("convened", ["candidacy"])).rejects.toMatchObject({
       statusCode: 409,
       data: { reason: DOCUMENTS_DEADLINE_PASSED_REASON },
     });
@@ -132,7 +141,7 @@ describe("createDocuments by a member", () => {
   it("names the row of several that is past its deadline", async () => {
     betweenDeadlines();
     await expect(
-      create("published", ["candidacy", "resolution"]),
+      create("convened", ["candidacy", "resolution"]),
     ).rejects.toMatchObject({
       statusCode: 409,
       data: { reason: DOCUMENTS_DEADLINE_PASSED_REASON, index: 1 },
@@ -179,7 +188,7 @@ describe("createDocuments: «Se firma»", () => {
     return createDocuments(
       {
         actor: { ...member, user: { id: "u1" } } as Ctx["actor"],
-        assembly: { id: "a1", status: "published" },
+        assembly: { id: "a1", status: "convened" },
         agendaItemId: "i1",
       },
       [{ title: "Documento", format: "structured", ...input } as Input],

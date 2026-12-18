@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type {
   AgendaDto,
   AgendaItemDto,
+  AssemblySummaryDto,
   DocumentSummaryDto,
 } from "~~/shared/types/api";
 import { agendaItemAnchor } from "~/components/agenda/ItemNode.vue";
@@ -16,6 +18,7 @@ import { useAddDocument } from "~/composables/document/useAddDocument";
 import type {
   AgendaFoldState,
   AgendaMove,
+  AgendaReorderEntry,
   AgendaRootChangeRunner,
   AgendaTreeNode,
 } from "~/utils/agendaTree";
@@ -32,7 +35,10 @@ import type {
  * confirmation first (for moves, once while the organize mode lasts,
  * `movesConfirmedFinal`). Managers
  * switch to "Organizar orden del día" to add, edit, move (buttons, keyboard
- * accessible), switch submissions, delete items and add documents.
+ * accessible, and «Mover a…» to put an item anywhere in one move, UXS-13),
+ * switch submissions, delete items and add documents. An empty agenda of an
+ * assembly not closed offers «Copiar de otra asamblea» (UXS-16), which
+ * fills it with another assembly's items written by hand.
  * `?organizar=1` opens it organized and a `#agenda-item-…` hash focuses that
  * item: the editor of a document added here comes back that way, so the
  * Secretaría adds the next one without looking for the item again.
@@ -82,7 +88,12 @@ const documentsByItem = computed(() => {
 
 // Capabilities -----------------------------------------------------------------
 
-const manage = computed(() => Boolean(assembly.value?.can.manage));
+// A closed assembly's agenda is read-only but to an Admin
+// (useAssemblyWritable): no organize mode, no item or document controls.
+const writable = useAssemblyWritable();
+const manage = computed(
+  () => Boolean(assembly.value?.can.manage) && writable.value,
+);
 const agendaFinal = computed(() => Boolean(assembly.value?.agendaFinalizedAt));
 
 interface MoreItem {
@@ -127,8 +138,8 @@ function moreButton(item: MoreItem) {
     onClick: item.onSelect,
   };
 }
-const canCreateDocument = computed(() =>
-  me.can(PERMISSION_KEYS.DOCUMENT_MANAGE),
+const canCreateDocument = computed(
+  () => me.can(PERMISSION_KEYS.DOCUMENT_MANAGE) && writable.value,
 );
 
 // The shared clock, so "Presentar documento" closes with the deadline even
@@ -145,7 +156,7 @@ const documentsClosed = computed(() => !schedule.value.open);
 const submitBlockedReason = computed<string | null>(() => {
   const value = assembly.value;
   if (!value?.can.createDocuments || !me.member.value) return null;
-  if (value.status === "closed") return t("agenda.submissionsClosedAssembly");
+  if (!value.can.write) return t("agenda.submissionsClosedAssembly");
   if (documentsClosed.value) return t("agenda.submissionsDeadlinePassed");
   return null;
 });
@@ -314,21 +325,28 @@ function announce(message: string) {
   });
 }
 
-async function focusItem(id: string, move?: AgendaMove) {
+/** «Mover a…»: the focus goes back to its own button. */
+type FocusMove = AgendaMove | "to";
+
+async function focusItem(id: string, move?: FocusMove) {
   revealItem(id);
   await nextTick();
   if (!import.meta.client) return;
   // On a phone the move buttons are hidden behind the «Mover» menu, whose
   // button then takes the focus.
+  const escaped = CSS.escape(id);
   const buttons = Array.from(
     document.querySelectorAll<HTMLButtonElement>(
-      `[data-agenda-move^="${CSS.escape(id)}:"], [data-agenda-move-menu="${CSS.escape(id)}"]`,
+      `[data-agenda-move^="${escaped}:"], [data-agenda-move-menu="${escaped}"], [data-agenda-move-to="${escaped}"]`,
     ),
   ).filter((button) => button.offsetParent !== null);
   const preferred = move
     ? buttons.find(
         (button) =>
-          button.dataset.agendaMove === `${id}:${move}` && !button.disabled,
+          (move === "to"
+            ? button.dataset.agendaMoveTo === id
+            : button.dataset.agendaMove === `${id}:${move}`) &&
+          !button.disabled,
       )
     : undefined;
   const target =
@@ -365,7 +383,37 @@ async function moveItem(itemId: string, move: AgendaMove) {
   if (busyId.value || !agenda.value) return;
   const plan = planAgendaMove(items.value, itemId, move);
   if (!plan) return;
+  await sendMove(itemId, plan, move, () => moveItem(itemId, move));
+}
 
+/**
+ * «Mover a…» (UXS-13): the item under `parentId` (null: a root item) at
+ * `index` among its new siblings, in one reorder, however far it goes.
+ */
+async function moveItemTo(
+  itemId: string,
+  parentId: string | null,
+  index: number,
+) {
+  if (busyId.value || !agenda.value) return;
+  const plan = planAgendaMoveTo(items.value, itemId, parentId, index);
+  if (!plan) return;
+  await sendMove(itemId, plan, "to", () => moveItemTo(itemId, parentId, index));
+}
+
+/**
+ * Sends a planned move: shows it at once, asks first on a final agenda when
+ * the root items change (once while the organize mode lasts), and puts the
+ * agenda back if the server refuses it. `again` plans and sends the same
+ * move again, once the agenda turned final meanwhile has been read.
+ */
+async function sendMove(
+  itemId: string,
+  plan: AgendaReorderEntry[],
+  move: FocusMove,
+  again: () => Promise<void>,
+) {
+  if (!agenda.value) return;
   // A final agenda: ask before the root items change, and before the
   // optimistic update shows the move. Asked once while the organize mode
   // lasts: moving an item eight places is one decision, not eight (UXS-13).
@@ -420,7 +468,7 @@ async function moveItem(itemId: string, move: AgendaMove) {
       await Promise.all([current.refresh(), refresh()]);
       busyId.value = null;
       if (agendaFinal.value) {
-        await moveItem(itemId, move);
+        await again();
         return;
       }
       // The assembly could not be read again: say the move did not happen.
@@ -434,6 +482,52 @@ async function moveItem(itemId: string, move: AgendaMove) {
   } finally {
     busyId.value = null;
   }
+}
+
+// «Mover a…» ---------------------------------------------------------------------
+
+const moveToOpen = ref(false);
+const moveToId = ref<string | null>(null);
+
+function openMoveTo(itemId: string) {
+  moveToId.value = itemId;
+  moveToOpen.value = true;
+}
+
+function onMoveTo(itemId: string, parentId: string | null, index: number) {
+  void moveItemTo(itemId, parentId, index);
+}
+
+// Copy the agenda of another assembly ----------------------------------------------
+
+/** UXS-16: only into an empty agenda, of an assembly not closed. */
+const canCopyAgenda = computed(
+  () => manage.value && assembly.value?.status !== "closed",
+);
+const copyOpen = ref(false);
+
+async function onCopied(copied: AgendaDto, source: AssemblySummaryDto) {
+  agenda.value = copied;
+  // What was copied is to be arranged: the controls stay on.
+  organizing.value = true;
+  const count = copied.items.length;
+  // The toast is announced: no live region repeats it.
+  toast.add({
+    title: t("agenda.copy.doneToast"),
+    description: t(
+      "agenda.copy.done",
+      { count, assembly: assemblyLabel(source) },
+      count,
+    ),
+    color: "success",
+    icon: "i-lucide-check",
+  });
+  // The button that opened the copy went with the empty state: the focus
+  // goes to the first item.
+  const [first] = buildAgendaTree(copied.items);
+  if (!first || !import.meta.client) return;
+  await nextTick();
+  document.getElementById(agendaItemAnchor(first.item.id))?.focus();
 }
 
 // Submissions switch -------------------------------------------------------------
@@ -552,7 +646,7 @@ async function onDocumentCreated(document: DocumentSummaryDto) {
 // Context for the item nodes ----------------------------------------------------
 
 function documentPath(document: DocumentSummaryDto): string {
-  return sectionPath(`documentos/${encodeURIComponent(document.slug)}`);
+  return documentPagePath(sectionPath(), document.slug);
 }
 
 /**
@@ -562,13 +656,14 @@ function documentPath(document: DocumentSummaryDto): string {
  */
 function documentEditPath(document: DocumentSummaryDto): string | null {
   if (
+    !writable.value ||
     document.status !== "draft" ||
     !isDocumentPresenter(document, me.member.value?.id) ||
     canCreateDocument.value
   ) {
     return null;
   }
-  return `${documentPath(document)}/editar`;
+  return documentPagePath(sectionPath(), document.slug, "editar");
 }
 
 /**
@@ -600,6 +695,8 @@ const context: AgendaTreeContext = {
   move: (itemId, move) => {
     void moveItem(itemId, move);
   },
+  moveTo: openMoveTo,
+  canMoveTo: () => items.value.length > 1,
   edit: openEdit,
   addChild: (node) => openCreate(node),
   toggleSubmissions: (item, value) => {
@@ -770,11 +867,22 @@ const documentTotal = computed(() => agenda.value?.documents.length ?? 0);
         variant="outline"
       >
         <template v-if="manage" #action>
-          <UButton
-            icon="i-lucide-plus"
-            :label="t('agenda.addFirstItem')"
-            @click="openCreate(null)"
-          />
+          <div class="flex flex-wrap justify-center gap-2">
+            <UButton
+              icon="i-lucide-plus"
+              :label="t('agenda.addFirstItem')"
+              @click="openCreate(null)"
+            />
+            <UButton
+              v-if="canCopyAgenda"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-copy"
+              :label="t('agenda.copy.action')"
+              data-testid="agenda-copy-open"
+              @click="copyOpen = true"
+            />
+          </div>
         </template>
       </CommonEmptyState>
     </template>
@@ -825,6 +933,21 @@ const documentTotal = computed(() => agenda.value?.documents.length ?? 0);
       :parent="formParent"
       :root-change="runRootChange"
       @saved="onSaved"
+      @conflict="refresh()"
+    />
+
+    <AgendaMoveToModal
+      v-if="manage"
+      v-model:open="moveToOpen"
+      :items="items"
+      :item-id="moveToId"
+      @move="onMoveTo"
+    />
+
+    <AgendaCopyModal
+      v-if="canCopyAgenda"
+      v-model:open="copyOpen"
+      @copied="onCopied"
       @conflict="refresh()"
     />
 

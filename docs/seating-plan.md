@@ -4,7 +4,7 @@
 
 Built and deployed: the platform side is `88caf81`, with `c5ea443` and
 `51b797f` after the 80.ª AGO's first real answers. This plan is now a record
-of the design. The rules in force are in `AGENTS.md` («Seating»),
+of the design. The rules in force are in [`seating.md`](seating.md),
 `docs/design.md`, `docs/api.md` and `docs/intranet.md` §3.5, which also
 covers the Intranet routes. Where they disagree with the sections below,
 they win.

@@ -9,13 +9,19 @@ vi.mock("h3", () => ({
   getRouterParam: vi.fn(),
 }));
 vi.mock("../../db", () => ({ db: {} }));
-vi.mock("./actor", () => ({
+// visibility.ts takes the predicates from ./actorRules, which actor.ts
+// re-exports: one set of mocks serves both.
+const actorRules = vi.hoisted(() => ({
   actsFor: vi.fn(),
   canManageAssemblies: vi.fn(),
   canManageDocuments: vi.fn(() => true),
   canModerate: vi.fn(),
   canRecordResults: vi.fn(() => true),
   canReviewAmendments: vi.fn(),
+}));
+vi.mock("./actorRules", () => actorRules);
+vi.mock("./actor", () => ({
+  ...actorRules,
   requireActor: vi.fn(),
 }));
 vi.mock("./events", () => ({ recordEvent: vi.fn() }));
@@ -25,7 +31,7 @@ vi.mock("./resolvers", () => ({
   resolveDocument: vi.fn(),
 }));
 
-const { annulFinalVote, submitDocument } = await import("./documents");
+const { voidFinalVote, submitDocument } = await import("./documents");
 const { ASSEMBLY_CLOSED_REASON } =
   await import("~~/shared/constants/errorReasons");
 
@@ -50,10 +56,7 @@ describe("a closed assembly", () => {
 
   it("answers an annulled final vote as an item vote is answered", async () => {
     await expect(
-      annulFinalVote(
-        ctx,
-        {} as unknown as Parameters<typeof annulFinalVote>[1],
-      ),
+      voidFinalVote(ctx, {} as unknown as Parameters<typeof voidFinalVote>[1]),
     ).rejects.toMatchObject({
       statusCode: 409,
       data: { messageKey: "common.errors.voteAssemblyClosed" },
@@ -73,9 +76,22 @@ describe("assertAssemblyOpen (ERR-2)", () => {
   });
 
   it("is what amendments and speaking turns refuse a closed assembly with", async () => {
-    const { readFileSync } = await import("node:fs");
-    for (const file of ["./amendments.ts", "./speakers.ts"]) {
-      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const read = (file: string) =>
+      readFileSync(new URL(file, import.meta.url), "utf8");
+    // amendments.ts is a barrel over the amendment*.ts modules (MAN-11): they
+    // are read as one.
+    const amendmentModules = readdirSync(new URL(".", import.meta.url))
+      .filter((name) => /^amendment\w*\.ts$/.test(name))
+      .filter((name) => !name.endsWith(".test.ts"));
+    const sources: [string, string][] = [
+      [
+        "./amendment*.ts",
+        amendmentModules.map((name) => read(`./${name}`)).join("\n"),
+      ],
+      ["./speakers.ts", read("./speakers.ts")],
+    ];
+    for (const [file, source] of sources) {
       expect(source, file).not.toMatch(
         /fail\(\s*409,\s*"La asamblea está cerrada"/,
       );

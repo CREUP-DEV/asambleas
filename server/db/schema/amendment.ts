@@ -102,6 +102,15 @@ export const amendments = pgTable(
     ops: jsonb("ops").$type<AmendmentOp[]>().notNull(),
     meta: jsonb("meta").$type<AmendmentMeta>().notNull().default({}),
     justification: text("justification").notNull().default(""),
+    /**
+     * What a read mark is made on (amendment_reads.revision, readMarks.ts):
+     * its operations and its justification, hashed by Postgres on every
+     * write instead of on every read (SRV-6). The same expression the read
+     * marks computed per request before, so no stored mark changes.
+     */
+    contentHash: text("content_hash")
+      .notNull()
+      .generatedAlwaysAs(sql`md5(("ops")::text || '|' || "justification")`),
     /** Sort key by position in the base text. */
     positionKey: real("position_key").notNull().default(0),
     createdByUserId: text("created_by_user_id").references(() => users.id, {

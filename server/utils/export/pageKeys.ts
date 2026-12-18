@@ -4,7 +4,7 @@ import type { assemblies, documents } from "../../db/schema";
 import { documentPageMaps } from "../../db/schema";
 import type { DocumentPagesDto, PageMapDto } from "../../../shared/types/api";
 import { isPublicDocumentStatus } from "../../../shared/utils/agendaSubmissions";
-import { formatAssemblyOrdinal } from "../../../shared/utils/slug";
+import { formatAssemblyOrdinal } from "../../../shared/utils/assemblyName";
 import { logWarn } from "../core/logger";
 import {
   isSignedDocument,
@@ -28,7 +28,7 @@ import { pageLayoutKey, type PageLayoutInputs } from "./pageMap";
 import type { ExportAssembly } from "./pdfBuilder";
 import {
   DOCUMENT_PAGES_QUEUE_NAME,
-  getExportQueue,
+  getAppJobs,
   type DocumentPagesJobData,
 } from "./queue";
 
@@ -146,7 +146,7 @@ export async function pageSource(
   const [votes, pending, signed] = await Promise.all([
     loadVotes([document.finalVoteId]),
     loadPendingConciliation([document.consolidatedVersionId]),
-    isSignedDocument(document) ? loadSignedRecordFile(document) : null,
+    isSignedDocument(document) ? loadSignedRecordFile(db, document) : null,
   ]);
   const vote = document.finalVoteId ? votes.get(document.finalVoteId) : null;
   return {
@@ -213,7 +213,7 @@ async function queuePages(
   const startAfter = pagesJobStartAfter(assemblyStatus);
   queued.set(key, { at: now, startAfter });
   try {
-    const boss = await getExportQueue();
+    const boss = await getAppJobs();
     const data: DocumentPagesJobData = { documentId, version };
     const id = await boss.send(DOCUMENT_PAGES_QUEUE_NAME, data, {
       singletonKey: key,

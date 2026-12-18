@@ -2,9 +2,8 @@
  * A route authorizes, reads its params and body, calls a server function and
  * answers; the transaction, the locks and the records live in
  * `server/utils/` (ARQ-12, AGENTS.md "API Rules"), where other flows can call
- * them and Vitest can test them without mocking h3. The routes below still
- * open their own transaction: the list only shrinks. Moving one out removes
- * it from here; a new route never joins it.
+ * them and Vitest can test them without mocking h3. No file of `server/api`
+ * opens a transaction.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -24,29 +23,12 @@ function routeFiles(dir: string): string[] {
   });
 }
 
-const STILL_IN_THE_ROUTE = [
-  "server/api/admin/roles/[id]/permissions.put.ts",
-  "server/api/admin/users/[id]/member.put.ts",
-  "server/api/admin/users/[id]/permissions.put.ts",
-  "server/api/admin/users/[id]/role.put.ts",
-  "server/api/assemblies/[assembly]/agenda/[item].delete.ts",
-  "server/api/assemblies/[assembly]/agenda/[item].put.ts",
-  "server/api/assemblies/[assembly]/agenda/index.post.ts",
-  "server/api/assemblies/[assembly]/agenda/reorder.put.ts",
-  "server/api/assemblies/[assembly]/calendar.put.ts",
-  "server/api/assemblies/[assembly]/index.delete.ts",
-  "server/api/assemblies/[assembly]/index.put.ts",
-  "server/api/assemblies/index.post.ts",
-  "server/api/members/[id].put.ts",
-  "server/api/members/index.post.ts",
-];
-
 describe("transactions in routes (ARQ-12)", () => {
-  it("open only in the routes not moved to server/utils yet", () => {
+  it("never open in a route", () => {
     const withTransaction = routeFiles(join(root, "server/api"))
       .filter((path) => /\.transaction\(/.test(readFileSync(path, "utf8")))
       .map(toRel)
       .sort();
-    expect(withTransaction).toEqual([...STILL_IN_THE_ROUTE].sort());
+    expect(withTransaction).toEqual([]);
   });
 });

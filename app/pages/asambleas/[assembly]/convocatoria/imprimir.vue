@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { formatAssemblyFullName } from "~~/shared/utils/slug";
+import { formatAssemblyFullName } from "~~/shared/utils/assemblyName";
 
 /**
  * The generated convocatoria alone, ready to print. It leaves the app shell

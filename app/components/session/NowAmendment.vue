@@ -22,7 +22,7 @@ import {
 import { SESSION_STAGE_COLORS, type StatusColor } from "~/utils/statusColors";
 import { STATUS_BOX } from "~/utils/statusTone";
 import { useFinalVoteReasonText } from "~/composables/session/useFinalVoteReasonText";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { useSessionPosition } from "~/composables/session/useSessionPosition";
 import { CONTENT_LANG } from "~/components/content/-contentLang";
 
@@ -64,7 +64,7 @@ import { CONTENT_LANG } from "~/components/content/-contentLang";
  */
 const props = defineProps<{ amendment: AmendmentDto }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const answer = useSessionPosition(session);
 const { t } = useI18n();
 const alternativesText = useAlternativesVoteText();
@@ -199,12 +199,19 @@ const outcomeDetail = computed(() => {
     parts.push(alternativesText.summary(vote));
   } else if (vote) {
     parts.push(
-      t(voteTextKey("session.card.voteCounts", vote.method), {
-        inFavor: vote.inFavor,
-        against: vote.against,
-        abstentions: vote.abstentions,
-        blank: vote.blank,
-      }),
+      t(
+        voteTextKey(
+          vote.method,
+          "session.card.voteCounts",
+          "session.card.voteCountsSecret",
+        ),
+        {
+          inFavor: vote.inFavor,
+          against: vote.against,
+          abstentions: vote.abstentions,
+          blank: vote.blank,
+        },
+      ),
     );
   }
   return parts.join(" · ");

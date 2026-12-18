@@ -1,7 +1,7 @@
 import { defineEventHandler, createError, getRouterParam } from "h3";
 import type { ExportJobStatus, ExportJobStatusDto } from "~~/shared/types/api";
 import { requireActor } from "../../../utils/domain/actor";
-import { getExportQueue } from "../../../utils/export/queue";
+import { getAppJobs } from "../../../utils/export/queue";
 import {
   patchExportMetadata,
   readExportMetadata,
@@ -26,7 +26,7 @@ export default defineEventHandler(
         return { jobId, status: metadata.status };
       }
 
-      const boss = await getExportQueue();
+      const boss = await getAppJobs();
       const job = await boss.getJobById(metadata.queueName, jobId);
 
       if (!job) {

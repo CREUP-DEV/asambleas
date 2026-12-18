@@ -37,7 +37,7 @@ import {
   DOCUMENT_NOT_PUBLISHED_REASON,
   DOCUMENT_WITHDRAWN_REASON,
 } from "~~/shared/constants/errorReasons";
-import { recordEvent, type Executor, type LiveMessage } from "./events";
+import type { Executor } from "./events";
 import { assertControlsProjection, assertSessionOpen } from "./sessionOpen";
 import {
   canManageAssemblies,
@@ -53,10 +53,12 @@ import {
 import { lockAssembly } from "./agendaWrites";
 import { stampDebateStarted } from "./positionsPublication";
 import { applyOnScreenMarks } from "./sessionProgress";
-import { coPresentedBy, withCoProponentIds } from "./presenters";
+import { applyLiveChange } from "./liveStateWrites";
+import { coPresentedBy, withCoPresenterIds } from "./presenters";
 import { canSeeDocument } from "./visibility";
 import { toVoteDto, VOTE_MESSAGE_KEYS } from "./votes";
 import {
+  AGREEMENTS_RECORD,
   MILESTONE_KEYS,
   REGULATION_DOCUMENT_KINDS,
   type AssemblyStatus,
@@ -65,6 +67,7 @@ import {
 import type { AssemblyType } from "~~/shared/constants/assemblyTypes";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { seesDraftAssemblies } from "~~/shared/utils/permissionRules";
+import { assemblyWritable } from "~~/shared/utils/closedAssembly";
 import type {
   AgendaDto,
   AgendaItemDto,
@@ -76,7 +79,6 @@ import type {
   AssemblySummaryDto,
   CalendarDocumentDto,
   DecisionDto,
-  LiveEventDto,
   LiveStateBody,
   LiveStateDto,
   MilestoneDto,
@@ -102,7 +104,7 @@ import {
   normalizeBlocPurpose,
   type LivePointerFields,
 } from "~~/shared/utils/liveBloc";
-import { loadCalendarRules } from "./calendarRules";
+import { loadCalendarRules } from "./calendarRulesStore";
 import {
   keepsAgendaNumber,
   publicTitleHiddenItemIds,
@@ -122,11 +124,8 @@ import {
   ASSEMBLY_LIST_PAGE_SIZE,
   DEFAULT_SPEAKING_LIMIT_SECONDS,
 } from "~~/shared/constants/assembly";
-import {
-  agendaItemSlugs,
-  buildAssemblySlug,
-  formatAssemblyLabel,
-} from "~~/shared/utils/slug";
+import { formatAssemblyLabel } from "~~/shared/utils/assemblyName";
+import { agendaItemSlugs, buildAssemblySlug } from "~~/shared/utils/slug";
 
 /**
  * Assembly, calendar, agenda, decisions and live-state helpers shared by the
@@ -176,9 +175,9 @@ export function throwAssemblyMutationError(
 }
 
 export async function findAssemblyByTypeNumber(
+  executor: Executor,
   type: AssemblyType,
   number: number,
-  executor: Executor = db,
   excludeId?: string,
 ): Promise<string | null> {
   const [row] = await executor
@@ -197,12 +196,17 @@ export async function findAssemblyByTypeNumber(
 
 // Capabilities and visibility ---------------------------------------------------
 
-export function assemblyCapabilities(actor: Actor): AssemblyCapabilities {
+export function assemblyCapabilities(
+  actor: Actor,
+  assembly: Pick<AssemblyRow, "status">,
+): AssemblyCapabilities {
+  const write = assemblyWritable(actor, assembly);
   return {
     manage: canManageAssemblies(actor),
     moderate: canModerate(actor),
     createDocuments:
       actor.can(PERMISSION_KEYS.DOCUMENT_CREATE) || canManageDocuments(actor),
+    write,
   };
 }
 
@@ -236,9 +240,9 @@ export function visibleDocumentsCondition(actor: Actor): SQL | undefined {
  * added up, so the card says what the agenda's documents add up to.
  */
 export async function countVisibleContent(
+  executor: Executor,
   actor: Actor,
   assemblyIds: string[],
-  executor: Executor = db,
 ): Promise<{
   documents: Map<string, number>;
   amendments: Map<string, number>;
@@ -265,9 +269,9 @@ export async function countVisibleContent(
     );
   }
   const perDocument = await countVisibleAmendments(
+    executor,
     actor,
     rows.map((row) => row.id),
-    executor,
   );
   for (const [documentId, total] of perDocument) {
     const assemblyId = assemblyOf.get(documentId);
@@ -295,8 +299,8 @@ function compareMilestones(a: MilestoneDto, b: MilestoneDto): number {
 
 /** Milestones of several assemblies, each list sorted by date. */
 export async function loadMilestoneDtos(
+  executor: Executor,
   assemblyIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, MilestoneDto[]>> {
   const result = new Map<string, MilestoneDto[]>(
     assemblyIds.map((id) => [id, []]),
@@ -430,7 +434,7 @@ export function toAssemblyDto(
     calendarRules: extra.calendarRules,
     calendarDocuments: extra.calendarDocuments,
     closeBlock: extra.closeBlock ?? null,
-    can: assemblyCapabilities(actor),
+    can: assemblyCapabilities(actor, row),
   };
 }
 
@@ -447,7 +451,7 @@ async function findAgreementsRecordState(
     .where(
       and(
         eq(documents.assemblyId, assemblyId),
-        eq(documents.generated, "agreements_record"),
+        eq(documents.generated, AGREEMENTS_RECORD),
       ),
     );
   return row ?? null;
@@ -459,9 +463,9 @@ async function findAgreementsRecordState(
  * closed from; null otherwise and when it may.
  */
 export async function loadCloseBlock(
+  executor: Executor,
   actor: Actor,
   row: Pick<AssemblyRow, "id" | "type" | "status">,
-  executor: Executor = db,
 ): Promise<AssemblyCloseBlockDto | null> {
   if (
     row.status !== "in_session" ||
@@ -511,9 +515,9 @@ export async function assertAgreementsRecordVoted(
  * their own windows. Managers only; an empty list for everyone else.
  */
 export async function loadCalendarDocuments(
+  executor: Executor,
   actor: Actor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<CalendarDocumentDto[]> {
   if (!canManageAssemblies(actor)) return [];
   const rows = await executor
@@ -547,9 +551,9 @@ export async function loadCalendarDocuments(
  * write), or the row itself when it is fresh.
  */
 export async function loadAssemblyDto(
+  executor: Executor,
   actor: Actor,
   assembly: AssemblyRow | string,
-  executor: Executor = db,
 ): Promise<AssemblyDto> {
   const row =
     typeof assembly === "string"
@@ -563,11 +567,11 @@ export async function loadAssemblyDto(
   if (!row) fail(404, "Asamblea no encontrada");
   const [milestones, counts, calendarRules, calendarDocuments, closeBlock] =
     await Promise.all([
-      loadMilestoneDtos([row.id], executor),
-      countVisibleContent(actor, [row.id], executor),
-      loadCalendarRules(row.type, executor),
-      loadCalendarDocuments(actor, row.id, executor),
-      loadCloseBlock(actor, row, executor),
+      loadMilestoneDtos(executor, [row.id]),
+      countVisibleContent(executor, actor, [row.id]),
+      loadCalendarRules(executor, row.type),
+      loadCalendarDocuments(executor, actor, row.id),
+      loadCloseBlock(executor, actor, row),
     ]);
   return toAssemblyDto(actor, row, {
     documentCount: counts.documents.get(row.id) ?? 0,
@@ -607,8 +611,8 @@ export async function listAssemblies(
 
   const ids = rows.map((row) => row.id);
   const [milestones, counts] = await Promise.all([
-    loadMilestoneDtos(ids),
-    countVisibleContent(actor, ids),
+    loadMilestoneDtos(db, ids),
+    countVisibleContent(db, actor, ids),
   ]);
   const now = new Date();
 
@@ -705,9 +709,9 @@ export function toAgendaItemDto(
  * document managers'.
  */
 export async function canReadItemTitle(
+  executor: Executor,
   actor: Actor,
   item: AgendaItemRow,
-  executor: Executor = db,
 ): Promise<boolean> {
   if (canManageDocuments(actor)) return true;
   if (item.titleWithheld) return false;
@@ -725,14 +729,14 @@ export async function canReadItemTitle(
       .where(eq(assemblies.id, row.assemblyId));
     if (held && keepsAgendaNumber(row, held.endDate)) return true;
   }
-  const [document] = await withCoProponentIds([row], executor);
+  const [document] = await withCoPresenterIds(executor, [row]);
   return document !== undefined && canSeeDocument(actor, document);
 }
 
 /** Every item of the assembly, flat, in display order within each parent. */
 export function loadAgendaItems(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<AgendaItemRow[]> {
   return executor
     .select()
@@ -811,9 +815,9 @@ export async function loadAgendaDto(
   assembly: AssemblyRow,
 ): Promise<AgendaDto> {
   const [items, documentSummaries, numbered] = await Promise.all([
-    loadAgendaItems(assembly.id),
+    loadAgendaItems(db, assembly.id),
     loadDocumentSummaries(assembly, actor),
-    loadNumberedDocuments(assembly.id),
+    loadNumberedDocuments(db, assembly.id),
   ]);
   return {
     items: agendaItemDtos(
@@ -835,16 +839,16 @@ export async function loadAgendaDto(
  * and its items are `withdrawn` (withdrawnAgendaItemIds).
  */
 export async function loadPublicItemMarks(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<{
   unlisted: Set<string>;
   titleHidden: Set<string>;
   withdrawn: Set<string>;
 }> {
   const [items, publicDocuments] = await Promise.all([
-    loadAgendaItems(assemblyId, executor),
-    loadNumberedDocuments(assemblyId, executor),
+    loadAgendaItems(executor, assemblyId),
+    loadNumberedDocuments(executor, assemblyId),
   ]);
   return {
     unlisted: unlistedAgendaItemIds(items, publicDocuments),
@@ -858,11 +862,11 @@ export async function loadPublicItemMarks(
 
 /** The link slug of one item (agendaItemSlugs), for a mutation's answer. */
 export async function loadAgendaItemSlug(
+  executor: Executor,
   assemblyId: string,
   itemId: string,
-  executor: Executor = db,
 ): Promise<string | undefined> {
-  return agendaItemSlugs(await loadAgendaItems(assemblyId, executor)).get(
+  return agendaItemSlugs(await loadAgendaItems(executor, assemblyId)).get(
     itemId,
   );
 }
@@ -1031,8 +1035,8 @@ const EMPTY_LIVE_STATE: LiveStateDto = {
 };
 
 export async function loadLiveStateDto(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<LiveStateDto> {
   const [row] = await executor
     .select({
@@ -1105,37 +1109,15 @@ export async function endRecess(
   assemblyId: string,
   actor: Actor,
 ): Promise<void> {
-  const ended = await tx
-    .update(liveState)
-    .set({ recessStartedAt: null, recessUntil: null, updatedAt: sql`now()` })
-    .where(
-      and(
-        eq(liveState.assemblyId, assemblyId),
-        isNotNull(liveState.recessStartedAt),
-      ),
-    )
-    .returning({ assemblyId: liveState.assemblyId });
-  if (ended.length === 0) return;
-  await recordEvent(tx, {
+  await applyLiveChange(tx, {
     assemblyId,
-    entityType: "live",
-    entityId: assemblyId,
-    type: "live_changed",
-    payload: { changed: ["recess"], recess: false },
     actor,
+    write: {
+      set: { recessStartedAt: null, recessUntil: null, updatedAt: sql`now()` },
+      onlyIf: isNotNull(liveState.recessStartedAt),
+    },
+    change: { kind: "recessEnded" },
   });
-}
-
-/** Creates the live_state row when the session starts. Keeps an existing one. */
-export async function ensureLiveState(
-  executor: Executor,
-  assemblyId: string,
-  userId: string | null,
-): Promise<void> {
-  await executor
-    .insert(liveState)
-    .values({ assemblyId, updatedByUserId: userId })
-    .onConflictDoNothing({ target: liveState.assemblyId });
 }
 
 type LiveStateFields = LivePointerFields & {
@@ -1427,46 +1409,23 @@ export async function updateLiveState(
       updatedByUserId: actor.user.id,
       updatedAt: sql`now()`,
     };
-    await tx
-      .insert(liveState)
-      .values({ assemblyId, ...values })
-      .onConflictDoUpdate({ target: liveState.assemblyId, set: values });
-
-    await recordEvent(tx, {
+    // Ids only: the message itself is fetched through the live-state
+    // endpoint (liveChangedPayload, `room`).
+    await applyLiveChange(tx, {
       assemblyId,
-      entityType: "live",
-      entityId: assemblyId,
-      type: "live_changed",
-      // Ids only: the message itself is fetched through the live-state endpoint.
-      payload: {
+      actor,
+      write: { upsert: values },
+      change: {
+        kind: "room",
         changed,
-        agendaItemId: next.agendaItemId,
-        documentId: next.documentId,
-        amendmentId: next.amendmentId,
-        amendmentBloc: next.amendmentBloc,
-        ...(next.amendmentBlocOptions
-          ? { amendmentBlocOptions: next.amendmentBlocOptions }
-          : {}),
-        ...(next.amendmentBlocPurpose
-          ? { amendmentBlocPurpose: next.amendmentBlocPurpose }
-          : {}),
-        voteId: next.voteId,
-        speakersVisible: next.speakersVisible,
+        next,
         recess: recessStartedAt !== null,
         ...(limitChanged ? { speakingLimitSeconds } : {}),
       },
-      actor,
+      ...(next.speakersVisible !== previous.speakersVisible
+        ? { speakersVisibility: { visible: next.speakersVisible } }
+        : {}),
     });
-    if (next.speakersVisible !== previous.speakersVisible) {
-      await recordEvent(tx, {
-        assemblyId,
-        entityType: "speakers",
-        entityId: assemblyId,
-        type: "speakers_visibility_changed",
-        payload: { visible: next.speakersVisible },
-        actor,
-      });
-    }
     // In session, a document on screen is marked projected, and what is
     // presented (the item, the document's own item) is marked treated at
     // once (sessionProgress.ts), as a vote that moves the projection and the
@@ -1492,15 +1451,5 @@ export async function updateLiveState(
     }
   });
 
-  return loadLiveStateDto(assemblyId);
-}
-
-/** The SSE payload: ids only, without the assembly id the stream already scopes. */
-export function toLiveEventDto(message: LiveMessage): LiveEventDto {
-  return {
-    entityType: message.entityType,
-    entityId: message.entityId,
-    type: message.type,
-    ...(message.documentId ? { documentId: message.documentId } : {}),
-  };
+  return loadLiveStateDto(db, assemblyId);
 }

@@ -3,8 +3,8 @@
  * gutter markers, filters and the operations the composer builds. No Nuxt or Vue APIs here, so they are unit-tested on their own
  * (workspace.test.ts).
  *
- * Every export is auto-imported app-wide (`imports.dirs: composables/**`),
- * hence the explicit names.
+ * Not auto-imported (only `use*.ts` modules of composables/ are, ARQ-6):
+ * import each name by path. The prefixed names date from when they were.
  */
 import {
   AMENDMENT_CLOSED_STATUSES,
@@ -738,7 +738,7 @@ function timeOf(value: string | null | undefined): number {
 }
 
 /**
- * The one debate order of every amendment list (AGENTS.md, Domain Rules;
+ * The one debate order of every amendment list (docs/amendments.md;
  * sortAmendments here, sortSessionAmendments in the console, Directo, the
  * control sheet and the admission proposal). Text order: position in the
  * base, then presentation order: the number, then a transactional's code

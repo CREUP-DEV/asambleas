@@ -2,7 +2,7 @@
 import { PDF_MAX_BYTES } from "~~/shared/constants/uploads";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { AssemblyDto } from "~~/shared/types/api";
-import { formatAssemblyFullName } from "~~/shared/utils/slug";
+import { formatAssemblyFullName } from "~~/shared/utils/assemblyName";
 
 /**
  * The convocatoria of the assembly, inside the hub like any other section.
@@ -16,7 +16,8 @@ import { formatAssemblyFullName } from "~~/shared/utils/slug";
  * (convocatoria/imprimir).
  *
  * Managers upload, replace or remove the PDF and edit the introduction of
- * the generated one here.
+ * the generated one here. Replacing it keeps the one before, which only
+ * they see listed at the foot (ConvocationVersions, UXS-15).
  */
 
 const { t, locale } = useI18n();
@@ -26,6 +27,13 @@ const toast = useToast();
 const api = useApi();
 const current = useCurrentAssembly();
 const { assembly, sectionPath } = current;
+// Managers upload, replace and remove the signed PDF and edit the
+// introduction while the assembly takes changes; a closed one is read-only
+// but for an Admin (useAssemblyWritable).
+const writable = useAssemblyWritable();
+const editable = computed(
+  () => Boolean(assembly.value?.can.manage) && writable.value,
+);
 
 await useAssemblyAgenda();
 
@@ -163,16 +171,26 @@ async function removeSigned(): Promise<void> {
  */
 const moreItems = computed<DropdownMenuItem[][]>(() => {
   if (!assembly.value?.can.manage) return [];
+  const generated: DropdownMenuItem = {
+    label: t("convocation.signed.generated"),
+    icon: "i-lucide-file-text",
+    onSelect: () => {
+      showGenerated.value = true;
+    },
+  };
+  const print: DropdownMenuItem = {
+    label: t("convocation.print"),
+    icon: "i-lucide-printer",
+    to: printPath.value,
+    target: "_blank",
+    "aria-label": `${t("convocation.print")} ${t("document.file.opensNewTab")}`,
+  };
+  // Read-only, the print button stays beside it (`!editable`).
+  if (!editable.value) return viewingSigned.value ? [[generated]] : [];
   if (viewingSigned.value) {
     return [
       [
-        {
-          label: t("convocation.signed.generated"),
-          icon: "i-lucide-file-text",
-          onSelect: () => {
-            showGenerated.value = true;
-          },
-        },
+        generated,
         {
           label: t("convocation.signed.replace"),
           icon: "i-lucide-file-up",
@@ -198,12 +216,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         icon: "i-lucide-pencil",
         onSelect: () => sheet.value?.startEditing(),
       },
-      {
-        label: t("convocation.print"),
-        icon: "i-lucide-printer",
-        to: printPath.value,
-        target: "_blank",
-      },
+      print,
     ],
   ];
 });
@@ -253,7 +266,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
             @click="showGenerated = false"
           />
           <UButton
-            v-else-if="assembly.can.manage"
+            v-else-if="editable"
             icon="i-lucide-file-up"
             :label="t('convocation.signed.upload')"
             :loading="uploading"
@@ -262,7 +275,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           />
           <!-- The only action of someone who just reads it -->
           <UButton
-            v-if="!assembly.can.manage"
+            v-if="!editable"
             color="neutral"
             variant="outline"
             icon="i-lucide-printer"
@@ -290,7 +303,7 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
           />
         </UDropdownMenu>
         <input
-          v-if="assembly.can.manage"
+          v-if="editable"
           ref="fileInput"
           type="file"
           accept="application/pdf,.pdf"
@@ -329,6 +342,9 @@ const moreItems = computed<DropdownMenuItem[][]>(() => {
         <ConvocationSheet ref="sheet" />
       </div>
     </template>
+
+    <!-- The signed ones it replaced, for managers only (UXS-15) -->
+    <ConvocationVersions />
 
     <UModal
       v-model:open="confirmRemove"

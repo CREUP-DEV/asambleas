@@ -4,10 +4,11 @@ import { voteTextKey } from "~~/shared/utils/votes";
 import type { ConsolidationConflict } from "~~/shared/types/content";
 import { liveAssentKey } from "~/components/live-view/-model";
 import { useFinalVoteReasonText } from "~/composables/session/useFinalVoteReasonText";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { assemblyPath } from "~/composables/assembly/-sections";
 import { STATUS_BOX } from "~/utils/statusTone";
 import { roomWithdrawalRefusal } from "~~/shared/utils/roomWithdrawal";
+import { useSectionShown } from "./-sectionShown";
 
 /**
  * The text as it stands: the base with every approved amendment applied in
@@ -25,9 +26,16 @@ import { roomWithdrawalRefusal } from "~~/shared/utils/roomWithdrawal";
  * it validated (user's decision of 2026-12-09: those it never validated
  * lapse with the final vote instead).
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 const localePath = useLocalePath();
+
+/**
+ * The text is drawn only while its fold and the side column show: folded
+ * (the default), it would be drawn and decorated again with every change
+ * for nobody (MES-5).
+ */
+const shown = useSectionShown();
 
 const document = computed(() => session.document.value);
 const preview = computed(() => session.preview.value);
@@ -43,9 +51,15 @@ const shownConflicts = computed(() =>
     ? (document.value?.consolidatedVersion?.unappliedAmendments ?? [])
     : preview.value.conflicts,
 );
-/** The Mesa words passages until the final vote fixes the text. */
+/**
+ * The Mesa words passages until the final vote fixes the text, and never in
+ * a closed assembly but as an Admin (`can.write`).
+ */
 const canWord = computed(
-  () => Boolean(document.value?.can.moderate) && !finalVote.value,
+  () =>
+    Boolean(document.value?.can.moderate) &&
+    !finalVote.value &&
+    session.assembly.value?.can.write === true,
 );
 const PASSAGE_COLORS = {
   pending: "warning",
@@ -106,12 +120,19 @@ const finalVoteMethodText = computed(() => {
   const assentKey = liveAssentKey(vote);
   return assentKey
     ? t(assentKey)
-    : t(voteTextKey("session.card.voteCounts", vote.method), {
-        inFavor: vote.inFavor,
-        against: vote.against,
-        abstentions: vote.abstentions,
-        blank: vote.blank,
-      });
+    : t(
+        voteTextKey(
+          vote.method,
+          "session.card.voteCounts",
+          "session.card.voteCountsSecret",
+        ),
+        {
+          inFavor: vote.inFavor,
+          against: vote.against,
+          abstentions: vote.abstentions,
+          blank: vote.blank,
+        },
+      );
 });
 
 /**
@@ -434,6 +455,7 @@ const unpublished = computed(() => blockers.value.unpublished.length);
 
         <!-- cx-compact: the body a step smaller in the side column (E-084). -->
         <ContentView
+          v-if="shown"
           class="cx-compact"
           :annotated="preview.annotated"
           mode="provenance"

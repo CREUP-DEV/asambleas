@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   OFFSET_MAX,
   REGULATION_WINDOW_MAX_DAYS,
@@ -93,9 +94,11 @@ export function normalizeCalendarRules(rules: CalendarRules): CalendarRules {
   };
 }
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _CalendarRulesSchemaChecks = [
-  Assignable<CalendarRules, z.output<typeof calendarRulesSchema>>,
-  Assignable<CalendarRulesBody, z.output<typeof calendarRulesBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _CalendarRulesSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<CalendarRules, z.output<typeof calendarRulesSchema>>,
+    BodyMatches<CalendarRulesBody, z.output<typeof calendarRulesBodySchema>>,
+  ]
+>;

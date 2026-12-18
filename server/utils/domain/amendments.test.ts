@@ -27,13 +27,19 @@ vi.mock("h3", () => ({
   readBody: vi.fn(),
 }));
 vi.mock("../../db", () => ({ db: {} }));
-vi.mock("./actor", () => ({
+// visibility.ts takes the predicates from ./actorRules, which actor.ts
+// re-exports: one set of mocks serves both.
+const actorRules = vi.hoisted(() => ({
   actsFor: vi.fn(),
   canManageAssemblies: vi.fn(),
   canManageDocuments: vi.fn(),
   canModerate: vi.fn(),
   canRecordResults: vi.fn(),
   canReviewAmendments: vi.fn(),
+}));
+vi.mock("./actorRules", () => actorRules);
+vi.mock("./actor", () => ({
+  ...actorRules,
   requireActor: vi.fn(),
   UNLINKED_ACCOUNT_MESSAGE: "Tu cuenta no está vinculada a ningún miembro",
 }));
@@ -200,13 +206,18 @@ describe("reIdInsertedBlocks", () => {
       replace("b1", 0, 6, "Inicial"),
       { op: "delete", blockIds: ["b2"] },
     ];
-    expect(reIdInsertedBlocks(ops, base, [])).toEqual(ops);
+    expect(reIdInsertedBlocks(ops, base, [], sequence())).toEqual(ops);
   });
 });
 
 describe("prepareAmendmentOps", () => {
   it("requires at least one operation", () => {
-    const result = prepareAmendmentOps({ ops: [], base, takenIds: [] });
+    const result = prepareAmendmentOps({
+      ops: [],
+      base,
+      takenIds: [],
+      newId: sequence(),
+    });
     expect(result.errors.map((error) => error.reason)).toContain("empty");
   });
 
@@ -215,6 +226,7 @@ describe("prepareAmendmentOps", () => {
       ops: [{ op: "delete", blockIds: ["missing"] }],
       base,
       takenIds: [],
+      newId: sequence(),
     });
     expect(result.errors.map((error) => error.reason)).toContain(
       "unknown_block",
@@ -1791,7 +1803,7 @@ describe("submittedLateUnderLock (ENM-10)", () => {
         now,
       }),
     ).resolves.toBe(false);
-    expect(milestones).toHaveBeenLastCalledWith("asm", tx);
+    expect(milestones).toHaveBeenLastCalledWith(tx, "asm");
 
     milestones.mockResolvedValueOnce({
       amendments_close: new Date("2026-12-10T22:59:00.000Z"),

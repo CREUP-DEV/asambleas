@@ -52,7 +52,7 @@ vi.mock("./amendments", () => ({
 }));
 vi.mock("./presenters", () => ({
   coPresentedBy: () => undefined,
-  withCoProponentIds: async (rows: object[]) =>
+  withCoPresenterIds: async (_executor: unknown, rows: object[]) =>
     rows.map((row) => ({ ...row, coProponentMemberIds: [] })),
 }));
 vi.mock("./impersonators", () => ({

@@ -135,6 +135,11 @@ interface ModuleInfo {
   functions: Map<string, Set<string>>;
   /** Every identifier called or passed along anywhere in the file. */
   calls: Set<string>;
+  /**
+   * Names re-exported from another module (`export { f } from "./x"`), as a
+   * barrel like amendments.ts does: the graph follows them to their module.
+   */
+  reexports: Map<string, { file: string; name: string }>;
 }
 
 const moduleCache = new Map<string, ModuleInfo>();
@@ -191,6 +196,7 @@ function loadModule(file: string): ModuleInfo {
     imports: new Map(),
     functions: new Map(),
     calls: calledIdentifiers(source),
+    reexports: new Map(),
   };
   for (const statement of source.statements) {
     if (
@@ -210,10 +216,14 @@ function loadModule(file: string): ModuleInfo {
           ? statement.exportClause.elements
           : [];
       for (const element of elements) {
-        info.imports.set(element.name.text, {
+        const entry = {
           file: target,
           name: (element.propertyName ?? element.name).text,
-        });
+        };
+        info.imports.set(element.name.text, entry);
+        if (ts.isExportDeclaration(statement)) {
+          info.reexports.set(element.name.text, entry);
+        }
       }
       continue;
     }
@@ -262,6 +272,9 @@ function recordingFunctions(): {
         }
       }
       nodes.set(`${file}#${name}`, edges);
+    }
+    for (const [name, target] of info.reexports) {
+      nodes.set(`${file}#${name}`, [`${target.file}#${target.name}`]);
     }
   }
   const marked = new Set<string>([...RECORDERS].map((name) => `#${name}`));

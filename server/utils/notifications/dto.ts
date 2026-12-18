@@ -16,7 +16,7 @@ import { loadNotificationSettings } from "./settings";
 export async function loadNotificationSettingsDto(): Promise<NotificationSettingsDto> {
   const since = new Date(Date.now() - 24 * 3600 * 1000);
   const [stored, roleRows, counts] = await Promise.all([
-    loadNotificationSettings(),
+    loadNotificationSettings(db),
     db.select({ name: roles.name }).from(roles).orderBy(roles.name),
     db
       .select({

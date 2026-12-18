@@ -42,8 +42,11 @@ import {
   type DocumentRow,
 } from "./documents";
 import { recordEvent, type Executor } from "./events";
-import { removeAllSigningFiles, voidSigning } from "./agreementsSignedFile";
-import { loadSigningDto } from "./agreementsSigning";
+import {
+  loadSigningDto,
+  removeAllSigningFiles,
+  voidSigning,
+} from "./agreementsSignedFile";
 
 /**
  * The acta de acuerdos as a document of the platform (user's decisions of
@@ -94,8 +97,8 @@ function sheetVote(row: typeof votes.$inferSelect): SheetVote {
 
 /** The assembly's record, or null before the Secretaría creates it. */
 export async function findAgreementsRecord(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<DocumentRow | null> {
   const [row] = await executor
     .select()
@@ -268,7 +271,7 @@ export async function isFrozen(
 export async function regenerateAgreementsRecord(
   assemblyId: string,
 ): Promise<boolean> {
-  const found = await findAgreementsRecord(assemblyId);
+  const found = await findAgreementsRecord(db, assemblyId);
   if (!found || found.format !== "structured" || found.status !== "published")
     return false;
   if (await isFrozen(db, found)) return false;
@@ -435,7 +438,7 @@ async function withoutSignatureSpacers(
 export async function loadAgreementsRecordDto(
   assembly: AssemblyRow,
 ): Promise<AgreementsRecordDto> {
-  const document = await findAgreementsRecord(assembly.id);
+  const document = await findAgreementsRecord(db, assembly.id);
   const [{ record, blocks }, textRows] = await Promise.all([
     buildRecord(assembly, document),
     loadTexts(assembly.id),
@@ -491,7 +494,7 @@ export async function regenerateApprovedRecord(
   assembly: AssemblyRow,
 ): Promise<AgreementsRecordDto> {
   requireRecordManager(actor);
-  const found = await findAgreementsRecord(assembly.id);
+  const found = await findAgreementsRecord(db, assembly.id);
   if (!found) fail(404, "La asamblea no tiene acta de acuerdos");
   if (!(await isApproved(db, found)) || !(await isFrozen(db, found))) {
     fail(
@@ -570,7 +573,7 @@ export async function createAgreementsRecord(
   agendaItemId: string,
 ): Promise<AgreementsRecordDto> {
   requireRecordManager(actor);
-  if (await findAgreementsRecord(assembly.id)) {
+  if (await findAgreementsRecord(db, assembly.id)) {
     fail(409, "La asamblea ya tiene acta de acuerdos");
   }
   const { record, blocks } = await buildRecord(assembly, null);
@@ -711,7 +714,7 @@ export async function saveAgreementRecordText(
     // as one of the assembly it made the whole room fetch every DocumentDto
     // and the AssemblyDto again (affectsDocumentDto). Before the record is
     // created there is no document to name, and the assembly stands in.
-    const document = await findAgreementsRecord(assembly.id, tx);
+    const document = await findAgreementsRecord(tx, assembly.id);
     await recordEvent(tx, {
       assemblyId: assembly.id,
       ...(document

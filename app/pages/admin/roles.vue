@@ -7,6 +7,7 @@ import {
   PERMISSION_KEYS,
 } from "~~/shared/constants/permissions";
 import type { PermissionKey } from "~~/shared/constants/permissions";
+import type { PermissionsBody } from "~~/shared/types/api";
 import { roleLabelKey } from "~/utils/roleLabels";
 import { useAdminRolesFetch } from "~/composables/security/useAdminRolesFetch";
 
@@ -269,7 +270,9 @@ async function save(): Promise<void> {
       roles.map((role) =>
         api.send(`/api/admin/roles/${role.id}/permissions`, {
           method: "PUT",
-          body: { permissionKeys: draft.value[role.id] ?? [] },
+          body: {
+            permissions: draft.value[role.id] ?? [],
+          } satisfies PermissionsBody,
         }),
       ),
     );

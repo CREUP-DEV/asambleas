@@ -19,7 +19,8 @@ function time(value: string): number | null {
  * - the main presenter's acceptance incorporates the amendment: the
  *   incorporation names who accepted it, the answer is dropped;
  * - a new answer takes an incorporated amendment out again (it is
- *   reopened): the answer says so, the reopening is dropped.
+ *   reopened): the answer says so, the reopening is dropped; never a
+ *   party's «Te toca responder» (`asParty`), which is a task.
  */
 export function dedupeNews(list: MeWorkNewsDto[]): MeWorkNewsDto[] {
   const keyOf = (news: MeWorkNewsDto) =>
@@ -45,7 +46,7 @@ export function dedupeNews(list: MeWorkNewsDto[]): MeWorkNewsDto[] {
           news.value === "accept" && kinds.has("amendment_approved:proponent")
         );
       case "amendment_reopened":
-        return !kinds.has("position_changed");
+        return news.asParty === true || !kinds.has("position_changed");
       default:
         return true;
     }

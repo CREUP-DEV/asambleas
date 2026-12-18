@@ -65,6 +65,44 @@ export function pageRenderScale(input: {
   return Math.min(wanted, most);
 }
 
+/**
+ * How many times an upright A4 page's width a page may take, where the
+ * viewer gives that width (DocumentPdfPages' `fitRem`, E-047): 1 for an
+ * upright page, whatever its size, and, for a landscape one, as many as
+ * make it as tall as an upright A4 (its width over its height, over 1/√2:
+ * 2 for a landscape A4). The column still caps it, so a landscape page
+ * grows into the room beside the upright ones instead of coming out some
+ * 30 % smaller than them.
+ */
+export function pageFitFactor(pageWidth: number, pageHeight: number): number {
+  if (!(pageWidth > 0 && pageHeight > 0) || pageWidth <= pageHeight) return 1;
+  return pageWidth / pageHeight / Math.SQRT1_2;
+}
+
+/**
+ * The width of a page's box in CSS pixels: the column's (`column`) or,
+ * with `fit` (an upright page's width, in CSS pixels), the narrower of the
+ * column and `fit` times pageFitFactor; times the zoom (1 or more). The
+ * page's CSS width says the same (DocumentPdfPages), so `--scale-factor`
+ * and the drawing follow each page's own width.
+ */
+export function pageBoxWidth(input: {
+  column: number;
+  zoom: number;
+  fit?: number;
+  pageWidth: number;
+  pageHeight: number;
+}): number {
+  const { column, fit, pageWidth, pageHeight } = input;
+  if (!(column > 0)) return 0;
+  const zoom = Number.isFinite(input.zoom) && input.zoom > 1 ? input.zoom : 1;
+  const own =
+    fit !== undefined && fit > 0
+      ? Math.min(column, fit * pageFitFactor(pageWidth, pageHeight))
+      : column;
+  return own * zoom;
+}
+
 /** Whether a page drawn at `drawn` should be drawn again at `wanted`. */
 export function needsRedraw(
   drawn: number | undefined,

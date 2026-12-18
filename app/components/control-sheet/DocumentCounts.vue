@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SheetRowDocument } from "./-model";
+import type { SheetRowDocument } from "~/composables/control-sheet/-model";
 
 /**
  * What the control sheet's «General» says of a document under or beside its

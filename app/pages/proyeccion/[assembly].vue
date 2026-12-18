@@ -1,89 +1,34 @@
 <script setup lang="ts">
-import {
-  screenApprovalFill,
-  withFilledApprovalLine,
-} from "~/composables/document/approvalFill";
-import { alternativeLetter } from "~~/shared/utils/alternativesVote";
 import type {
   AgendaDto,
   AssemblyDto,
   DocumentAmendmentsDto,
   DocumentDto,
   HeadcountsDto,
-  LiveEventDto,
-  LivePointerDto,
-  LiveScrollDto,
   LiveStateDto,
-  LiveTally,
-  LiveTallyDto,
   PartialDocumentAmendmentsDto,
   SpeakersDto,
-  VoteDto,
 } from "~~/shared/types/api";
 import { errorStatus, useApi } from "~/composables/api/useApi";
 import { partialAmendmentsRefetch } from "~/composables/amendment/partialAmendments";
-import {
-  keepLastGoodData,
-  onlyForKey,
-  useRetryFailed,
-} from "~/composables/fetch/lastGoodData";
-import { useAssemblyLive } from "~/composables/live/useAssemblyLive";
+import { keepLastGoodData, onlyForKey } from "~/composables/fetch/lastGoodData";
 import { followLiveState } from "~/composables/live/-liveState";
 import { useAppNow } from "~/composables/time/useAppNow";
-import {
-  amendmentCodeIn,
-  usePendingConciliation,
-} from "~/composables/document/pendingConciliation";
-import {
-  buildSessionAgendaRows,
-  sessionConnectionState,
-} from "~/composables/session/sessionModel";
+import { useProjectionAttendance } from "~/composables/projection/useProjectionAttendance";
+import { useProjectionClock } from "~/composables/projection/useProjectionClock";
+import { useProjectionDisplay } from "~/composables/projection/useProjectionDisplay";
+import { useProjectionFit } from "~/composables/projection/useProjectionFit";
+import { useProjectionLists } from "~/composables/projection/useProjectionLists";
+import { useProjectionLive } from "~/composables/projection/useProjectionLive";
+import { useProjectionMesaPosition } from "~/composables/projection/useProjectionMesaPosition";
+import { useProjectionOnScreen } from "~/composables/projection/useProjectionOnScreen";
+import { useProjectionTally } from "~/composables/projection/useProjectionTally";
+import { useProjectionVote } from "~/composables/projection/useProjectionVote";
 import { agendaWithTitles } from "~/utils/agendaTitles";
-import { AMENDMENT_CHANGE_SELECTOR } from "~/utils/amendmentChange";
-import { formatMoment, formatTime, intlLocale } from "~/utils/format";
-import { applyScrollAnchor } from "~/utils/scrollAnchor";
 import { OUTCOME_TEXT } from "~/utils/statusTone";
-import {
-  EMPTY_POINTER_STATE,
-  applyPointerEvents,
-  type PointerState,
-} from "~/composables/session/pointerState";
-import { usePointerFade } from "~/composables/session/usePointerFade";
-import { affectsDocumentDto } from "~/composables/assembly/-liveFilters";
-import {
-  affectsAgenda,
-  affectsLiveVote,
-  affectsSpeakers,
-  isNewerScroll,
-  liveAmendmentRows,
-  liveAmendmentStats,
-  liveAssentKey,
-  liveBlocEntries,
-  liveSpeakers,
-  liveTallyCast,
-  liveTallyRows,
-  liveTransactedCodes,
-  liveVoteAmendments,
-  liveVoteCounts,
-  liveVoteGroupSubject,
-  liveVoteQuestion,
-  liveVoteSubject,
-  liveVoteSubjectText,
-  liveVoteOutcome,
-  liveVoteOutcomeText,
-  PROJECTION_SPEAKERS_MAX,
-} from "~/components/live-view/-model";
-import { liveTallyGroupVote } from "~/composables/session/liveTally";
-import {
-  affectsHeadcounts,
-  liveAttendance,
-} from "~/components/live-view/-attendance";
-import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { ROOM_VIEW_QUERY } from "~~/shared/constants/roomView";
-import { LIVE_TALLY_TTL_MS } from "~~/shared/constants/assembly";
 import { GLOBAL_REPLACE_ROOM_BLOCKS } from "~~/shared/utils/content/globalReplace";
-import { loadFormulaEngine } from "~~/shared/utils/content/formula";
 
 /**
  * Projection screen for the room: chrome-free, large type, high contrast.
@@ -129,10 +74,9 @@ import { loadFormulaEngine } from "~~/shared/utils/content/formula";
 definePageMeta({ layout: false, i18n: { locales: ["es"] } });
 
 const route = useRoute();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const assemblyLabel = useAssemblyLabel();
 const alternativesText = useAlternativesVoteText();
-const localePath = useLocalePath();
 const api = useApi();
 const me = useMe();
 
@@ -397,1016 +341,181 @@ const failed = computed(
     headcountsFailed.value,
 );
 
-// Live updates -------------------------------------------------------------------
+// Live updates and where the Mesa has the document in debate scrolled -----------
 
-/** When everything was last refreshed successfully. */
-const lastUpdate = ref<Date | null>(null);
+const {
+  tally,
+  tallyRows,
+  tallyCast,
+  tallyRule,
+  tallyTitle,
+  onTally,
+  readTally,
+} = useProjectionTally({ read, assemblyUrl });
 
-function onLive(events: LiveEventDto[]): void {
-  const refreshes: Promise<unknown>[] = [];
-  const poll = events.some((event) => event.type === "poll");
-  const current = documentId.value;
-  const touches = (types: string[]) =>
-    events.some((event) => types.includes(event.entityType));
-  // The amendments follow every event of the document, some of them read
-  // alone when only those changed (amendmentsLive); the document itself
-  // only what may change it, not each vote or answer (affectsDocumentDto).
-  const changesDocument =
-    current !== null &&
-    affectsDocumentDto(events, current, document.value?.finalVote?.id);
+const {
+  documentBox,
+  documentContent,
+  mesaPointer,
+  followMesaScroll,
+  onMesaScroll,
+  onMesaPointer,
+} = useProjectionMesaPosition({ read, assemblyUrl, documentId });
 
-  // Still unknown after the page opened (/api/me failed): every event or
-  // poll tries again, and the sources follow once it loads (roomView).
-  if (!me.loaded.value) void me.refresh();
-  // The vote on screen may change without the live state moving (its
-  // unanimity): its own event reads the live state again. A move of the
-  // Mesa came pushed (`onState`) unless no push covered it.
-  if (
-    poll ||
-    (touches(["live"]) && !statePushed()) ||
-    affectsLiveVote(events, live.value?.vote?.id)
-  ) {
-    refreshes.push(refreshLive());
-  }
-  if (affectsSpeakers(events)) refreshes.push(refreshSpeakers());
-  if (affectsHeadcounts(events)) refreshes.push(refreshHeadcounts());
-  // A count's events are lost while the stream is down: a reconnect (its
-  // `ready`) and the polling fallback read the kept one again, so a count
-  // ended or expired meanwhile leaves the screen.
-  if (poll) void readTally();
-  if (poll || touches(["assembly"])) refreshes.push(refreshAssembly());
-  if (affectsAgenda(events)) refreshes.push(refreshAgenda());
-  if (poll || changesDocument) refreshes.push(refreshDocument());
-  const amendmentsRead = amendmentsLive.handle(events);
-  if (amendmentsRead) refreshes.push(amendmentsRead);
-  // asyncData refreshes resolve even when they fail: only stamp the time
-  // when every source is up to date.
-  void Promise.all(refreshes).then(() => {
-    if (!failed.value) lastUpdate.value = new Date();
-  });
-}
-
-// Where the Mesa has the document in debate scrolled ----------------------------
-
-/**
- * The projection shows the part of the document the Mesa has in view in
- * its console (user's decision of 2026-11-18): the block or page at the
- * top of the Mesa's box and how far into it, applied to this box whatever
- * its size. Each position arrives on the stream (`scroll`); a projection
- * that opens, or moves to another document, reads the last one.
- */
-const documentBox = ref<HTMLElement | null>(null);
-const documentContent = ref<HTMLElement | null>(null);
-const mesaScroll = ref<LiveScrollDto | null>(null);
-// Temml loads on demand (formula.ts), and a formula drawn once it arrives
-// changes the text's height under a position already applied: the room's
-// screen asks for it at once, while the document loads, and applies the
-// Mesa's position again if the text was drawn before it arrived
-// (ContentView's `redrawn`).
-if (import.meta.client) loadFormulaEngine().catch(() => {});
-
-/**
- * The Mesa's pointer on the document: the dot, the ripples of a click and
- * the strokes it draws, placed on the same block or page (SessionPointer-
- * Layer), fading as they do on the Mesa's screen. A new document starts
- * clean.
- */
-const mesaPointer = shallowRef<PointerState>(EMPTY_POINTER_STATE);
-
-/**
- * A secret vote the Mesa is counting (user's decisions of 2026-11-18 and
- * 2026-11-19): announced once the Mesa picks how the room follows it, with
- * what is voted and its question, and either the count growing ballot by
- * ballot or a line saying the result comes at the end. Each change arrives
- * on the stream (`tally`) until the vote is recorded, when its result takes
- * over. A projection that opens mid-count, or gets its stream back, reads
- * the last one; the server ends a count no console repeats
- * (LIVE_TALLY_TTL_MS), so one left by a closed console does not stay.
- */
-const tally = ref<LiveTally | null>(null);
-/** Counts the stream's events: a read that one overtook is dropped. */
-let tallyEvents = 0;
-/** When this page last got a count (its own clock, not the server's). */
-let tallySeenAt = 0;
-function setTally(next: LiveTally | null): void {
-  tally.value = next;
-  if (next) tallySeenAt = Date.now();
-}
-function onTally(dto: LiveTallyDto): void {
-  tallyEvents += 1;
-  setTally(dto.tally);
-}
-async function readTally(): Promise<void> {
-  const before = tallyEvents;
-  try {
-    const dto = await read<LiveTallyDto | null>(
-      `${assemblyUrl.value}/live-tally`,
-    );
-    if (tallyEvents === before) setTally(dto?.tally ?? null);
-  } catch {
-    // The next ballot brings it.
-  }
-}
-onMounted(() => void readTally());
-// A count nobody sends again ends here too, should its end never arrive.
-useIntervalFn(() => {
-  if (tally.value && Date.now() - tallySeenAt > LIVE_TALLY_TTL_MS) {
-    tally.value = null;
-  }
-}, 5_000);
-const tallyRows = computed(() => liveTallyRows(tally.value));
-const tallyCast = computed(() => liveTallyCast(tally.value));
-/**
- * How the count is decided: the majority, or in an election its rule and
- * posts («Mayoría absoluta y segunda vuelta · 1 puesto(s)»).
- */
-const tallyRule = computed(() => {
-  const value = tally.value;
-  if (!value) return "";
-  return value.election
-    ? t("amendment.vote.election.ruleLine", {
-        rule: t(`session.election.rules.${value.election.rule}`),
-        posts: value.election.posts,
-      })
-    : t(`session.enums.majority.${value.majority}`);
-});
-/** «Votación secreta», or «Recuento de la elección» for an election. */
-const tallyTitle = computed(() =>
-  tally.value?.election
-    ? t("projection.tally.electionTitle")
-    : t("projection.tally.title"),
-);
-usePointerFade(mesaPointer);
-function onMesaPointer(pointer: LivePointerDto): void {
-  if (pointer.documentId !== documentId.value) return;
-  mesaPointer.value = applyPointerEvents(
-    mesaPointer.value,
-    pointer.events,
-    Date.now(),
-  );
-}
-watch(documentId, () => {
-  mesaPointer.value = EMPTY_POINTER_STATE;
-});
-
-function followMesaScroll(): void {
-  const scroll = mesaScroll.value;
-  const box = documentBox.value;
-  if (!scroll || !box || scroll.documentId !== documentId.value) return;
-  applyScrollAnchor(box, scroll.anchor);
-}
-
-function onMesaScroll(scroll: LiveScrollDto): void {
-  mesaScroll.value = scroll;
-  followMesaScroll();
-}
-
-async function readMesaScroll(): Promise<void> {
-  if (!documentId.value) return;
-  try {
-    const scroll = await read<LiveScrollDto | null>(
-      `${assemblyUrl.value}/live-scroll`,
-    );
-    // A position that came on the stream meanwhile is newer: keep it.
-    if (scroll && isNewerScroll(mesaScroll.value, scroll)) {
-      onMesaScroll(scroll);
-    }
-  } catch {
-    // The next position the Mesa sends puts it right.
-  }
-}
-watch(documentId, () => void readMesaScroll(), { immediate: true });
-watch(documentBox, () => followMesaScroll(), { flush: "post" });
-
-const { connected, polling, expired, statePushed } = useAssemblyLive(
-  () => assemblyId,
-  onLive,
-  {
-    onScroll: onMesaScroll,
-    onPointer: onMesaPointer,
+const { expired, connection, signInAgainPath, connectionLabel } =
+  useProjectionLive({
+    assemblyId,
+    me,
+    roomView,
+    documentId,
+    document,
+    live,
+    failed,
+    sources: {
+      live: {
+        failed: liveFailed,
+        status: liveFetch.status,
+        refresh: refreshLive,
+      },
+      assembly: {
+        failed: assemblyFailed,
+        status: assemblyFetch.status,
+        refresh: refreshAssembly,
+      },
+      agenda: {
+        failed: agendaFailed,
+        status: agendaFetch.status,
+        refresh: refreshAgenda,
+      },
+      document: {
+        failed: documentFailed,
+        status: documentFetch.status,
+        refresh: refreshDocument,
+      },
+      amendments: {
+        failed: amendmentsFailed,
+        status: amendmentsFetch.status,
+        refresh: refreshAmendments,
+      },
+      speakers: {
+        failed: speakersFailed,
+        status: speakersFetch.status,
+        refresh: refreshSpeakers,
+      },
+      headcounts: {
+        failed: headcountsFailed,
+        status: headcountsFetch.status,
+        refresh: refreshHeadcounts,
+      },
+    },
+    liveFollower,
+    amendmentsLive,
+    readTally,
     onTally,
-    onState: liveFollower.pushed,
-  },
-);
-
-// Until the first connection is ready the screen is connecting, not
-// offline: the room must not see an alarm while the page opens.
-const everConnected = ref(false);
-watch(
-  connected,
-  (isConnected) => {
-    if (isConnected) everConnected.value = true;
-  },
-  { immediate: true },
-);
-const connection = computed(() =>
-  sessionConnectionState(connected.value, polling.value, everConnected.value),
-);
+    onMesaScroll,
+    onMesaPointer,
+  });
 const CONNECTION_DOT = {
   live: "bg-success motion-safe:animate-pulse",
   polling: "bg-warning",
   connecting: "bg-(--ui-text-dimmed)",
   offline: "bg-error",
 } as const;
-/**
- * Where to sign in again once the session is gone (`expired`), back to the
- * projection afterwards. A full load: its data was read as nobody.
- */
-const signInAgainPath = computed(() =>
-  localePath({ path: "/login", query: { redirect: route.fullPath } }),
-);
-const connectionLabel = computed(() => {
-  if (expired.value) return t("projection.sessionExpired");
-  switch (connection.value) {
-    case "live":
-      return t("projection.live");
-    case "polling":
-      return t("projection.polling");
-    case "connecting":
-      return t("projection.connecting");
-    default:
-      return t("projection.offline");
-  }
-});
 
-// Live events only refresh what they touch, and polls only run while the
-// stream is down: a refresh that fails while the stream stays up (a 502
-// under the refetch herd of a vote) is retried here, with backoff, until it
-// succeeds. Independent of live events, so events about other sources never
-// postpone it.
-useRetryFailed(
-  [
-    { failed: liveFailed, status: liveFetch.status, refresh: refreshLive },
-    {
-      failed: assemblyFailed,
-      status: assemblyFetch.status,
-      refresh: refreshAssembly,
-    },
-    {
-      failed: agendaFailed,
-      status: agendaFetch.status,
-      refresh: refreshAgenda,
-    },
-    {
-      failed: documentFailed,
-      status: documentFetch.status,
-      refresh: refreshDocument,
-    },
-    {
-      failed: amendmentsFailed,
-      status: amendmentsFetch.status,
-      refresh: refreshAmendments,
-    },
-    {
-      failed: speakersFailed,
-      status: speakersFetch.status,
-      refresh: refreshSpeakers,
-    },
-    {
-      failed: headcountsFailed,
-      status: headcountsFetch.status,
-      refresh: refreshHeadcounts,
-    },
-  ],
-  {
-    // Once the session is gone every retry would only get a 401.
-    paused: () => expired.value,
-    onRecovered: () => {
-      lastUpdate.value = new Date();
-    },
-  },
-);
-
-// The account loaded after the page asked for the room view without it:
-// every source reads again as who it is (a 403 counted as gone is never
-// retried on its own).
-watch(roomView, () => {
-  void Promise.all([
-    refreshLive(),
-    refreshAgenda(),
-    refreshSpeakers(),
-    refreshHeadcounts(),
-    refreshDocument(),
-    refreshAmendments(),
-  ]);
-});
-
-// Derived ------------------------------------------------------------------------
+// What is on screen -------------------------------------------------------------
 
 // The app's shared clock: it ticks right after every minute boundary.
 const now = useAppNow();
 
-// Only the items with a number: the room view also sends the item the Mesa
-// puts on screen when it is not public yet (and the items above it, without
-// their titles), and an item that stays without its title. The room never
-// reads those, except the one the Mesa itself puts on screen. An account
-// that reads as itself (not the Mesa) may also get items not public yet.
-const rows = computed(() =>
-  buildSessionAgendaRows(
-    agenda.value?.items ?? [],
-    agenda.value?.documents ?? [],
-  ).filter(
-    (row) => row.number !== null || row.item.id === live.value?.agendaItemId,
-  ),
-);
-const currentRow = computed(
-  () =>
-    rows.value.find((row) => row.item.id === live.value?.agendaItemId) ?? null,
-);
-// The room view gets an item that is not public yet only while the Mesa has
-// it on screen, and a change of the live state does not touch the agenda:
-// fetch it again when the Mesa puts on screen an item it does not have.
-watch(
-  () => live.value?.agendaItemId ?? null,
-  (id) => {
-    if (!roomView.value || !id) return;
-    const item = agenda.value?.items.find((entry) => entry.id === id);
-    if (!item || item.titleHidden) void refreshAgenda();
-  },
-);
-const amendments = computed(() => amendmentsDto.value?.amendments ?? []);
-const debated = computed(() =>
-  live.value?.amendmentId
-    ? (amendments.value.find((item) => item.id === live.value!.amendmentId) ??
-      null)
-    : null,
-);
-const base = computed(() => document.value?.baseVersion?.blocks ?? []);
-/**
- * The document's text as the console shows it: voted (its approval line
- * filled in, approvalFill.ts), or as published.
- */
-const previewBlocks = computed(() => {
-  const voted = document.value?.consolidatedVersion?.blocks;
-  if (voted) {
-    return withFilledApprovalLine(
-      voted,
-      screenApprovalFill(document.value?.finalVote, assembly.value),
-    );
-  }
-  return document.value?.baseVersion?.blocks ?? [];
-});
-/**
- * Passages the final vote left pending conciliation (user's decisions of
- * 2026-11-21): marked in the text with the codes the room reads.
- */
-const { marks: pendingMarksOf } = usePendingConciliation();
-const projectionPendingMarks = computed(() =>
-  pendingMarksOf(
-    document.value?.consolidatedVersion,
-    amendmentCodeIn(amendments.value),
-  ),
-);
-const vote = computed<VoteDto | null>(() => live.value?.vote ?? null);
-const message = computed(() => live.value?.message?.trim() || null);
-
-/** A recess the Mesa called: the screen says so until it ends. */
-const recess = computed(() => live.value?.recess ?? null);
-
-/**
- * A bloc the Mesa proposes to approve together (user's decision of
- * 2026-11-19): its codes in text order, each with its main author and
- * whether it is approved yet (the amendments refresh on every outcome).
- * Or a proposal on admission (`blocPurpose`, user's decision of
- * 2026-11-21): late amendments the Mesa proposes to admit to debate or not,
- * each chip saying what was decided until the Mesa moves on.
- */
-const blocPurpose = computed(() => live.value?.amendmentBlocPurpose ?? null);
-const blocEntries = computed(() =>
-  liveBlocEntries(
-    live.value?.amendmentBloc,
-    amendments.value,
-    blocPurpose.value,
-  ),
-);
-/** The bloc's amendments, marked in the list beside it. */
-const blocIds = computed(
-  () => new Set(blocEntries.value.map((entry) => entry.id)),
-);
-const blocApproved = computed(
-  () => blocEntries.value.filter((entry) => entry.approved).length,
-);
-/**
- * The bloc as alternatives to vote between (user's decision of
- * 2026-11-20): each option's chips, in text order, under «Opción A»,
- * «Opción B»…; null for a bloc proposed for approval.
- */
-const blocOptions = computed(() => {
-  const options = live.value?.amendmentBlocOptions;
-  if (!options || options.length === 0) return null;
-  return options.map((ids) =>
-    blocEntries.value.filter((entry) => ids.includes(entry.id)),
-  );
+const {
+  rows,
+  currentRow,
+  amendments,
+  debated,
+  base,
+  previewBlocks,
+  projectionPendingMarks,
+  vote,
+  message,
+  recess,
+  blocPurpose,
+  blocEntries,
+  blocIds,
+  blocApproved,
+  blocOptions,
+  mode,
+  fitsScreen,
+  speakers,
+} = useProjectionOnScreen({
+  live,
+  agenda,
+  roomView,
+  refreshAgenda,
+  assembly,
+  document,
+  documentLoading,
+  amendmentsDto,
+  speakersDto,
 });
 
-const mode = computed<"recess" | "amendment" | "bloc" | "document" | "idle">(
-  () => {
-    if (recess.value) return "recess";
-    if (debated.value) return "amendment";
-    if (blocEntries.value.length > 0) return "bloc";
-    if (document.value || documentLoading.value) return "document";
-    return "idle";
-  },
-);
-/**
- * The page takes the screen's height exactly: its boxes scroll themselves
- * (the document, and the agenda beside it or on its own), so a long agenda
- * never pushes the item in debate off the screen.
- */
-const fitsScreen = computed(() => mode.value !== "recess");
-
-// Beside a document the agenda keeps to the screen's height: it scrolls
-// itself so the item in debate stays in view.
-// The item in debate sits in the middle of the agenda whenever the list
-// allows it (user's decision of 2026-11-19), so the room sees the items
-// before and after it; moving on scrolls there smoothly. Only the list
-// scrolls, never the page.
-const agendaNav = ref<HTMLElement | null>(null);
-/**
- * The document's amendments beside the amendment on screen: the one on
- * screen sits in the middle too.
- */
-const amendmentsNav = ref<HTMLElement | null>(null);
-/** The lists last placed: a new one (another mode) is placed at once. */
-const placed = new WeakSet<HTMLElement>();
-
-/** Scrolls a list so its current row sits in the middle of its box. */
-function centerCurrent(box: HTMLElement | null): void {
-  // The row on screen, or the first one of a bloc.
-  const current = box?.querySelector<HTMLElement>(
-    "[aria-current], [data-marked]",
-  );
-  // Not laid out yet (hidden, or before the first layout): the first
-  // placement that counts is the one that can measure, and it jumps.
-  if (!box || !current || box.clientHeight === 0) return;
-  const boxRect = box.getBoundingClientRect();
-  const rect = current.getBoundingClientRect();
-  const top =
-    rect.top -
-    boxRect.top +
-    box.scrollTop -
-    (box.clientHeight - rect.height) / 2;
-  box.scrollTo({
-    top: Math.max(0, top),
-    // A list placed for the first time (the screen opening, or another
-    // mode's list) goes there at once; moving on in it glides.
-    behavior: placed.has(box) ? motionScrollBehavior() : "auto",
-  });
-  placed.add(box);
-}
-
-watch(
-  () => [live.value?.agendaItemId, agendaNav.value, rows.value.length],
-  () => centerCurrent(agendaNav.value),
-  { flush: "post" },
-);
-
-// An agenda item's vote names the item as the room reads it, from the
-// room view's agenda (the item on screen is in it, with its title only
-// when the room may read it).
-const voteSubjectKind = computed(() =>
-  vote.value
-    ? liveVoteSubject(vote.value, {
-        amendments: amendments.value,
-        document: document.value ?? null,
-        agenda: rows.value,
-        // A decision vote names what it decided (user's decision of
-        // 2026-11-21).
-        decision: live.value?.voteDecision ?? null,
-      })
-    : null,
-);
-const voteSubject = computed(() =>
-  vote.value?.blocAmendmentIds
-    ? t("projection.vote.bloc", {
-        codes: vote.value.blocAmendmentIds
-          .map(
-            (id) =>
-              amendments.value.find((item) => item.id === id)?.code ?? "?",
-          )
-          .join(", "),
-      })
-    : voteAlternatives.value
-      ? t("amendment.vote.alternatives.title")
-      : voteSubjectKind.value
-        ? liveVoteSubjectText(voteSubjectKind.value, t)
-        : "",
-);
-/**
- * A vote between alternatives on screen (user's decisions of 2026-11-20):
- * each option's codes and votes, the winner marked; the headline names the
- * winner, or what the Mesa did when none won.
- */
-const voteAlternatives = computed(() => {
-  const options = vote.value?.options;
-  if (!options || options.length === 0) return null;
-  const codeOf = (id: string) =>
-    amendments.value.find((item) => item.id === id)?.code ?? "?";
-  return options.map((option, index) => ({
-    name: alternativesText.optionName(index),
-    codes: option.amendmentIds.map(codeOf).join(", "),
-    count: option.count,
-    won: vote.value?.winningOption === index,
-  }));
-});
-const electionText = useElectionText();
-/**
- * For or against, and its tone: a vote on admission by what it made of the
- * amendments, not by the vote's own result (SES-7).
- */
-const voteOutcome = computed(() =>
-  vote.value ? liveVoteOutcome(vote.value.result, voteSubjectKind.value) : null,
-);
-const voteHeadline = computed(() => {
-  const current = vote.value;
-  if (!current) return "";
-  if (current.election) return electionText.outcome(current.election);
-  if (!voteAlternatives.value) {
-    return voteOutcome.value ? liveVoteOutcomeText(voteOutcome.value, t) : "";
-  }
-  if (current.winningOption !== null) {
-    return t("amendment.vote.alternatives.won", {
-      letter: alternativeLetter(current.winningOption),
-    });
-  }
-  return current.tieResolution === "no_effect"
-    ? t("projection.vote.noEffect")
-    : t("projection.vote.rejectedAll");
-});
-/**
- * A vote on admitting late amendments (user's decision of 2026-11-21): the
- * chips of the proposal it decided stay under its result, each saying
- * whether it was admitted, as they did on screen before the vote.
- */
-const voteAdmissionEntries = computed(() => {
-  const decision = live.value?.voteDecision;
-  if (voteSubjectKind.value?.kind !== "admission" || !decision) return [];
-  return liveBlocEntries(
-    decision.subjectIds,
-    amendments.value,
-    decision.kind === "admit_late" ? "admit" : "inadmit",
-  );
-});
-/** What an agenda item's vote decided, unless the heading already says it. */
-const voteQuestion = computed(() =>
-  vote.value && voteSubjectKind.value
-    ? liveVoteQuestion(
-        vote.value,
-        voteSubjectKind.value,
-        t("agenda.unlisted.inText"),
-      )
-    : null,
-);
-/** "Por asentimiento", or "Por unanimidad" when nobody objected. */
-const voteAssentKey = computed(() =>
-  vote.value ? liveAssentKey(vote.value) : null,
-);
-
-const voteCounts = computed(() =>
-  vote.value ? liveVoteCounts(vote.value) : [],
-);
-
-// A result the Mesa puts on screen ends any count still shown (a console
-// closed mid-count never ends its own), once the result is there to take
-// its place; the server forgets its copy when it projects a vote it
-// records. A console still counting sends it back.
-watch(
-  () => vote.value?.id ?? null,
-  (id, previous) => {
-    if (id && id !== previous) tally.value = null;
-  },
-);
-
-/** What the secret vote being counted is about, as the room reads it. */
-const tallySubjectKind = computed(() => {
-  const subject = tally.value?.subject;
-  return subject
-    ? liveVoteSubject(
-        { subjectType: subject.type, subjectId: subject.id },
-        {
-          amendments: amendments.value,
-          document: document.value ?? null,
-          agenda: rows.value,
-        },
-      )
-    : null;
-});
-/**
- * The amendments a bloc or alternatives vote being counted puts to the
- * room, with the codes this screen reads (only published ones): the
- * console sends them by id (LiveTally.group), so they read in this
- * screen's language, never in the console's.
- */
-const tallyGroups = computed(() =>
-  tally.value?.group
-    ? liveVoteAmendments(
-        liveTallyGroupVote(tally.value.group),
-        amendments.value,
-      )
-    : null,
-);
-const tallySubject = computed(() => {
-  const grouped = tallyGroups.value
-    ? liveVoteGroupSubject(tallyGroups.value, t)
-    : null;
-  if (grouped) return grouped;
-  return tallySubjectKind.value
-    ? liveVoteSubjectText(tallySubjectKind.value, t)
-    : null;
-});
-/**
- * Its question, unless the heading already says it or the room reads the
- * item without its title (the server drops it then too). Between
- * alternatives, each option with its amendments («Opción A: E1, E2 ·
- * Opción B: E3»), as the console's form sets them.
- */
-const tallyQuestion = computed(() => {
-  const value = tally.value;
-  const options = tallyGroups.value?.options;
-  if (options) {
-    return options
-      .map((codes, index) => {
-        const name = alternativesText.optionName(index);
-        return codes.length > 0
-          ? `${name}: ${codes.map((entry) => entry.code).join(", ")}`
-          : name;
-      })
-      .join(" · ");
-  }
-  if (!value?.question) return null;
-  const subject = value.subject;
-  if (subject?.type === "agenda_item") {
-    const row = rows.value.find((entry) => entry.item.id === subject.id);
-    if (!row || row.item.titleHidden) return null;
-  }
-  return liveVoteQuestion(
-    value,
-    tallySubjectKind.value ?? { kind: "other" },
-    t("agenda.unlisted.inText"),
-  );
+const {
+  voteSubject,
+  voteAlternatives,
+  voteOutcome,
+  voteHeadline,
+  voteAdmissionEntries,
+  voteQuestion,
+  voteAssentKey,
+  voteCounts,
+  tallySubject,
+  tallyQuestion,
+} = useProjectionVote({
+  live,
+  vote,
+  amendments,
+  document,
+  rows,
+  tally,
+  alternativesText,
 });
 
-/** The Mesa's latest headcount and the majorities it gives. */
-const attendance = computed(() =>
-  liveAttendance(headcountsDto.value, {
-    ...DEFAULT_ASSEMBLY_SETTINGS,
-    ...assembly.value?.settings,
-  }),
-);
-const attendanceLine = computed(() => {
-  const value = attendance.value;
-  if (!value || assembly.value?.status !== "in_session") return null;
-  const parts: string[] = [];
-  // A count from another day (Europe/Madrid) says when it was taken: its
-  // majorities may no longer match the room.
-  const taken = formatMoment(value.latest.takenAt, {
-    locale: locale.value,
-    now: now.value,
-  });
-  // Worded as the final vote's dialog words it (session.vote.countMoment),
-  // with "ayer, 18:45" or "16 nov 2026, 18:45" from formatMoment.
-  if (!taken.today && taken.text) {
-    parts.push(t("session.vote.countMoment", { moment: taken.text }));
-  }
-  parts.push(
-    t("projection.attendance.present", {
-      present: value.latest.present,
-      eligible: value.latest.eligible,
-    }),
-    value.latest.quorum
-      ? t("session.headcount.quorum")
-      : t("session.headcount.noQuorum"),
-  );
-  if (value.majorities) {
-    parts.push(
-      t("projection.attendance.absolute", {
-        count: value.majorities.absolute,
-      }),
-      t("projection.attendance.twoThirds", {
-        count: value.majorities.twoThirds,
-      }),
-    );
-  }
-  return parts.join(" · ");
+const { attendance, attendanceLine } = useProjectionAttendance({
+  headcounts: headcountsDto,
+  assembly,
+  now,
 });
 
-/**
- * Who has the floor and who is next, only while the Mesa shows it: up to
- * PROJECTION_SPEAKERS_MAX waiting, of which the band shows those that fit.
- */
-const speakers = computed(() =>
-  liveSpeakers(
-    speakersDto.value,
-    live.value?.speakersVisible ?? false,
-    PROJECTION_SPEAKERS_MAX,
-  ),
-);
-/**
- * The document's amendments beside the amendment on screen, in the order
- * attendees read them (liveAmendmentRows: published ones only), the one on
- * screen highlighted (user's decision of 2026-11-20).
- */
-const amendmentRows = computed(() =>
-  liveAmendmentRows(amendments.value, debated.value?.id ?? null, {
-    byAnswer: true,
-  }),
-);
-watch(
-  () => [
-    debated.value?.id,
-    blocEntries.value[0]?.id,
-    amendmentsNav.value,
-    amendmentRows.value.length,
-  ],
-  () => centerCurrent(amendmentsNav.value),
-  { flush: "post" },
-);
-// Its box changes size with the screen, and the text font may land after
-// the first layout: the one on screen goes back to the middle.
-useResizeObserver(amendmentsNav, () => centerCurrent(amendmentsNav.value));
-onMounted(() => {
-  void window.document.fonts?.ready.then(() =>
-    centerCurrent(amendmentsNav.value),
-  );
-});
+const {
+  agendaNav,
+  amendmentsNav,
+  amendmentRows,
+  transacted,
+  amendmentStats,
+  amendmentCountsCompact,
+  amendmentCountsFull,
+} = useProjectionLists({ live, rows, amendments, debated, blocEntries });
 
-/** "E3 y E5": the locale's own way of joining a list. */
-function joinCodes(codes: string[]): string {
-  try {
-    // The Intl locale, never the app's code: "val" alone is no language
-    // Intl knows, and would join in the runtime's default one.
-    return new Intl.ListFormat(intlLocale(locale.value), {
-      style: "long",
-      type: "conjunction",
-    }).format(codes);
-  } catch {
-    return codes.join(", ");
-  }
-}
-/** A transactional on screen names the amendments it combines. */
-const transacted = computed(() => {
-  const codes = debated.value
-    ? liveTransactedCodes(debated.value, amendments.value)
-    : [];
-  return codes.length > 0
-    ? t("projection.transacts", { codes: joinCodes(codes) }, codes.length)
-    : null;
-});
+// The amendment on screen, and what else must fit it ----------------------------
 
-// Only what the room can read. The room view already gets published
-// amendments only; liveAmendmentRows keeps to them for an account that
-// reads as itself (an author also gets its own unpublished ones).
-const amendmentStats = computed(() =>
-  liveAmendmentStats(liveAmendmentRows(amendments.value, null)),
-);
-
-// Each number with its own plural («1 aprobada · 3 por decidir»), joined.
-const amendmentCount = (
-  piece: "approved" | "approvedShort" | "undecided" | "total",
-  count: number,
-) => t(`projection.amendmentCount.${piece}`, { count }, count);
-/** Above the list: «2 aprobadas · 3 por decidir». */
-const amendmentCountsCompact = computed(() =>
-  [
-    amendmentCount("approvedShort", amendmentStats.value.approved),
-    amendmentCount("undecided", amendmentStats.value.undecided),
-  ].join(" · "),
-);
-/** Under the document's title: «1 enmienda aprobada · 3 por decidir · 4 en total». */
-const amendmentCountsFull = computed(() =>
-  [
-    amendmentCount("approved", amendmentStats.value.approved),
-    amendmentCount("undecided", amendmentStats.value.undecided),
-    amendmentCount("total", amendmentStats.value.total),
-  ].join(" · "),
-);
-
-// The amendment on screen ------------------------------------------------------
-
-/**
- * Nobody scrolls a projector. The diff shows only the blocks the amendment
- * changes, in a box that fills what the vote, the message and the speakers
- * leave: its text shrinks until it fits (down to a readable minimum, set in
- * the styles), and whenever the amendment, its text or the room left for it
- * changes, the box scrolls to the first change, so the room always sees
- * what is debated even when it does not fit whole.
- */
-const diffBox = ref<HTMLElement | null>(null);
-
-/** Text scales tried, from the full size down; the CSS floor stops it. */
-const FIT_MIN = 0.4;
-const FIT_STEPS = 7;
-
-/** What an amendment changes, in the order of the text. */
-const CHANGE_SELECTOR = `${AMENDMENT_CHANGE_SELECTOR}, .cx-fmt-label`;
-
-function overflows(box: HTMLElement): boolean {
-  return box.scrollHeight > box.clientHeight + 1;
-}
-
-/** The largest text scale that fits the box, by bisection. */
-function fitDiff(box: HTMLElement): void {
-  box.style.setProperty("--projection-fit", "1");
-  if (!overflows(box)) return;
-  let fits = FIT_MIN;
-  let tooBig = 1;
-  for (let step = 0; step < FIT_STEPS; step++) {
-    const middle = (fits + tooBig) / 2;
-    box.style.setProperty("--projection-fit", String(middle));
-    if (overflows(box)) tooBig = middle;
-    else fits = middle;
-  }
-  box.style.setProperty("--projection-fit", String(fits));
-}
-
-/**
- * Scrolls the box to the first change: to the start of its block when the
- * change shows with it, else to the change itself, a line and a half
- * below the top. Format-only changes count (their mark or their note).
- */
-function scrollToFirstChange(box: HTMLElement): void {
-  if (!overflows(box)) {
-    box.scrollTop = 0;
-    return;
-  }
-  const change =
-    box.querySelector<HTMLElement>(CHANGE_SELECTOR) ??
-    box.querySelector<HTMLElement>("[data-block-id]");
-  if (!change) return;
-  const block = change.closest<HTMLElement>("[data-block-id]") ?? change;
-  const anchor = change.classList.contains("cx-fmt-label") ? block : change;
-  const boxTop = box.getBoundingClientRect().top - box.scrollTop;
-  const style = getComputedStyle(box);
-  const padding = Number.parseFloat(style.paddingTop) || 0;
-  const line =
-    Number.parseFloat(getComputedStyle(anchor).lineHeight) ||
-    Number.parseFloat(getComputedStyle(anchor).fontSize) * 1.5 ||
-    0;
-  const blockTop = block.getBoundingClientRect().top - boxTop - padding;
-  const anchorTop = anchor.getBoundingClientRect().top - boxTop;
-  const top =
-    anchorTop + line * 2 - blockTop <= box.clientHeight
-      ? blockTop
-      : anchorTop - line * 1.5;
-  box.scrollTo({
-    top: Math.max(0, top),
-    behavior: motionScrollBehavior(),
-  });
-}
-
-let layoutFrame = 0;
-function layoutDiff(): void {
-  if (!import.meta.client || layoutFrame) return;
-  layoutFrame = requestAnimationFrame(() => {
-    layoutFrame = 0;
-    const box = diffBox.value;
-    if (!box) return;
-    fitDiff(box);
-    scrollToFirstChange(box);
-  });
-}
-
-// The amendment, its text or the base it applies to changed: the DOM is
-// up to date once a post-flush watcher runs.
-watch(
-  () => [debated.value?.id, debated.value?.ops, base.value, diffBox.value],
-  layoutDiff,
-  { flush: "post" },
-);
-// The room left for it changed: a vote, the message or the speakers came
-// or went, or the window was resized.
-useResizeObserver(diffBox, layoutDiff);
-
-/**
- * A bloc's chips shrink together until every one fits (user's decision of
- * 2026-11-20), as the amendment's text does (fitDiff, same floor).
- */
-const blocBox = ref<HTMLElement | null>(null);
-let blocFrame = 0;
-function layoutBloc(): void {
-  if (!import.meta.client || blocFrame) return;
-  blocFrame = requestAnimationFrame(() => {
-    blocFrame = 0;
-    if (blocBox.value) fitDiff(blocBox.value);
-  });
-}
-watch(
-  () => [
-    blocEntries.value.map((entry) => `${entry.id}:${entry.outcome}`).join(),
-    blocBox.value,
-  ],
-  layoutBloc,
-  { flush: "post" },
-);
-useResizeObserver(blocBox, layoutBloc);
-
-/**
- * A count on screen fits it too (E-122): its sizes shrink together
- * (fitDiff on its box, `.projection-tally-*`) down to a floor the back of
- * the room still reads. An election's count takes the screen alone, and
- * the speakers' band leaves while it lasts: nobody speaks during a count.
- */
-const electionCounting = computed(
-  () => Boolean(tally.value?.election) && mode.value !== "recess",
-);
-const tallyBox = ref<HTMLElement | null>(null);
-let tallyFrame = 0;
-function layoutTally(): void {
-  if (!import.meta.client || tallyFrame) return;
-  tallyFrame = requestAnimationFrame(() => {
-    tallyFrame = 0;
-    if (tallyBox.value) fitDiff(tallyBox.value);
-  });
-}
-// What takes room changed (the rows, the names, the question, the message
-// above), not each vote: a count's digits never change its height.
-watch(
-  () => [
-    tallyRows.value.map((row) => `${row.key}:${row.name ?? ""}`).join(),
-    tallySubject.value,
-    tallyQuestion.value,
-    Boolean(tally.value?.counts),
-    message.value,
-    tallyBox.value,
-  ],
-  layoutTally,
-  { flush: "post" },
-);
-useResizeObserver(tallyBox, layoutTally);
-// The content font (Raleway or the reader's preference) may land after the
-// first layout and change the height of the text.
-onMounted(() => {
-  void window.document.fonts?.ready.then(() => {
-    layoutDiff();
-    layoutBloc();
-    layoutTally();
-  });
-});
-onBeforeUnmount(() => {
-  if (layoutFrame) cancelAnimationFrame(layoutFrame);
-  if (tallyFrame) cancelAnimationFrame(tallyFrame);
+const { diffBox, blocBox, tallyBox, electionCounting } = useProjectionFit({
+  debated,
+  base,
+  blocEntries,
+  tally,
+  tallyRows,
+  tallySubject,
+  tallyQuestion,
+  message,
+  mode,
 });
 
 // Clock, fullscreen and screen on ---------------------------------------------
 
-const clock = computed(() => formatTime(now.value, { locale: locale.value }));
+const { clock, recessResumes, recessLeft, recessMinutesLeft } =
+  useProjectionClock({ now, recess });
 
-/** "17:30", or with its day when it is not today. */
-const recessResumes = computed(() => {
-  const until = recess.value?.until;
-  return until
-    ? formatMoment(until, { locale: locale.value, now: now.value }).text
-    : null;
-});
-/**
- * The minutes left, whole and never more than are left (the shared clock
- * ticks each minute); once the time comes, that it resumes shortly.
- */
-const recessLeft = computed(() => {
-  const until = recess.value?.until;
-  if (!until) return null;
-  const left = new Date(until).getTime() - now.value;
-  if (left <= 60_000) return t("projection.recess.soon");
-  const minutes = Math.floor(left / 60_000);
-  return t("projection.recess.minutesLeft", { count: minutes }, minutes);
-});
-/** The same whole minutes, for the template to put in digit cells. */
-const recessMinutesLeft = computed(() => {
-  const until = recess.value?.until;
-  if (!until) return null;
-  const left = new Date(until).getTime() - now.value;
-  return left <= 60_000 ? null : Math.floor(left / 60_000);
-});
-
-const {
-  isFullscreen,
-  isSupported: fullscreenSupported,
-  toggle: toggleFullscreen,
-} = useFullscreen();
-/**
- * Full screen in or out, and the button lets the focus go: the projector
- * would otherwise show its focus ring over the room until someone clicks
- * elsewhere.
- */
-function onFullscreenClick(event: MouseEvent): void {
-  void toggleFullscreen();
-  (event.currentTarget as HTMLElement | null)?.blur();
-}
-
-/**
- * SES-12: nobody touches the projector's computer during a long debate,
- * and the system would turn the screen off after a few minutes. While the
- * page is open and visible it holds a screen wake lock. The browser drops
- * it whenever the tab is hidden and VueUse asks again once it is visible;
- * leaving the page releases it. Where the browser has no Wake Lock API, or
- * refuses (battery saver, a permissions policy), nothing happens and
- * nothing is shown.
- */
-const wakeLock = useWakeLock();
-onMounted(() => {
-  if (wakeLock.isSupported.value)
-    void wakeLock.request("screen").catch(() => {});
-});
+const { isFullscreen, fullscreenSupported, onFullscreenClick } =
+  useProjectionDisplay();
 
 useHead(() => ({
   title: t("projection.pageTitle", { label: assemblyLabel(assembly.value) }),
@@ -2439,12 +1548,12 @@ useHead(() => ({
   );
 }
 
-.projection-text :deep(.rich-text) {
-  font-size: max(
+.projection-text {
+  --cx-text-size: max(
     1.375rem,
     calc(clamp(1.375rem, 2.3vw, 3rem) * var(--projection-fit, 1))
   );
-  line-height: 1.55;
+  --cx-leading: 1.55;
 }
 
 /* The page or the Mesa scrolls these boxes: a scrollbar on the projector is noise. */
@@ -2468,26 +1577,22 @@ useHead(() => ({
 }
 
 /* A whole document never fits: one readable size, and the box scrolls. */
-.projection-document :deep(.rich-text) {
-  font-size: clamp(1.125rem, 1.6vw, 2rem);
-  line-height: 1.55;
+.projection-document {
+  --cx-text-size: clamp(1.125rem, 1.6vw, 2rem);
+  --cx-leading: 1.55;
+}
+
+/* Headings a step over the text, by level (main.css, `data-cx-level`). */
+.projection-text,
+.projection-document {
+  --cx-heading-1-size: 1.3em;
+  --cx-heading-2-size: 1.15em;
+  --cx-heading-3-size: 1.15em;
 }
 
 .projection-text :deep(.rich-text p + p),
 .projection-text :deep(.rich-text > * + *) {
   margin-top: 0.9em;
-}
-
-.projection-text :deep(.rich-text h2),
-.projection-text :deep(.rich-text .cx-heading-2) {
-  font-size: 1.3em;
-}
-
-.projection-text :deep(.rich-text h3),
-.projection-text :deep(.rich-text h4),
-.projection-text :deep(.rich-text .cx-heading-3),
-.projection-text :deep(.rich-text .cx-heading-4) {
-  font-size: 1.15em;
 }
 
 .projection-text :deep(.cx-ins),

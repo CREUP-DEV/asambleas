@@ -1,32 +1,26 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { databaseName, isScratchDatabase as isScratch } from "../../testing/db";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { describeDb } from "../../testing/db";
 import { DRIVE, FakeDrive } from "../../testing/drive";
 import type { Actor } from "../domain/actor";
 import { DRIVE_FOLDER_MIME, DriveError, type DriveUpload } from "./client";
 import { PROPERTY_ASSEMBLY, RETIRED_FOLDER_NAME } from "./sync";
 
 /**
- * Opt-in check of the copy in Drive against a real database: what says that
+ * Check of the copy in Drive against a real database: what says that
  * the copy wrote into a folder (drive_written_roots, migration 0071, and the
  * shared predicate DRIVE_COPY_WRITTEN), the retraction of a draft whose
  * folder was bound again after «Dejar de copiar», the deletion's check while
  * a first sync is still uploading, the hourly check, the lock order between
- * a sync's first write and a deletion, and 0071's backfill:
- *
- *   DRIVE_DB_TEST=1 DATABASE_URL=postgres://drive_scratch:drive_scratch@localhost:5433/drive_scratch \
- *     pnpm exec vitest run server/utils/drive/drive.db.test.ts
- *
- * Only on a scratch or test database: it refuses to run (beforeAll throws)
- * unless a segment of the database's name in DATABASE_URL is `scratch` or
- * `test` (`drive_scratch`), with every migration applied. It makes its
+ * a sync's first write and a deletion, and 0071's backfill, in
+ * `pnpm test:db` (DB_TEST, server/testing/db.ts, which runs it only on a
+ * scratch database). It makes its
  * own user and AGO assemblies (numbered from 90000 up) and deletes them at
  * the end with everything they held, their audit rows included. Google is
  * never called: Drive is a FakeDrive in memory (setDriveApiFactoryForTests)
  * under a made-up configuration, and building the real client fails the
  * test. The package
  * is stubbed: a plan from a fixed source while the assembly is not a draft,
- * its pieces written to a temporary folder. Skipped otherwise, and nothing
- * touching the database is imported then.
+ * its pieces written to a temporary folder.
  */
 
 vi.mock("./client", async (importOriginal) => ({
@@ -103,8 +97,6 @@ vi.mock("../export/package/sources", async () => {
   };
 });
 
-const enabled = Boolean(process.env.DRIVE_DB_TEST);
-
 /** The made-up configuration readDriveConfig reads (never Google's). */
 const FAKE_DRIVE_ENV = {
   NUXT_DRIVE_SYNC: "true",
@@ -161,7 +153,7 @@ function snapshot(fake: FakeDrive): Map<string, string> {
   );
 }
 
-describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
+describeDb("the copy in Drive on a real database", () => {
   const made: string[] = [];
   let userId = "";
   let actor: Actor;
@@ -169,16 +161,15 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
   /** The drive the copy talks to now. */
   let current: FakeDrive | null = null;
 
-  beforeAll(async () => {
-    const name = databaseName();
-    if (!isScratch(name)) {
-      throw new Error(
-        `drive.db.test.ts runs only on a scratch or test database (DATABASE_URL names ${name ?? "none"})`,
-      );
-    }
+  // Before each test: Vitest takes every stubbed env back before each one
+  // (vitest.config.ts, unstubEnvs).
+  beforeEach(() => {
     for (const [key, value] of Object.entries(FAKE_DRIVE_ENV)) {
       vi.stubEnv(key, value);
     }
+  });
+
+  beforeAll(async () => {
     const { db } = await import("../../db");
     const { users } = await import("../../db/schema");
     const { sql } = await import("drizzle-orm");
@@ -211,9 +202,6 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
   });
 
   afterAll(async () => {
-    if (!enabled) return;
-    const name = databaseName();
-    if (!isScratch(name)) return;
     const { db } = await import("../../db");
     const { assemblies, auditLog, users } = await import("../../db/schema");
     const { inArray, eq } = await import("drizzle-orm");
@@ -232,8 +220,6 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
     };
     const { rmSync } = await import("node:fs");
     rmSync(sources.piecesDir, { recursive: true, force: true });
-    vi.unstubAllEnvs();
-    await db.$client.end();
   });
 
   /** A new AGO of its own, convened (with its event) unless said otherwise. */
@@ -346,7 +332,7 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
     const again = await bind(assembly, folderX.id);
     expect(again.lastAttemptAt).toBeNull();
     expect(again.copyWritten).toBe(true);
-    expect(await service.driveRetractionPending(assembly.id)).toBe(true);
+    expect(await service.driveRetractionPending(db, assembly.id)).toBe(true);
     // (d) The hourly check comes for it.
     expect(await assembliesBehind()).toContain(assembly.id);
 
@@ -365,7 +351,7 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
           file.name === RETIRED_FOLDER_NAME && file.parents.includes(theirs.id),
       ),
     ).toBe(true);
-    expect(await service.driveRetractionPending(assembly.id)).toBe(false);
+    expect(await service.driveRetractionPending(db, assembly.id)).toBe(false);
     expect(await assembliesBehind()).not.toContain(assembly.id);
     // Draft and retired: the line says so.
     expect((await service.loadAssemblyDrive(assembly.id)).copyWritten).toBe(
@@ -390,7 +376,12 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
     const fresh = await bind(assembly, folderY.id);
 
     expect(fresh.copyWritten).toBe(false);
-    expect(await service.driveRetractionPending(assembly.id)).toBe(false);
+    expect(
+      await service.driveRetractionPending(
+        (await import("../../db")).db,
+        assembly.id,
+      ),
+    ).toBe(false);
     expect(await assembliesBehind()).not.toContain(assembly.id);
     expect(await service.runDriveSync(assembly.id)).toEqual({
       status: "hidden",
@@ -421,7 +412,10 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
         this.uploads += 1;
         if (this.uploads === 3) {
           await moveTo(assembly.id, "draft");
-          seen.pending = await service.driveRetractionPending(assembly.id);
+          seen.pending = await service.driveRetractionPending(
+            (await import("../../db")).db,
+            assembly.id,
+          );
           const drive = await service.loadAssemblyDrive(assembly.id);
           seen.lastAttemptAt = drive.lastAttemptAt;
           seen.copyWritten = drive.copyWritten;
@@ -451,7 +445,12 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
       status: "done",
     });
     expect(placedOutsideRetired(fake, assembly.id)).toEqual([]);
-    expect(await service.driveRetractionPending(assembly.id)).toBe(false);
+    expect(
+      await service.driveRetractionPending(
+        (await import("../../db")).db,
+        assembly.id,
+      ),
+    ).toBe(false);
   });
 
   it("makes a sync's first write wait for a deletion holding the assembly's row, which it then finds gone", async () => {
@@ -476,7 +475,7 @@ describe.skipIf(!enabled)("the copy in Drive on a real database", () => {
         .from(assemblies)
         .where(eq(assemblies.id, assembly.id))
         .for("update");
-      expect(await service.driveRetractionPending(assembly.id, tx)).toBe(false);
+      expect(await service.driveRetractionPending(tx, assembly.id)).toBe(false);
       sync = service.runDriveSync(assembly.id).catch((error) => error);
       // The sync is held at its first write, on the assembly's row.
       const deadline = Date.now() + 20_000;

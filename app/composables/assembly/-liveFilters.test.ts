@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LiveType } from "~~/shared/constants/activity";
 import {
   affectsAgreementsRecord,
   affectsDocumentAmendments,
@@ -15,7 +16,12 @@ import {
   shouldRefetchReadMarks,
 } from "./-liveFilters";
 
-const event = (entityType: string, type = "updated") => ({ entityType, type });
+// Any type, also one outside the catalogue ("updated"): the lists below are
+// strings.
+const event = (entityType: string, type = "updated") => ({
+  entityType,
+  type: type as LiveType,
+});
 
 /** Corrections of form and conciliations of an approved text. */
 const FORM_CORRECTION_TYPES = [
@@ -42,7 +48,12 @@ const scoped = (
   type: string,
   entityId: string,
   documentId?: string,
-) => ({ entityType, type, entityId, ...(documentId ? { documentId } : {}) });
+) => ({
+  entityType,
+  type: type as LiveType,
+  entityId,
+  ...(documentId ? { documentId } : {}),
+});
 
 describe("mayChangeAssemblyData", () => {
   it("skips speaking turns, the control sheet, the room and the live state", () => {

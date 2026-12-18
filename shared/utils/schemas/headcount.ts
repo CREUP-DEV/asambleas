@@ -1,10 +1,12 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   HEADCOUNT_NOTE_MAX_LENGTH,
   HEADCOUNT_MAX_ENTRIES,
+  HEADCOUNTS_FOR_LIVE,
 } from "../../constants/headcount";
 import type { HeadcountBody, HeadcountUpdateBody } from "../../types/api";
-import { ATTENDANCE_MARKS } from "../headcount";
+import { ATTENDANCE_MARKS } from "../../constants/domain";
 import { normalizeText } from "./content";
 import { entityIdSchema, updatedAtSchema, userIdSchema } from "./primitives";
 
@@ -44,14 +46,28 @@ export const headcountBodySchema = headcountFieldsSchema.extend({
   expectedLatestId: entityIdSchema.nullable().optional(),
 });
 
+/**
+ * GET /api/assemblies/[assembly]/headcounts: `?for=live` asks for what the
+ * live view reads (HEADCOUNTS_FOR_LIVE). Not strict: the room view's `view`
+ * goes through too (resolveAssemblyRoute reads it).
+ */
+export const headcountsQuerySchema = z.object({
+  for: z.literal(HEADCOUNTS_FOR_LIVE).optional(),
+});
+
 /** PUT /api/assemblies/[assembly]/headcounts/[headcount]. */
 export const headcountUpdateBodySchema = headcountFieldsSchema.extend({
   updatedAt: updatedAtSchema,
 });
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _HeadcountSchemaChecks = [
-  Assignable<HeadcountBody, z.output<typeof headcountBodySchema>>,
-  Assignable<HeadcountUpdateBody, z.output<typeof headcountUpdateBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _HeadcountSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<HeadcountBody, z.output<typeof headcountBodySchema>>,
+    BodyMatches<
+      HeadcountUpdateBody,
+      z.output<typeof headcountUpdateBodySchema>
+    >,
+  ]
+>;

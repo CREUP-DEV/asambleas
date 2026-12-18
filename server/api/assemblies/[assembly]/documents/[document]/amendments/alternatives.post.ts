@@ -6,7 +6,7 @@ import {
   decideAlternatives,
   loadAmendmentDocumentContext,
 } from "../../../../../../utils/domain/amendments";
-import { controlsProjection } from "../../../../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../../../../utils/domain/projectionRequests";
 
 /**
  * The Mesa records a vote between alternatives: sets of amendments, the

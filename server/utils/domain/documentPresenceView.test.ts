@@ -1,22 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { GENERIC_EXECUTIVE_MEMBER } from "~~/shared/constants/domain";
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
 import type { MemberRef } from "~~/shared/types/api";
 import type { PresenceEntry } from "../live/presence";
 import type { Actor } from "./actor";
-
-// Only the pure mapping runs here: the loaders need the database.
-vi.mock("../../db", () => ({ db: {} }));
-vi.mock("../auth/requireAuth", () => ({
-  getAuthUserWithRole: vi.fn(),
-  requireAuth: vi.fn(),
-}));
-vi.mock("../auth/rbac", () => ({
-  getEffectivePermissions: vi.fn(),
-  isAdmin: (name: string | null | undefined) => name === "Admin",
-}));
-
-const { presenceForViewer } = await import("./documentPresenceView");
+import { presenceForViewer } from "./documentPresenceView";
 
 const OFFICE: MemberRef = {
   id: "officeaaaaaaaaaaaaaaaaaa",

@@ -27,7 +27,7 @@ import {
 import {
   formatAssemblyFullName,
   formatAssemblyOrdinal,
-} from "../../../shared/utils/slug";
+} from "../../../shared/utils/assemblyName";
 import { BRAND_RED, CONTENT_WIDTH, TEXT_GREY, type ExportBrand } from "./brand";
 import {
   LinkRegistry,
@@ -41,6 +41,7 @@ import {
 import {
   createAppTranslator,
   createFormatLabeller,
+  formatNoteWords,
   createTranslator,
   formatExportDate,
   formatExportDateTime,
@@ -643,6 +644,7 @@ export function buildAmendmentPdf(
       ...annotatedToPdf(data.fragment, {
         ...ctx,
         formatLabel: createFormatLabeller(locale),
+        formatWords: formatNoteWords(locale),
       }),
     );
   } else {

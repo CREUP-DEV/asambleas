@@ -6,6 +6,7 @@ import {
   setResponseHeaders,
 } from "h3";
 import { createReadStream } from "node:fs";
+import { exportDisposition } from "../../../utils/core/fileResponse";
 import { requireActor } from "../../../utils/domain/actor";
 import { recordExportDownload } from "../../../utils/export/audit";
 import {
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
 
   setResponseHeaders(event, {
     "Content-Type": "application/pdf",
-    "Content-Disposition": `attachment; filename="${metadata.filename}"`,
+    "Content-Disposition": exportDisposition(metadata.filename),
   });
 
   return sendReadStream(event, createReadStream(metadata.filePath));

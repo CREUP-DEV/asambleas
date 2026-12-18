@@ -1,8 +1,4 @@
-import type {
-  AmendmentOp,
-  Block,
-  ConsolidationConflict,
-} from "../../types/content";
+import type { AmendmentOp, ConsolidationConflict } from "../../types/content";
 import { passageFragment, type ApprovedConsolidation } from "./passages";
 
 /**
@@ -151,33 +147,33 @@ export function pendingPassageStarts(
 }
 
 /**
- * The text with a bold note opening some blocks («[Pendiente de conciliar
- * E3 y E5] »), for files that render blocks as they are (the Word copy).
- * Blocks without text of their own (images, formulas) are left alone.
+ * The note that opens each passage a final vote left pending conciliation,
+ * by the id of its first block in the clean text: «Pendiente de conciliar
+ * E3 y E5», worded by `text` from its amendments' codes. None unless the
+ * final vote approved the text, and none for an unapplied amendment, which
+ * has no block (only the line under the title says it). Read by the PDF
+ * (pdfBuilder.ts, blocksToPdf) and the package's Word file (package/build.ts,
+ * buildDocumentDocx's `notes`), which print it alike, so neither renderer
+ * owns it (ARQ-33).
  */
-export function withBlockNotes(
-  blocks: readonly Block[],
-  notes: ReadonlyMap<string, string>,
-): Block[] {
-  if (notes.size === 0) return [...blocks];
-  return blocks.map((block) => {
-    const note = notes.get(block.id);
-    if (!note || block.type === "image" || block.type === "formula") {
-      return block;
-    }
-    const prefix = `[${note}] `;
-    const shift = prefix.length;
-    return {
-      ...block,
-      text: prefix + block.text,
-      marks: [
-        { type: "bold" as const, from: 0, to: shift - 1 },
-        ...block.marks.map((mark) => ({
-          ...mark,
-          from: mark.from + shift,
-          to: mark.to + shift,
-        })),
-      ],
-    };
-  });
+export function pendingConciliationNotes(
+  {
+    finalVote,
+    pendingConciliation,
+  }: {
+    finalVote?: { result: string } | null;
+    pendingConciliation?: readonly {
+      blockId: string | null;
+      codes: readonly string[];
+    }[];
+  },
+  text: (codes: readonly string[]) => string,
+): Map<string, string> {
+  const notes = new Map<string, string>();
+  if (finalVote?.result !== "approved") return notes;
+  for (const passage of pendingConciliation ?? []) {
+    if (!passage.blockId || notes.has(passage.blockId)) continue;
+    notes.set(passage.blockId, text(passage.codes));
+  }
+  return notes;
 }

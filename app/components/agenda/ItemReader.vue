@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import type { DocumentDto, DocumentSummaryDto } from "~~/shared/types/api";
 import { kindAcceptsFile } from "~~/shared/utils/documentFormat";
 import {
@@ -20,6 +21,7 @@ import {
   UNFOLDED,
   type FoldState,
 } from "~/components/document/-fold";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 
 /**
  * The published documents of an agenda item, read in place: one on show at
@@ -111,9 +113,7 @@ async function load(id: string): Promise<void> {
   loading.add(id);
   failed.value = null;
   try {
-    const dto = await api.get<DocumentDto>(
-      `${apiBase.value}/documents/${encodeURIComponent(id)}`,
-    );
+    const dto = await api.get<DocumentDto>(documentApi(apiBase.value, id));
     loaded.value = new Map(loaded.value).set(id, dto);
   } catch {
     // The one on show says so, with a way to try again.
@@ -170,7 +170,7 @@ onLive((events) => {
  * «Regenerar» and its corrections replace; any other text as presented.
  */
 const inForce = computed(() =>
-  detail.value?.generated === "agreements_record"
+  detail.value?.generated === AGREEMENTS_RECORD
     ? (detail.value.consolidatedVersion ?? null)
     : null,
 );
@@ -200,7 +200,7 @@ watch(
 // document here is published.
 useDocumentReading(() =>
   current.value
-    ? `${apiBase.value}/documents/${encodeURIComponent(current.value.id)}/reading`
+    ? `${documentApi(apiBase.value, current.value.id)}/reading`
     : null,
 );
 // Reaching the end of its text marks it read, as on its own page.
@@ -610,7 +610,7 @@ function pick(slug: unknown): void {
           <DocumentNotes
             ref="notes"
             size="sm"
-            :notes-url="`${apiBase}/documents/${current.id}/notes`"
+            :notes-url="`${documentApi(apiBase, current.id)}/notes`"
             :blocks="blocks"
             :root="() => textView?.root ?? null"
             :selection-excerpt="touchSelectionExcerpt"
@@ -687,7 +687,7 @@ function pick(slug: unknown): void {
             "
             :pending-description="t('workspace.text.filePending')"
             :open-button="false"
-            class="mx-auto"
+            centered
           />
 
           <div

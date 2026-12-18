@@ -9,14 +9,11 @@
     "cancel": "Cancelar",
     "delete": "Eliminar",
     "edit": "Editar",
-    "create": "Crear",
     "back": "Volver",
     "search": "Buscar",
     "loading": "Cargando...",
-    "noResults": "Non se atoparon resultados",
     "confirm": "Confirmar",
     "close": "Pechar",
-    "actions": "Accións",
     "status": {
       "assembly": {
         "draft": "Borrador",
@@ -62,14 +59,11 @@
         "rejected": "Non acepta"
       }
     },
-    "type": "Tipo",
-    "date": "Data",
     "yes": "Si",
     "no": "Non",
     "previous": "Anterior",
     "next": "Seguinte",
     "discard": "Descartar cambios",
-    "statusLabel": "Estado",
     "errors": {
       "validation": "Os datos enviados non son válidos. Revisa o formulario.",
       "unauthorized": "A túa sesión caducou. Volve iniciar sesión.",
@@ -95,6 +89,8 @@
       "assemblyClosed": "A asemblea xa está pechada: non admite cambios.",
       "assemblyCloseAgreementsUnvoted": "A asemblea non pode finalizar sen votar antes a acta de acordos (art. 29.2 do RFAG).",
       "agendaDeleteAgreements": "Este punto contén a acta de acordos xa votada: non se elimina coa orde do día.",
+      "agendaNotEmpty": "A orde do día xa ten puntos: só se copia nunha baleira.",
+      "agendaCopySourceEmpty": "Esa asemblea non ten puntos que copiar.",
       "assemblyTypeLocked": "O tipo da asemblea non se pode cambiar en sesión nin unha vez rematada.",
       "documentsDeadlinePassed": "O prazo de presentación de documentos rematou. Só a Secretaría pode presentar documentos fóra de prazo.",
       "itemHasVotedDocuments": "Este punto vótase cos seus documentos: rexistra a votación final de cada un.",
@@ -143,7 +139,12 @@
       "documentVoted": "O documento xa se votou: o seu texto e as súas emendas xa non cambian.",
       "finalVoteAmendmentsOpen": "Quedan emendas por publicar ou por decidir: a Secretaría ten que publicalas, ou a Mesa decidilas, antes da votación final.",
       "documentNotPublished": "A Secretaría ten que publicar o documento antes de debatelo.",
-      "documentWithdrawn": "O documento está retirado: non se debate."
+      "documentWithdrawn": "O documento está retirado: non se debate.",
+      "documentNotLate": "Este documento non chegou fóra de prazo: non hai que decidir se se trata.",
+      "documentLateDecided": "Esa decisión sobre o documento fóra de prazo xa consta.",
+      "documentNotTreated": "A asemblea decidiu non tratar este documento: non se vota.",
+      "documentLateUndecided": "A Mesa debe decidir antes se se trata este documento, que chegou fóra de prazo.",
+      "documentLateNotVoted": "Este documento non se vota por si só: non hai que decidir se se trata."
     },
     "content": {
       "empty": "Non hai contido que amosar.",
@@ -352,9 +353,6 @@
       "copied": "Ligazón copiada: pégaa en Chrome ou Safari",
       "copyFailed": "Non se puido copiar a ligazón"
     },
-    "signOut": "Pechar sesión",
-    "unauthorized": "Non tes permisos para acceder a esta páxina",
-    "sessionExpired": "A túa sesión caducou. Inicia sesión de novo.",
     "identityChanged": "A conta coa que actúas cambiou, quizais noutra lapela. Vaise recargar a páxina.",
     "signInErrors": {
       "title": "Non puideches entrar",
@@ -367,13 +365,6 @@
     "home": "Inicio"
   },
   "accessibility": {
-    "skipToNavigation": "Ir ao menú principal",
-    "skipToMain": "Ir ao contido principal",
-    "collapseSidebar": "Contraer menú lateral",
-    "expandSidebar": "Expandir menú lateral",
-    "closeSidebar": "Pechar menú lateral",
-    "userAvatar": "Avatar de {user}",
-    "userMenu": "Abrir menú de usuario",
     "diffModeLabel": "Como se marcan os cambios",
     "diffMode": {
       "color": "Cor (verde/vermello)",
@@ -421,35 +412,9 @@
     }
   },
   "assembly": {
-    "title": "Asembleas",
-    "create": "Crear asemblea",
-    "edit": "Editar asemblea",
     "delete": "Eliminar asemblea",
-    "number": "Número",
-    "type": "Tipo",
     "status": "Estado",
     "startDate": "Data de inicio",
-    "endDate": "Data de fin",
-    "dates": "Datas",
-    "startTime": "Hora de inicio",
-    "endTime": "Hora de fin",
-    "datePlaceholder": "dd/mm/aaaa → dd/mm/aaaa",
-    "location": "Lugar",
-    "locationPlaceholder": "Cidade",
-    "noAssemblies": "Non hai asembleas",
-    "noAssembliesDescription": "Crea a primeira asemblea para comezar.",
-    "deleteConfirm": "Eliminar asemblea?",
-    "deleteConfirmDescription": "Esta acción non se pode desfacer. Só se poden eliminar asembleas en estado borrador.",
-    "created": "Asemblea creada correctamente",
-    "updated": "Asemblea actualizada correctamente",
-    "deleted": "Asemblea eliminada correctamente",
-    "statusChanged": "Estado actualizado a {status}",
-    "changeStatus": "Cambiar estado",
-    "promoteToProvisional": "Publicar como provisional",
-    "promoteToDefinitive": "Marcar como definitivo",
-    "revertToProvisional": "Reverter a provisional",
-    "revertToDraft": "Reverter a borrador",
-    "onlyDraftDelete": "Só se poden eliminar asembleas en estado borrador",
     "types": {
       "AGO": "Asemblea Xeral Ordinaria",
       "AGE": "Asemblea Xeral Extraordinaria",
@@ -460,37 +425,6 @@
       "AGE": "AGE",
       "AGET": "AGET"
     },
-    "agenda": {
-      "title": "Orde do día",
-      "addItem": "Engadir punto",
-      "addSubItem": "Engadir subpunto",
-      "editItem": "Editar punto",
-      "deleteItem": "Eliminar punto",
-      "deleteItemConfirm": "Eliminar punto da orde do día?",
-      "deleteItemDescription": "Tamén se eliminarán todos os subpuntos e documentos asociados. Esta acción non se pode desfacer.",
-      "noItems": "Non hai puntos na orde do día.",
-      "rootLockedDefinitive": "Non se poden engadir, editar nin eliminar puntos raíz nunha asemblea definitiva.",
-      "settings": "Configuración",
-      "allowDocumentSubmission": "Permitir presentación de documentos",
-      "documentSubmissionDeadline": "Prazo presentación documentos",
-      "allowAmendments": "Permitir emendas",
-      "amendmentDeadline": "Prazo emendas",
-      "itemTitle": "Título do punto",
-      "itemCreated": "Punto creado correctamente",
-      "itemUpdated": "Punto actualizado correctamente",
-      "itemDeleted": "Punto eliminado correctamente",
-      "reordered": "Orde actualizada",
-      "expanded": "Expandido",
-      "collapsed": "Contraído",
-      "expandItem": "Expandir punto",
-      "collapseItem": "Contraer punto",
-      "dragItem": "Arrastrar punto para reordenar",
-      "expandAll": "Expandir todo",
-      "collapseAll": "Contraer todo"
-    },
-    "filter": {
-      "allStatuses": "Todos os estados"
-    },
     "notFound": "Non hai ningunha asemblea neste enderezo, ou non tes acceso a ela.",
     "hub": {
       "loading": "Cargando a asemblea",
@@ -499,10 +433,6 @@
       "retry": "Reintentar",
       "deletedElsewhere": "Esta asemblea eliminouse",
       "statusError": "Non se puido cambiar o estado",
-      "moreStatusActions": "Máis accións de estado",
-      "type": "Tipo",
-      "dates": "Datas",
-      "location": "Lugar",
       "nextMilestone": "Próximo prazo",
       "liveOn": "En sesión",
       "liveOffline": "Sen conexión en directo",
@@ -883,7 +813,8 @@
       "selectionExpired": "A selección xa non está dispoñible: pídea de novo.",
       "downloadShort": "Descargar",
       "authorsNeeded": "Escolle polo menos un emendante."
-    }
+    },
+    "closedNotice": "A asemblea está pechada: só admite sinaturas, correccións de forma, a acta de acordos, as observacións da folla de control e Drive. Para cambiar algo máis, hai que reabrila."
   },
   "document": {
     "pdfPages": {
@@ -1178,9 +1109,9 @@
     },
     "metadata": {
       "heading": "Datos do documento",
-      "referenceRenumbered": "Ao gardar, deixa de ser {reference} e recibe a seguinte referencia do novo tipo.",
+      "referenceRenumbered": "Ao gardar, deixa de ser {reference} e recibe a seguinte referencia do novo tipo, ou a que xa tivo con el ese ano se segue libre.",
       "referenceCleared": "Ao gardar, deixa de ser {reference}: este tipo non leva referencia oficial.",
-      "referenceAssigned": "Ao gardar, recibe a seguinte referencia oficial deste tipo.",
+      "referenceAssigned": "Ao gardar, recibe a seguinte referencia oficial deste tipo, ou a que xa tivo con el se segue libre.",
       "unsavedHint": "Hai cambios sen gardar nos datos.",
       "title": "Título",
       "summary": "Resumo",
@@ -1538,20 +1469,7 @@
   },
   "amendment": {
     "mesaWording": "Mesa",
-    "title": "Emendas",
-    "create": "Crear emenda",
-    "edit": "Editar emenda",
     "justification": "Xustificación",
-    "justificationPlaceholder": "Explica a razón da emenda...",
-    "content": "Texto proposto",
-    "noAmendments": "Non hai emendas",
-    "noAmendmentsDescription": "Aínda non se presentaron emendas para este documento.",
-    "submit": "Enviar emenda",
-    "submitConfirm": "Enviar a emenda a revisión?",
-    "submitConfirmDescription": "Unha vez enviada, non poderás editala ata que se revise.",
-    "submitted": "Emenda enviada correctamente",
-    "created": "Emenda creada correctamente",
-    "updated": "Emenda actualizada correctamente",
     "review": {
       "label": "Revisión da Secretaría",
       "badges": {
@@ -1613,56 +1531,8 @@
       "transactionalPublishHint": "Unha transaccional publícase ao validala, porque substitúe emendas que xa ve toda a asemblea.",
       "formalPublishHint": "Unha emenda de forma publícase ao validala e entra no texto ao momento; quen presenta o documento pode rexeitala."
     },
-    "reviewAction": {
-      "accept": "Validar",
-      "reject": "Rexeitar",
-      "formal": "Marcar de forma"
-    },
-    "reviewed": "Emenda revisada correctamente",
-    "proponentDecision": "Decisión do proponente",
-    "proponentAction": {
-      "accept": "Aceptar emenda",
-      "reject": "Rexeitar emenda"
-    },
-    "proponentDecided": "Decisión rexistrada correctamente",
-    "voteResult": "Resultado da votación",
-    "voteAction": {
-      "approved": "Aprobada",
-      "rejected": "Rexeitada"
-    },
-    "voteRecorded": "Resultado rexistrado correctamente",
-    "transactional": "Crear transaccional",
-    "transactionalDescription": "Propoñer unha versión alternativa para negociar",
-    "transactionalCreated": "Emenda transaccional creada correctamente",
-    "viewDiff": "Ver cambios",
-    "diff": {
-      "inline": "En liña",
-      "sideBySide": "Comparado",
-      "original": "Texto orixinal",
-      "proposed": "Proposto"
-    },
-    "incorporated": "Incorporada",
-    "pendingVote": "Pendente de votación",
     "author": "Autor",
     "submittedAt": "Enviada",
-    "type": {
-      "regular": "Ordinaria",
-      "formal": "De forma"
-    },
-    "deadlinePassed": "O prazo para presentar emendas venceu",
-    "onlyPlatform": "Só os documentos de plataforma admiten emendas",
-    "onlyAccepted": "Só se poden emendar documentos aceptados",
-    "statuses": {
-      "draft": "Borrador",
-      "pending_review": "Pendente de revisión",
-      "rejected_secretaria": "Rexeitada pola Secretaría",
-      "formal": "De forma",
-      "accepted_secretaria": "Validada pola Secretaría",
-      "accepted_proponent": "Aceptada por proponente",
-      "rejected_proponent": "Rexeitada por proponente",
-      "approved_vote": "Aprobada en votación",
-      "rejected_vote": "Rexeitada en votación"
-    },
     "draftLabel": "Borrador",
     "unnumberedLabel": "Sen número",
     "draftShort": "Borr.",
@@ -1771,7 +1641,6 @@
       "showInText": "Ver no documento",
       "showDetails": "Ver detalles",
       "hideDetails": "Agochar detalles",
-      "history": "Historial",
       "paragraph": "parágrafo {n}",
       "listItem": "apartado {item}",
       "tableRow": "táboa · fila {n}",
@@ -2385,14 +2254,10 @@
   },
   "admin": {
     "title": "Administración",
-    "dashboard": "Panel de administración",
-    "viewSite": "Ver sitio",
     "users": {
       "title": "Usuarios",
-      "changeRole": "Cambiar rol",
       "roleChanged": "{user} ten agora o rol {role}",
       "noUsers": "Non hai usuarios rexistrados",
-      "email": "Correo electrónico",
       "role": "Rol",
       "lastSync": "Última sincronización",
       "user": "Usuario",
@@ -2465,10 +2330,8 @@
       "leadershipLocked": "O rol e os permisos de Secretaría e Presidencia só os cambia un Administrador.",
       "actions": "Accións",
       "viewActivity": "Ver actividade",
-      "viewActivityFor": "Ver actividade de {user}",
       "impersonation": {
         "button": "Acceder como",
-        "buttonFor": "Acceder como {user}",
         "title": "Acceder como {user}",
         "description": "Verás a plataforma e actuarás exactamente como {user}: co seu rol, os seus permisos e en nome do seu membro.",
         "timeLimit": "Dura {minutes} minutos como máximo. Para seguir, terás que volver comezar.",
@@ -2495,12 +2358,6 @@
         "noneRevoked": "Ningunha conta perdeu o acceso",
         "extraOnly": "Con permisos extra",
         "noneExtra": "Ningunha conta ten permisos extra",
-        "reviewOnly": "Por revisar despois da última AGO",
-        "reviewHelp": "Contas cun rol da Mesa ou con permisos extra concedidos antes de que rematase a {assembly}. Nada caduca só: cambia o rol ou quita os permisos a quen xa non lle corresponda.",
-        "reviewNone": "Aínda non rematou ningunha AGO: non hai nada que revisar.",
-        "reviewNotice": "Unha conta conserva un rol da Mesa ou permisos extra concedidos antes de que rematase a {assembly}. | {count} contas conservan un rol da Mesa ou permisos extra concedidos antes de que rematase a {assembly}.",
-        "reviewAction": "Revisar",
-        "noneReview": "Non hai contas por revisar",
         "showAll": "Ver todas as contas",
         "roleLocked": "Esta conta non ten acceso, así que o seu rol non se pode cambiar."
       },
@@ -2525,8 +2382,6 @@
     },
     "roles": {
       "title": "Roles e permisos",
-      "permissions": "Permisos",
-      "editPermissions": "Editar permisos",
       "permissionsUpdated": "Permisos actualizados",
       "adminPermissionsLocked": "O rol Administrador ten todos os permisos e non se pode editar.",
       "description": "Escolle que pode facer cada rol. Os cambios aplícanse ao gardar.",
@@ -3465,7 +3320,8 @@
         "rejected": "{who} rexeitou {amendment}: péchase e seguen as emendas orixinais.",
         "pending": "{who} aínda non respondeu a {amendment}.",
         "rejectedOverYours": "{who} rexeitou {amendment}: segue a túa emenda.",
-        "acceptedOverYours": "{who} aceptou {amendment}: substituirá a túa emenda cando a acepten todos e estea validada."
+        "acceptedOverYours": "{who} aceptou {amendment}: substituirá a túa emenda cando a acepten todos e estea validada.",
+        "yourTurn": "Tócache responder a {amendment}: di se aceptas que substitúa a túa emenda."
       },
       "amendment": {
         "validated": "Validouse {amendment}: xa se pode debater.",
@@ -3641,7 +3497,10 @@
         "duplicate": "Xa existe unha {type} co número {number}",
         "failed": "Non se puido crear a asemblea"
       },
-      "driveFailed": "A asemblea creouse sen cartafol de Drive: pódese poñer en Axustes, «Copia en Drive»"
+      "driveFailed": "A asemblea creouse sen cartafol de Drive: pódese poñer en Axustes, «Copia en Drive»",
+      "copyAgenda": "Copiar a orde do día doutra asemblea",
+      "copyAgendaHelp": "Cópianse os seus puntos, cos seus subpuntos e a súa orde. Non se copian documentos, emendas, votacións nin resultados.",
+      "copyFailed": "A asemblea creouse sen orde do día: pódese copiar desde a súa orde do día, «Copiar doutra asemblea»"
     }
   },
   "agenda": {
@@ -3682,8 +3541,6 @@
     "emptyTitle": "A orde do día está baleira",
     "emptyDescription": "Aínda non se publicou ningún punto.",
     "emptyManagerDescription": "Engade os puntos da orde do día. Despois poderás crear subpuntos e documentos en cada un.",
-    "acceptsSubmissions": "Admite documentos dos membros",
-    "acceptsSubmissionsHelp": "Os membros poderán presentar documentos neste punto ata o peche do prazo de documentos.",
     "documentsOf": "Documentos do punto {number}: {title}",
     "submissionsClosedAssembly": "A asemblea finalizou: xa non se poden presentar documentos.",
     "submissionsDeadlinePassed": "O prazo para presentar documentos novos rematou.",
@@ -3731,7 +3588,39 @@
       "upShort": "Subir",
       "downShort": "Baixar",
       "indentShort": "Converter en subpunto",
-      "outdentShort": "Subir de nivel"
+      "outdentShort": "Subir de nivel",
+      "to": "Mover a…",
+      "toOf": "Mover o punto {number} a outro sitio: {title}",
+      "toTitle": "Mover o punto",
+      "toDescription": "Escolle onde vai «{title}» na orde do día.",
+      "toParent": "Dentro de",
+      "toRoot": "Ningún: punto principal",
+      "toParentSearch": "Buscar un punto",
+      "toPosition": "Posición",
+      "toFirst": "Ao principio",
+      "toAfter": "Despois de {item}",
+      "toOnly": "Será o único subpunto dese punto.",
+      "toUnchanged": "O punto xa está aí.",
+      "toConfirm": "Mover"
+    },
+    "copy": {
+      "action": "Copiar doutra asemblea",
+      "title": "Copiar a orde do día doutra asemblea",
+      "description": "Cópianse os puntos co seu título, a súa descrición, os seus subpuntos e a súa orde, e que documentos se presentan en cada un. Non se copian documentos, emendas, votacións nin resultados.",
+      "source": "Asemblea de orixe",
+      "placeholder": "Escolle unha asemblea",
+      "search": "Buscar unha asemblea",
+      "loading": "Cargando as asembleas…",
+      "loadError": "Non se puideron cargar as asembleas.",
+      "previewLoading": "Cargando a súa orde do día…",
+      "previewError": "Non se puido cargar a orde do día desa asemblea.",
+      "previewTitle": "Puntos principais da súa orde do día",
+      "previewEmpty": "Esa asemblea non ten puntos que copiar.",
+      "finalNote": "A orde do día xa é definitiva. A copia quedará anotada no historial.",
+      "confirm": "Copiar a orde do día",
+      "doneToast": "Orde do día copiada",
+      "done": "{count} punto copiado de {assembly} | {count} puntos copiados de {assembly}",
+      "error": "Non se puido copiar a orde do día."
     },
     "actions": {
       "addSubItem": "Engadir subpunto",
@@ -4072,6 +3961,20 @@
       "removeTitle": "Quitar a convocatoria asinada?",
       "removeDescription": "A páxina volverá amosar a convocatoria xerada. O PDF bórrase e non se pode recuperar.",
       "removeConfirm": "Quitar"
+    },
+    "versions": {
+      "title": "Versións anteriores da convocatoria asinada",
+      "description": "Os PDF que se substituíron. Só os ve quen xestiona a asemblea.",
+      "uploadedReplaced": "Subida o {uploaded} · substituída o {replaced}",
+      "replaced": "Substituída o {replaced}",
+      "delete": "Borrar",
+      "deleteNamed": "Borrar {name}",
+      "deleteTitle": "Borrar esta versión anterior?",
+      "deleteDescription": "Bórrase o PDF «{name}» e non se pode recuperar. A convocatoria vixente non cambia.",
+      "deleteConfirm": "Borrar",
+      "deleted": "Versión anterior borrada",
+      "deleteError": "Non se puido borrar a versión anterior",
+      "empty": "Xa non quedan versións anteriores."
     }
   },
   "workspace": {
@@ -4250,7 +4153,9 @@
       "downloadAnnotated": "Descargar PDF anotado",
       "readyClean": "PDF limpo preparado para descargar",
       "readyAnnotated": "PDF anotado preparado para descargar",
-      "timeout": "A exportación está a tardar demasiado. Téntao máis tarde."
+      "timeout": "A exportación está a tardar demasiado. Téntao máis tarde.",
+      "internalLabel": "Uso interno do PDF anotado",
+      "internalHint": "Se o anexo nomea cargos da CEA, este PDF é de uso interno. Para arquivalo ou envialo fóra, usa «Descargar con emendas», en «Máis» do documento: leva o texto e cada emenda no seu PDF, sen nomear os cargos."
     },
     "editRecord": "Editar a ficha do documento",
     "cta": {
@@ -4412,6 +4317,10 @@
       "debateItemShort": "Poñer en debate o punto",
       "late": "Fóra de prazo",
       "lateHint": "Chegou fóra de prazo: a asemblea ten que acordar tratalo antes de debatelo.",
+      "lateTreated": "Fóra de prazo, trátase",
+      "lateNotTreated": "Fóra de prazo, non se trata",
+      "lateTreatedHint": "Chegou fóra de prazo e a asemblea acordou tratalo.",
+      "lateNotTreatedHint": "Chegou fóra de prazo e a asemblea acordou non tratalo: non se vota.",
       "withdraw": {
         "action": "Rexistrar a retirada",
         "title": "Rexistrar a retirada do documento?",
@@ -4476,18 +4385,12 @@
       "needsAcceptances": "Os autores principais teñen que aceptala antes de decidila",
       "voteCounts": "A favor {inFavor} · En contra {against} · Abstencións {abstentions}",
       "voteCountsSecret": "A favor {inFavor} · En contra {against} · En branco {blank}",
-      "show": "Ver cambios",
-      "hide": "Agochar cambios",
-      "awaitingBadge": "Sen validar",
-      "correctionBadge": "En corrección",
       "awaiting": "A Secretaría aínda non a validou. Ata entón non se pode debater.",
       "awaitingCanValidate": "Aínda non está validada. Revísaa e valídaa para poder debatela.",
       "correctionRequested": "A Secretaría pediulles aos seus autores que a corrixan. Volverá aquí cando a envíen de novo.",
       "correctionNote": "Nota:",
       "notPublic": "Aínda non é pública",
-      "notPublicHint": "Só a ven os seus autores, a Secretaría e a Mesa.",
       "publishFirst": "A Secretaría ten que facela pública antes de decidila.",
-      "authorsBadge": "Agarda polos autores",
       "awaitingAuthors": "Transaccional proposta por un membro: primeiro teñen que aceptala os autores principais de {codes} e despois valídaa a Secretaría. Ata entón non se pode debater.",
       "incorporated": "Está no texto sen votación: quen presenta o documento aceptouna. Se cambia a súa resposta, volve quedar pendente.",
       "replacedBy": "Substitúea {codes}",
@@ -4655,6 +4558,32 @@
       "titleInadmit": "Declarar emendas inadmisibles",
       "emptyAdmit": "Non hai emendas que se poidan admitir",
       "emptyInadmit": "Non hai emendas que se poidan inadmitir"
+    },
+    "lateDocument": {
+      "treated": "Tratalo",
+      "not_treated": "Non tratalo",
+      "pending": "Chegou fóra de prazo: a asemblea decide se o trata.",
+      "treatNamed": "Tratar {title}",
+      "notTreatNamed": "Non tratar {title}",
+      "decidedTreated": "Fóra de prazo: a asemblea acordou tratalo.",
+      "decidedNotTreated": "Fóra de prazo: a asemblea acordou non tratalo.",
+      "correct": "Corrixir",
+      "correctNamed": "Corrixir a decisión sobre {title}",
+      "error": "Non se puido rexistrar a decisión",
+      "toasts": {
+        "treated": "O documento trátase",
+        "notTreated": "O documento non se trata",
+        "voteFailed": "A votación non saíu adiante: aplícase a decisión contraria"
+      },
+      "dialog": {
+        "title": "Documento fóra de prazo",
+        "description": "A asemblea decide se trata «{title}», que chegou fóra de prazo. A decisión queda rexistrada co seu método e, se se vota, co reconto.",
+        "decision": "Decisión",
+        "voteTreated": "Vótase tratalo: se non sae adiante, o documento non se trata.",
+        "voteNotTreated": "Vótase non tratalo: se non sae adiante, o documento trátase.",
+        "noteHelp": "Opcional. Queda no rexistro da decisión.",
+        "save": "Rexistrar a decisión"
+      }
     },
     "admissionProposal": {
       "project": "Proxectar proposta",
@@ -4855,6 +4784,8 @@
       "finalRejected": "Texto final rexeitado",
       "notVoted": "Este documento non se somete a votación",
       "notPublished": "O documento non está publicado",
+      "notTreated": "A asemblea decidiu non tratar este documento: non se vota.",
+      "lateUndecided": "Chegou fóra de prazo: antes de votalo, a asemblea ten que decidir se o trata («Tratalo»).",
       "undecided": "Queda 1 emenda por decidir | Quedan {count} emendas por decidir",
       "amendmentsLoading": "Cargando as emendas do documento…",
       "pendingWordings": "Falta que a Mesa fixe a redacción de 1 pasaxe onde chocan emendas aprobadas. | Falta que a Mesa fixe a redacción de {count} pasaxes onde chocan emendas aprobadas.",
@@ -5082,7 +5013,6 @@
         "other": "Outros",
         "executive": "Comisión Executiva Ampliada (CEA)"
       },
-      "member": "Quen pide a palabra",
       "memberPlaceholder": "Busca por siglas, nome ou universidade",
       "memberInRoom": "Consellos e sectoriais na sala ou con delegación segundo o último reconto.",
       "person": "Nome da persoa",
@@ -5480,6 +5410,13 @@
         "more": "{codes} e unha máis | {codes} e {count} máis",
         "outcomeAdmitted": "Admitida | Admitidas",
         "outcomeNotAdmitted": "Non admitida | Non admitidas"
+      },
+      "lateDocument": {
+        "treated": "Trátase: {title}",
+        "notTreated": "Non se trata: {title}",
+        "unknown": "un documento fóra de prazo",
+        "outcomeTreated": "Trátase",
+        "outcomeNotTreated": "Non se trata"
       }
     },
     "stale": "Amosando os últimos datos recibidos",
@@ -5489,8 +5426,7 @@
     "attendance": {
       "present": "{present} de {eligible} presentes",
       "absolute": "Absoluta: {count}",
-      "twoThirds": "Dous terzos: {count}",
-      "takenAtDay": "Reconto: {moment}"
+      "twoThirds": "Dous terzos: {count}"
     }
   },
   "documents": {
@@ -5927,7 +5863,6 @@
       "amendmentTitle": "Emenda da folla",
       "amendmentOf": "Emenda de {author} a «{document}»",
       "amendmentTo": "Emenda a «{document}»",
-      "close": "Pechar",
       "observations": "Observacións",
       "observationsHint": "Venas e edítanas as persoas que len a folla. Gárdase quen escribiu cada versión.",
       "placeholder": "Mocións, intervencións que deben constar na acta, o que se acordou...",
@@ -5956,8 +5891,6 @@
       "treatedByNoName": "Marcado: {when}",
       "moderateOnly": "Só a Mesa o marca.",
       "readOnly": "Podes ler a folla, pero non editala.",
-      "listed": "Na folla",
-      "history": "Historial",
       "showHistory": "Ver o historial",
       "hideHistory": "Agochar o historial",
       "historyEmpty": "Ninguén cambiou nada aínda.",
@@ -5980,7 +5913,8 @@
       "positionHint": "Queda rexistrado quen a cambia e cando.",
       "unsavedNotice": "As observacións de «{row}» non se gardaron",
       "unsavedOpen": "Ver",
-      "leaveUnsaved": "Hai observacións da folla sen gardar. Saír igualmente? Perderanse."
+      "leaveUnsaved": "Hai observacións da folla sen gardar. Saír igualmente? Perderanse.",
+      "closedAssembly": "A asemblea está pechada: só se anotan observacións."
     },
     "noObservations": "Sen observacións",
     "sort": {
@@ -6894,7 +6828,15 @@
       "document": "Agora debátese: {title}",
       "speaker": "Falando {name}",
       "message": "Aviso da Mesa: {message}",
-      "outcome": "Emenda {code}: {state}"
+      "outcome": "Emenda {code}: {state}",
+      "blocAssent": "Aprobado o bloque por asentimento: 1 emenda | Aprobado o bloque por asentimento: {count} emendas",
+      "blocAssentPartial": "Bloque por asentimento: {approved} de {total} emendas aprobadas"
+    },
+    "pendingAnswer": {
+      "code": "Tócache responder á transaccional {code}: substituiría unha emenda túa.",
+      "noCode": "Tócache responder a unha transaccional que substituiría unha emenda túa.",
+      "several": "Tócache responder a {count} transaccionais que substituirían emendas túas.",
+      "action": "Responder"
     },
     "loadFailed": "Non podemos amosar que se está a debater agora mesmo. Tentámolo de novo axiña; non fai falta recargar a páxina.",
     "attendance": {
@@ -7648,6 +7590,7 @@
       "agenda_reopened": "Orde do día reaberta",
       "convocation_uploaded": "Convocatoria asinada subida",
       "convocation_removed": "Convocatoria asinada quitada",
+      "convocation_version_deleted": "Versión anterior da convocatoria asinada borrada",
       "agenda_item_created": "Punto engadido á orde do día",
       "agenda_item_updated": "Punto da orde do día cambiado",
       "agenda_item_deleted": "Punto quitado da orde do día",
@@ -7698,6 +7641,8 @@
       "document_deleted": "Documento borrado",
       "document_voted": "Votación final do documento",
       "final_vote_annulled": "Votación final anulada",
+      "document_late_treated": "Documento fóra de prazo: trátase",
+      "document_late_not_treated": "Documento fóra de prazo: non se trata",
       "document_form_corrected": "Corrección de forma do texto aprobado",
       "agreements_record_corrected": "Corrección da acta de acordos",
       "agreements_record_regenerated": "Acta de acordos rexenerada coas correccións",

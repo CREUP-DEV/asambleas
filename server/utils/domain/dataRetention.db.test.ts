@@ -1,27 +1,17 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
+import { describeDb } from "../../testing/db";
 
 /**
- * Opt-in check of the retention's SQL against a real database: every
- * statement of retentionStatements runs once, as the job would at this
- * moment, inside a transaction that is always rolled back, so it proves the
- * tables, columns, parameters and row counts without changing anything:
- *
- *   RETENTION_DB_TEST=1 pnpm exec vitest run server/utils/domain/dataRetention.db.test.ts
- *
- * Skipped otherwise, and nothing touching the database is imported then.
+ * Check of the retention's SQL against a real database, in `pnpm test:db`
+ * (DB_TEST, server/testing/db.ts): every statement of retentionStatements
+ * runs once, as the job would at this moment, inside a transaction that is
+ * always rolled back, so it proves the tables, columns, parameters and row
+ * counts without changing anything.
  */
-
-const enabled = Boolean(process.env.RETENTION_DB_TEST);
 
 class RolledBack extends Error {}
 
-describe.skipIf(!enabled)("the retention's statements, on the database", () => {
-  afterAll(async () => {
-    if (!enabled) return;
-    const { db } = await import("../../db");
-    await db.$client.end();
-  });
-
+describeDb("the retention's statements, on the database", () => {
   it("runs each statement and rolls it back", { timeout: 60_000 }, async () => {
     const { db } = await import("../../db");
     const { retentionCutoffs, retentionStatements, RETENTION_BATCH_ROWS } =

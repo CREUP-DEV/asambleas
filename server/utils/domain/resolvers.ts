@@ -64,7 +64,7 @@ export async function resolveDocument(
   const document = {
     ...row,
     coProponentMemberIds:
-      (await loadCoProponentIds([row.id])).get(row.id) ?? [],
+      (await loadCoProponentIds(db, [row.id])).get(row.id) ?? [],
   };
   if (!canSeeDocument(actor, document)) notFound("Documento no encontrado");
   return document;

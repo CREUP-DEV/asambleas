@@ -2,7 +2,7 @@
 import type { AssemblyDto, DocumentSummaryDto } from "~~/shared/types/api";
 import { PUBLIC_DOCUMENT_STATUSES } from "~~/shared/utils/agendaSubmissions";
 import { CONVOCATION_INTRO_MAX_LENGTH } from "~~/shared/constants/assembly";
-import { formatAssemblyFullName } from "~~/shared/utils/slug";
+import { formatAssemblyFullName } from "~~/shared/utils/assemblyName";
 import { convocationSignatureLine } from "~~/shared/utils/convocationSignature";
 
 /**
@@ -279,7 +279,7 @@ defineExpose({ startEditing, editing });
           {{ intro }}
         </p>
         <p
-          v-if="assembly.can.manage && usingDefaultIntro"
+          v-if="assembly.can.manage && assembly.can.write && usingDefaultIntro"
           class="no-print text-dimmed mt-2 text-xs"
         >
           {{ t("convocation.defaultIntroNotice") }}

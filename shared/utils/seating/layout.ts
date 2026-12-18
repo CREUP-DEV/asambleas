@@ -80,6 +80,11 @@ export const SEATING_TEMPLATE_KINDS = [
   "empty",
 ] as const;
 export type SeatingTemplateKind = (typeof SEATING_TEMPLATE_KINDS)[number];
+/** The templates with a generator (canGenerateTemplate in templates.ts). */
+export type GeneratedSeatingTemplateKind = Extract<
+  SeatingTemplateKind,
+  "double_u" | "empty"
+>;
 
 export interface SeatingSeat {
   /** Stable (cuid2): assignments point at it. Never derived from the place. */

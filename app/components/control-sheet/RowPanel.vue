@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { amendmentsApi } from "~/composables/document/-apiPaths";
 import {
   CONTROL_SHEET_MANUAL_RESULTS,
   type ControlSheetManualResult,
@@ -26,7 +27,7 @@ import {
   type GeneralSheetRow,
   type ItemVoteContext,
   type TreatedControl,
-} from "./-model";
+} from "~/composables/control-sheet/-model";
 import {
   LEAVE_SAVE_WAIT_MS,
   keepMyObservations,
@@ -663,7 +664,13 @@ watch(
   },
 );
 
-const canWriteResult = computed(() => props.can.moderate);
+/**
+ * The Mesa's marks, «Tratado» and the result by hand: never in a closed
+ * assembly but from an Admin (useAssemblyWritable), where only the
+ * observations are still written.
+ */
+const writable = useAssemblyWritable();
+const canMark = computed(() => props.can.moderate && writable.value);
 // History --------------------------------------------------------------------
 
 const historyOpen = ref(false);
@@ -750,7 +757,7 @@ function historyDetail(
                 ? t('controlSheet.panel.treatedAmendment')
                 : t('controlSheet.panel.treated')
             "
-            :disabled="!can.moderate || treatedLocked || busy !== null"
+            :disabled="!canMark || treatedLocked || busy !== null"
             :aria-busy="treatedPending !== undefined || undefined"
           />
           <p class="text-muted text-xs">
@@ -786,6 +793,9 @@ function historyDetail(
             <template v-else-if="!can.moderate">
               {{ t("controlSheet.panel.moderateOnly") }}
             </template>
+            <template v-else-if="!writable">
+              {{ t("controlSheet.panel.closedAssembly") }}
+            </template>
             <template v-else>{{
               t("controlSheet.panel.treatedHint")
             }}</template>
@@ -811,7 +821,6 @@ function historyDetail(
           ref="positionAnswer"
           :row="target.row"
           :document="document ?? null"
-          :api-base="apiBase"
           :amendments="results?.amendments ?? []"
           :final-voted="results?.finalVoted ?? false"
           @saved="(amendment) => emit('positionSaved', amendment)"
@@ -821,7 +830,9 @@ function historyDetail(
         <AmendmentNotes
           v-if="target.kind === 'amendment' && ownNotes"
           :amendment="target.row.amendment"
-          :amendments-url="`${apiBase}/documents/${encodeURIComponent(target.row.amendment.documentId)}/amendments`"
+          :amendments-url="
+            amendmentsApi(apiBase, target.row.amendment.documentId)
+          "
         />
 
         <!-- «Mis notas»: the reader's own general notes on each document -->
@@ -881,18 +892,18 @@ function historyDetail(
               ? t('controlSheet.manualResult.byVote')
               : !can.moderate
                 ? t('controlSheet.panel.resultMesaOnly')
-                : target.row.awaitingVote
-                  ? t('controlSheet.manualResult.awaitingVote')
-                  : t('controlSheet.manualResult.hint')
+                : !writable
+                  ? t('controlSheet.panel.closedAssembly')
+                  : target.row.awaitingVote
+                    ? t('controlSheet.manualResult.awaitingVote')
+                    : t('controlSheet.manualResult.hint')
           "
         >
           <USelect
             v-model="manualResult"
             :items="resultItems"
             value-key="value"
-            :disabled="
-              !canWriteResult || target.row.outcome.byVote || busy !== null
-            "
+            :disabled="!canMark || target.row.outcome.byVote || busy !== null"
             class="w-full sm:w-64"
           />
         </UFormField>

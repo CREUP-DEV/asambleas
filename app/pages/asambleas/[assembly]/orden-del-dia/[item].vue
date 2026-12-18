@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { AgendaItemDto, DocumentSummaryDto } from "~~/shared/types/api";
 import { isDocumentLeft } from "~~/shared/utils/readMarks";
@@ -206,7 +207,7 @@ function readerPath(document: DocumentSummaryDto) {
 }
 
 function documentPath(document: DocumentSummaryDto): string {
-  return sectionPath(`documentos/${encodeURIComponent(document.slug)}`);
+  return documentPagePath(sectionPath(), document.slug);
 }
 
 /**
@@ -215,13 +216,14 @@ function documentPath(document: DocumentSummaryDto): string {
  */
 function documentEditPath(document: DocumentSummaryDto): string | null {
   if (
+    !assembly.value?.can.write ||
     document.status !== "draft" ||
     !isDocumentPresenter(document, me.member.value?.id) ||
     canCreateDocument.value
   ) {
     return null;
   }
-  return `${documentPath(document)}/editar`;
+  return documentPagePath(sectionPath(), document.slug, "editar");
 }
 
 // Members presenting here --------------------------------------------------------
@@ -255,7 +257,7 @@ const memberMaySubmitHere = computed(
 );
 const submitBlockedReason = computed<string | null>(() => {
   if (!memberMaySubmitHere.value) return null;
-  if (assembly.value?.status === "closed") {
+  if (!assembly.value?.can.write) {
     return t("agenda.submissionsClosedAssembly");
   }
   if (documentsClosed.value) return t("agenda.submissionsDeadlinePassed");

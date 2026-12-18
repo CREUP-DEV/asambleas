@@ -21,11 +21,7 @@ import {
   type IParagraphOptions,
   type ParagraphChild,
 } from "docx";
-import {
-  CELL_FILLS,
-  cellFillOf,
-  cellFillTextColour,
-} from "../../../shared/constants/cellFills";
+import { CELL_FILLS } from "../../../shared/constants/cellFills";
 import type { Block, Mark } from "../../../shared/types/content";
 import {
   clampHeadingLevel,
@@ -36,8 +32,11 @@ import {
   markerOf,
   orderedListNumbers,
 } from "../../../shared/utils/content/lists";
-import { isSafeHref } from "../../../shared/utils/content/safeHref";
-import { formulaRuns } from "../../../shared/utils/content/formula";
+import { inlineRuns, runHref } from "../../../shared/utils/content/inline";
+import {
+  formulaRuns,
+  loadFormulaEngine,
+} from "../../../shared/utils/content/formula";
 import { formulaToDocx } from "./formulaDocx";
 import {
   gridSides,
@@ -52,9 +51,11 @@ import {
   CONTENT_WIDTH,
   LINK_BLUE,
   LOGOS,
-  QUOTE_GREY,
   TEMPLATE_MARGINS,
+  TEMPLATE_TYPE as TYPE,
+  templateCellLook,
   type ExportBrand,
+  type TemplateType,
 } from "./brand";
 import type { ExportImage } from "./content";
 import { DEFAULT_LOCALE } from "../../../shared/constants/locales";
@@ -67,7 +68,7 @@ import { toIntlLocale } from "../../../shared/utils/dates";
  * the page count in the footer, Raleway, burgundy headings). Lists carry
  * their numbers as text, the ones the PDF shows, so they never renumber in
  * a word processor; bullets are real lists. Links keep only safe addresses
- * (isSafeHref), as everywhere.
+ * (runHref: a run's first safe one, trimmed), as everywhere.
  */
 
 export interface DocxDocumentData {
@@ -84,20 +85,28 @@ export interface DocxDocumentData {
    */
   lead?: { text: string; strong?: true }[];
   blocks: Block[];
+  /**
+   * A note to open a block with, by block id: «Pendiente de conciliar E3 y
+   * E5» before a passage approved pending conciliation
+   * (pendingConciliationNotes), written as the PDF prints it (NOTE_LOOK).
+   */
+  notes?: ReadonlyMap<string, string>;
   /** The images the text shows, by asset id. */
   images?: Record<string, ExportImage>;
 }
 
-/** The template's colours as Word writes them: hex without the `#`. */
-const RED = BRAND_RED.slice(1);
-const LINK = LINK_BLUE.slice(1).toUpperCase();
-const QUOTE = QUOTE_GREY.slice(1).toUpperCase();
+/** A colour as Word writes it: hex without the `#`, in capitals. */
+const wordColour = (hex: string) => hex.slice(1).toUpperCase();
+const RED = wordColour(BRAND_RED);
+const LINK = wordColour(LINK_BLUE);
 /** Points to twentieths of a point. */
 const twips = (points: number) => Math.round(points * 20);
 /** Points to pixels at 96 dpi, the unit of docx's image sizes. */
 const pixels = (points: number) => Math.round((points * 96) / 72);
 /** Font sizes go in half points. */
 const half = (points: number) => Math.round(points * 2);
+/** A line height (a multiple of the size) as Word's `line`, in 240ths. */
+const lineOf = (lineHeight: number) => Math.round(lineHeight * 240);
 
 const CONTENT_WIDTH_PT = CONTENT_WIDTH;
 /**
@@ -107,7 +116,7 @@ const CONTENT_WIDTH_PT = CONTENT_WIDTH;
  * after it.
  */
 const LIST_INDENT = 360;
-const LIST_ITEM_SPACING = { after: 100 };
+const LIST_ITEM_SPACING = { after: twips(TYPE.listItem.after) };
 const firstLineOf = (level: number) => LIST_INDENT * (level + 1);
 
 const BULLETS = ["•", "◦", "▪"];
@@ -154,43 +163,30 @@ function formulaTextRuns(source: string, style: RunStyle = {}): TextRun[] {
   );
 }
 
-/** The text split where marks start and end, each run with its marks. */
+/**
+ * The text split where marks start and end, each run with its marks: the
+ * runs of inlineRuns, as the screen's and the PDF's (ARQ-14).
+ */
 function markedRuns(
   text: string,
   marks: readonly Mark[],
   style: RunStyle = {},
 ): ParagraphChild[] {
-  const cuts = new Set([0, text.length]);
-  for (const mark of marks) {
-    if (mark.from > 0 && mark.from < text.length) cuts.add(mark.from);
-    if (mark.to > 0 && mark.to < text.length) cuts.add(mark.to);
-  }
-  const points = [...cuts].sort((a, b) => a - b);
   const children: ParagraphChild[] = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const from = points[i]!;
-    const to = points[i + 1]!;
-    const active = marks.filter((mark) => mark.from <= from && mark.to >= to);
-    const has = (type: Mark["type"]) =>
-      active.some((mark) => mark.type === type);
-    const formula = active.find((mark) => mark.type === "formula");
-    if (formula) {
+  for (const run of inlineRuns(text, marks)) {
+    if (run.formula) {
       // A formula is one piece (the schema keeps other marks out of it).
-      if (from === formula.from) {
-        const source = text.slice(formula.from, formula.to);
-        const equation = formulaToDocx(source, false);
-        if (equation) children.push(equation);
-        else children.push(...formulaTextRuns(source, style));
-      }
+      const equation = formulaToDocx(run.text, false);
+      if (equation) children.push(equation);
+      else children.push(...formulaTextRuns(run.text, style));
       continue;
     }
-    const href = active.find((mark) => mark.type === "link")?.href;
-    const link = isSafeHref(href) ? href : null;
-    const runs = textRuns(text.slice(from, to), {
-      bold: style.bold || has("bold") || undefined,
-      italics: style.italics || has("italic") || undefined,
-      underline: has("underline") || link ? {} : undefined,
-      strike: has("strike") || undefined,
+    const link = runHref(run);
+    const runs = textRuns(run.text, {
+      bold: style.bold || run.bold || undefined,
+      italics: style.italics || run.italic || undefined,
+      underline: run.underline || link ? {} : undefined,
+      strike: run.strike || undefined,
       color: link ? LINK : style.color,
     });
     if (link) children.push(new ExternalHyperlink({ link, children: runs }));
@@ -212,6 +208,24 @@ function textRuns(
         break: index > 0 ? 1 : undefined,
       }),
   );
+}
+
+/**
+ * The note that opens a block («[Pendiente de conciliar E3 y E5] »), in
+ * the PDF's look (blocksToPdf): the notes' small italics, bold, in
+ * burgundy (TEMPLATE_TYPE.note).
+ */
+function noteRuns(note: string | undefined): TextRun[] {
+  if (!note) return [];
+  return [
+    new TextRun({
+      text: `[${note}] `,
+      size: half(TYPE.note.size),
+      italics: TYPE.note.italics,
+      bold: true,
+      color: RED,
+    }),
+  ];
 }
 
 // Blocks ------------------------------------------------------------------
@@ -286,6 +300,8 @@ function blockParagraph(
   style: RunStyle = {},
   /** The text's first block, which never opens with an empty page. */
   first = false,
+  /** A note that opens the block's text (DocxDocumentData.notes). */
+  note?: string,
 ): Paragraph {
   if (block.type === "image") return imageParagraph(block, images);
   if (block.type === "formula") {
@@ -297,6 +313,10 @@ function blockParagraph(
     });
   }
   const align = alignment(block);
+  const text = () => [
+    ...noteRuns(note),
+    ...markedRuns(block.text, block.marks, style),
+  ];
   // «Empezar en una página nueva», never inside a table, as the paragraph's
   // own setting: Word lays it out as the PDF does, and the import reads it
   // back (docx.ts, insertPageBreaksBefore).
@@ -309,7 +329,7 @@ function blockParagraph(
     return new Paragraph({
       style: ANNEX_STYLE.id,
       ...newPage,
-      children: markedRuns(block.text, block.marks, style),
+      children: text(),
     });
   }
   if (block.type === "heading") {
@@ -318,14 +338,14 @@ function blockParagraph(
       heading: HEADINGS[level - 1],
       alignment: align,
       ...newPage,
-      children: markedRuns(block.text, block.marks, style),
+      children: text(),
     });
   }
   if (block.type === "quote") {
     return new Paragraph({
       style: "Quote",
       alignment: align,
-      children: markedRuns(block.text, block.marks, style),
+      children: text(),
     });
   }
   if (block.type === "list_item") {
@@ -341,7 +361,7 @@ function blockParagraph(
             ...style,
             text: `${formatListNumber(n, markerOf(block))} `,
           }),
-          ...markedRuns(block.text, block.marks, style),
+          ...text(),
         ],
       });
     }
@@ -349,13 +369,13 @@ function blockParagraph(
       alignment: align,
       spacing: LIST_ITEM_SPACING,
       numbering: { reference: "bullets", level },
-      children: markedRuns(block.text, block.marks, style),
+      children: text(),
     });
   }
   return new Paragraph({
     alignment: align,
     ...newPage,
-    children: markedRuns(block.text, block.marks, style),
+    children: text(),
   });
 }
 
@@ -372,7 +392,7 @@ function sideBorder({ edge, colour }: CellSideLook) {
   return {
     ...TABLE_BORDER,
     size: edge === "thick" ? 12 : TABLE_BORDER.size,
-    color: colour ? CELL_FILLS[colour].hex.slice(1).toUpperCase() : RED,
+    color: colour ? wordColour(CELL_FILLS[colour].hex) : RED,
   };
 }
 
@@ -380,6 +400,7 @@ function sideBorder({ edge, colour }: CellSideLook) {
 function bodyOf(
   blocks: Block[],
   images: Record<string, ExportImage> | undefined,
+  notes: ReadonlyMap<string, string> | undefined,
 ): (Paragraph | Table)[] {
   const numbers = orderedListNumbers(blocks);
   const children: (Paragraph | Table)[] = [];
@@ -387,7 +408,14 @@ function bodyOf(
     if (run.kind === "blocks") {
       for (const block of run.items) {
         children.push(
-          blockParagraph(block, numbers, images, {}, children.length === 0),
+          blockParagraph(
+            block,
+            numbers,
+            images,
+            {},
+            children.length === 0,
+            notes?.get(block.id),
+          ),
         );
       }
       continue;
@@ -428,18 +456,9 @@ function bodyOf(
             new TableRow({
               tableHeader: rowIndex < grid.headerRows || undefined,
               children: row.map((cell) => {
-                const fill = cellFillOf(cell.cell);
-                const header = cell.cell.header === true;
-                const background = fill
-                  ? CELL_FILLS[fill].hex
-                  : header
-                    ? BRAND_RED
-                    : null;
-                const color = fill
-                  ? cellFillTextColour(fill).slice(1).toUpperCase()
-                  : header
-                    ? "FFFFFF"
-                    : undefined;
+                // As the PDF's cells (templateCellLook).
+                const look = templateCellLook(cell.cell);
+                const color = look.text ? wordColour(look.text) : undefined;
                 const sides = edges?.get(cell);
                 return new TableCell({
                   borders: sides
@@ -452,18 +471,22 @@ function bodyOf(
                     : undefined,
                   columnSpan: cell.colspan > 1 ? cell.colspan : undefined,
                   rowSpan: cell.rowspan > 1 ? cell.rowspan : undefined,
-                  shading: background
+                  shading: look.fill
                     ? {
                         type: ShadingType.CLEAR,
-                        fill: background.slice(1).toUpperCase(),
+                        fill: wordColour(look.fill),
                         color: "auto",
                       }
                     : undefined,
                   children: cell.blocks.map((block) =>
-                    blockParagraph(block, numbers, images, {
-                      bold: header || undefined,
-                      color,
-                    }),
+                    blockParagraph(
+                      block,
+                      numbers,
+                      images,
+                      { bold: look.bold || undefined, color },
+                      false,
+                      notes?.get(block.id),
+                    ),
                   ),
                 });
               }),
@@ -565,11 +588,23 @@ function footerOf(pageCount: string): Footer {
   });
 }
 
+/** A heading level's type (TEMPLATE_TYPE) as Word's run style. */
+function headingRun(type: TemplateType) {
+  return {
+    font: "Raleway",
+    size: half(type.size),
+    ...(type.bold ? { bold: true } : {}),
+    ...(type.color ? { color: wordColour(type.color) } : {}),
+  };
+}
+
 /** The document's text as a .docx file. */
 export async function buildDocumentDocx(
   data: DocxDocumentData,
   brand?: ExportBrand,
 ): Promise<Buffer> {
+  // The formulas are drawn as the screen draws them (temmlMarkup).
+  await loadFormulaEngine();
   const document = new Document({
     creator: "CREUP",
     title: data.title,
@@ -582,28 +617,33 @@ export async function buildDocumentDocx(
           // proofing and screen readers read it as Spanish.
           run: {
             font: "Raleway",
-            size: half(11),
+            size: half(TYPE.body.size),
             language: { value: toIntlLocale(DEFAULT_LOCALE) },
           },
-          paragraph: { spacing: { after: twips(12), line: 276 } },
+          paragraph: {
+            spacing: {
+              after: twips(TYPE.body.after),
+              line: lineOf(TYPE.body.lineHeight),
+            },
+          },
         },
         heading1: {
-          run: { font: "Raleway", size: half(15), bold: true, color: "FFFFFF" },
+          run: headingRun(TYPE.heading1),
           paragraph: {
             shading: { type: ShadingType.CLEAR, fill: RED, color: "auto" },
-            spacing: { before: twips(12), after: twips(12) },
+            spacing: { before: twips(12), after: twips(TYPE.heading1.after) },
             keepNext: true,
           },
         },
         heading2: {
-          run: { font: "Raleway", size: half(14), bold: true, color: RED },
+          run: headingRun(TYPE.heading2),
           paragraph: {
-            spacing: { before: twips(6), after: twips(12) },
+            spacing: { before: twips(6), after: twips(TYPE.heading2.after) },
             keepNext: true,
           },
         },
         heading3: {
-          run: { font: "Raleway", size: half(12), color: RED },
+          run: headingRun(TYPE.heading3),
           paragraph: {
             border: {
               top: TABLE_BORDER,
@@ -611,13 +651,16 @@ export async function buildDocumentDocx(
               left: TABLE_BORDER,
               right: TABLE_BORDER,
             },
-            spacing: { after: twips(12) },
+            spacing: { after: twips(TYPE.heading3.after) },
             keepNext: true,
           },
         },
         heading4: {
-          run: { font: "Raleway", size: half(12), bold: true, color: RED },
-          paragraph: { spacing: { after: twips(12) }, keepNext: true },
+          run: headingRun(TYPE.heading4),
+          paragraph: {
+            spacing: { after: twips(TYPE.heading4.after) },
+            keepNext: true,
+          },
         },
         title: {
           run: { font: "Raleway", size: half(22), bold: true, color: RED },
@@ -631,8 +674,16 @@ export async function buildDocumentDocx(
           basedOn: "Normal",
           next: "Normal",
           quickFormat: true,
-          run: { italics: true, color: QUOTE },
-          paragraph: { indent: { left: twips(18), right: twips(18) } },
+          run: {
+            italics: TYPE.quote.italics,
+            color: wordColour(TYPE.quote.color),
+          },
+          paragraph: {
+            indent: {
+              left: twips(TYPE.quote.indent),
+              right: twips(TYPE.quote.indent),
+            },
+          },
         },
         {
           ...LEAD_STYLE,
@@ -644,10 +695,10 @@ export async function buildDocumentDocx(
           basedOn: "Normal",
           next: "Normal",
           quickFormat: true,
-          run: { font: "Raleway", size: half(14), bold: true, color: RED },
+          run: headingRun(TYPE.annex),
           paragraph: {
             alignment: AlignmentType.CENTER,
-            spacing: { after: twips(12) },
+            spacing: { after: twips(TYPE.annex.after) },
             keepNext: true,
             outlineLevel: 0,
           },
@@ -711,7 +762,7 @@ export async function buildDocumentDocx(
                 ],
               }),
           ),
-          ...bodyOf(data.blocks, data.images),
+          ...bodyOf(data.blocks, data.images, data.notes),
         ],
       },
     ],

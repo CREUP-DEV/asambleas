@@ -16,8 +16,9 @@ const loadReaderItems =
   >();
 
 vi.mock("../domain/assemblies", () => ({
-  loadLiveStateDto: (id: string) => loadLiveStateDto(id),
-  loadPublicItemMarks: (id: string) => loadPublicItemMarks(id),
+  loadLiveStateDto: (_executor: unknown, id: string) => loadLiveStateDto(id),
+  loadPublicItemMarks: (_executor: unknown, id: string) =>
+    loadPublicItemMarks(id),
 }));
 vi.mock("../domain/controlSheet", () => ({
   loadReaderItems: (actor: Actor, id: string) => loadReaderItems(actor, id),

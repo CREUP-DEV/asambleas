@@ -7,7 +7,7 @@ import { assemblies, documentFiles, documents } from "../../../db/schema";
 import { sendStoredPdf } from "../../../utils/core/fileResponse";
 import { getUploadDir } from "../../../utils/core/uploadPaths";
 import { canManageDocuments, requireActor } from "../../../utils/domain/actor";
-import { withCoProponentIds } from "../../../utils/domain/presenters";
+import { withCoPresenterIds } from "../../../utils/domain/presenters";
 import {
   canSeeAssembly,
   canSeeDocument,
@@ -71,7 +71,7 @@ export default defineEventHandler(async (event) => {
     row.format !== "file" ||
     !canSeeAssembly(actor, { status: row.assemblyStatus }) ||
     // Co-presenters see a draft like its main presenter.
-    !canSeeDocument(actor, (await withCoProponentIds([row]))[0]!)
+    !canSeeDocument(actor, (await withCoPresenterIds(db, [row]))[0]!)
   ) {
     notFound(NOT_FOUND_MESSAGE);
   }

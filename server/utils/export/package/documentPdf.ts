@@ -9,6 +9,7 @@ import {
   type ExportAssembly,
   type ExportDocumentMeta,
 } from "../pdfBuilder";
+import { AGREEMENTS_RECORD } from "../../../../shared/constants/domain";
 
 /**
  * A text's clean PDF as the documentation package renders it (build.ts),
@@ -33,7 +34,7 @@ export function cleanDocumentMeta(
     // The acta de acuerdos is laid out as its own export lays it out (its
     // closing and the room for the signature), the PDF it signs.
     generated:
-      document.generated === "agreements_record" ? document.generated : null,
+      document.generated === AGREEMENTS_RECORD ? document.generated : null,
   };
 }
 

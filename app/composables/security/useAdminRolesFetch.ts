@@ -1,5 +1,5 @@
 import type { RolesDto } from "~~/shared/types/api";
-import { useReadFetch } from "../fetch/readFetch";
+import { useReadFetch } from "../fetch/useReadFetch";
 
 /**
  * The roles (GET /api/admin/roles), for «Roles» and «Usuarios»: the one

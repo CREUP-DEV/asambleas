@@ -60,7 +60,10 @@ const approvedText = computed(() => {
       ? t("amendment.detail.approvedAuto")
       : recordedBy === "mesa"
         ? t(
-            `amendment.detail.approvedBy${positionRecorderKey(props.amendment.position)}`,
+            positionRecorderKey(
+              props.amendment.position,
+              APPROVED_BY_RECORDER_KEYS,
+            ),
           )
         : t("amendment.detail.approvedByPresenter");
   }

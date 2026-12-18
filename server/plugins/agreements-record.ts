@@ -10,7 +10,8 @@ import {
  * server/utils/domain/agreementsRecordFollow.ts (ARQ-41).
  */
 export default defineNitroPlugin((nitroApp) => {
-  if (!process.env.DATABASE_URL) return;
+  // No DATABASE_URL guard (ARQ-44): this plugin reaches server/db, which
+  // throws at boot without it (requireDatabaseUrl), so a guard never ran.
   const unsubscribe = subscribeToAll(onAgreementsRecordMessage);
   nitroApp.hooks.hook("close", () => {
     unsubscribe();

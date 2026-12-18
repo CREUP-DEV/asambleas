@@ -7,9 +7,9 @@ qué rutas llama la plataforma, qué respuestas acepta y qué tiene que
 garantizar quien las sirve. Cualquier servicio que lo cumpla sirve igual.
 
 Lo que la plataforma hace con cada respuesta (roles, enlace con los miembros,
-retirada del acceso) son reglas suyas y están en `AGENTS.md`, secciones
-«Authentication And Role Sync» y «Members». Aquí solo va lo que cruza la
-frontera.
+retirada del acceso) son reglas suyas y están en
+[`auth-and-roles.md`](auth-and-roles.md) y [`members.md`](members.md). Aquí
+solo va lo que cruza la frontera.
 
 ## 1. Configuración de la plataforma
 
@@ -18,7 +18,7 @@ frontera.
 | `NUXT_INTRANET_API_URL`     | Base de la API (en CREUP, `https://intranet.creup.es/api/asambleas/v1`). La plataforma le añade cada ruta de la sección 3. Sin ella no hay sincronización del listado. En producción solo acepta `https:`, o `http:` hacia un nombre sin punto (un servicio de una red interna, como `http://intranet`); cualquier otro valor cuenta como ausente y se registra una vez (`intranet.config`, `isIntranetUrlAllowed`). |
 | `NUXT_INTRANET_API_TOKEN`   | Si tiene valor, cada llamada lleva `Authorization: Bearer <token>`. Un valor en blanco cuenta como ausente. Nunca se registra (`intranetAuthHeaders`). Sin token, la plataforma nunca retira el acceso a nadie.                                                                                                                                                                                                      |
 | `NUXT_ROLE_API_URL`         | Opcional, y lo normal es no definirla: URL completa de la consulta de rol, en lugar de `{NUXT_INTRANET_API_URL}/user/role` (`getRoleApiUrl`). En otro origen que la base se llama sin token (`isRoleLookupAuthenticated`): nunca retira el acceso, pero el token no sale hacia otro sitio.                                                                                                                           |
-| `NUXT_INTRANET_ROSTER_SYNC` | Sincronización diaria del listado (05:00, Europe/Madrid). Solo la palabra `false` la apaga. No afecta a la revisión diaria de accesos (05:30), que corre siempre que la consulta de rol lleve token.                                                                                                                                                                                                                 |
+| `NUXT_INTRANET_ROSTER_SYNC` | Sincronización diaria del listado (05:00, Europe/Madrid). Interruptor, encendido por defecto: `false`, `0`, `no` u `off` la apagan (DEPLOYMENT.md, «Variables de entorno»). No afecta a la revisión diaria de accesos (05:30), que corre siempre que la consulta de rol lleve token.                                                                                                                                 |
 
 En local las variables pueden quedar vacías: todas las cuentas entran como
 `Otro` y no hay sincronización del listado.
@@ -130,14 +130,14 @@ Respuesta 200:
 }
 ```
 
-| Campo                | Tipo            | Qué lee la plataforma                                                                                                                                                                                                                                                           |
-| -------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                 | integer \| null | El id estable de la cuenta (1 a 2^31-1). Se guarda en `users.intranet_id` y enlaza la cuenta con su miembro aunque cambien las siglas. Otro valor invalida la respuesta entera.                                                                                                 |
-| `role`               | string no vacío | El tipo de la cuenta, comparado literalmente: `Asociado`, `Sectorial`, `CEA`, `CAS`, `CAI`, `CdG` tienen efecto (tabla de `AGENTS.md`); cualquier otro (`Invitado`, `Desasociado`, `Otros`…) da `Otro`. `CAS` es la Coordinación del CAS, que en la Intranet es una cuenta CEA. |
-| `name`               | string \| null  | Nombre de la cuenta.                                                                                                                                                                                                                                                            |
-| `initials`           | string \| null  | Siglas, como mucho 20 caracteres útiles. Enlazan con el miembro cuando no hay id ni email que lo hagan.                                                                                                                                                                         |
-| `university`         | string \| null  | Universidad.                                                                                                                                                                                                                                                                    |
-| `university_acronym` | string \| null  | Siglas de la universidad (UGR, UVa), nunca deducidas de su nombre. Dibujan el avatar y prefijan los códigos de enmienda. Más de 20 caracteres cuentan como `null`.                                                                                                              |
+| Campo                | Tipo            | Qué lee la plataforma                                                                                                                                                                                                                                                                                                              |
+| -------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | integer \| null | El id estable de la cuenta (1 a 2^31-1). Se guarda en `users.intranet_id` y enlaza la cuenta con su miembro aunque cambien las siglas. Otro valor invalida la respuesta entera.                                                                                                                                                    |
+| `role`               | string no vacío | El tipo de la cuenta, comparado literalmente: `Asociado`, `Sectorial`, `CEA`, `CAS`, `CAI`, `CdG` tienen efecto (tabla de [`auth-and-roles.md`](auth-and-roles.md#role-assignment-rules)); cualquier otro (`Invitado`, `Desasociado`, `Otros`…) da `Otro`. `CAS` es la Coordinación del CAS, que en la Intranet es una cuenta CEA. |
+| `name`               | string \| null  | Nombre de la cuenta.                                                                                                                                                                                                                                                                                                               |
+| `initials`           | string \| null  | Siglas, como mucho 20 caracteres útiles. Enlazan con el miembro cuando no hay id ni email que lo hagan.                                                                                                                                                                                                                            |
+| `university`         | string \| null  | Universidad.                                                                                                                                                                                                                                                                                                                       |
+| `university_acronym` | string \| null  | Siglas de la universidad (UGR, UVa), nunca deducidas de su nombre. Dibujan el avatar y prefijan los códigos de enmienda. Más de 20 caracteres cuentan como `null`.                                                                                                                                                                 |
 
 Un string vacío cuenta como `null`; un número u otro tipo en estos campos
 invalida la respuesta entera. Las claves de más se ignoran, así que añadir

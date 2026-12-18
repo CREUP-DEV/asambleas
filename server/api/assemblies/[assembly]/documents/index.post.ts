@@ -1,3 +1,4 @@
+import { db } from "../../../../db";
 import { readBodyWith } from "../../../../utils/core/http";
 import { defineEventHandler, setResponseStatus } from "h3";
 import { resolveAgendaItem } from "../../../../utils/domain/resolvers";
@@ -6,6 +7,7 @@ import { loadDocumentDto } from "../../../../utils/domain/documents";
 import type { DocumentDto } from "~~/shared/types/api";
 import { documentCreateSchema } from "~~/shared/utils/schemas/document";
 import { resolveAssemblyRoute } from "../../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../../utils/domain/closedAssembly";
 
 /**
  * Creates one document under an agenda item (createDocuments has the
@@ -15,6 +17,7 @@ import { resolveAssemblyRoute } from "../../../../utils/domain/assemblyRoute";
  */
 export default defineEventHandler(async (event): Promise<DocumentDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
+  assertAssemblyWritable(actor, assembly);
   const { agendaItemId, ...input } = await readBodyWith(
     event,
     documentCreateSchema,
@@ -27,5 +30,5 @@ export default defineEventHandler(async (event): Promise<DocumentDto> => {
   );
 
   setResponseStatus(event, 201);
-  return loadDocumentDto(assembly, created!.id, actor);
+  return loadDocumentDto(db, assembly, created!.id, actor);
 });

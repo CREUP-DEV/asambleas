@@ -2,7 +2,7 @@
 import type { DocumentSummaryDto } from "~~/shared/types/api";
 import { lateNeedsAssembly } from "~~/shared/utils/documentDeadline";
 import { finalVoteBadge } from "~/composables/document/finalVoteBadge";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import {
   isSessionDocumentUnpublished,
   sessionDocumentDebateRefusal,
@@ -24,7 +24,9 @@ import { revealIn } from "./-reveal";
  * counts for nothing: a faint check, which undoes it too. A document the
  * Secretaría has not published says «Sin publicar», and one that came in
  * late «Fuera de plazo» until its final vote, unless it is a report
- * (DocumentSummaryDto.late, lateNeedsAssembly, UXS-5). Only a public document
+ * (DocumentSummaryDto.late, lateNeedsAssembly, UXS-5), with the assembly's
+ * decision on treating it once recorded (`lateDecision`, owner's decision of
+ * 2026-12-16; «Ahora en debate» records it). Only a public document
  * is debated (UXS-8, user's decision of 2026-12-08): on the console in
  * control, «Debatir» on one that is not (not published yet, or withdrawn)
  * stays focusable but inert (aria-disabled), its tooltip and description
@@ -39,7 +41,7 @@ import { revealIn } from "./-reveal";
  */
 const props = defineProps<{ follow?: boolean }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const rows = computed(() => session.agendaRows.value);
@@ -122,6 +124,28 @@ function debate(document: DocumentSummaryDto): void {
     color: "warning",
     icon: "i-lucide-circle-alert",
   });
+}
+
+/** «Fuera de plazo», with the assembly's decision once recorded. */
+function lateLabel(document: DocumentSummaryDto): string {
+  if (document.lateDecision === "treated") {
+    return t("session.agenda.lateTreated");
+  }
+  if (document.lateDecision === "not_treated") {
+    return t("session.agenda.lateNotTreated");
+  }
+  return t("session.agenda.late");
+}
+
+/** Why it reads so, for its title and screen readers. */
+function lateHint(document: DocumentSummaryDto): string {
+  if (document.lateDecision === "treated") {
+    return t("session.agenda.lateTreatedHint");
+  }
+  if (document.lateDecision === "not_treated") {
+    return t("session.agenda.lateNotTreatedHint");
+  }
+  return t("session.agenda.lateHint");
 }
 
 function itemDone(documents: DocumentSummaryDto[]): boolean {
@@ -363,7 +387,8 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                       {{ t("agenda.item.unpublished") }}
                     </span>
                     <!-- Came in late (UXS-5): unless it is a report, the
-                         assembly agrees first to treat it. Until its final
+                         assembly agrees first to treat it, and the
+                         decision, once recorded, says so. Until its final
                          vote. -->
                     <span
                       v-if="
@@ -371,13 +396,11 @@ function statusColor(row: { item: { id: string } }, treated: boolean): string {
                         lateNeedsAssembly(document.kind) &&
                         document.finalVoteResult == null
                       "
-                      class="text-warning"
-                      :title="t('session.agenda.lateHint')"
+                      :class="document.lateDecision ? '' : 'text-warning'"
+                      :title="lateHint(document)"
                     >
-                      {{ t("session.agenda.late") }}
-                      <span class="sr-only">
-                        · {{ t("session.agenda.lateHint") }}
-                      </span>
+                      {{ lateLabel(document) }}
+                      <span class="sr-only"> · {{ lateHint(document) }} </span>
                     </span>
                     <span v-if="document.amendable">
                       {{

@@ -16,7 +16,7 @@ import {
   missingAuthors,
   SELECT_TOUCH_UI,
   type ReviewAmendmentAction,
-} from "./-queue";
+} from "~/composables/review/-queue";
 import { CONTENT_LANG } from "~/components/content/-contentLang";
 import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
 
@@ -103,6 +103,10 @@ const now = useAppNow();
 
 const titleId = useId();
 const blockedHintId = useId();
+// The code's link opens a new tab and says so in its description, not in
+// its name: the title feeds the card's name and every button's
+// `aria-describedby`, which a hidden span left out (DRV-11, UXS-18).
+const newTabHintId = useId();
 const headingTag = computed(() => `h${props.headingLevel}`);
 
 const label = computed(
@@ -376,11 +380,15 @@ const moreBusy = computed(
               :to="{ path: documentPath, query: { enmienda: amendment.id } }"
               target="_blank"
               rel="noopener"
+              :aria-describedby="newTabHintId"
               class="focus-visible:outline-primary rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
               >{{ label }}</NuxtLink
             >
             <template v-else>{{ label }}</template>
           </component>
+          <span v-if="documentPath" :id="newTabHintId" hidden>{{
+            t("document.file.opensNewTab")
+          }}</span>
           <UBadge
             v-if="kindLabel"
             color="neutral"

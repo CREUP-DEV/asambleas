@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
 import { RELATION_KINDS, type RelationKind } from "~~/shared/constants/domain";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * Links the amendment in the dialog with another one of the same document
  * (incompatible, duplicate, depends on...) and lists or removes its links.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 /** Links across documents are not created here: both must share the document. */

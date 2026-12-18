@@ -4,7 +4,7 @@ import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { livePointerBodySchema } from "~~/shared/utils/schemas/assembly";
 import { requireCan } from "../../../utils/domain/actor";
 import { readLiveDocumentId } from "../../../utils/live/liveDocument";
-import { controlsProjection } from "../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../utils/domain/projectionRequests";
 import { publishLivePointer } from "../../../utils/live/scroll";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
 

@@ -10,7 +10,7 @@ import {
   type LocaleCode,
 } from "~~/shared/constants/locales";
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
-import { formatAssemblyOrdinal } from "~~/shared/utils/slug";
+import { formatAssemblyOrdinal } from "~~/shared/utils/assemblyName";
 
 /**
  * The language of an email: the recipient account's (users.locale, set

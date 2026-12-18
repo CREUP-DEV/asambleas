@@ -11,10 +11,11 @@ import {
   votes,
 } from "../../db/schema";
 import type { Actor } from "./actor";
-import { assemblyRef } from "./review";
+import { assemblyRef } from "./workRefs";
 import { signedTextVersionId } from "./signedText";
 import { signedByMember } from "./signerScope";
 import { canSeeAssembly } from "./visibility";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 
 /**
  * For whoever signs them (user's decision of 2026-11-28): the signed
@@ -58,7 +59,7 @@ export async function loadWorkSigning(
         signedByMember(actor.memberId),
         or(
           and(eq(documents.signed, true), isNull(documents.generated)),
-          eq(documents.generated, "agreements_record"),
+          eq(documents.generated, AGREEMENTS_RECORD),
         ),
         eq(documents.format, "structured"),
         eq(documents.status, "published"),
@@ -110,7 +111,7 @@ export async function loadWorkSigning(
       ),
     // An acta needs whoever holds the Secretaría Ejecutiva to be signed.
     candidates.some(
-      (row) => row.kind === "minutes" && row.generated !== "agreements_record",
+      (row) => row.kind === "minutes" && row.generated !== AGREEMENTS_RECORD,
     )
       ? db
           .select({ holderName: members.holderName })
@@ -125,7 +126,7 @@ export async function loadWorkSigning(
 
   const result: MeWorkSigningDto[] = [];
   for (const row of candidates) {
-    const record = row.generated === "agreements_record";
+    const record = row.generated === AGREEMENTS_RECORD;
     const version = versionOf.get(row.inForce);
     if (row.voted && resultOf.get(row.finalVoteId!) !== "approved") continue;
     if (

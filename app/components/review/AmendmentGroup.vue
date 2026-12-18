@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import { provideAmendmentLinks } from "~/composables/amendment/amendmentLinks";
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { alwaysPublishedOnValidation } from "~~/shared/utils/positions";
@@ -23,7 +24,7 @@ import {
   splitReviewSelection,
   type ReviewAmendmentAction,
   type ReviewDocumentGroup,
-} from "./-queue";
+} from "~/composables/review/-queue";
 
 /**
  * The amendments of one document in one part of the validation inbox
@@ -126,6 +127,7 @@ const router = useRouter();
 provideAmendmentLinks({
   get: (id) => documentAmendments.byId.value.get(id),
   baseOf: () => base.value,
+  newTab: true,
   open: (id) => {
     if (!import.meta.client) return;
     const href = router.resolve({
@@ -136,9 +138,8 @@ provideAmendmentLinks({
   },
 });
 
-const documentUrl = computed(
-  () =>
-    `${props.apiBase}/documents/${encodeURIComponent(props.group.document.id)}`,
+const documentUrl = computed(() =>
+  documentApi(props.apiBase, props.group.document.id),
 );
 
 function labelOf(amendment: AmendmentDto): string {

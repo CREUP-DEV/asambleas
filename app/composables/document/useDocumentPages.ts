@@ -7,6 +7,7 @@ import type {
 } from "~~/shared/types/api";
 import { isPublicDocumentStatus } from "~~/shared/utils/agendaSubmissions";
 import { annexStart } from "~~/shared/utils/content/writtenClosing";
+import { assemblyApi, documentApi } from "./-apiPaths";
 import type { ContentPages } from "~/components/content/ContentView.vue";
 
 /**
@@ -147,7 +148,7 @@ export function useDocumentPages(
   async function load(current: DocumentPagesTarget, id: string) {
     try {
       const dto = await api.get<PagesAnswer>(
-        `/api/assemblies/${encodeURIComponent(current.assembly)}/documents/${encodeURIComponent(current.document)}/pages`,
+        `${documentApi(assemblyApi(current.assembly), current.document)}/pages`,
       );
       if (asked !== id) return;
       pages.value = dto;

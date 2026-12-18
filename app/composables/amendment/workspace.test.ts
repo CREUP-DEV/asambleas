@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { amendmentDto } from "~~/shared/testing/dtos";
+import {
+  LOCKED_AMENDMENT_CAPABILITIES,
+  lockWrites,
+} from "~~/shared/utils/closedAssembly";
 import type { AmendmentDto, RelationDto } from "~~/shared/types/api";
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { consolidate } from "~~/shared/utils/content/consolidate";
@@ -1815,6 +1819,38 @@ describe("review by the Secretaría", () => {
     expect(
       mineAmendments([published, onBehalf], null).map((a) => a.id),
     ).toEqual(["ob"]);
+  });
+
+  it("keeps the author's own draft theirs in a closed assembly", () => {
+    // What the server sends once closed (not an Admin): every flag locked
+    // but `edit`, which also says «the viewer's draft».
+    const closed = (extra: Partial<AmendmentDto["can"]>) =>
+      lockWrites(can(extra), false, LOCKED_AMENDMENT_CAPABILITIES);
+    const other = {
+      id: "m2",
+      acronym: "CEUV",
+      name: "CEUV",
+      kind: "asociado" as const,
+    };
+    const ownCorrection = amendment("fix", [], {
+      status: "draft",
+      reviewState: "correction_requested",
+      authors: [other],
+      can: closed({ edit: true, submit: true }),
+    });
+    // Drafted by the Mesa for a member: the creator's, not an author's.
+    const onBehalf = amendment("ob", [], {
+      status: "draft",
+      reviewState: null,
+      authors: [other],
+      can: closed({ edit: true }),
+    });
+
+    expect(
+      mineAmendments([ownCorrection, onBehalf], "m1").map((a) => a.id),
+    ).toEqual(["fix", "ob"]);
+    expect(isAmendmentReturnedForCorrection(ownCorrection)).toBe(false);
+    expect(amendmentReviewView(ownCorrection)?.key).toBe("correction");
   });
 
   it("filters by review state", () => {

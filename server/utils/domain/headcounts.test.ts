@@ -29,6 +29,7 @@ import {
   headcountsForReader,
   loadAttendance,
   loadHeadcountHistory,
+  readsWholeHeadcounts,
   recordHeadcount,
   requireAttendanceReader,
   updateHeadcount,
@@ -42,14 +43,18 @@ vi.mock("../../db", () => ({
   db: { select: vi.fn(), transaction: vi.fn() },
 }));
 vi.mock("./events", () => ({ recordEvent: vi.fn() }));
-vi.mock("./actor", () => ({
+// visibility.ts takes the predicates from ./actorRules, which actor.ts
+// re-exports: one set of mocks serves both.
+const actorRules = vi.hoisted(() => ({
   canManageDocuments: vi.fn(),
   canModerate: vi.fn(),
 }));
+vi.mock("./actorRules", () => actorRules);
+vi.mock("./actor", () => actorRules);
 vi.mock("./agendaWrites", () => ({
   lockAssembly: vi.fn(async () => ({ status: "in_session", type: "AGO" })),
 }));
-vi.mock("./calendarRules", () => ({
+vi.mock("./calendarRulesStore", () => ({
   loadCalendarRules: vi.fn(async () => ({})),
 }));
 // impersonatedByFor stays real: who may see the Admin is what is tested.
@@ -222,7 +227,7 @@ describe("withHeadcount", () => {
     vi.mocked(db.select).mockClear();
     const { tx, tables } = fakeTx([{ id: "count-2", present: 31 }]);
     await expect(
-      withHeadcount("asm", vote, DEFAULT_ASSEMBLY_SETTINGS, tx),
+      withHeadcount(tx, "asm", vote, DEFAULT_ASSEMBLY_SETTINGS),
     ).resolves.toEqual({
       vote: { ...vote, present: 31 },
       headcountId: "count-2",
@@ -235,6 +240,7 @@ describe("withHeadcount", () => {
     vi.mocked(db.select).mockClear();
     const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
     const refusal = await withHeadcount(
+      tx,
       "asm",
       {
         method: "roll_call",
@@ -242,7 +248,6 @@ describe("withHeadcount", () => {
         rollCallHeadcountId: "count-1",
       },
       DEFAULT_ASSEMBLY_SETTINGS,
-      tx,
     ).catch((error: unknown) => error);
     expect(refusal).toMatchObject({
       statusCode: 409,
@@ -256,10 +261,10 @@ describe("withHeadcount", () => {
   it("refuses a vote based on a count that is no longer the latest (CON-3)", async () => {
     const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
     const refusal = await withHeadcount(
+      tx,
       "asm",
       { ...vote, expectedHeadcountId: "count-1" },
       DEFAULT_ASSEMBLY_SETTINGS,
-      tx,
     ).catch((error: unknown) => error);
     expect(refusal).toMatchObject({
       statusCode: 409,
@@ -271,10 +276,10 @@ describe("withHeadcount", () => {
     const { tx } = fakeTx([{ id: "count-2", present: 31 }]);
     await expect(
       withHeadcount(
+        tx,
         "asm",
         { ...vote, expectedHeadcountId: "count-2" },
         DEFAULT_ASSEMBLY_SETTINGS,
-        tx,
       ),
     ).resolves.toEqual({
       vote: { ...vote, present: 31 },
@@ -474,6 +479,23 @@ describe("attendedGuests", () => {
         university: "Universidad de Ejemplo",
       },
     ]);
+  });
+});
+
+describe("readsWholeHeadcounts (HOJ-8)", () => {
+  const actor = {} as Actor;
+
+  it("gives the Mesa the counts whole, with the roll call", () => {
+    vi.mocked(canModerate).mockReturnValue(true);
+    expect(readsWholeHeadcounts(actor, false)).toBe(true);
+  });
+
+  it("answers the live view as the room, the Mesa included", () => {
+    vi.mocked(canModerate).mockReturnValue(true);
+    expect(readsWholeHeadcounts(actor, true)).toBe(false);
+    vi.mocked(canModerate).mockReturnValue(false);
+    expect(readsWholeHeadcounts(actor, true)).toBe(false);
+    expect(readsWholeHeadcounts(actor, false)).toBe(false);
   });
 });
 

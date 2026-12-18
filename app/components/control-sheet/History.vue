@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { amendmentsApi } from "~/composables/document/-apiPaths";
 import type {
   ActivityItemDto,
   AgendaItemDto,
@@ -28,7 +29,6 @@ import { historyMayChange } from "./-history";
  * `refreshHead`).
  */
 const props = defineProps<{
-  apiBase: string;
   /** The agenda, for the items and documents to filter by. */
   items: readonly AgendaItemDto[];
   documents: readonly DocumentSummaryDto[];
@@ -37,7 +37,7 @@ const props = defineProps<{
 const { t } = useI18n();
 const api = useApi();
 const { me } = useMe();
-const { onLive } = useCurrentAssembly();
+const { apiBase, onLive } = useCurrentAssembly();
 const { memberName } = useActivityMembers();
 
 // Filters ----------------------------------------------------------------------
@@ -99,7 +99,7 @@ const { data: amendmentsData } = useAsyncData(
   async () =>
     chosenDocumentId.value
       ? await api.get<DocumentAmendmentsDto>(
-          `${props.apiBase}/documents/${encodeURIComponent(chosenDocumentId.value)}/amendments`,
+          amendmentsApi(apiBase.value, chosenDocumentId.value),
         )
       : null,
   { watch: [chosenDocumentId], server: false, lazy: true },
@@ -114,8 +114,8 @@ const amendmentItems = computed(() =>
 );
 
 const { data: people } = useAsyncData(
-  () => `control-sheet-history-people-${props.apiBase}`,
-  () => api.get<UserRef[]>(`${props.apiBase}/control-sheet/activity/people`),
+  () => `control-sheet-history-people-${apiBase.value}`,
+  () => api.get<UserRef[]>(`${apiBase.value}/control-sheet/activity/people`),
   { server: false, lazy: true, default: () => [] },
 );
 const peopleItems = computed(() =>
@@ -164,8 +164,8 @@ const {
   announcement,
   loadMore,
 } = await useActivityPages<ActivityItemDto>({
-  key: `control-sheet-history-${props.apiBase}`,
-  url: `${props.apiBase}/control-sheet/activity`,
+  key: `control-sheet-history-${apiBase.value}`,
+  url: `${apiBase.value}/control-sheet/activity`,
   query,
   keyOf: activityItemKey,
 });

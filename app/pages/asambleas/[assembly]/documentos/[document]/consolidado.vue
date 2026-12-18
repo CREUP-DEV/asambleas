@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {
+  assemblyApi,
+  documentApi as documentApiPath,
+} from "~/composables/document/-apiPaths";
 import type { AmendmentStatus } from "~~/shared/constants/domain";
 import type { ConciliationBody, FormCorrectionsDto } from "~~/shared/types/api";
 import type { AmendmentOp } from "~~/shared/types/content";
@@ -70,7 +74,7 @@ const {
 /** Base url of this document's API, by ids. */
 const documentApi = computed(() =>
   assembly.value && document.value
-    ? `/api/assemblies/${encodeURIComponent(assembly.value.id)}/documents/${encodeURIComponent(document.value.id)}`
+    ? documentApiPath(assemblyApi(assembly.value.id), document.value.id)
     : "",
 );
 /** The editor of a correction of form is open (it shows the text itself). */

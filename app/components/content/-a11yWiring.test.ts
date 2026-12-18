@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -6,6 +6,32 @@ import { describe, expect, it } from "vitest";
 // pages, where a mount would need the whole app (2026-12-12).
 const app = join(process.cwd(), "app");
 const read = (path: string) => readFileSync(join(app, path), "utf8");
+
+/** Every .vue and .ts source under `dir`, tests left out. */
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.(vue|ts)$/.test(entry.name) && !entry.name.includes(".test.")
+      ? [path]
+      : [];
+  });
+}
+
+/**
+ * The template tag that holds `index`: from its `<` to the `>` that closes
+ * it, outside the attributes' double quotes (where `=>` may sit).
+ */
+function tagAround(source: string, index: number): string {
+  const start = source.lastIndexOf("<", index);
+  let quoted = false;
+  for (let at = start; at < source.length; at += 1) {
+    const char = source[at];
+    if (char === '"') quoted = !quoted;
+    else if (char === ">" && !quoted) return source.slice(start, at + 1);
+  }
+  return source.slice(start);
+}
 
 describe("accessibility wiring", () => {
   it("the compact «Pasar a PDF» keeps the focus and says why it waits (E-108)", () => {
@@ -49,13 +75,35 @@ describe("accessibility wiring", () => {
     expect(source).toContain("if (decorateReference(element, id)) return;");
   });
 
-  it("buttons that open a new tab say so (DRV-11)", () => {
-    for (const path of [
-      "components/document/PdfPages.client.vue",
-      "pages/asambleas/[assembly]/convocatoria/index.vue",
-    ]) {
-      expect(read(path), path).toContain("document.file.opensNewTab");
+  it("links and buttons that open a new tab say so (DRV-11)", () => {
+    // Each says it in its name (a `…NewTab` key, `document.file.opensNewTab`,
+    // or a label that is the notice itself, `openPdfTab`) or, where the name
+    // feeds other names, in its description (`newTabHintId`).
+    const notice = /[Nn]ewTab|openPdfTab/;
+    const silent: string[] = [];
+    for (const path of sourceFiles(app)) {
+      const source = readFileSync(path, "utf8");
+      // In a template: the whole tag around `target="_blank"`.
+      for (const match of source.matchAll(/target="_blank"/g)) {
+        const tag = tagAround(source, match.index);
+        if (!notice.test(tag)) silent.push(`${path}: ${tag.slice(0, 80)}`);
+      }
+      // A menu item or a link built in script: its object literal, up to
+      // the line that closes it.
+      for (const match of source.matchAll(/target: "_blank"/g)) {
+        const end = source.slice(match.index).search(/\n\s*\},?\s*\n/);
+        const item = source.slice(
+          source.lastIndexOf("{", match.index),
+          end < 0 ? undefined : match.index + end,
+        );
+        if (!notice.test(item)) silent.push(`${path}: ${item.slice(0, 80)}`);
+      }
     }
+    expect(silent).toEqual([]);
+    // The links inside a PDF, built one by one.
+    expect(read("components/document/PdfPages.client.vue")).toContain(
+      '`${href} ${t("document.file.opensNewTab")}`',
+    );
   });
 
   it("the hub's stale button is named by its visible text first (ACC-6)", () => {

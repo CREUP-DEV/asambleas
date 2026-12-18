@@ -11,12 +11,17 @@ import {
 } from "../../../../../utils/domain/controlSheet";
 import { throwMutationError } from "../../../../../utils/errors";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import {
+  assertAssemblyWritable,
+  sheetBodyOnlyObservations,
+} from "../../../../../utils/domain/closedAssembly";
 
 /**
  * Changes what the control sheet notes about an agenda item. A sheet key's,
  * but for the Mesa's treated mark alone, which the Mesa (session:moderate)
  * also sets or undoes from the session console with or without a sheet key
- * (user's decision of 2026-11-19).
+ * (user's decision of 2026-11-19). Once the assembly is closed only the
+ * observations are still written (assertAssemblyWritable).
  */
 export default defineEventHandler(
   async (event): Promise<ControlSheetItemRowDto> => {
@@ -24,6 +29,9 @@ export default defineEventHandler(
     const body = await readBodyWith(event, controlSheetItemBodySchema);
     if (!(canModerate(actor) && sheetItemBodyOnlyTreated(body))) {
       requireControlSheetReader(actor);
+    }
+    if (!sheetBodyOnlyObservations(body)) {
+      assertAssemblyWritable(actor, assembly);
     }
     const item = await resolveSheetItem(
       actor,

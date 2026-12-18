@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { SeatingWalk } from "~~/shared/utils/seating/runs";
-import { SEATING_COLOUR_STYLES, personInitials, type SeatView } from "./-model";
+import {
+  SEATING_COLOUR_STYLES,
+  personInitials,
+  type SeatView,
+} from "~/composables/seating/-model";
 
 /**
  * A seat's details (docs/seating-plan.md, section 7), in the popover

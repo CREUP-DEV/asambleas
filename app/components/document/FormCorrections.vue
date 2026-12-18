@@ -201,9 +201,12 @@ const reasonMissing = computed(() => reason.value.trim().length === 0);
 
 async function submit(): Promise<void> {
   reasonTouched.value = true;
-  if (!fromVersionId.value || reasonMissing.value || !savable.value) {
+  if (reasonMissing.value) {
+    // The reason now says it is required: take the reader there (ACC-8).
+    toReason();
     return;
   }
+  if (!fromVersionId.value || !savable.value) return;
   busy.value = true;
   try {
     data.value = await send<FormCorrectionsDto>(url.value, {

@@ -32,6 +32,7 @@ import {
 } from "./content";
 import {
   createFormatLabeller,
+  formatNoteWords,
   createTranslator,
   formatExportDateTime,
   interpolate,
@@ -868,7 +869,7 @@ describe("annotatedToPdf", () => {
     expect(items[3]!.counter).toBe(2);
   });
 
-  it("says in words what a change of format does", () => {
+  it("says in words what a change of format does, below the block as on screen", () => {
     const formatted = consolidate(base, [
       {
         id: "f1",
@@ -893,16 +894,39 @@ describe("annotatedToPdf", () => {
           },
         ],
       },
+      {
+        // A space made bold beside another change: nothing to show
+        // (isShownFormatSegment), so neither marked nor told.
+        id: "f2",
+        ops: [
+          {
+            op: "replace",
+            blockId: "b2",
+            from: 11,
+            to: 12,
+            text: " ",
+            baseText: " ",
+            marks: [{ type: "bold", from: 0, to: 1 }],
+          },
+        ],
+      },
     ]).annotated;
+    const codeOf = (id: string) => (id === "f1" ? "CEUM 2" : "CEUM 3");
+    const noteOf = (pieces: ContentText[]) =>
+      pieces
+        .filter((piece) => piece.style === "formatNote" || piece.sup)
+        .map((piece) => (piece.sup ? `^${piece.text}` : piece.text))
+        .join("");
     for (const locale of ["es", "en"] as const) {
       const es = locale === "es";
       const content = annotatedToPdf(formatted, {
         links: new LinkRegistry(),
-        codeOf: () => "CEUM 2",
+        codeOf,
         formatLabel: createFormatLabeller(locale),
+        formatWords: formatNoteWords(locale),
       });
       // The text keeps its place over a dotted line, in its new format,
-      // followed by the change and the amendment's code.
+      // followed by the amendment's code; the blank change is plain text.
       const pieces = (content[content.length - 1] as ContentText)
         .text as ContentText[];
       const at = pieces.findIndex((piece) => piece.text === "final");
@@ -911,36 +935,71 @@ describe("annotatedToPdf", () => {
         decoration: "underline",
         decorationStyle: "dotted",
       });
-      expect(pieces[at + 1]).toMatchObject({
-        text: es ? " (pasa a negrita)" : " (becomes bold)",
-        style: "formatNote",
-      });
-      expect(pieces[at + 2]).toMatchObject({ text: "CEUM 2", sup: true });
+      expect(pieces[at + 1]).toMatchObject({ text: "CEUM 2", sup: true });
+      expect(pieces[at - 1]).toMatchObject({ text: " " });
+      expect(pieces[at - 1]!.decoration).toBeUndefined();
+      expect(JSON.stringify(content)).not.toContain("CEUM 3");
       // Written once: never struck and written again.
       expect(pieces.filter((piece) => piece.text === "final")).toHaveLength(1);
+      // What changes, on a line of its own after the text, as on screen.
+      expect(noteOf(pieces)).toBe(
+        es
+          ? "^CEUM 2\nCambia el formato: «final» pasa a negrita"
+          : "^CEUM 2\nFormat change: “final” becomes bold",
+      );
 
-      // The list item is a heading now, and starts by saying so. The words
-      // stay out of its bookmark.
+      // The list item is a heading now, and says so after its text. The
+      // words stay out of its bookmark.
       const heading = content[3] as ContentText;
       expect(heading.style).toBe("heading2");
-      expect((heading.text as ContentText[]).slice(0, 2)).toMatchObject([
-        {
-          text: es
-            ? "[pasa a título de nivel 2]"
-            : "[becomes a level 2 heading]",
-          style: "formatNote",
-        },
-        { text: "CEUM 2", sup: true },
-      ]);
+      expect(noteOf(heading.text as ContentText[])).toBe(
+        es
+          ? "\nCambia el formato: pasa a título de nivel 2^CEUM 2"
+          : "\nFormat change: becomes a level 2 heading^CEUM 2",
+      );
       expect(heading.outlineText).toBeUndefined();
     }
     const outlined = annotatedToPdf(formatted, {
       links: new LinkRegistry(),
       outline: {},
-      codeOf: () => "CEUM 2",
+      codeOf,
       formatLabel: createFormatLabeller("es"),
     });
     expect((outlined[3] as ContentText).outlineText).toBe("Primera fase");
+  });
+
+  it("tells a blank change of format when it is the block's one change", () => {
+    const formatted = consolidate(base, [
+      {
+        id: "f2",
+        ops: [
+          {
+            op: "replace",
+            blockId: "b2",
+            from: 11,
+            to: 12,
+            text: " ",
+            baseText: " ",
+            marks: [{ type: "bold", from: 0, to: 1 }],
+          },
+        ],
+      },
+    ]).annotated;
+    const content = annotatedToPdf(formatted, {
+      links: new LinkRegistry(),
+      codeOf: () => "CEUM 3",
+      formatLabel: createFormatLabeller("es"),
+      formatWords: formatNoteWords("es"),
+    });
+    const pieces = (content[content.length - 1] as ContentText)
+      .text as ContentText[];
+    expect(pieces).toContainEqual(
+      expect.objectContaining({ text: " ", decorationStyle: "dotted" }),
+    );
+    expect(pieces.at(-1)).toMatchObject({
+      text: "«espacio» pasa a negrita",
+      style: "formatNote",
+    });
   });
 
   it("names every change of format in every language", () => {

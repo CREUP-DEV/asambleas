@@ -6,8 +6,11 @@ import { db } from "../../../db";
 import { assemblies } from "../../../db/schema";
 import { sendStoredPdf } from "../../../utils/core/fileResponse";
 import { getUploadDir } from "../../../utils/core/uploadPaths";
-import { requireActor } from "../../../utils/domain/actor";
-import { CONVOCATION_URL_PREFIX } from "../../../utils/domain/convocation";
+import { canManageAssemblies, requireActor } from "../../../utils/domain/actor";
+import {
+  CONVOCATION_URL_PREFIX,
+  findReplacedConvocation,
+} from "../../../utils/domain/convocation";
 import {
   cleanFileName,
   STORED_PDF_NAME,
@@ -18,7 +21,10 @@ const NOT_FOUND_MESSAGE = "Convocatoria no encontrada";
 
 /**
  * Serves the signed convocatoria of an assembly to whoever sees that
- * assembly (a draft one only to managers). Files no assembly points to
+ * assembly (a draft one only to managers), and one a later upload replaced
+ * (UXS-15, named by its `convocation_uploaded` event) only to those who
+ * manage assemblies and see that one, as GET .../convocation/versions lists
+ * them. Files nothing points to, and replaced ones asked by anyone else,
  * answer 404.
  */
 export default defineEventHandler(async (event) => {
@@ -29,7 +35,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "Archivo no válido" });
   }
 
-  const [row] = await db
+  const [current] = await db
     .select({
       status: assemblies.status,
       fileName: assemblies.convocationFileName,
@@ -39,6 +45,12 @@ export default defineEventHandler(async (event) => {
       eq(assemblies.convocationFileUrl, `${CONVOCATION_URL_PREFIX}${filename}`),
     )
     .limit(1);
+  // Never looked for on behalf of someone who could not read it.
+  const row =
+    current ??
+    (canManageAssemblies(actor)
+      ? await findReplacedConvocation(filename)
+      : null);
 
   if (!row || !canSeeAssembly(actor, { status: row.status }))
     notFound(NOT_FOUND_MESSAGE);

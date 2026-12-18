@@ -11,7 +11,7 @@
  * The leading dash keeps Nuxt from auto-importing this file
  * (`ignorePrefix`); import it explicitly.
  */
-import type { EventType } from "~~/shared/constants/activity";
+import type { LiveType } from "~~/shared/constants/activity";
 import type { LiveEventDto } from "~~/shared/types/api";
 import { PARTIAL_AMENDMENT_TYPES } from "~~/shared/utils/partialAmendments";
 
@@ -30,9 +30,9 @@ type ScopedLiveEvent = Pick<
  * else, and the room (Sala), where every seat moved is an event. Section
  * pages that show them still receive every event through onLive.
  */
-const IGNORED_LIVE_TYPES: ReadonlySet<string> = new Set<string>([
+const IGNORED_LIVE_TYPES: ReadonlySet<LiveType> = new Set<LiveType>([
   "live_changed",
-] satisfies EventType[]);
+]);
 const IGNORED_LIVE_ENTITIES: ReadonlySet<string> = new Set([
   "speakers",
   "control_sheet",
@@ -99,6 +99,8 @@ export const READ_MARK_AMENDMENT_TYPES: ReadonlySet<string> = new Set([
  * vote, that neither the AssemblyDto nor the read marks read
  * (loadAssemblyDto: published documents and the calendar; loadMarkable:
  * each document's base version and PDF):
+ * - the assembly's decision on a late document (`lateDecision` of its
+ *   summary only);
  * - the main presenter's answers opened to debate or published, and the
  *   Mesa's wording of a passage; `document_positions_debate_started` comes
  *   the first time each document goes into debate;
@@ -116,6 +118,10 @@ export const READ_MARK_AMENDMENT_TYPES: ReadonlySet<string> = new Set([
  * lists the others).
  */
 export const SESSION_DOCUMENT_TYPES: ReadonlySet<string> = new Set([
+  // The assembly treats a late document or not: only its summary's
+  // `lateDecision` changes, which the agenda reads again.
+  "document_late_treated",
+  "document_late_not_treated",
   "document_positions_debate_started",
   "document_positions_published",
   "document_positions_unpublished",
@@ -289,9 +295,10 @@ const VOTED_AMENDMENT_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * The assembly event a document's amendments list reads: its status, since
- * a closed assembly takes «deshacer validación» away from every amendment
- * (`can.unvalidate`, `assemblyClosed`) and the server then refuses it with
- * a 409. Nothing else of the assembly reaches that DTO: its calendar,
+ * a closed assembly takes every action away from its amendments but for an
+ * Admin (AmendmentCapabilities, assemblyWritable), «deshacer validación»
+ * from everyone (`can.unvalidate`, `assemblyClosed`), and the server then
+ * refuses them with a 409. Nothing else of the assembly reaches that DTO: its calendar,
  * edits, agenda order and convocation do not (`late` is stored on the
  * amendment), so they never read the list again.
  */

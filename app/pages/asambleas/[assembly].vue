@@ -12,7 +12,7 @@ import {
   pendingReviewCount,
   reviewQueueKey,
   type ReviewBadgeState,
-} from "~/components/review/-queue";
+} from "~/composables/review/-queue";
 import {
   affectsReviewQueue,
   reviewWatchedIdsWhile,

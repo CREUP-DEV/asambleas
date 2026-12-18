@@ -1,7 +1,7 @@
 <script lang="ts">
 import { useState } from "#imports";
 import type { AssemblyListDto, AssemblySummaryDto } from "~~/shared/types/api";
-import { assemblyPath } from "./Navigation.vue";
+import { assemblyPath } from "~/composables/assembly/-sections";
 
 const HEIGHT_STATE_KEY = "shell-session-pill-height";
 /** Assemblies whose pill was closed, kept for the tab (sessionStorage). */

@@ -19,7 +19,7 @@ const { AUDIENCE_EVENT_TYPES, amendmentAudience, liveAudienceOf } =
 const { liveMessageReaches } = await import("./audienceFilter");
 const { canSeeAmendment } = await import("../domain/visibility");
 const { liveNotice } = await import("../domain/events");
-const { toLiveEventDto } = await import("../domain/assemblies");
+const { toLiveEventDto } = await import("./sse");
 
 const CREATOR = "creator-user";
 const AUTHOR = "author-member";

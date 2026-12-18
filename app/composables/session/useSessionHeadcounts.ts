@@ -6,6 +6,7 @@ import type {
   LiveEventDto,
 } from "~~/shared/types/api";
 import { HEADCOUNT_TAKEN_REASON } from "~~/shared/constants/errorReasons";
+import { HEADCOUNTS_FOR_LIVE } from "~~/shared/constants/headcount";
 import { errorPayload, useApi } from "../api/useApi";
 import { keepLastGoodData } from "../fetch/lastGoodData";
 import { headcountMovedOn, isHeadcountEvent } from "./headcountForm";
@@ -19,6 +20,13 @@ export interface HeadcountsOptions {
   enabled: MaybeRefOrGetter<boolean>;
   /** An in-flight tracker (busy keys); the console passes its own. */
   track?: <T>(key: string, run: () => Promise<T>) => Promise<T>;
+  /**
+   * Reads the room's shape (`?for=live`, HEADCOUNTS_FOR_LIVE): the latest
+   * count whole and the earlier ones as figures, without what a new count
+   * lists. For a reader that only needs the latest (the control sheet's
+   * votes); never for the console, which corrects any count.
+   */
+  live?: boolean;
 }
 
 /**
@@ -40,11 +48,15 @@ export function useHeadcounts(options: HeadcountsOptions) {
 
   const url = computed(() => `${toValue(options.baseUrl)}/headcounts`);
 
+  // Its own key: the two shapes never share a cached copy.
   const fetch = useAsyncData(
-    () => `headcounts-${toValue(options.key)}`,
+    () => `headcounts-${options.live ? "live-" : ""}${toValue(options.key)}`,
     () =>
       toValue(options.enabled)
-        ? api.get<HeadcountsDto>(url.value)
+        ? api.get<HeadcountsDto>(
+            url.value,
+            options.live ? { for: HEADCOUNTS_FOR_LIVE } : undefined,
+          )
         : Promise.resolve(null),
     { server: false, watch: [() => toValue(options.enabled)] },
   );

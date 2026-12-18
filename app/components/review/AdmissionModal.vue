@@ -6,8 +6,11 @@ import type {
   VoteInput,
 } from "~~/shared/types/api";
 import { NOTE_MAX_LENGTH } from "~~/shared/constants/amendment";
-import type { AssemblySettings } from "~~/shared/constants/domain";
-import type { AdmissionChoice } from "./-queue";
+import type {
+  AssemblySettings,
+  DecisionMethod,
+} from "~~/shared/constants/domain";
+import type { AdmissionChoice } from "~/composables/review/-queue";
 import {
   isSessionVoteReady,
   sessionCleanVote,
@@ -32,7 +35,7 @@ import { defaultVoteMethod, voteMethodsFor } from "~~/shared/utils/votes";
  * stored when "Presentes" is left empty.
  */
 type AdmissionDecision = AdmissionBody["decision"];
-type AdmissionMethod = "mesa" | "assent" | "vote";
+type AdmissionMethod = Extract<DecisionMethod, "mesa" | "assent" | "vote">;
 
 const props = withDefaults(
   defineProps<{

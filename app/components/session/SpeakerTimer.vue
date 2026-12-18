@@ -44,8 +44,8 @@ const limited = computed(() => Boolean(props.limitSeconds));
 const reserveText = computed(() => turnClockReserve(props.limitSeconds));
 /**
  * On the projection the clock sits alone beside its icon: its box is
- * trimmed to the capitals so the icon centres on the digits (AGENTS.md,
- * as the projection's own clock), with a little room for the ring.
+ * trimmed to the capitals so the icon centres on the digits
+ * (docs/ui-and-accessibility.md, as the projection's own clock), with a little room for the ring.
  */
 const trim = computed(() => {
   if (!props.reserve) return undefined;

@@ -15,23 +15,14 @@ import { majorityThreshold } from "./votes";
 /** How many options a vote between alternatives has, for now. */
 export const ALTERNATIVES_OPTION_COUNT = 2;
 
-/** What the Mesa does when no option wins. Repeating records nothing. */
-/**
- * What the winning option's amendments become (user's decision of
- * 2026-11-21): approved (`approve`, the default), or left undecided
- * (`keep`), only the other options' rejected, so the winner is voted next
- * against the original text, as the 80.ª AGO did.
- */
-export const ALTERNATIVES_WINNER_OUTCOMES = ["approve", "keep"] as const;
-export type AlternativesWinnerOutcome =
-  (typeof ALTERNATIVES_WINNER_OUTCOMES)[number];
-
-export const ALTERNATIVES_TIE_RESOLUTIONS = [
-  "reject_all",
-  "no_effect",
-] as const;
-export type AlternativesTieResolution =
-  (typeof ALTERNATIVES_TIE_RESOLUTIONS)[number];
+// What the winner's amendments become and what the Mesa does when no option
+// wins: shared/constants/domain.ts.
+export {
+  ALTERNATIVES_TIE_RESOLUTIONS,
+  ALTERNATIVES_WINNER_OUTCOMES,
+  type AlternativesTieResolution,
+  type AlternativesWinnerOutcome,
+} from "../constants/domain";
 
 export interface AlternativesCounts {
   /** The votes each option got, in order (A, B…). */

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   DoubleUParams,
+  GeneratedSeatingTemplateKind,
   SeatingLayout,
   SeatingTemplate,
 } from "~~/shared/utils/seating/layout";
@@ -10,7 +11,7 @@ import {
   doubleUCapacity,
   generateSeatingLayout,
 } from "~~/shared/utils/seating/templates";
-import { seatViews } from "./-model";
+import { seatViews } from "~/composables/seating/-model";
 
 /**
  * «Elige la disposición»: what an editor sees while the assembly has no
@@ -25,7 +26,7 @@ const emit = defineEmits<{ create: [layout: SeatingLayout] }>();
 
 const { t } = useI18n();
 
-type Choice = "double_u" | "empty";
+type Choice = GeneratedSeatingTemplateKind;
 const choice = ref<Choice>("double_u");
 const params = ref<DoubleUParams>({ ...DEFAULT_DOUBLE_U_PARAMS });
 /** The numbers on screen make a room: else «Usar» would save other ones. */

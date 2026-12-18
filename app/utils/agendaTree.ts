@@ -588,6 +588,18 @@ export function planAgendaMove<T extends AgendaTreeItem>(
     }
   }
 
+  return layoutEntries(items, layout);
+}
+
+/**
+ * The reorder entries that give each listed group (its parent, null for the
+ * root items) the ids in that order, numbered 0..n-1; only the entries that
+ * change. Null when nothing does.
+ */
+function layoutEntries<T extends AgendaTreeItem>(
+  items: readonly T[],
+  layout: ReadonlyMap<string | null, readonly string[]>,
+): AgendaReorderEntry[] | null {
   const byId = new Map(items.map((item) => [item.id, item]));
   const entries: AgendaReorderEntry[] = [];
   for (const [groupParent, ids] of layout) {
@@ -600,6 +612,85 @@ export function planAgendaMove<T extends AgendaTreeItem>(
     });
   }
   return entries.length > 0 ? entries : null;
+}
+
+// «Mover a…» -------------------------------------------------------------------
+
+/**
+ * Where «Mover a…» may put an item (UXS-13): under any item but itself and
+ * its own sub-items, in reading order. The root level is not a node: the
+ * caller offers it apart.
+ */
+export function agendaMoveParents<T extends AgendaTreeItem>(
+  items: readonly T[],
+  id: string,
+): AgendaTreeNode<T>[] {
+  const own = agendaSubtreeIds(items, id);
+  return flattenAgendaTree(buildAgendaTree(items)).filter(
+    (node) => !own.has(node.item.id),
+  );
+}
+
+/**
+ * The siblings an item would have under `parentId` (null: the root items),
+ * in their order, itself left out.
+ */
+export function agendaMoveSiblings<T extends AgendaTreeItem>(
+  items: readonly T[],
+  id: string,
+  parentId: string | null,
+): T[] {
+  return (groupChildren(items).get(parentId) ?? []).filter(
+    (item) => item.id !== id,
+  );
+}
+
+/** Where an item is now: its parent and its place among its siblings. */
+export function agendaItemPlace<T extends AgendaTreeItem>(
+  items: readonly T[],
+  id: string,
+): { parentId: string | null; index: number } | null {
+  const parents = effectiveParents(items);
+  if (!parents.has(id)) return null;
+  const parentId = parents.get(id) ?? null;
+  const index = (groupChildren(items).get(parentId) ?? []).findIndex(
+    (item) => item.id === id,
+  );
+  return { parentId, index };
+}
+
+/**
+ * The entries to send to PUT /agenda/reorder to put an item under
+ * `parentId` (null: a root item) at `index` among its new siblings (0: the
+ * first; their number, or more: the last), in one request. Null when the
+ * item or the parent is not in the agenda, the parent is the item or one of
+ * its sub-items, or nothing changes. Its sub-items go with it.
+ */
+export function planAgendaMoveTo<T extends AgendaTreeItem>(
+  items: readonly T[],
+  id: string,
+  parentId: string | null,
+  index: number,
+): AgendaReorderEntry[] | null {
+  const place = agendaItemPlace(items, id);
+  if (!place) return null;
+  if (parentId !== null) {
+    if (!items.some((item) => item.id === parentId)) return null;
+    if (agendaSubtreeIds(items, id).has(parentId)) return null;
+  }
+  const layout = new Map<string | null, string[]>();
+  if (place.parentId !== parentId) {
+    layout.set(
+      place.parentId,
+      agendaMoveSiblings(items, id, place.parentId).map((item) => item.id),
+    );
+  }
+  const siblings = agendaMoveSiblings(items, id, parentId).map(
+    (item) => item.id,
+  );
+  siblings.splice(Math.max(0, Math.min(index, siblings.length)), 0, id);
+  layout.set(parentId, siblings);
+  return layoutEntries(items, layout);
 }
 
 /** Applies reorder entries locally (optimistic update). */

@@ -1,3 +1,4 @@
+import { databaseUrl, nitroShutdownDisabled } from "../utils/core/env";
 import { logInfo, logWarn } from "../utils/core/logger";
 import { startLiveHub, stopLiveHub } from "../utils/live/hub";
 import { closeAllLiveStreams } from "../utils/live/streams";
@@ -15,7 +16,7 @@ export function closeStreamsOnShutdown(
   // A listener of its own would take the signal's default exit away when
   // Nitro's graceful shutdown is off: then nothing is added. Nor in
   // development, where a first Ctrl+C must stop the server as before.
-  if (import.meta.dev || process.env.NITRO_SHUTDOWN_DISABLED) return;
+  if (import.meta.dev || nitroShutdownDisabled()) return;
   for (const signal of signals) {
     process.once(signal, () => {
       const closed = closeAllLiveStreams();
@@ -25,7 +26,9 @@ export function closeStreamsOnShutdown(
 }
 
 export default defineNitroPlugin(async (nitroApp) => {
-  if (!process.env.DATABASE_URL) {
+  // Kept (ARQ-44): unlike the other plugins, this one does not reach
+  // server/db, which is what throws at boot without DATABASE_URL.
+  if (!databaseUrl()) {
     logWarn("live.init", {
       reason: "DATABASE_URL not set, live updates disabled",
     });

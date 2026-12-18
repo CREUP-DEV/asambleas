@@ -41,42 +41,64 @@ export const FILE_CACHE = {
 } as const;
 
 /**
- * Content-Disposition `inline` of an uploaded PDF (RFC 6266): an ASCII
- * fallback (accents dropped, anything else non-ASCII as `_`) and the UTF-8
- * name. The form the three uploaded-PDF routes have always sent; the
- * downloads (`attachmentDisposition`) write theirs another way, which the
- * owner may decide to unify (decisiones-D-arq-c.md).
+ * A file's name as Content-Disposition writes it (RFC 6266), one rule for
+ * every route that names a file, inline or as a download (ARQ-43, owner's
+ * decision of 2026-12-16): a plain ASCII `filename` for old clients («ª»
+ * and «º» folded to a and o and accents dropped (NFKD), anything else
+ * non-ASCII, `"` and `\` left out; `fallback` when nothing is left before
+ * the extension) and the real name in UTF-8 as `filename*`, with `'()*`
+ * escaped as RFC 5987 asks. «Acta 80.ª AGO.pdf» reads «Acta 80.a AGO.pdf».
  */
-export function inlineDisposition(name: string): string {
-  const ascii = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\x20-\x7e]/g, "_")
-    .replace(/["\\]/g, "_");
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
-}
-
-/**
- * Content-Disposition `attachment` of a download whose name may hold
- * accents and «ª»: a plain ASCII name for old clients (accents and other
- * non-ASCII dropped, `fallback` when nothing is left) and the real one in
- * UTF-8, with `'()*` escaped as RFC 5987 asks (RFC 6266).
- */
-export function attachmentDisposition(
-  filename: string,
-  fallback = "documentacion.zip",
+function contentDisposition(
+  type: "inline" | "attachment",
+  name: string,
+  fallback: string,
 ): string {
-  const ascii = filename
+  const ascii = name
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7e]/g, "")
     .replace(/["\\]/g, "")
     .trim();
-  const encoded = encodeURIComponent(filename).replace(
+  const extension = /\.[a-z0-9]+$/i.exec(ascii)?.[0];
+  const named = /[a-z0-9]/i.test(ascii.replace(/\.[a-z0-9]+$/i, ""));
+  const encoded = encodeURIComponent(name).replace(
     /['()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `attachment; filename="${ascii || fallback}"; filename*=UTF-8''${encoded}`;
+  // The fallback keeps the real file's extension, so a PDF whose name has
+  // no ASCII left is never offered as «documentacion.zip».
+  const unnamed = extension
+    ? fallback.replace(/\.[a-z0-9]+$/i, "") + extension
+    : fallback;
+  return `${type}; filename="${named ? ascii : unnamed}"; filename*=UTF-8''${encoded}`;
+}
+
+/** Content-Disposition `inline` of a stored PDF (contentDisposition). */
+export function inlineDisposition(
+  name: string,
+  fallback = "documento.pdf",
+): string {
+  return contentDisposition("inline", name, fallback);
+}
+
+/** Content-Disposition `attachment` of a download (contentDisposition). */
+export function attachmentDisposition(
+  filename: string,
+  fallback = "documentacion.zip",
+): string {
+  return contentDisposition("attachment", filename, fallback);
+}
+
+/**
+ * Content-Disposition `attachment` of an exported PDF
+ * (`GET /api/exports/[jobId]/download`): the name buildExportFilename made
+ * (export/storage.ts: lowercase ASCII, digits and `-`, then `.pdf`), as
+ * every download names its file (contentDisposition), so its `filename*`
+ * is the same name. The export sends no Cache-Control and no validators.
+ */
+export function exportDisposition(filename: string): string {
+  return attachmentDisposition(filename, "documento.pdf");
 }
 
 /**

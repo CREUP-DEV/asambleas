@@ -8,7 +8,6 @@ import {
   pendingPassageStarts,
   storedPendingPassages,
   storedUnappliedAmendments,
-  withBlockNotes,
 } from "./pendingPassages";
 
 const p = (id: string, text: string): Block => ({
@@ -234,36 +233,5 @@ describe("pendingPassageStarts", () => {
       { key: "k2", amendmentIds: ["C"], blockIds: ["b5"], textBlockIds: [] },
     ]);
     expect([...starts]).toEqual([["b2", ["A", "B"]]]);
-  });
-});
-
-describe("withBlockNotes", () => {
-  it("opens a block with a bold note and moves its marks after it", () => {
-    const block: Block = {
-      id: "b2",
-      type: "paragraph",
-      text: "Las ratios",
-      marks: [{ type: "italic", from: 4, to: 10 }],
-    };
-    const [noted, other] = withBlockNotes(
-      [block, p("b3", "Otro")],
-      new Map([["b2", "Pendiente de conciliar E3 y E5"]]),
-    );
-    const prefix = "[Pendiente de conciliar E3 y E5] ";
-    expect(noted!.text).toBe(`${prefix}Las ratios`);
-    expect(noted!.marks).toEqual([
-      { type: "bold", from: 0, to: prefix.length - 1 },
-      { type: "italic", from: 4 + prefix.length, to: 10 + prefix.length },
-    ]);
-    expect(other).toEqual(p("b3", "Otro"));
-    // The original is untouched.
-    expect(block.text).toBe("Las ratios");
-  });
-
-  it("leaves images and formulas alone", () => {
-    const formula: Block = { id: "f", type: "formula", text: "x^2", marks: [] };
-    expect(withBlockNotes([formula], new Map([["f", "Nota"]]))).toEqual([
-      formula,
-    ]);
   });
 });

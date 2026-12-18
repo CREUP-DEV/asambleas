@@ -52,7 +52,7 @@ async function readExecutiveMemberIds(
  * set. Inside a transaction (`executor` other than `db`) it always reads.
  */
 export async function loadExecutiveMemberIds(
-  executor: Executor = db,
+  executor: Executor,
 ): Promise<Set<string>> {
   if (executor !== db) return readExecutiveMemberIds(executor);
   if (!executiveIdsInFlight) {
@@ -72,8 +72,8 @@ export async function loadExecutiveMemberIds(
  * the CEA presents it.
  */
 export async function loadAnswersOnValidation(
+  executor: Executor,
   document: { proponentMemberId: string | null },
-  executor: Executor = db,
 ): Promise<boolean> {
   if (document.proponentMemberId === null) return false;
   const [row] = await executor
@@ -88,8 +88,8 @@ export async function loadAnswersOnValidation(
  * ids of all of them (redactMemberId, redactPayloadMembers).
  */
 export async function loadExecutiveMask(
+  executor: Executor,
   actor: Actor,
-  executor: Executor = db,
 ): Promise<ExecutiveMask> {
   if (canSeeExecutiveMembers(actor)) return null;
   return loadExecutiveMemberIds(executor);
@@ -194,6 +194,7 @@ export async function resolveBodyMembers<
   Listed extends readonly string[] | undefined,
   Named extends string | null | undefined,
 >(
+  executor: Executor,
   actor: Actor,
   input: {
     listed: Listed;
@@ -207,7 +208,6 @@ export async function resolveBodyMembers<
      */
     listedCurrent?: readonly string[];
   },
-  executor: Executor = db,
 ): Promise<{
   listed: Listed extends undefined ? undefined : string[];
   named: Named;
@@ -219,7 +219,7 @@ export async function resolveBodyMembers<
   if (input.listed === undefined && !input.named) {
     return { listed: undefined, named: input.named } as Result;
   }
-  const mask = await loadExecutiveMask(actor, executor);
+  const mask = await loadExecutiveMask(executor, actor);
   const listed = planListedMembers({
     mask,
     requested: input.listed,
@@ -290,6 +290,7 @@ export function planAmendmentBodyMembers(input: {
  * names a member.
  */
 export async function requireAmendmentBodyMembers(
+  executor: Executor,
   actor: Actor,
   input: {
     listed: readonly string[] | undefined;
@@ -300,7 +301,6 @@ export async function requireAmendmentBodyMembers(
      */
     known?: readonly string[];
   },
-  executor: Executor = db,
 ): Promise<void> {
   if (input.listed === undefined && !input.named) return;
   const mayName = canNameExecutiveAuthors(actor);
@@ -308,7 +308,7 @@ export async function requireAmendmentBodyMembers(
     ...input,
     mayName,
     // Only read for an actor it can refuse.
-    mask: mayName ? null : await loadExecutiveMask(actor, executor),
+    mask: mayName ? null : await loadExecutiveMask(executor, actor),
   });
   if (plan === "generic") refuseExecutiveAuthor();
   if (plan === "refused") refuseExecutiveMember();

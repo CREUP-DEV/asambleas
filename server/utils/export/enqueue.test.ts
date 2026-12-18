@@ -19,7 +19,7 @@ const transaction = vi.fn(async (run: (inner: unknown) => Promise<unknown>) =>
 vi.mock("../../db", () => ({ db: { transaction } }));
 vi.mock("../domain/audit", () => ({ recordAudit }));
 vi.mock("../core/logger", () => ({ logError: vi.fn() }));
-vi.mock("./queue", () => ({ getExportQueue: async () => ({ send }) }));
+vi.mock("./queue", () => ({ getAppJobs: async () => ({ send }) }));
 vi.mock("./storage", () => ({
   buildExportFilename: (parts: string[]) => `${parts.join("-")}.pdf`,
   deleteExportMetadata,

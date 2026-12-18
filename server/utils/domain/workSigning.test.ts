@@ -33,7 +33,7 @@ vi.mock("../auth/rbac", () => ({
   getEffectivePermissions: vi.fn(),
   isAdmin: (name: string | null | undefined) => name === "Admin",
 }));
-vi.mock("./review", () => ({
+vi.mock("./workRefs", () => ({
   assemblyRef: (assembly: { id: string }) => ({
     id: assembly.id,
     slug: "80-ago",

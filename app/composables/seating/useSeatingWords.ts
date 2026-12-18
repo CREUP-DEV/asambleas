@@ -18,12 +18,8 @@ import {
   seatNameKey,
   type SeatOccupant,
   type SeatView,
-} from "~/components/seating/-model";
-import {
-  seatRanges,
-  type SeatRange,
-  type SeatingPick,
-} from "~/components/seating/-placing";
+} from "./-model";
+import { seatRanges, type SeatRange, type SeatingPick } from "./-placing";
 
 /** The i18n key of a stretch of seats, by its run, under `seating.range`. */
 const RANGE_KEYS: Record<SeatingRunKind, string> = {

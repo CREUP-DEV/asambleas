@@ -11,7 +11,7 @@ import {
 import { users } from "./auth";
 import { assemblies } from "./assembly";
 import { cuid } from "./common";
-import { events } from "./session";
+import { events } from "./events";
 
 /**
  * Email notifications (docs/design.md, "Email notifications";

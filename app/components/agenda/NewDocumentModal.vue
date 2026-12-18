@@ -52,6 +52,7 @@ import {
 } from "~~/shared/constants/document";
 import { SUBMISSION_KIND_REFUSED_REASON } from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
+import { documentPagePath } from "~/composables/document/documentLinks";
 
 /**
  * Adds a document under an agenda item.
@@ -391,22 +392,20 @@ async function openAdvanced(): Promise<void> {
 }
 
 // Members for the proponent select (managers, on open) and the co-presenters
-// (members, when they unfold that section).
-const members = ref<MemberDto[]>([]);
-const membersLoading = ref(false);
-const membersFailed = ref(false);
+// (members, when they unfold that section), under the list's shared key
+// (ARQ-23).
+const activeMembers = useMembers("active", { immediate: false });
+const members = computed<MemberDto[]>(() => activeMembers.data.value ?? []);
+const membersLoading = computed(() => activeMembers.status.value === "pending");
+const membersFailed = computed(() => activeMembers.status.value === "error");
 
 async function loadMembers() {
-  if (members.value.length > 0 || membersLoading.value) return;
-  membersLoading.value = true;
-  membersFailed.value = false;
-  try {
-    members.value = await api.get<MemberDto[]>("/api/members");
-  } catch (error) {
-    membersFailed.value = true;
-    api.notifyError(error, "agenda.newDocument.membersError");
-  } finally {
-    membersLoading.value = false;
+  await activeMembers.load();
+  if (membersFailed.value) {
+    api.notifyError(
+      activeMembers.error.value,
+      "agenda.newDocument.membersError",
+    );
   }
 }
 
@@ -692,7 +691,7 @@ async function onSubmit(event: FormSubmitEvent<DocumentForm>) {
     emit("created", created);
     open.value = false;
     const editorPath = editorFrom(
-      `${props.basePath}/documentos/${encodeURIComponent(created.slug)}`,
+      documentPagePath(props.basePath, created.slug),
       props.origin,
     );
     if (opensEditor(created)) {

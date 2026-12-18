@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import type {
   DocumentNoteCreateBody,
   DocumentNoteDto,
@@ -32,8 +33,7 @@ const toast = useToast();
 const { apiBase } = useCurrentAssembly();
 
 const notesUrl = computed(
-  () =>
-    `${apiBase.value}/documents/${encodeURIComponent(props.documentId)}/notes`,
+  () => `${documentApi(apiBase.value, props.documentId)}/notes`,
 );
 const { data, refresh } = useAsyncData(
   () => `control-sheet-document-notes-${props.documentId}`,

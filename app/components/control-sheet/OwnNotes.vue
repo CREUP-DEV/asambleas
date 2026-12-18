@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { OwnNoteLine } from "./-readers";
+import type { OwnNoteLine } from "~/composables/control-sheet/-readers";
 
 /**
  * «Mis notas» in a row of the control sheet, for a reader without the

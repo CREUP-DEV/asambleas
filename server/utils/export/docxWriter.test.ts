@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { Block } from "../../../shared/types/content";
 import { buildDocumentDocx } from "./docxWriter";
 import { createTranslator } from "./labels";
+import { pendingConciliationNotes } from "../../../shared/utils/content/pendingPassages";
 import {
   documentLeadLines,
-  pendingConciliationNotes,
+  pendingPassageNote,
   type ExportAssembly,
   type ExportDocumentMeta,
 } from "./pdfBuilder";
@@ -207,9 +208,9 @@ describe("the lines under a text's title (PLA-5)", () => {
       },
     ]);
     // No block carries a note for them: only the lead line says it.
-    expect([...pendingConciliationNotes(both, "es", t)]).toEqual([
-      ["b1", "Pendiente de conciliar E3 y E5"],
-    ]);
+    expect([
+      ...pendingConciliationNotes(both, pendingPassageNote("es", t)),
+    ]).toEqual([["b1", "Pendiente de conciliar E3 y E5"]]);
   });
 
   it("are written under the Word file's title", async () => {

@@ -8,6 +8,12 @@
 
 import type { Font } from "fontkit";
 import type { DocumentKind } from "../../../shared/constants/domain";
+import {
+  CELL_FILLS,
+  cellFillOf,
+  cellFillTextColour,
+  type CellFillName,
+} from "../../../shared/constants/cellFills";
 import type { BrandOutlineGeometry } from "./brandOutline";
 
 /** Files bundled in server/assets, read by the export worker. */
@@ -49,6 +55,70 @@ export const QUOTE_GREY = "#3d3d3d";
 export const MUTED_GREY = "#6b6b6b";
 /** Links, in the blue of the template. */
 export const LINK_BLUE = "#1155cc";
+
+/**
+ * One level of the template's type, in points: what the PDF's styles
+ * (CONTENT_STYLES in content.ts) and the Word file's (buildDocumentDocx,
+ * through `half` and `twips`) both read, so the two never drift (ARQ-35).
+ * How each lays a level out beyond it (pdfmake's line height of a heading,
+ * the bar's and the box's frames, Word's space before a heading) stays in
+ * each.
+ */
+export interface TemplateType {
+  size: number;
+  bold?: true;
+  italics?: true;
+  color?: string;
+  /** Space after the block. */
+  after?: number;
+  /** Line height, as a multiple of the size (Word's `line` is it × 240). */
+  lineHeight?: number;
+  /** Indent on both sides. */
+  indent?: number;
+}
+
+/**
+ * CREUP's document template: Raleway 11 pt at 1.15 lines and 12 pt after
+ * every block, list items 5 pt apart, four heading levels and an annex's
+ * heading in burgundy (level 1 white on the burgundy bar, level 3 in the
+ * burgundy box, not bold), quotations in grey italics 18 pt in.
+ */
+export const TEMPLATE_TYPE = {
+  body: { size: 11, lineHeight: 1.15, after: 12 },
+  listItem: { size: 11, after: 5 },
+  heading1: { size: 15, bold: true, color: "#ffffff", after: 12 },
+  heading2: { size: 14, bold: true, color: BRAND_RED, after: 12 },
+  heading3: { size: 12, color: BRAND_RED, after: 12 },
+  heading4: { size: 12, bold: true, color: BRAND_RED, after: 12 },
+  annex: { size: 14, bold: true, color: BRAND_RED, after: 12 },
+  quote: { size: 11, italics: true, color: QUOTE_GREY, indent: 18 },
+  /**
+   * A note in the text: what a change of format does, in the annotated PDF,
+   * and, bold in burgundy, the one that opens a passage pending
+   * conciliation, in the PDF and the Word file alike.
+   */
+  note: { size: 8, italics: true },
+} as const satisfies Record<string, TemplateType>;
+
+/**
+ * How a table cell looks in the template, whatever draws it (the PDF's
+ * cells in content.ts, the Word file's in docxWriter.ts): a fill of the
+ * palette with the text colour that reads on it, or, on a header without
+ * one, the template's burgundy with white text; a header's text is bold.
+ * Colours as `#rrggbb`.
+ */
+export function templateCellLook(cell: {
+  fill?: CellFillName;
+  shade?: boolean;
+  header?: boolean;
+}): { fill?: string; text?: string; bold: boolean } {
+  const fill = cellFillOf(cell);
+  const bold = cell.header === true;
+  if (fill) {
+    return { fill: CELL_FILLS[fill].hex, text: cellFillTextColour(fill), bold };
+  }
+  return cell.header ? { fill: BRAND_RED, text: "#ffffff", bold } : { bold };
+}
 
 /** A4 in points, as pdfmake lays it out. */
 export const PAGE_WIDTH = 595.28;

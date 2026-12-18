@@ -1,4 +1,8 @@
-import type { AssemblySettings, MemberKind } from "../constants/domain";
+import type {
+  AssemblySettings,
+  AttendanceMark,
+  MemberKind,
+} from "../constants/domain";
 
 /**
  * Headcounts the Mesa takes during the session (docs/design.md,
@@ -122,12 +126,8 @@ export function compareGuests(
   return b.name.localeCompare(a.name, "es", { sensitivity: "base" });
 }
 
-/**
- * How a member takes part in a headcount; absent ones are not listed. Only
- * an asociado delegates.
- */
-export const ATTENDANCE_MARKS = ["present", "delegated"] as const;
-export type AttendanceMark = (typeof ATTENDANCE_MARKS)[number];
+// How a member takes part in a headcount: shared/constants/domain.ts.
+export { ATTENDANCE_MARKS, type AttendanceMark } from "../constants/domain";
 
 export interface AttendanceEntry {
   memberId: string;

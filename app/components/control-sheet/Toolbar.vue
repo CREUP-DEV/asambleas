@@ -1,5 +1,9 @@
 <script setup lang="ts" generic="K extends string, V extends string">
-import { isDefaultSort, type SheetSort, type SortDir } from "./-filters";
+import {
+  isDefaultSort,
+  type SheetSort,
+  type SortDir,
+} from "~/composables/control-sheet/-filters";
 
 /** One list of «Filtros»: what it filters by and what is chosen in it. */
 export interface SheetFilterGroup {

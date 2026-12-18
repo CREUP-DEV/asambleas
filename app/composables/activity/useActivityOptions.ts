@@ -1,14 +1,13 @@
+import { ADMIN_USERS_MAX_LIMIT } from "~~/shared/constants/domain";
 import type {
+  AdminUsersPageDto,
   AssemblyListDto,
   AssemblySummaryDto,
-  MemberDto,
   MemberRef,
 } from "~~/shared/types/api";
 
 /** Pages fetched at most for one filter list, so a runaway list stops. */
 const MAX_OPTION_PAGES = 30;
-/** GET /api/admin/users caps a page at 100. */
-const ADMIN_USERS_PAGE_SIZE = 100;
 
 /**
  * The assemblies the viewer sees, newest first, for the assembly filter.
@@ -43,12 +42,7 @@ export function useActivityAssemblies() {
  */
 export function useActivityMembers() {
   const { t } = useI18n();
-  const { data, status } = useLazyReadFetch<MemberDto[]>("/api/members", {
-    key: "activity-filter-members",
-    query: { all: 1 },
-    server: false,
-    default: () => [],
-  });
+  const { data, status } = useMembers("all");
   const byId = computed(
     () => new Map((data.value ?? []).map((member) => [member.id, member])),
   );
@@ -76,18 +70,6 @@ export interface ActivityDirectoryUser {
   member: MemberRef | null;
 }
 
-interface AdminUsersPage {
-  data: {
-    id: string;
-    name: string;
-    email: string;
-    externalName?: string | null;
-    role: { id: string; name: string } | null;
-    member?: MemberRef | null;
-  }[];
-  pagination: { hasNextPage: boolean };
-}
-
 /**
  * Every account (GET /api/admin/users, user:manage_roles), for the
  * account picker of the Admin's activity log. That endpoint has no search,
@@ -101,12 +83,13 @@ export function useActivityUserDirectory() {
     "activity-filter-users",
     async () => {
       const users: ActivityDirectoryUser[] = [];
+      let cursor: string | undefined;
       for (let page = 1; page <= MAX_OPTION_PAGES; page += 1) {
-        const result = await api.get<AdminUsersPage>("/api/admin/users", {
-          page,
-          pageSize: ADMIN_USERS_PAGE_SIZE,
+        const result = await api.get<AdminUsersPageDto>("/api/admin/users", {
+          cursor,
+          limit: ADMIN_USERS_MAX_LIMIT,
         });
-        for (const row of result.data) {
+        for (const row of result.items) {
           users.push({
             id: row.id,
             name: row.externalName?.trim() || row.name || row.email,
@@ -115,7 +98,8 @@ export function useActivityUserDirectory() {
             member: row.member ?? null,
           });
         }
-        if (!result.pagination.hasNextPage) break;
+        if (result.nextCursor === null) break;
+        cursor = result.nextCursor;
       }
       return users;
     },

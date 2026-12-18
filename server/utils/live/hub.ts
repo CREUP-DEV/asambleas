@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import pg from "pg";
+import { databaseUrl } from "../core/env";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { LIVE_CHANNEL, type LiveMessage } from "./notify";
 
@@ -34,7 +35,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let missedNotices = false;
 
 async function connect(): Promise<void> {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = databaseUrl();
   if (!connectionString || stopped) return;
 
   // TCP keepalive finds a connection that died without closing (a

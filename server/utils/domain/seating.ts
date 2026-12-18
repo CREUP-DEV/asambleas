@@ -45,6 +45,7 @@ import {
   hasSeatingRoom,
 } from "~~/shared/utils/seating/groups";
 import { enabledSeatIds } from "~~/shared/utils/seating/layout";
+import { assemblyWritable } from "~~/shared/utils/closedAssembly";
 import type {
   seatingAssignmentsBodySchema,
   seatingGroupCreateBodySchema,
@@ -86,7 +87,7 @@ import {
 import { canEditSeating, canViewSeating, type Actor } from "./actor";
 import type { AssemblyRow } from "./assemblies";
 import { shareLockAssembly } from "./documents";
-import { recordEvent, type Executor } from "./events";
+import { recordEvent, type Executor, type Tx } from "./events";
 import {
   canSeeAssembly,
   canSeeExecutiveMembers,
@@ -306,7 +307,21 @@ async function loadAssignments(
     .orderBy(asc(seatingAssignments.seatId));
 }
 
-function emptyPlanDto(actor: Actor): SeatingPlanDto {
+/**
+ * seating:edit, while the assembly is writable for the actor: a closed one
+ * is read-only but for an Admin (assemblyWritable).
+ */
+function seatingCapabilities(
+  actor: Actor,
+  assembly: Pick<AssemblyRow, "status">,
+): SeatingPlanDto["can"] {
+  return { edit: canEditSeating(actor) && assemblyWritable(actor, assembly) };
+}
+
+function emptyPlanDto(
+  actor: Actor,
+  assembly: Pick<AssemblyRow, "status">,
+): SeatingPlanDto {
   return {
     planId: null,
     layout: null,
@@ -318,17 +333,18 @@ function emptyPlanDto(actor: Actor): SeatingPlanDto {
     sync: { status: null, at: null, eventName: null },
     sourceAssemblyId: null,
     photosRemovedAt: null,
-    can: { edit: canEditSeating(actor) },
+    can: seatingCapabilities(actor, assembly),
   };
 }
 
 async function buildPlanDto(
+  executor: Executor,
   actor: Actor,
-  assemblyId: string,
+  assembly: Pick<AssemblyRow, "id" | "status">,
   plan: PlanRow | null,
-  executor: Executor = db,
 ): Promise<SeatingPlanDto> {
-  if (!plan) return emptyPlanDto(actor);
+  if (!plan) return emptyPlanDto(actor, assembly);
+  const assemblyId = assembly.id;
   const [groupRows, peopleRows, assignments] = await Promise.all([
     executor
       .select({ group: seatingGroups, member: memberRefColumns })
@@ -370,7 +386,7 @@ async function buildPlanDto(
     photosRemovedAt: peopleRows.some((row) => row.photoVersion !== null)
       ? iso(plan.photosRemovedAt)
       : null,
-    can: { edit: canEditSeating(actor) },
+    can: seatingCapabilities(actor, assembly),
   };
 }
 
@@ -389,7 +405,7 @@ export async function loadSeatingPlan(
 ): Promise<SeatingPlanDto> {
   requireSeatingReader(actor);
   requireSeatingRoom(assembly);
-  return buildPlanDto(actor, assembly.id, await findPlan(assembly.id));
+  return buildPlanDto(db, actor, assembly, await findPlan(assembly.id));
 }
 
 // The plan row ---------------------------------------------------------------
@@ -435,7 +451,7 @@ async function ensurePlan(
 }
 
 async function lockPlan(
-  tx: Executor,
+  tx: Tx,
   assemblyId: string,
   strength: "update" | "share",
 ): Promise<PlanRow | null> {
@@ -449,7 +465,7 @@ async function lockPlan(
 
 /** The plan, made if missing, locked FOR UPDATE. */
 async function ensureLockedPlan(
-  tx: Executor,
+  tx: Tx,
   assembly: Pick<AssemblyRow, "id" | "type">,
 ): Promise<PlanRow> {
   await ensurePlan(tx, assembly);
@@ -459,10 +475,7 @@ async function ensureLockedPlan(
 }
 
 /** The existing plan, locked FOR UPDATE, or 404. */
-async function requireLockedPlan(
-  tx: Executor,
-  assemblyId: string,
-): Promise<PlanRow> {
+async function requireLockedPlan(tx: Tx, assemblyId: string): Promise<PlanRow> {
   const plan = await lockPlan(tx, assemblyId, "update");
   if (!plan) notFound("Esta asamblea aún no tiene sala", NOT_FOUND);
   return plan;
@@ -827,7 +840,12 @@ export async function syncSeating(
     return {
       called: false,
       counts: null,
-      plan: await buildPlanDto(actor, assembly.id, await findPlan(assembly.id)),
+      plan: await buildPlanDto(
+        db,
+        actor,
+        assembly,
+        await findPlan(assembly.id),
+      ),
     };
   }
 
@@ -961,7 +979,7 @@ export async function syncSeating(
   return {
     called: true,
     counts: written.counts,
-    plan: await buildPlanDto(actor, assembly.id, await findPlan(assembly.id)),
+    plan: await buildPlanDto(db, actor, assembly, await findPlan(assembly.id)),
   };
 }
 

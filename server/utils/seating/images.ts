@@ -14,7 +14,13 @@ import { z } from "zod/v4";
 import { intranetIdSchema } from "~~/shared/utils/schemas/member";
 import { entityIdSchema } from "~~/shared/utils/schemas/primitives";
 import { db } from "../../db";
-import { loadSharp } from "../core/sharp";
+import {
+  SQUARE_PHOTO,
+  renderSquareWebp,
+  sniffImageFormat,
+  type SourceFormat,
+} from "../core/images";
+import { SVG_RENDER_LIMITS, type SvgRenderLimits } from "../core/svgRender";
 import { keepUpdatedAt } from "../optimisticLock";
 import { seatingGroups, seatingPeople, seatingPlans } from "../../db/schema";
 import { logError, logInfo, logWarn } from "../core/logger";
@@ -22,7 +28,7 @@ import { notifyLive, type Executor } from "../domain/events";
 import {
   NOTIFIED_WORK_OPTIONS,
   createNotifiedQueue,
-  getExportQueue,
+  getAppJobs,
 } from "../export/queue";
 import { IntranetUnavailableError } from "../members/intranet";
 import {
@@ -37,11 +43,6 @@ import {
   seatingImageFileName,
 } from "./files";
 import { fetchSeatingImage, type SeatingImageKind } from "./intranet";
-import {
-  SVG_RENDER_LIMITS,
-  renderSvgInProcess,
-  type SvgRenderLimits,
-} from "./svgRender";
 
 /**
  * The images of the seating view (docs/seating-plan.md, section 6): each
@@ -55,8 +56,8 @@ import {
  */
 
 export const SEATING_IMAGES_QUEUE = "seating-images";
-/** Side of every cached image, in pixels. */
-export const SEATING_IMAGE_SIDE = 192;
+/** Side of every cached image, in pixels: a photo's (SQUARE_PHOTO). */
+export const SEATING_IMAGE_SIDE = SQUARE_PHOTO.side;
 /**
  * Images fetched at once by this process: two, so with the avatar worker's
  * own (AVATAR_CONCURRENCY) they never take all four threads of libuv's pool
@@ -64,7 +65,7 @@ export const SEATING_IMAGE_SIDE = 192;
  */
 export const SEATING_IMAGE_CONCURRENCY = 2;
 /** Pixels sharp agrees to decode: a 3000 px photo has 9 million. */
-const SEATING_IMAGE_MAX_INPUT_PIXELS = 40_000_000;
+const SEATING_IMAGE_MAX_INPUT_PIXELS = SQUARE_PHOTO.maxInputPixels;
 /** Retries of a fetch the Intranet could not answer. */
 const SEATING_IMAGE_RETRY_LIMIT = 3;
 
@@ -81,92 +82,38 @@ export type SeatingImageJob = z.infer<typeof seatingImageJobSchema>;
 
 // Drawing --------------------------------------------------------------------
 
-type SourceFormat = "jpeg" | "png" | "webp" | "avif" | "gif" | "svg";
-
-/** The image's format by its first bytes, never by a name or a header. */
-export function sniffImageFormat(input: Buffer): SourceFormat | null {
-  if (input.length >= 3 && input[0] === 0xff && input[1] === 0xd8) {
-    return input[2] === 0xff ? "jpeg" : null;
-  }
-  const head = input.subarray(0, 16).toString("latin1");
-  if (head.startsWith("\u0089PNG\r\n\u001a\n")) return "png";
-  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return "gif";
-  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "webp";
-  if (head.slice(4, 8) === "ftyp" && /^(avif|avis)$/.test(head.slice(8, 12))) {
-    return "avif";
-  }
-  const text = input
-    .subarray(0, 1024)
-    .toString("utf8")
-    .replace(/^\uFEFF/, "")
-    .trimStart();
-  if (
-    /^<svg[\s>]/i.test(text) ||
-    (/^<\?xml/i.test(text) && /<svg[\s>]/i.test(text))
-  ) {
-    return "svg";
-  }
-  return null;
-}
+// sniffImageFormat lives in core/images.ts; re-exported for older imports.
+export { sniffImageFormat };
 
 /** A photo is a raster the Intranet accepts; a logo may also be a GIF or SVG. */
 const ACCEPTED: Record<SeatingImageKind, ReadonlySet<SourceFormat>> = {
-  photo: new Set(["jpeg", "png", "webp", "avif"]),
-  logo: new Set(["jpeg", "png", "webp", "avif", "gif", "svg"]),
+  photo: SQUARE_PHOTO.accepted,
+  logo: new Set([...SQUARE_PHOTO.accepted, "gif", "svg"]),
 };
 
 /**
- * The cached picture: SEATING_IMAGE_SIDE square WebP, without metadata. A
- * photo is turned upright and cropped to the square; a logo is fitted
- * inside it on white. An SVG is rasterised in a process of its own, killed
- * when it runs out of `svgLimits` (renderSvgInProcess). Null for anything
- * that is not an accepted image or that cannot be drawn.
+ * The cached picture: SEATING_IMAGE_SIDE square WebP, without metadata
+ * (renderSquareWebp, core/images.ts, with Sala's formats). A photo is turned
+ * upright and cropped to the square; a logo is fitted inside it on white.
+ * An SVG is rasterised in a process of its own, killed when it runs out of
+ * `svgLimits` (renderSvgInProcess). Null for anything that is not an
+ * accepted image or that cannot be drawn.
  */
-export async function renderSeatingImage(
+export function renderSeatingImage(
   input: Buffer,
   kind: SeatingImageKind,
   svgLimits: SvgRenderLimits = SVG_RENDER_LIMITS,
 ): Promise<Buffer | null> {
-  const format = sniffImageFormat(input);
-  if (!format || !ACCEPTED[kind].has(format)) return null;
-  if (format === "svg") {
-    const drawn = await renderSvgInProcess(
-      input,
-      {
-        side: SEATING_IMAGE_SIDE,
-        maxInputPixels: SEATING_IMAGE_MAX_INPUT_PIXELS,
-      },
-      svgLimits,
-    );
-    // What came back must be the WebP asked for, nothing else.
-    return drawn && sniffImageFormat(drawn) === "webp" ? drawn : null;
-  }
-  // Outside the try: sharp failing to load throws (the job is retried), and
-  // the image is never taken for unreadable.
-  const sharp = await loadSharp();
-  try {
-    const image = sharp(input, {
-      limitInputPixels: SEATING_IMAGE_MAX_INPUT_PIXELS,
-      failOn: "error",
-      animated: false,
-    });
-    const fitted =
-      kind === "photo"
-        ? image.rotate().resize(SEATING_IMAGE_SIDE, SEATING_IMAGE_SIDE, {
-            fit: "cover",
-            position: "centre",
-          })
-        : image.resize(SEATING_IMAGE_SIDE, SEATING_IMAGE_SIDE, {
-            fit: "contain",
-            background: "#ffffff",
-          });
-    return await fitted
-      .flatten({ background: "#ffffff" })
-      .webp({ quality: 82 })
-      .toBuffer();
-  } catch {
-    return null;
-  }
+  return renderSquareWebp(input, {
+    accepted: ACCEPTED[kind],
+    fit: kind === "photo" ? "cover" : "contain",
+    side: SEATING_IMAGE_SIDE,
+    maxInputPixels: SEATING_IMAGE_MAX_INPUT_PIXELS,
+    svg: {
+      limits: svgLimits,
+      log: { scope: "seating.images", fields: { kind } },
+    },
+  });
 }
 
 // Files ----------------------------------------------------------------------
@@ -264,7 +211,7 @@ export async function enqueueSeatingImages(
   const jobs = withoutFailedSeatingImages(images);
   if (jobs.length === 0) return;
   try {
-    const boss = await getExportQueue();
+    const boss = await getAppJobs();
     await boss.insert(
       SEATING_IMAGES_QUEUE,
       jobs.map((data) => ({
@@ -476,8 +423,8 @@ export async function processSeatingImageJob(
 }
 
 /**
- * Creates the queue (idempotent) and starts its worker on the export
- * queue's pg-boss instance. Started by server/plugins/seating-images.ts.
+ * Creates the queue (idempotent) and starts its worker on the app jobs
+ * pg-boss instance. Started by server/plugins/jobs.ts.
  */
 export async function startSeatingImages(boss: PgBoss): Promise<void> {
   await createNotifiedQueue(boss, SEATING_IMAGES_QUEUE, {

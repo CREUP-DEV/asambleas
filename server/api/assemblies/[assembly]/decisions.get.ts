@@ -1,3 +1,4 @@
+import { db } from "../../../db";
 import { defineEventHandler } from "h3";
 import type { DecisionDto } from "~~/shared/types/api";
 import { loadDecisionDtos } from "../../../utils/domain/assemblies";
@@ -12,6 +13,7 @@ import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
 export default defineEventHandler(async (event): Promise<DecisionDto[]> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
   return filterVisibleDecisions(
+    db,
     actor,
     assembly,
     await loadDecisionDtos(assembly.id),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import type { DocumentDto } from "~~/shared/types/api";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
 import { useLeaveGuard } from "~/composables/shell/useLeaveGuard";
@@ -43,9 +44,7 @@ async function load(): Promise<void> {
   loading.value = true;
   failed.value = false;
   try {
-    const dto = await api.get<DocumentDto>(
-      `${apiBase.value}/documents/${encodeURIComponent(id)}`,
-    );
+    const dto = await api.get<DocumentDto>(documentApi(apiBase.value, id));
     if (read === reads) document.value = dto;
   } catch {
     if (read === reads) failed.value = true;

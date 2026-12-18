@@ -9,7 +9,7 @@ import type {
   SeatingPersonUpdateBody,
 } from "~~/shared/types/api";
 import { SEATING_LIMITS } from "~~/shared/constants/seating";
-import type { SeatingPersonDraft } from "./-placing";
+import type { SeatingPersonDraft } from "~/composables/seating/-placing";
 
 /**
  * «Añadir persona» and «Editar» of the tray (docs/seating-plan.md, section
@@ -121,9 +121,13 @@ const errors = computed(() => ({
 }));
 const valid = computed(() => !Object.values(errors.value).some(Boolean));
 
-function submit(): void {
+function submit(event: Event): void {
   tried.value = true;
-  if (!valid.value || props.saving) return;
+  if (props.saving) return;
+  if (!valid.value) {
+    void focusFirstInvalidField(event.currentTarget as HTMLFormElement | null);
+    return;
+  }
   const nextLabel = clean(label.value) || null;
   if (!props.person) {
     emit("add", {

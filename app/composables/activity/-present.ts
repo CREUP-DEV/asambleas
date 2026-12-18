@@ -119,6 +119,7 @@ export const ACTIVITY_ACTION_ICONS = {
   agenda_reopened: "i-lucide-lock-open",
   convocation_uploaded: "i-lucide-file-signature",
   convocation_removed: "i-lucide-file-x",
+  convocation_version_deleted: "i-lucide-file-minus",
   agenda_item_created: "i-lucide-list-plus",
   agenda_item_updated: "i-lucide-pencil",
   agenda_item_deleted: "i-lucide-list-x",
@@ -160,6 +161,8 @@ export const ACTIVITY_ACTION_ICONS = {
   document_created: "i-lucide-file-plus",
   document_updated: "i-lucide-pencil",
   document_status_changed: "i-lucide-flag",
+  document_late_treated: "i-lucide-badge-check",
+  document_late_not_treated: "i-lucide-ban",
   document_content_updated: "i-lucide-file-pen-line",
   document_file_uploaded: "i-lucide-file-up",
   document_image_uploaded: "i-lucide-image-up",
@@ -379,6 +382,7 @@ export function activityLink(
       return at("agenda");
     case "convocation_uploaded":
     case "convocation_removed":
+    case "convocation_version_deleted":
       return at("convocation");
     default:
       return document ? at("documents", document) : at("overview");

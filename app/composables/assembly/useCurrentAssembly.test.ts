@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { LiveType } from "~~/shared/constants/activity";
 import { ref } from "vue";
 import { affectsAgenda } from "~/components/live-view/-model";
 import { keepLastGoodData } from "../fetch/lastGoodData";
@@ -8,9 +9,10 @@ import {
   sharedAgendaAction,
 } from "./useCurrentAssembly";
 
+// Any type, also one outside the catalogue ("updated").
 const event = (entityType: string, type = "updated") => ({
   entityType,
-  type,
+  type: type as LiveType,
   entityId: "x",
 });
 

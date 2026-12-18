@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import { CONTROL_SHEET_OBSERVATIONS_MAX_LENGTH } from "../../constants/controlSheet";
 import { CONTROL_SHEET_MANUAL_RESULTS } from "../../constants/domain";
 import type {
@@ -64,12 +65,17 @@ export const controlSheetHistoryQuerySchema = z.strictObject({
   row: entityIdSchema,
 });
 
-// Compile-time check: the parsed bodies are assignable to their API types.
-type Assignable<T, U extends T> = U;
-export type _ControlSheetSchemaChecks = [
-  Assignable<ControlSheetItemBody, z.output<typeof controlSheetItemBodySchema>>,
-  Assignable<
-    ControlSheetAmendmentBody,
-    z.output<typeof controlSheetAmendmentBodySchema>
-  >,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _ControlSheetSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<
+      ControlSheetItemBody,
+      z.output<typeof controlSheetItemBodySchema>
+    >,
+    BodyMatches<
+      ControlSheetAmendmentBody,
+      z.output<typeof controlSheetAmendmentBodySchema>
+    >,
+  ]
+>;

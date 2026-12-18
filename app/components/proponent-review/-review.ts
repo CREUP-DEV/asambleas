@@ -523,7 +523,11 @@ export function stateKey(
     else if (rule === "vote") key = "acceptVote";
   }
   if (answeredByMesa(amendment)) {
-    key = `${key}By${positionRecorderKey(amendment.position)}`;
+    key = positionRecorderKey(amendment.position, {
+      mesa: `${key}ByMesa`,
+      secretaria: `${key}BySecretaria`,
+      presidencia: `${key}ByPresidencia`,
+    });
   } else if (answeredAutomatically(amendment)) key = `${key}Auto`;
   return forMember ? `${key}For` : key;
 }

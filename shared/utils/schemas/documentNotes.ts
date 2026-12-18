@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import type {
   DocumentNoteCreateBody,
   DocumentNoteUpdateBody,
@@ -38,15 +39,17 @@ export const documentNoteUpdateBodySchema = z.strictObject({
   updatedAt: updatedAtSchema,
 });
 
-// Compile-time check: the parsed bodies are assignable to their API types.
-type Assignable<T, U extends T> = U;
-export type _DocumentNoteSchemaChecks = [
-  Assignable<
-    DocumentNoteCreateBody,
-    z.output<typeof documentNoteCreateBodySchema>
-  >,
-  Assignable<
-    DocumentNoteUpdateBody,
-    z.output<typeof documentNoteUpdateBodySchema>
-  >,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _DocumentNoteSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<
+      DocumentNoteCreateBody,
+      z.output<typeof documentNoteCreateBodySchema>
+    >,
+    BodyMatches<
+      DocumentNoteUpdateBody,
+      z.output<typeof documentNoteUpdateBodySchema>
+    >,
+  ]
+>;

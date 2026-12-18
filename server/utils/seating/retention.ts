@@ -281,8 +281,7 @@ export async function removeDueSeatingPhotos(
 
 /**
  * Creates the queue (idempotent, on every boot), schedules the retention
- * daily and starts its worker. Registered by
- * server/plugins/seating-photo-retention.ts.
+ * daily and starts its worker. Registered by server/plugins/jobs.ts.
  */
 export async function setupSeatingPhotoRetentionSchedule(
   boss: Pick<PgBoss, "createQueue" | "schedule" | "work">,

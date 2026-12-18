@@ -7,10 +7,10 @@ import {
   count,
   eq,
   inArray,
-  isNotNull,
   isNull,
   like,
   ne,
+  not,
   or,
   sql,
   type SQL,
@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { db } from "../../db";
-import type { Executor } from "../../db/types";
+import type { Executor, Tx } from "../../db/types";
 import {
   agendaItems,
   agreementRecordSignings,
@@ -69,7 +69,12 @@ import {
 import { diffChanges, sortedIds } from "./changes";
 import { DOCUMENTS_DEADLINE_PASSED_MESSAGE } from "./documentRefusals";
 import { recordEvent } from "./events";
-import { nextReference, referenceOnKindChange } from "./documentReference";
+import { applyLiveChange } from "./liveStateWrites";
+import {
+  nextReference,
+  reclaimedReference,
+  referenceOnKindChange,
+} from "./documentReference";
 import {
   hasSigning,
   canSignDocument,
@@ -101,7 +106,7 @@ import {
   presentersChanged,
   PRESENTERS_MESSAGES,
   saveCoProponents,
-  withCoProponentIds,
+  withCoPresenterIds,
 } from "./presenters";
 import { toMemberRefOrNull } from "../members/dto";
 import { resolveAssembly, resolveDocument } from "./resolvers";
@@ -124,17 +129,26 @@ import {
   type AmendmentVisibilityContext,
   type DocumentPresenters,
 } from "./visibility";
+import { publicAmendmentWhere } from "./publicAmendments";
+import { loadLateDocumentDecisions } from "./lateDocumentDecisions";
+import {
+  isLateDocumentDecisionKind,
+  lateDecisionApplies,
+} from "~~/shared/utils/lateDocument";
 import {
   DEFAULT_ASSEMBLY_SETTINGS,
   DOCUMENT_KIND_DEFAULTS,
   type AssemblySettings,
   type DocumentKind,
   type DocumentStatus,
+  type LateDocumentDecision,
   type Majority,
+  type MilestoneKey,
   type VoteResult,
 } from "~~/shared/constants/domain";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { assemblyYear } from "~~/shared/utils/dates";
+import { assemblyWritable, lockWrites } from "~~/shared/utils/closedAssembly";
 import type {
   AmendmentWindowDto,
   CorrectionBody,
@@ -146,7 +160,7 @@ import type {
   DocumentSummaryDto,
   DocumentUpdateBody,
   EventDto,
-  FinalVoteAnnulBody,
+  FinalVoteVoidBody,
   FinalVoteBody,
   FinalVoteResultDto,
   MemberRef,
@@ -161,6 +175,13 @@ import {
   type Milestones,
 } from "~~/shared/utils/calendar";
 import { isAutoItem, itemAcceptsKind } from "~~/shared/utils/agendaSubmissions";
+import {
+  documentStatusChangeRefusal,
+  documentStatusChanges,
+  expectedBySecretaria,
+  presentationDeadlineExempt,
+  type DocumentStatusRefusal,
+} from "~~/shared/utils/documentStateRules";
 import { inApprovalOrder } from "~~/shared/utils/approvalOrder";
 import {
   consolidateApproved,
@@ -173,7 +194,7 @@ import {
   type PendingPassage,
 } from "~~/shared/utils/content/pendingPassages";
 import { loadPassageWordings, wordingInputs } from "./wordings";
-import { hashContent } from "~~/shared/utils/diff";
+import { hashContent } from "~~/shared/utils/hash";
 import { fileFormatRefused } from "~~/shared/utils/documentFormat";
 import {
   documentCameLate,
@@ -193,6 +214,8 @@ import {
   ASSEMBLY_CLOSED_REASON,
   AUTO_ITEM_REFUSED_REASON,
   DOCUMENTS_DEADLINE_PASSED_REASON,
+  DOCUMENT_LATE_UNDECIDED_REASON,
+  DOCUMENT_NOT_TREATED_REASON,
   FILE_FORMAT_REFUSED_REASON,
   PRESENTERS_MAIN_ONLY_REASON,
   PRESENTER_KIND_REASON,
@@ -271,8 +294,8 @@ export function hashBlocks(blocks: Block[]): Promise<string> {
 // Calendar ------------------------------------------------------------------
 
 export async function loadMilestones(
+  executor: Executor,
   assemblyId: string,
-  executor: Executor = db,
 ): Promise<Milestones> {
   const rows = await executor
     .select({ key: assemblyMilestones.key, at: assemblyMilestones.at })
@@ -327,8 +350,18 @@ export function isExpectedDocument(
   document: Pick<DocumentRow, "dueAt">,
   item: PresentationItem,
 ): boolean {
-  if (document.dueAt !== null) return true;
-  return !item.acceptsSubmissions && !isAutoItem(item);
+  return expectedBySecretaria(document, presentationItemFlags(item));
+}
+
+/** What the shared rules read of an item (shared/utils/documentStateRules.ts). */
+function presentationItemFlags(item: PresentationItem): {
+  acceptsSubmissions: boolean;
+  auto: boolean;
+} {
+  return {
+    acceptsSubmissions: item.acceptsSubmissions,
+    auto: isAutoItem(item),
+  };
 }
 
 /**
@@ -350,11 +383,15 @@ export function presentationClosed(
   now = new Date(),
 ): boolean {
   // A correction the Secretaría asked for reopens presentation for that
-  // document, whatever the deadline: it was presented in time once.
-  if (document.correctionRequestedAt !== null) return false;
-  return (
-    !isExpectedDocument(document, item) &&
-    presentationDeadlinePassed(document.kind, (key) => milestones[key], now)
+  // document, whatever the deadline: it was presented in time once. The
+  // client reads the same rule (presentationDeadlineExempt).
+  if (presentationDeadlineExempt(document, presentationItemFlags(item))) {
+    return false;
+  }
+  return presentationDeadlinePassed(
+    document.kind,
+    (key) => milestones[key],
+    now,
   );
 }
 
@@ -607,6 +644,41 @@ export function documentCapabilities(
   /** Passages of the consolidated version still pending conciliation. */
   pendingPassages = 0,
 ): DocumentCapabilities {
+  // A closed assembly is read-only but for an Admin (assemblyWritable):
+  // corrections of form, conciliations and the Mesa's and the Secretaría's
+  // reading rights (`manage`, `moderate`) stay.
+  return lockWrites(
+    documentCapabilitiesInForce(
+      actor,
+      assembly,
+      document,
+      window,
+      hasAmendments,
+      now,
+      pendingPassages,
+    ),
+    assemblyWritable(actor, assembly),
+    [
+      "edit",
+      "publish",
+      "delete",
+      "position",
+      "withdraw",
+      "postpone",
+      "restore",
+    ],
+  );
+}
+
+function documentCapabilitiesInForce(
+  actor: Actor,
+  assembly: Pick<AssemblyRow, "status">,
+  document: PresentedDocumentRow,
+  window: AmendmentWindow,
+  hasAmendments: boolean,
+  now: Date,
+  pendingPassages: number,
+): DocumentCapabilities {
   return {
     edit: canEditDocument(actor, document) && !isTextFrozen(document),
     manage: canManageDocuments(actor),
@@ -626,6 +698,10 @@ export function documentCapabilities(
     correctForm:
       pendingPassages > 0 ? null : formCorrectionMode(actor, document),
     conciliate: conciliationMode(actor, document, pendingPassages),
+    // The Secretaría's status changes, by assertStatusChange's own rule.
+    ...(canManageDocuments(actor)
+      ? documentStatusChanges(document)
+      : { withdraw: false, postpone: false, restore: false }),
   };
 }
 
@@ -738,6 +814,12 @@ export interface DocumentDtoInput {
   signedFile?: DocumentDto["signedFile"];
   /** An acta's signing, for its managers (documentSigning.ts). */
   signing?: DocumentDto["signing"];
+  /**
+   * It was sent after its deadline, judged on its first presentation
+   * (lateDocumentIds with its item counting as expected: only a late
+   * sending marks it).
+   */
+  late: boolean;
   now?: Date;
 }
 
@@ -768,7 +850,7 @@ export function toDocumentDto(input: DocumentDtoInput): DocumentDto {
       finalVoteResult: input.finalVote?.result ?? null,
       // Its item is not read here: only a late sending marks it (the
       // summaries also mark a late publication, buildDocumentSummaries).
-      late: documentCameLate(document, true, (key) => milestones[key]),
+      late: input.late,
     }),
     summary: document.summary,
     signed: document.signed,
@@ -856,11 +938,10 @@ async function loadAmendmentVisibilityRows(
         })
         .from(amendmentAcceptances)
         .where(inArray(amendmentAcceptances.amendmentId, ids)),
-      loadSourceAuthorIds(ids, executor),
-      loadCoProponentIds(
-        [...new Set(rows.map((row) => row.documentId))],
-        executor,
-      ),
+      loadSourceAuthorIds(executor, ids),
+      loadCoProponentIds(executor, [
+        ...new Set(rows.map((row) => row.documentId)),
+      ]),
     ]);
   const group = (list: { amendmentId: string; memberId: string }[]) => {
     const map = new Map<string, string[]>();
@@ -890,14 +971,14 @@ async function loadAmendmentVisibilityRows(
 /**
  * Amendments past draft that the actor can see, per document. The Secretaría
  * and the Mesa see all of them, counted in SQL. Everyone else sees the
- * published ones but the withdrawn, also counted in SQL, plus the
+ * public ones (publicAmendmentWhere), also counted in SQL, plus the
  * unpublished and withdrawn ones `canSeeAmendment` lets them read (they
  * wrote, created or are a party to them; the CEA reads the withdrawn).
  */
 export async function countVisibleAmendments(
+  executor: Executor,
   actor: Actor,
   documentIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   if (documentIds.length === 0) return counts;
@@ -913,12 +994,8 @@ export async function countVisibleAmendments(
       .where(
         and(
           presented,
-          seesAll
-            ? undefined
-            : and(
-                isNotNull(amendments.publishedAt),
-                ne(amendments.status, "withdrawn"),
-              ),
+          // What everyone reads (presented already leaves drafts out).
+          seesAll ? undefined : publicAmendmentWhere(),
         ),
       )
       .groupBy(amendments.documentId),
@@ -926,13 +1003,8 @@ export async function countVisibleAmendments(
       ? Promise.resolve([])
       : loadAmendmentVisibilityRows(
           executor,
-          and(
-            presented,
-            or(
-              isNull(amendments.publishedAt),
-              eq(amendments.status, "withdrawn"),
-            ),
-          ),
+          // The rest: unpublished or withdrawn.
+          and(presented, not(publicAmendmentWhere())),
         ),
   ]);
   for (const row of totals) counts.set(row.documentId, Number(row.total));
@@ -1022,8 +1094,8 @@ export async function loadAmendedDocumentIds(
 
 /** The calendar of several assemblies in one query. */
 export async function loadMilestonesByAssembly(
+  executor: Executor,
   assemblyIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, Milestones>> {
   const result = new Map<string, Milestones>(assemblyIds.map((id) => [id, {}]));
   if (assemblyIds.length === 0) return result;
@@ -1055,21 +1127,21 @@ export type DocumentWithProponent = DocumentRow & {
  * of those rows when the caller already read them (loadCoProponents).
  */
 export async function buildDocumentSummaries(
+  executor: Executor,
   actor: Actor,
   rows: DocumentWithProponent[],
   milestones: Map<string, Milestones>,
   now = new Date(),
-  executor: Executor = db,
   loadedCoProponents?: Map<string, MemberRef[]>,
 ): Promise<DocumentSummaryDto[]> {
   const ids = rows.map((row) => row.id);
   const [counts, content, coProponents, amended, pending, results, items] =
     await Promise.all([
-      countVisibleAmendments(actor, ids, executor),
+      countVisibleAmendments(executor, actor, ids),
       loadContentFlags(executor, rows),
       loadedCoProponents
         ? Promise.resolve(loadedCoProponents)
-        : loadCoProponents(ids, executor),
+        : loadCoProponents(executor, ids),
       seesAmendmentExistence(actor)
         ? loadAmendedDocumentIds(executor, ids)
         : Promise.resolve(null),
@@ -1086,13 +1158,36 @@ export async function buildDocumentSummaries(
         rows.map((row) => row.agendaItemId),
       ),
     ]);
+  // Without its item it counts as expected: never marked unless sent.
+  const late = await lateDocumentIds(
+    executor,
+    rows.map((document) => {
+      const item = document.agendaItemId
+        ? items.get(document.agendaItemId)
+        : undefined;
+      return {
+        document,
+        expected: item ? isExpectedDocument(document, item) : true,
+        milestoneAt: (key: MilestoneKey) =>
+          milestones.get(document.assemblyId)?.[key],
+      };
+    }),
+  );
+  // What the assembly decided on the late ones (owner's decision of
+  // 2026-12-16), read only when one came in late.
+  const lateRows = rows.filter((row) => late.has(row.id));
+  const lateDecisions =
+    lateRows.length > 0
+      ? await loadLateDocumentDecisions(
+          executor,
+          lateRows.map((row) => row.assemblyId),
+          lateRows.map((row) => row.id),
+        )
+      : new Map<string, LateDocumentDecision>();
   return rows.map(({ proponent, ...document }) => {
     const co = coProponents.get(document.id) ?? [];
     const calendar = milestones.get(document.assemblyId) ?? {};
-    const item = document.agendaItemId
-      ? items.get(document.agendaItemId)
-      : undefined;
-    return toDocumentSummaryDto(document, {
+    const summary = toDocumentSummaryDto(document, {
       // An executive area reads as "CEA" to whoever may not see the areas.
       ...redactPresenters(actor, toMemberRefOrNull(proponent), co),
       amendmentCount: counts.get(document.id) ?? 0,
@@ -1109,13 +1204,14 @@ export async function buildDocumentSummaries(
       finalVoteResult: document.finalVoteId
         ? (results.get(document.finalVoteId) ?? null)
         : null,
-      // Without its item it counts as expected: never marked unless sent.
-      late: documentCameLate(
-        document,
-        item ? isExpectedDocument(document, item) : true,
-        (key) => calendar[key],
-      ),
+      late: late.has(document.id),
     });
+    return {
+      ...summary,
+      lateDecision: late.has(document.id)
+        ? (lateDecisions.get(document.id) ?? null)
+        : null,
+    };
   });
 }
 
@@ -1135,6 +1231,141 @@ async function loadPresentationItems(
     .from(agendaItems)
     .where(inArray(agendaItems.id, wanted));
   return new Map(rows.map(({ id, ...item }) => [id, item]));
+}
+
+/**
+ * When each of `ids` was first presented: its earliest `document_submitted`
+ * event (owner's decision of 2026-12-17). A correction the Secretaría asks
+ * for clears `submittedAt` and the new sending stores its own time, but a
+ * document presented in time once is never late, as it may be presented
+ * again past the deadline (presentationDeadlineExempt). A document with no
+ * such event (one written directly, as the seed does) is left out.
+ */
+async function loadFirstSubmissions(
+  executor: Executor,
+  ids: string[],
+): Promise<Map<string, Date>> {
+  if (ids.length === 0) return new Map();
+  const first = sql<Date>`min(${events.createdAt})`.mapWith(events.createdAt);
+  const rows = await executor
+    .select({ id: events.entityId, first })
+    .from(events)
+    .where(
+      and(
+        eq(events.entityType, "document"),
+        inArray(events.entityId, ids),
+        eq(events.type, "document_submitted"),
+      ),
+    )
+    .groupBy(events.entityId);
+  return new Map(rows.map((row) => [row.id, row.first]));
+}
+
+/** What documentCameLate reads of a document, with its id. */
+type LatenessRow = Pick<
+  DocumentRow,
+  "id" | "kind" | "submittedAt" | "publishedAt" | "dueAt"
+>;
+
+/**
+ * The ids among `entries` that came in late (documentCameLate), judged on
+ * each one's first presentation (loadFirstSubmissions): the one rule of the
+ * «Fuera de plazo» badge, the summaries, the document and the final vote's
+ * wait (loadLateStanding). The events are read only for the documents
+ * whose current `submittedAt` reads late, since an earlier presentation can
+ * only make a document on time.
+ */
+async function lateDocumentIds(
+  executor: Executor,
+  entries: {
+    document: LatenessRow;
+    expected: boolean;
+    milestoneAt: (key: MilestoneKey) => string | Date | null | undefined;
+  }[],
+): Promise<Set<string>> {
+  const late = entries.filter((entry) =>
+    documentCameLate(entry.document, entry.expected, entry.milestoneAt),
+  );
+  const resent = late.filter((entry) => entry.document.submittedAt !== null);
+  if (resent.length === 0) {
+    return new Set(late.map((entry) => entry.document.id));
+  }
+  const firsts = await loadFirstSubmissions(
+    executor,
+    resent.map((entry) => entry.document.id),
+  );
+  return new Set(
+    late
+      .filter((entry) => {
+        const first = firsts.get(entry.document.id);
+        const current = entry.document.submittedAt;
+        if (!first || !current || first.getTime() >= current.getTime()) {
+          return true;
+        }
+        return documentCameLate(
+          { ...entry.document, submittedAt: first },
+          entry.expected,
+          entry.milestoneAt,
+        );
+      })
+      .map((entry) => entry.document.id),
+  );
+}
+
+/**
+ * Where a document stands on the assembly's decision to treat it (owner's
+ * decisions of 2026-12-16 and 2026-12-17): `needsDecision` when it came in
+ * late as its summary reads it (lateDocumentIds: on its first presentation,
+ * a later `dueAt` governing) and the decision applies to it
+ * (lateDecisionApplies: put to a final vote, not a report), and the
+ * decision in force on it, null while undecided (or when it needs none).
+ * The final vote and decideLateDocument read it under the document's lock.
+ */
+export async function loadLateStanding(
+  executor: Executor,
+  document: Pick<
+    DocumentRow,
+    | "id"
+    | "assemblyId"
+    | "kind"
+    | "submittedAt"
+    | "publishedAt"
+    | "dueAt"
+    | "agendaItemId"
+    | "voted"
+  >,
+): Promise<{ needsDecision: boolean; decision: LateDocumentDecision | null }> {
+  const [milestones, items] = await Promise.all([
+    loadMilestones(executor, document.assemblyId),
+    loadPresentationItems(
+      executor,
+      document.agendaItemId ? [document.agendaItemId] : [],
+    ),
+  ]);
+  const item = document.agendaItemId
+    ? items.get(document.agendaItemId)
+    : undefined;
+  const needsDecision =
+    lateDecisionApplies(document) &&
+    (
+      await lateDocumentIds(executor, [
+        {
+          document,
+          expected: item ? isExpectedDocument(document, item) : true,
+          milestoneAt: (key) => milestones[key],
+        },
+      ])
+    ).has(document.id);
+  if (!needsDecision) return { needsDecision, decision: null };
+  const decision =
+    (
+      await loadLateDocumentDecisions(
+        executor,
+        [document.assemblyId],
+        [document.id],
+      )
+    ).get(document.id) ?? null;
+  return { needsDecision, decision };
 }
 
 /**
@@ -1198,12 +1429,16 @@ export async function loadDocumentSummaries(
         ascending(table.id),
       ],
     }),
-    loadMilestones(assembly.id),
+    loadMilestones(db, assembly.id),
   ]);
   // One read of the co-presenters serves both the visibility check (their
   // ids) and the summaries (their references).
-  const coProponents = await loadCoProponents(rows.map((row) => row.id));
+  const coProponents = await loadCoProponents(
+    db,
+    rows.map((row) => row.id),
+  );
   return buildDocumentSummaries(
+    db,
     actor,
     rows
       .map((row) => ({
@@ -1214,7 +1449,6 @@ export async function loadDocumentSummaries(
       }))
       .filter((row) => canSeeDocument(actor, row)),
     new Map([[assembly.id, milestones]]),
-    undefined,
     undefined,
     coProponents,
   );
@@ -1284,10 +1518,10 @@ export function documentHasContent(
  * read the row they wrote.
  */
 export async function loadDocumentDto(
+  executor: Executor,
   assembly: AssemblyRow,
   documentId: string,
   actor: Actor,
-  executor: Executor = db,
   resolved?: DocumentRow,
 ): Promise<DocumentDto> {
   const [row] =
@@ -1300,7 +1534,7 @@ export async function loadDocumentDto(
   if (!row) fail(404, "Documento no encontrado");
   const now = new Date();
   const coProponents =
-    (await loadCoProponents([row.id], executor)).get(row.id) ?? [];
+    (await loadCoProponents(executor, [row.id])).get(row.id) ?? [];
   const document: PresentedDocumentRow = {
     ...row,
     coProponentMemberIds: coProponents.map((member) => member.id),
@@ -1313,7 +1547,7 @@ export async function loadDocumentDto(
     consolidatedVersion,
     finalVote,
   ] = await Promise.all([
-    loadMilestones(assembly.id, executor),
+    loadMilestones(executor, assembly.id),
     document.proponentMemberId
       ? executor
           .select()
@@ -1336,10 +1570,10 @@ export async function loadDocumentDto(
       : Promise.resolve(null),
   ]);
   const [counts, anyAmendment, signedFile, signing] = await Promise.all([
-    countVisibleAmendments(actor, [document.id], executor),
+    countVisibleAmendments(executor, actor, [document.id]),
     hasAnyAmendment(executor, document.id),
     hasSigning(document)
-      ? loadSignedRecordFile(document, executor)
+      ? loadSignedRecordFile(executor, document)
       : Promise.resolve(null),
     // Only whoever signs it reads its signing, and only once its text can
     // be in force: a voted text once approved (a rejected one shows none),
@@ -1350,15 +1584,21 @@ export async function loadDocumentDto(
       ? finalVote?.result === "approved"
       : document.status === "published")
       ? loadDocumentSigning(
+          executor,
           document,
           document.voted
             ? consolidatedVersion
             : (consolidatedVersion ?? baseVersion),
           finalVote,
-          executor,
         )
       : Promise.resolve(null),
   ]);
+  // Only a late sending marks it here, on its first presentation.
+  const late = (
+    await lateDocumentIds(executor, [
+      { document, expected: true, milestoneAt: (key) => milestones[key] },
+    ])
+  ).has(document.id);
   return toDocumentDto({
     actor,
     assembly,
@@ -1366,6 +1606,7 @@ export async function loadDocumentDto(
     milestones,
     signedFile,
     signing,
+    late,
     ...redactPresenters(actor, toMemberRefOrNull(proponent), coProponents),
     amendmentCount: counts.get(document.id) ?? 0,
     hasAmendments: anyAmendment,
@@ -1406,7 +1647,7 @@ export async function resolveDocumentRoute(
  * account, PUT /api/admin/users/[id]/member). Presenters that were already
  * set are never checked again.
  */
-export async function requireMember(memberId: string, executor: Executor = db) {
+export async function requireMember(executor: Executor, memberId: string) {
   const [member] = await executor
     .select({ id: members.id, active: members.active })
     .from(members)
@@ -1418,8 +1659,8 @@ export async function requireMember(memberId: string, executor: Executor = db) {
 
 /** Every new co-presenter must exist and be active (see requireMember). */
 export async function requireMembers(
+  executor: Executor,
   memberIds: readonly string[],
-  executor: Executor = db,
 ): Promise<void> {
   if (memberIds.length === 0) return;
   const rows = await executor
@@ -1440,9 +1681,9 @@ export async function requireMembers(
  * to managers too, since the rule is the member's, not the account's.
  */
 export async function requirePresentersMayPresent(
+  executor: Executor,
   kind: DocumentKind,
   memberIds: readonly (string | null)[],
-  executor: Executor = db,
 ): Promise<void> {
   const ids = [...new Set(memberIds.filter((id): id is string => !!id))];
   if (ids.length === 0) return;
@@ -1471,7 +1712,7 @@ export async function requirePresentersMayPresent(
  * a transaction that deletes the row takes `update`.
  */
 export async function lockDocument(
-  executor: Executor,
+  executor: Tx,
   documentId: string,
   strength: "no key update" | "update" = "no key update",
 ): Promise<PresentedDocumentRow> {
@@ -1484,7 +1725,7 @@ export async function lockDocument(
   return {
     ...row,
     coProponentMemberIds:
-      (await loadCoProponentIds([row.id], executor)).get(row.id) ?? [],
+      (await loadCoProponentIds(executor, [row.id])).get(row.id) ?? [],
   };
 }
 
@@ -1564,6 +1805,11 @@ export async function assignReference(
   at: Date,
   /** The year to number in, instead of `at`'s (a kind change keeps it). */
   yearOverride?: string | null,
+  /**
+   * The document whose kind changes: it gets back the reference it held
+   * under this prefix and year, if nobody holds it now (DAT-4).
+   */
+  reclaimFor?: string,
 ): Promise<string | null> {
   const prefix = DOCUMENT_KIND_DEFAULTS[kind].referencePrefix;
   if (!prefix) return null;
@@ -1573,9 +1819,22 @@ export async function assignReference(
   );
   const shape = `${prefix} %/${year}`;
   const rows = await executor
-    .select({ reference: documents.reference })
+    .select({ id: documents.id, reference: documents.reference })
     .from(documents)
     .where(like(documents.reference, shape));
+  if (reclaimFor) {
+    const reclaimed = reclaimedReference(
+      prefix,
+      year,
+      await heldReferences(executor, reclaimFor),
+      new Set(
+        rows
+          .filter((row) => row.id !== reclaimFor && row.reference)
+          .map((row) => row.reference!),
+      ),
+    );
+    if (reclaimed) return reclaimed;
+  }
   // Retired ones count too, so a number is never given twice (DAT-4): a
   // deleted document's, and the one a document carried before its kind
   // changed.
@@ -1595,6 +1854,33 @@ export async function assignReference(
     ...rows.map((row) => row.reference),
     ...retired.map((row) => row.reference),
   ]);
+}
+
+/**
+ * The references a document held, oldest first, as its own
+ * `document_updated` events recorded them (`changes.reference`, both sides).
+ */
+async function heldReferences(
+  executor: Executor,
+  documentId: string,
+): Promise<(string | null)[]> {
+  const change = sql`${events.payload}->'changes'->'reference'`;
+  const rows = await executor
+    .select({
+      from: sql<string | null>`${change}->>'from'`,
+      to: sql<string | null>`${change}->>'to'`,
+    })
+    .from(events)
+    .where(
+      and(
+        eq(events.entityType, "document"),
+        eq(events.entityId, documentId),
+        eq(events.type, "document_updated"),
+        sql`${change} is not null`,
+      ),
+    )
+    .orderBy(asc(events.createdAt), asc(events.id));
+  return rows.flatMap((row) => [row.from, row.to]);
 }
 
 // Metadata (PUT) ----------------------------------------------------------
@@ -1677,23 +1963,47 @@ function changedFields(
   return changed;
 }
 
-/** Statuses a document can be withdrawn from: it was presented. */
-const WITHDRAWABLE_STATUSES: readonly DocumentStatus[] = [
-  "submitted",
-  "published",
-  "postponed",
-];
+/** How assertStatusChange answers each refusal of the shared rule. */
+const STATUS_REFUSALS: Record<
+  DocumentStatusRefusal,
+  { status: 409 | 422; message: string }
+> = {
+  final_vote: {
+    status: 409,
+    message:
+      "El documento ya se ha votado: anula la votación final antes de cambiar su estado",
+  },
+  not_withdrawable: {
+    status: 409,
+    message: "Un borrador no se puede retirar: si ya no hace falta, elimínalo",
+  },
+  not_published: {
+    status: 409,
+    message: "Solo se pueden aplazar documentos ya publicados",
+  },
+  republish: {
+    status: 409,
+    message:
+      "Este documento ya se publicó: vuelve a publicarlo en lugar de presentarlo",
+  },
+  not_withdrawn: {
+    status: 409,
+    message: "Solo se puede recuperar un documento retirado",
+  },
+  never_presented: {
+    status: 409,
+    message:
+      "El documento se retiró sin llegar a presentarse y no se puede recuperar como presentado",
+  },
+  invalid: { status: 422, message: "Cambio de estado no válido" },
+};
 
 /**
- * Status changes allowed through PUT (managers only):
- * - `withdrawn`: only a presented document (submitted, published or
- *   postponed). A draft is still private to its proponent and may be
- *   unfinished; an unwanted one is deleted instead.
- * - `postponed`: only a published text, since postponed documents are public.
- * - `submitted`: only to restore a withdrawn submission, back to the status it
- *   had: submitted (submittedAt is set) and never published. A text that was
- *   published is restored by publishing it again, and a draft is presented
- *   through POST .../submit, which checks its content.
+ * Status changes allowed through PUT (managers only), by the shared rule
+ * (documentStatusChangeRefusal in shared/utils/documentStateRules.ts, which
+ * DocumentCapabilities also reads): withdraw a presented document, postpone
+ * a published one, restore a withdrawn submission never published; none
+ * while a final vote decided it.
  */
 export function assertStatusChange(
   document: Pick<
@@ -1702,48 +2012,11 @@ export function assertStatusChange(
   >,
   next: DocumentStatus,
 ): void {
-  if (next === document.status) return;
-  // The final vote settled the text: annul it first to change the status.
-  if (document.finalVoteId) {
-    fail(
-      409,
-      "El documento ya se ha votado: anula la votación final antes de cambiar su estado",
-    );
+  const refusal = documentStatusChangeRefusal(document, next);
+  if (refusal) {
+    const { status, message } = STATUS_REFUSALS[refusal];
+    fail(status, message);
   }
-  if (next === "withdrawn") {
-    if (!WITHDRAWABLE_STATUSES.includes(document.status)) {
-      fail(
-        409,
-        "Un borrador no se puede retirar: si ya no hace falta, elimínalo",
-      );
-    }
-    return;
-  }
-  if (next === "postponed") {
-    if (document.publishedAt === null) {
-      fail(409, "Solo se pueden aplazar documentos ya publicados");
-    }
-    return;
-  }
-  if (next === "submitted") {
-    if (isTextFrozen(document)) {
-      fail(
-        409,
-        "Este documento ya se publicó: vuelve a publicarlo en lugar de presentarlo",
-      );
-    }
-    if (document.status !== "withdrawn") {
-      fail(409, "Solo se puede recuperar un documento retirado");
-    }
-    if (document.submittedAt === null) {
-      fail(
-        409,
-        "El documento se retiró sin llegar a presentarse y no se puede recuperar como presentado",
-      );
-    }
-    return;
-  }
-  fail(422, "Cambio de estado no válido");
 }
 
 /** What a member reads when the item does not take the kind (itemAcceptsKind). */
@@ -1864,7 +2137,7 @@ export async function updateDocument(
 
   // An account that does not see the executive areas neither adds nor
   // removes one, and the generic "CEA" id is never a member.
-  const named = await resolveBodyMembers(actor, {
+  const named = await resolveBodyMembers(db, actor, {
     listed: body.coProponentMemberIds,
     named: body.proponentMemberId,
     current: [
@@ -1897,12 +2170,12 @@ export async function updateDocument(
     body.proponentMemberId &&
     body.proponentMemberId !== ctx.document.proponentMemberId
   ) {
-    await requireMember(body.proponentMemberId);
+    await requireMember(db, body.proponentMemberId);
   }
   const added = (body.coProponentMemberIds ?? []).filter(
     (id) => !ctx.document.coProponentMemberIds.includes(id),
   );
-  await requireMembers(added);
+  await requireMembers(db, added);
 
   // A move or a new title may write agenda rows: the automatic sub-item of
   // the document is created, removed or renamed with it.
@@ -2051,7 +2324,7 @@ export async function updateDocument(
         requirePresentationChangeOpen(
           current,
           { kind: nextKind, before, after: movedTo ?? before },
-          await loadMilestones(assembly.id, tx),
+          await loadMilestones(tx, assembly.id),
         );
       }
     }
@@ -2066,8 +2339,9 @@ export async function updateDocument(
         patch.majority = defaults.majority;
         patch.acceptedAmendments = defaults.acceptedAmendments;
       }
-      // The official reference follows the kind (DAT-4): a new number with
-      // the new prefix, or none for a kind without one. Never in a closed
+      // The official reference follows the kind (DAT-4): a number with the
+      // new prefix (the one it held under it, if nobody holds it now, else
+      // the next), or none for a kind without one. Never in a closed
       // assembly nor once voted, whose references stay as they were cited.
       const referenceChange = referenceOnKindChange({
         reference: current.reference,
@@ -2085,6 +2359,7 @@ export async function updateDocument(
           body.kind!,
           current.publishedAt ?? new Date(),
           referenceChange.year,
+          current.id,
         );
       }
     }
@@ -2118,11 +2393,10 @@ export async function updateDocument(
     // an internal motion, whichever of the two changed.
     if (presenters || changed.includes("kind")) {
       const final = presenters ?? current;
-      await requirePresentersMayPresent(
-        patch.kind ?? current.kind,
-        [final.proponentMemberId, ...final.coProponentMemberIds],
-        tx,
-      );
+      await requirePresentersMayPresent(tx, patch.kind ?? current.kind, [
+        final.proponentMemberId,
+        ...final.coProponentMemberIds,
+      ]);
     }
     // Whether it is signed: its presenters choose it too while they edit it
     // (user's decision of 2026-11-28), after the defaults of a new kind.
@@ -2303,7 +2577,7 @@ export async function updateDocument(
         actor,
         assembly,
         documentId: current.id,
-        milestones: await loadMilestones(assembly.id, tx),
+        milestones: await loadMilestones(tx, assembly.id),
         previousCloseAt: current.amendmentsCloseAt,
       });
     }
@@ -2366,7 +2640,7 @@ export async function updateDocument(
   });
   await removeAllSigningFiles([voided]);
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 // Working draft -----------------------------------------------------------
@@ -2435,7 +2709,7 @@ export async function updateDocumentContent(
     });
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 // Submission and publication ------------------------------------------------
@@ -2462,7 +2736,7 @@ export async function submitDocument(
       reason: ASSEMBLY_CLOSED_REASON,
     });
   }
-  const milestones = manager ? {} : await loadMilestones(assembly.id);
+  const milestones = manager ? {} : await loadMilestones(db, assembly.id);
 
   await db.transaction(async (tx) => {
     const current = await lockDocument(tx, ctx.document.id);
@@ -2516,7 +2790,7 @@ export async function submitDocument(
     });
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 /**
@@ -2570,7 +2844,7 @@ export async function requestDocumentCorrection(
     });
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 /**
@@ -2647,7 +2921,7 @@ export async function setPositionsPublication(
     });
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 /**
@@ -2727,7 +3001,7 @@ export async function publishDocument(
     });
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 // Deletion ------------------------------------------------------------------
@@ -2774,7 +3048,7 @@ export interface DeletedDocumentFiles {
  * removeAllSigningFiles).
  */
 export async function removeDocument(
-  tx: Executor,
+  tx: Tx,
   input: {
     assemblyId: string;
     document: PresentedDocumentRow;
@@ -2960,7 +3234,7 @@ export async function assemblyDocumentFiles(
  * removes them all or none.
  */
 export async function lockDocumentsUnder(
-  tx: Executor,
+  tx: Tx,
   agendaItemIds: string[],
 ): Promise<{ document: PresentedDocumentRow; amendments: number }[]> {
   if (agendaItemIds.length === 0) return [];
@@ -2973,7 +3247,7 @@ export async function lockDocumentsUnder(
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.id);
   const [coProponents, totals] = await Promise.all([
-    loadCoProponentIds(ids, tx),
+    loadCoProponentIds(tx, ids),
     tx
       .select({ documentId: amendments.documentId, total: count() })
       .from(amendments)
@@ -3048,10 +3322,11 @@ type LivePointer = LivePointerFields;
  *
  * 1. the assembly: FOR SHARE (shareLockAssembly) in the transactions that
  *    move the live projection from a document or amendment path, NO KEY
- *    UPDATE in lockAssembly (agenda, calendar, PUT .../live-state, and the
- *    document paths that may write agenda rows: creating a document,
- *    deleting one, and updateDocument when it moves or renames one, so they
- *    serialize with an agenda delete);
+ *    UPDATE in lockAssembly (agenda, calendar, PUT .../live-state, the
+ *    signed convocatoria's writes, and the document paths that may write
+ *    agenda rows: creating a document, deleting one, and updateDocument
+ *    when it moves or renames one, so they serialize with an agenda
+ *    delete);
  * 2. the document: NO KEY UPDATE, or FOR SHARE in the amendment paths
  *    (lockDocument here and in amendments.ts);
  * 3. amendment rows, in id order (lockAmendments in amendments.ts);
@@ -3071,14 +3346,29 @@ type LivePointer = LivePointerFields;
  * after the assembly's share lock, so they no longer wait for a vote being
  * saved and still wait for the NO KEY UPDATE writers (CON-1).
  *
- * Explicit locks are NO KEY UPDATE or FOR SHARE, never FOR UPDATE, except on
- * a row the transaction deletes (deleteDocument, and the agenda delete, which
- * locks the documents it removes after the assembly, in id order). The foreign
- * key checks of an insert or update take FOR KEY SHARE on the rows they
- * reference: the assembly for events, votes and decisions, the document for
- * versions, amendments and live_state, the amendment for relations, sources
- * and positions. Only FOR UPDATE conflicts with FOR KEY SHARE, so those
- * checks never wait on a lock of this list and may come in any order.
+ * Explicit locks on the rows of this list (vote rows included) are NO KEY
+ * UPDATE or FOR SHARE, never FOR UPDATE, except on a row the transaction
+ * deletes (deleteDocument, and the agenda delete, which locks the documents
+ * it removes after the assembly, in id order: lockDocumentsUnder). The
+ * foreign key checks of an insert or update take FOR KEY SHARE on the rows
+ * they reference: the assembly for events, votes and decisions, the document
+ * for versions, amendments and live_state, the amendment for relations,
+ * sources and positions. Only FOR UPDATE conflicts with FOR KEY SHARE, so
+ * those checks never wait on a lock of this list and may come in any order.
+ * The lock helpers take Tx: called with `db`, a lock would end with its
+ * statement.
+ *
+ * Scope (ARQ-30): the rule is for this chain, the rows the session's writes
+ * reference. Outside it FOR UPDATE is deliberate where it stands: on rows no
+ * foreign key check of these paths waits on (private notes, corrections of
+ * form, the agreements record's texts and signings, transactional_revisions,
+ * calendar rules, notification settings, avatars, the Drive binding, the
+ * seating plan in lockPlan and its retention), the outbox claim (FOR UPDATE
+ * SKIP LOCKED), `members` in the roster sync and `users` in role sync. The
+ * signed convocatoria's writes (convocation.ts: its upload, and deleting a
+ * version it replaced) lock the assembly NO KEY UPDATE, as lockAssembly and
+ * before anything else (ARQ-30, 2026-12-16; the upload took FOR UPDATE
+ * before, which the foreign key checks of the room's writes waited on).
  *
  * Known exception: deleting a draft assembly takes FOR UPDATE on it before
  * its cascade reaches the documents, so it can deadlock with a draft being
@@ -3086,7 +3376,7 @@ type LivePointer = LivePointerFields;
  * assembly, and Postgres aborts one of the two, so it is accepted.
  */
 export async function shareLockAssembly(
-  tx: Executor,
+  tx: Tx,
   assemblyId: string,
 ): Promise<Pick<AssemblyRow, "status" | "settings"> | null> {
   // Agenda, headcount and status writes lock the row NO KEY UPDATE, so what
@@ -3110,7 +3400,7 @@ export async function shareLockAssembly(
  * Answers the row and the assembly's status read under that lock.
  */
 async function lockLiveState(
-  tx: Executor,
+  tx: Tx,
   assemblyId: string,
 ): Promise<LockedLiveState | null> {
   const assembly = await shareLockAssembly(tx, assemblyId);
@@ -3161,19 +3451,16 @@ async function writeLiveState(
   const { previous } = locked;
   const changed = changedLiveFields(previous, next);
   if (changed.length === 0) return;
-  await tx
-    .update(liveState)
-    .set({ ...next, updatedByUserId: actor.user.id, updatedAt: sql`now()` })
-    .where(eq(liveState.assemblyId, assemblyId));
-  await recordEvent(tx, {
+  // Ids only, the 7 pointer fields with their nulls (liveChangedPayload,
+  // `pointer`; the PUT's omits null bloc options and adds the room's own
+  // fields).
+  await applyLiveChange(tx, {
     assemblyId,
-    entityType: "live",
-    entityId: assemblyId,
-    type: "live_changed",
-    // Ids only, the 7 pointer fields with their nulls (updateLiveState's
-    // payload omits null bloc options and adds the room's own fields).
-    payload: { changed, ...next },
     actor,
+    write: {
+      set: { ...next, updatedByUserId: actor.user.id, updatedAt: sql`now()` },
+    },
+    change: { kind: "pointer", changed, next },
   });
   // The same marks as updateLiveState (sessionProgress.ts): a vote that
   // takes the screen to another document marks it projected and what it
@@ -3209,7 +3496,7 @@ async function writeLiveState(
  * `projected` (CON-7).
  */
 export async function pointLiveVote(
-  tx: Executor,
+  tx: Tx,
   input: {
     assemblyId: string;
     voteId: string;
@@ -3254,7 +3541,7 @@ export async function pointLiveVote(
  * `live_changed` and forgets a count kept for the projection when it does.
  */
 export async function projectItemVote(
-  tx: Executor,
+  tx: Tx,
   input: {
     assemblyId: string;
     voteId: string;
@@ -3290,7 +3577,7 @@ export async function projectItemVote(
  * it clears it.
  */
 export async function clearLiveVote(
-  tx: Executor,
+  tx: Tx,
   input: { assemblyId: string; voteId: string | null; actor: Actor },
 ): Promise<void> {
   if (!input.voteId) return;
@@ -3311,7 +3598,7 @@ export async function clearLiveVote(
  * the live views would keep showing the document. Records `live_changed`.
  */
 async function clearLiveDocument(
-  tx: Executor,
+  tx: Tx,
   input: { assemblyId: string; documentId: string; actor: Actor },
 ): Promise<void> {
   const locked = await lockLiveState(tx, input.assemblyId);
@@ -3431,7 +3718,7 @@ export function finalVoteConsolidation(
  * Secretaría's), so the vote records it: `amendment_lapsed` with
  * FINAL_VOTE_LAPSE_REASON and the vote's id, which tells their authors in
  * the platform only (eventMayNotify sends no email) and lets
- * annulFinalVote bring back exactly these. Their outcome note stays: it
+ * voidFinalVote bring back exactly these. Their outcome note stays: it
  * is what they had while presented. They cannot be the parents of a
  * transactional (only published amendments are), so nothing closes with
  * them. Rows read under the document's lock: one changed meanwhile is a
@@ -3561,9 +3848,13 @@ async function restoreFinalVoteLapses(
  *   unpublished (validated, undecided or approved) or published and
  *   undecided (user's decision of 2026-12-09, finalVoteGate): 409
  *   FINAL_VOTE_AMENDMENTS_OPEN_REASON with `{ blocking: [{ id, cause }] }`.
+ * - A late document (loadLateStanding: late and not a report) waits for the
+ *   assembly's decision to treat it (owner's decisions of 2026-12-16): 409
+ *   DOCUMENT_LATE_UNDECIDED_REASON while undecided, DOCUMENT_NOT_TREATED_REASON
+ *   after «No tratarlo».
  * - Amendments presented and never validated lapse in the vote's transaction
  *   (`amendment_lapsed` with `reason: "final_vote"` and the vote's id, in-app
- *   news for their authors, no email): annulFinalVote brings them back.
+ *   news for their authors, no email): voidFinalVote brings them back.
  * - Approved amendments are consolidated over the base in approval order, or
  *   in `body.order`, which must list exactly those amendments. Approved
  *   amendments that cannot be applied no longer answer 409 (user's decision
@@ -3574,7 +3865,7 @@ async function restoreFinalVoteLapses(
  *   gets its `consolidated` version. The live projection shows the vote when
  *   it comes from the console that controls it; the response's `projected`
  *   says whether it went on screen (CON-7).
- * - DELETE .../final-vote annuls it (annulFinalVote).
+ * - DELETE .../final-vote annuls it (voidFinalVote).
  */
 export async function recordFinalVote(
   ctx: DocumentRouteContext,
@@ -3606,13 +3897,27 @@ export async function recordFinalVote(
     // The settings are read under the same lock: a settings write waits.
     const settings = assemblySettings(lockedAssembly);
     // The members present come from the Mesa's latest headcount unless typed.
-    const based = await withHeadcount(assembly.id, body.vote, settings, tx);
+    const based = await withHeadcount(tx, assembly.id, body.vote, settings);
     const vote = based.vote;
     const document = await lockDocument(tx, ctx.document.id);
     if (document.status !== "published")
       fail(409, "El documento no está publicado");
     if (!document.voted) fail(409, "Este documento no se somete a votación");
     if (document.finalVoteId) fail(409, "El documento ya se ha votado");
+    // A late document is voted only once the assembly decided to treat it
+    // (owner's decisions of 2026-12-16): undecided or «No tratarlo», no.
+    // Its decision locks the document too, so it is read as it stands.
+    const late = await loadLateStanding(tx, document);
+    if (late.needsDecision && late.decision === null) {
+      fail(409, "La Mesa debe decidir antes si se trata este documento", {
+        reason: DOCUMENT_LATE_UNDECIDED_REASON,
+      });
+    }
+    if (late.decision === "not_treated") {
+      fail(409, "La asamblea decidió no tratar este documento", {
+        reason: DOCUMENT_NOT_TREATED_REASON,
+      });
+    }
 
     const majority = vote.majority ?? document.majority;
     const result = evaluateFinalVote(vote, majority, settings);
@@ -3815,7 +4120,7 @@ export async function recordFinalVote(
   });
 
   return {
-    ...(await loadDocumentDto(assembly, ctx.document.id, actor)),
+    ...(await loadDocumentDto(db, assembly, ctx.document.id, actor)),
     projected,
   };
 }
@@ -3829,9 +4134,9 @@ export async function recordFinalVote(
  * want of validation are presented again (restoreFinalVoteLapses). Records
  * `final_vote_annulled` and stops projecting the vote.
  */
-export async function annulFinalVote(
+export async function voidFinalVote(
   ctx: DocumentRouteContext,
-  body: FinalVoteAnnulBody,
+  body: FinalVoteVoidBody,
 ): Promise<DocumentDto> {
   const { actor, assembly } = ctx;
   if (!canRecordResults(actor))
@@ -3920,7 +4225,7 @@ export async function annulFinalVote(
   });
   await removeAllSigningFiles([voided]);
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }
 
 // History -------------------------------------------------------------------
@@ -3932,9 +4237,9 @@ export async function annulFinalVote(
  * parties, the Secretaría and the Mesa.
  */
 export async function loadAmendmentVisibility(
+  executor: Executor,
   actor: Actor,
   document: Pick<DocumentRow, "id">,
-  executor: Executor = db,
 ): Promise<{ all: Set<string>; visible: Set<string>; notes: Set<string> }> {
   const rows = await loadAmendmentVisibilityRows(
     executor,
@@ -3958,9 +4263,9 @@ export async function loadAmendmentVisibility(
  * answers for one document. The caller checks the documents themselves.
  */
 export async function loadVisibleAmendmentIds(
+  executor: Executor,
   actor: Actor,
   documentIds: readonly string[],
-  executor: Executor = db,
 ): Promise<Set<string>> {
   if (documentIds.length === 0) return new Set();
   const rows = await loadAmendmentVisibilityRows(
@@ -3976,17 +4281,21 @@ export async function loadVisibleAmendmentIds(
  * Procedural decisions as the actor may read them (filterDecisionsByAmendment):
  * an admission decision only names the amendments the actor can see, with the
  * same rules as the amendment endpoints (the document must be visible too),
- * and is left out when it names none. The decisions themselves come from
- * loadDecisionDtos.
+ * and is left out when it names none. A late document's decision
+ * (LATE_DOCUMENT_DECISION_KINDS) is left out unless the actor sees that
+ * document. The decisions themselves come from loadDecisionDtos.
  */
 export async function filterVisibleDecisions(
+  executor: Executor,
   actor: Actor,
   assembly: AssemblyRow,
   list: DecisionDto[],
-  executor: Executor = db,
 ): Promise<DecisionDto[]> {
   const subjectIds = decisionAmendmentIds(list);
-  if (subjectIds.length === 0) return list;
+  const naming = list.some((decision) =>
+    isLateDocumentDecisionKind(decision.kind),
+  );
+  if (subjectIds.length === 0 && !naming) return list;
 
   const [documentRows, rows] = await Promise.all([
     executor
@@ -3998,8 +4307,13 @@ export async function filterVisibleDecisions(
       })
       .from(documents)
       .where(eq(documents.assemblyId, assembly.id))
-      .then((list) => withCoProponentIds(list, executor)),
-    loadAmendmentVisibilityRows(executor, inArray(amendments.id, subjectIds)),
+      .then((list) => withCoPresenterIds(executor, list)),
+    subjectIds.length > 0
+      ? loadAmendmentVisibilityRows(
+          executor,
+          inArray(amendments.id, subjectIds),
+        )
+      : Promise.resolve([]),
   ]);
   const visibleDocuments = new Set(
     documentRows
@@ -4014,7 +4328,14 @@ export async function filterVisibleDecisions(
       )
       .map((row) => row.id),
   );
-  return filterDecisionsByAmendment(list, (id) => visible.has(id));
+  return filterDecisionsByAmendment(
+    list.filter(
+      (decision) =>
+        !isLateDocumentDecisionKind(decision.kind) ||
+        decision.subjectIds.every((id) => visibleDocuments.has(id)),
+    ),
+    (id) => visible.has(id),
+  );
 }
 
 /** Whether the actor sees proponent positions on this document's amendments. */
@@ -4038,13 +4359,14 @@ export async function loadDocumentHistory(
 ): Promise<EventDto[]> {
   const { actor, assembly, document } = ctx;
   const { all, visible, notes } = await loadAmendmentVisibility(
+    db,
     actor,
     document,
   );
   const documentNotes = canSeeDocumentCorrection(actor, document);
   // Payloads name members by id: the areas read as one for those who may
   // not see them.
-  const mask = await loadExecutiveMask(actor);
+  const mask = await loadExecutiveMask(db, actor);
 
   const scope = [
     and(eq(events.entityType, "document"), eq(events.entityId, document.id)),
@@ -4360,5 +4682,5 @@ export async function attachDocumentFile(
   ) {
     await removeStoredPdf(previous.fileUrl);
   }
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }

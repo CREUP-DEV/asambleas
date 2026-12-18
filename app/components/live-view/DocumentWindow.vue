@@ -415,15 +415,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Large enough to read on a phone, as the change in the debate card. */
-.live-doc :deep(.rich-text) {
-  font-size: 1.0625rem;
-  line-height: 1.65;
+/*
+ * Large enough to read on a phone, as the change in the debate card. The
+ * headings follow the text (main.css, `data-cx-level`).
+ */
+.live-doc {
+  --cx-leading: 1.65;
 }
 
 @media (min-width: 640px) {
-  .live-doc :deep(.rich-text) {
-    font-size: 1.125rem;
+  .live-doc {
+    --cx-text-size: 1.125rem;
   }
 }
 </style>

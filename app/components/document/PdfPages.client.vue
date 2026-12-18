@@ -7,6 +7,8 @@ import {
   inVisualViewport,
   maxCanvasPixels,
   needsRedraw,
+  pageBoxWidth,
+  pageFitFactor,
   pageRenderScale,
 } from "~/utils/pdfZoom";
 import { createPdfCache, type LoadedPdf, type PdfLease } from "./-pdfCache";
@@ -118,6 +120,12 @@ const pdfDocuments = createPdfCache<PDFDocumentProxy>({
  *   that many times the column's width, scrolled sideways in their own box
  *   (which never scrolls up or down, so the box that does stays the one the
  *   page scrolls in), with the page at the top of the view kept there.
+ * - `fitRem` (DocumentPdfViewer) gives an upright page a width of its own,
+ *   and a landscape one as much more as makes it as tall, up to the
+ *   column's (pageBoxWidth, E-047): a landscape page then grows into the
+ *   room beside the upright ones instead of coming out some 30 % smaller.
+ *   Each page's drawing and `--scale-factor` follow its own width. Without
+ *   it (the session, Directo, the projection) every page takes the column.
  *
  * Emits `ready` once every page has its size, and again after the width
  * changes, so the caller can scroll to where it should be.
@@ -137,13 +145,35 @@ const props = withDefaults(
     fileLink?: boolean;
     /** The pages' width as times the column's (1: the column's own). */
     zoom?: number;
+    /**
+     * An upright page's width, in rem; a landscape page takes more, as
+     * wide as makes it as tall, and the column caps both (pageBoxWidth).
+     * Left out, every page takes the column's width.
+     */
+    fitRem?: number;
+    /** Pages narrower than the column go in its middle (else at its start). */
+    centered?: boolean;
   }>(),
-  { textLayer: true, fileLink: true, zoom: 1 },
+  {
+    textLayer: true,
+    fileLink: true,
+    zoom: 1,
+    fitRem: undefined,
+    centered: false,
+  },
 );
 
 /** The zoom asked, never below the column's width. */
 const zoomFactor = computed(() =>
   Number.isFinite(props.zoom) && props.zoom > 1 ? props.zoom : 1,
+);
+/** The upright page's width asked (`fitRem`), or none. */
+const fit = computed(() =>
+  props.fitRem !== undefined &&
+  Number.isFinite(props.fitRem) &&
+  props.fitRem > 0
+    ? props.fitRem
+    : undefined,
 );
 
 const emit = defineEmits<{ ready: []; failed: [] }>();
@@ -270,8 +300,55 @@ function bumpToken(number: number): number {
   return token;
 }
 
-/** The width of a page's box in CSS pixels: the column's, times the zoom. */
-const boxWidth = () => width.value * zoomFactor.value;
+/** One rem in CSS pixels, for `fitRem`; read again with each new width. */
+let remPx = 16;
+function readRem(): void {
+  const value = Number.parseFloat(
+    getComputedStyle(window.document.documentElement).fontSize,
+  );
+  remPx = value > 0 ? value : 16;
+}
+readRem();
+
+/**
+ * The width of a page's box in CSS pixels (pageBoxWidth): the column's, or
+ * its own with `fitRem`, times the zoom. Its CSS width (`pageStyle`) says
+ * the same.
+ */
+function boxWidth(size: PageSize): number {
+  return pageBoxWidth({
+    column: width.value,
+    zoom: zoomFactor.value,
+    fit: fit.value === undefined ? undefined : fit.value * remPx,
+    pageWidth: size.width,
+    pageHeight: size.height,
+  });
+}
+
+/**
+ * A page's box: its shape, its width (with `fitRem`, the narrower of the
+ * column and its own, as pageBoxWidth; else the column's) times the zoom,
+ * and the scale its text layer is laid at.
+ */
+function pageStyle(size: PageSize): Record<string, string | number> {
+  const zoom = zoomFactor.value;
+  const style: Record<string, string | number> = {
+    aspectRatio: `${size.width} / ${size.height}`,
+    "--scale-factor": size.width > 0 ? boxWidth(size) / size.width : 0,
+  };
+  if (fit.value !== undefined) {
+    const own = fit.value * pageFitFactor(size.width, size.height);
+    style.width = `calc(${zoom} * min(100%, ${own}rem))`;
+  } else if (zoom > 1) {
+    style.width = `${zoom * 100}%`;
+  }
+  return style;
+}
+
+/** The loading and failed lines keep to an upright page's width. */
+const columnStyle = computed(() =>
+  fit.value === undefined ? undefined : { maxWidth: `${fit.value}rem` },
+);
 
 /**
  * The pinch zoom a page is seen at: the visual viewport's scale when the
@@ -289,7 +366,7 @@ function pinchFor(number: number): number {
 /** The scale a page is to be drawn at now (pageRenderScale). */
 function scaleFor(number: number, size: PageSize): number {
   return pageRenderScale({
-    boxWidth: boxWidth(),
+    boxWidth: boxWidth(size),
     pageWidth: size.width,
     pageHeight: size.height,
     ratio: window.devicePixelRatio || 1,
@@ -524,7 +601,10 @@ async function buildLayer(number: number, token: number): Promise<void> {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.title = href;
-      link.setAttribute("aria-label", href);
+      link.setAttribute(
+        "aria-label",
+        `${href} ${t("document.file.opensNewTab")}`,
+      );
       link.style.left = `${(100 * Math.min(x1, x2)) / viewport.width}%`;
       link.style.top = `${(100 * Math.min(y1, y2)) / viewport.height}%`;
       link.style.width = `${(100 * Math.abs(x2 - x1)) / viewport.width}%`;
@@ -572,6 +652,7 @@ function queueLayers(token: number): void {
 // A new width draws the pages again, sharp, and the caller scrolls back.
 let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 useResizeObserver(root, (entries) => {
+  readRem();
   const next = Math.round(entries[0]?.contentRect.width ?? 0);
   if (next === width.value) return;
   const first = width.value === 0;
@@ -669,6 +750,8 @@ onBeforeUnmount(() => {
     <div
       v-if="failed || drawFailed"
       class="flex flex-col items-start gap-2"
+      :class="centered && 'mx-auto'"
+      :style="columnStyle"
       data-testid="pdf-pages-failed"
     >
       <p class="text-muted text-sm">{{ t("document.pdfPages.failed") }}</p>
@@ -696,7 +779,13 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <div v-if="!failed && sizes.length === 0" class="space-y-3" role="status">
+    <div
+      v-if="!failed && sizes.length === 0"
+      class="space-y-3"
+      :class="centered && 'mx-auto'"
+      :style="columnStyle"
+      role="status"
+    >
       <span class="sr-only">{{ t("common.loading") }}</span>
       <USkeleton aria-hidden="true" class="aspect-[1/1.414] w-full" />
     </div>
@@ -714,11 +803,8 @@ onBeforeUnmount(() => {
         :key="`${url}#${index}`"
         :data-page="index + 1"
         class="pdf-page border-default relative overflow-hidden rounded-md border bg-white shadow-sm"
-        :style="{
-          aspectRatio: `${size.width} / ${size.height}`,
-          width: zoomFactor > 1 ? `${zoomFactor * 100}%` : undefined,
-          '--scale-factor': (width * zoomFactor) / size.width,
-        }"
+        :class="centered && 'mx-auto'"
+        :style="pageStyle(size)"
       >
         <canvas class="absolute inset-0 block size-full" aria-hidden="true" />
         <USkeleton

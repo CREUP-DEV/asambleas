@@ -8,11 +8,13 @@ import {
 } from "../../../../../utils/domain/seating";
 import { throwMutationError } from "../../../../../utils/errors";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 /** Changes a group made by hand (seating:edit), with its optimistic lock. */
 export default defineEventHandler(async (event): Promise<SeatingGroupDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
   requireSeatingEditor(actor);
+  assertAssemblyWritable(actor, assembly);
   const body = await readBodyWith(event, seatingGroupUpdateBodySchema);
   try {
     return await updateSeatingGroup(

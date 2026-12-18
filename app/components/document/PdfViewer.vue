@@ -12,6 +12,14 @@ import { PDF_ZOOM_MAX, stepZoom } from "~/utils/pdfZoom";
  *
  * The pages scroll with the page, so an element right after this one comes
  * into view only once the whole PDF has been scrolled through.
+ *
+ * An upright page is at most 56rem wide (`max-w-4xl`, the column it always
+ * had); a landscape page grows past it, up to 72rem (`max-w-6xl`), so it
+ * is not some 30 % smaller than the upright ones (DocumentPdfPages'
+ * `fitRem`, E-047). The line above the pages keeps to the 56rem. With
+ * `centered` (the item reader, where the text is centred too) the column
+ * and its pages go in the middle; else at the start, under a header
+ * aligned to it (the document's page).
  */
 const props = withDefaults(
   defineProps<{
@@ -25,13 +33,19 @@ const props = withDefaults(
     pendingDescription?: string;
     /** "Abrir en una pestaña nueva" above the pages. */
     openButton?: boolean;
+    /** The column and the pages in the middle of the space (else at its start). */
+    centered?: boolean;
   }>(),
   {
     description: undefined,
     pendingDescription: undefined,
     openButton: true,
+    centered: false,
   },
 );
+
+/** An upright page's width, in rem: the column's `max-w-4xl`. */
+const UPRIGHT_PAGE_REM = 56;
 
 const { t } = useI18n();
 
@@ -69,13 +83,15 @@ watch(coarse, (value) => {
 <template>
   <section
     v-if="url"
-    class="max-w-4xl space-y-3"
+    class="max-w-6xl space-y-3"
+    :class="centered && 'mx-auto'"
     :aria-label="t('workspace.text.file')"
     data-testid="document-pdf-viewer"
   >
     <div
       v-if="description || openButton || showZoom"
-      class="flex flex-wrap items-center justify-between gap-3"
+      class="flex max-w-4xl flex-wrap items-center justify-between gap-3"
+      :class="centered && 'mx-auto'"
     >
       <p v-if="description" class="text-muted flex items-center gap-2 text-sm">
         <UIcon
@@ -152,11 +168,17 @@ watch(coarse, (value) => {
         :title="props.title"
         :file-link="!openButton"
         :zoom="zoom"
+        :fit-rem="UPRIGHT_PAGE_REM"
+        :centered="centered"
         @ready="pagesReady = true"
         @failed="pagesReady = false"
       />
       <template #fallback>
-        <USkeleton aria-hidden="true" class="aspect-[1/1.414] w-full" />
+        <USkeleton
+          aria-hidden="true"
+          class="aspect-[1/1.414] w-full max-w-4xl"
+          :class="centered && 'mx-auto'"
+        />
       </template>
     </ClientOnly>
   </section>
@@ -167,5 +189,6 @@ watch(coarse, (value) => {
     :title="t('workspace.text.file')"
     :description="pendingDescription ?? description"
     variant="outline"
+    :class="centered && 'mx-auto'"
   />
 </template>

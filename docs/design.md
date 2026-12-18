@@ -506,9 +506,11 @@ rewrite, and never colour alone. On screen the text carries a dotted line of
 its own hue (`--cx-fmt-line`, neither the green of added text nor the red of
 removed text) and the words go in a note at the end of its block ("Cambia el
 formato: «de» deja de estar tachado"; `cx-fmt-label`, also the text's title
-on hover), never inside the line. A change of format on blank text alone (a
-space) is told only when it is its block's one change
-(`isShownFormatSegment`); it is still applied.
+on hover), never inside the line; the annotated PDF does the same, its note
+on a line of its own below the block (owner's decision of 2026-12-16). A
+change of format on blank text alone (a space) is told only when it is its
+block's one change (`isShownFormatSegment`, `formatNotes.ts`), on screen and
+in the PDF; it is still applied.
 
 - `kind`: `partial`, `formal`, `transactional`. The database enum still
   holds `totality_return` and `totality_alternative`, unused: amendments to
@@ -982,7 +984,7 @@ back; mounted and read only while its tab is open, so it carries no count;
 a vote on an amendment it lists takes the row out with no read), and
 finally the late
 ones in "Fuera de plazo"
-(`splitReviewParts` in `app/components/review/-queue.ts`). Neither lists
+(`splitReviewParts` in `app/composables/review/-queue.ts`). Neither lists
 work that cannot go ahead (`server/utils/domain/workFilters.ts`): a
 member's draft past its kind's deadline (`presentationDeadlinePassed`) that
 is not expected nor sent back
@@ -1633,7 +1635,7 @@ through per-action allowlists (`EVENT_PAYLOAD_KEYS`, `AUDIT_PAYLOAD_KEYS`, and
 access and erasure requests and in backups.
 
 **Data retention.** A daily pg-boss job, `data-retention` (04:15
-Europe/Madrid, on the export queue's instance;
+Europe/Madrid, on the app's pg-boss instance;
 `server/utils/domain/dataRetention.ts`, periods in `RETENTION_PERIODS`, keep
 both in step), applies these periods (GDPR art. 5.1.e):
 

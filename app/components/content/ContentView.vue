@@ -16,6 +16,7 @@ import { headingAtReadingLine, scrollParent } from "~/utils/outline";
 import { CONTENT_LANG, tagUiLabels, uiLanguageTag } from "./-contentLang";
 import { pageBubbleAllowed } from "./-pageBubble";
 import { markerStep, markersInTextOrder } from "./-markers";
+import { applyAmendmentFocus } from "./-focus";
 
 export type ContentViewMode = "plain" | "diff" | "provenance" | "clean";
 
@@ -79,7 +80,11 @@ const props = withDefaults(
     mode?: ContentViewMode;
     /** Short amendment label for provenance references ("12", "T1"). */
     label?: (amendmentId: string) => string;
-    /** Amendment whose fragments are highlighted. */
+    /**
+     * Amendment whose fragments are highlighted: a class toggled on the
+     * drawn text (applyAmendmentFocus), so a new focus never draws the text
+     * again (MES-5).
+     */
     focus?: string | null;
     /** Highlighted block ids. */
     selected?: string[];
@@ -180,7 +185,6 @@ const html = computed(() => {
     return renderAnnotated(props.annotated, {
       mode: props.mode,
       label: props.label,
-      focus: props.focus,
       headings,
       omitted: t("common.content.omitted"),
       diffLabels:
@@ -452,6 +456,9 @@ function decorate(): void {
   // adds in the interface's language say so.
   tagUiLabels(root, uiLanguageTag(locale.value));
 
+  // After decorateReference, which tags a fragment's code with its id.
+  applyAmendmentFocus(root, props.focus);
+
   readOutline(root);
   if (props.pages) readViewIds(root);
 
@@ -706,6 +713,14 @@ watch(
     locale,
   ],
   () => decorate(),
+  { flush: "post" },
+);
+// A new focus only moves the ring (decorate puts it back after a render).
+watch(
+  () => props.focus,
+  (focus) => {
+    if (contentEl.value) applyAmendmentFocus(contentEl.value, focus);
+  },
   { flush: "post" },
 );
 watch([html, markerEntries, pageMarkEntries], scheduleLayout, {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import type {
   DocumentDto,
   DocumentSummaryDto,
@@ -67,7 +68,7 @@ async function save(value: string | null, mode: "save" | "clear") {
       updatedAt: document.updatedAt,
     };
     const updated = await api.send<DocumentDto>(
-      `${props.apiBase}/documents/${encodeURIComponent(document.id)}`,
+      documentApi(props.apiBase, document.id),
       { method: "PUT", body },
     );
     emit("saved", updated);

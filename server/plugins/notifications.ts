@@ -1,27 +1,16 @@
-import { logWarn } from "../utils/core/logger";
-import { onExportQueueStart } from "../utils/export/queue";
-import {
-  startDigestSchedule,
-  startNotifications,
-  stopNotifications,
-} from "../utils/notifications/runner";
+import { startNotifications } from "../utils/notifications/runner";
 
 /**
- * The email notifications (server/utils/notifications/runner.ts): sends
- * what the outbox queues and the daily summaries, whose schedule runs on
- * the export queue's pg-boss instance, the app's only one. Without
- * DATABASE_URL there is nothing to read.
+ * The email sender (server/utils/notifications/runner.ts): sends what the
+ * outbox queues. It starts here, after the live hub (server/plugins/live.ts),
+ * as it always did; the daily summaries' schedule and the `close` that
+ * stops both (stopNotifications) are in server/plugins/jobs.ts, where they
+ * keep their place among the other jobs' (ARQ-41).
  */
-export default defineNitroPlugin((nitroApp) => {
-  if (!process.env.DATABASE_URL) {
-    logWarn("email.runner", { reason: "DATABASE_URL not set" });
-    return;
-  }
+export default defineNitroPlugin(() => {
+  // No DATABASE_URL guard (ARQ-44): this plugin reaches server/db, which
+  // throws at boot without it (requireDatabaseUrl), so a guard never ran.
   // Not awaited: Nitro does not await plugins, and the start logs its own
   // problems instead of throwing.
   void startNotifications();
-  onExportQueueStart("notifications-digest", startDigestSchedule);
-  nitroApp.hooks.hook("close", async () => {
-    await stopNotifications();
-  });
 });

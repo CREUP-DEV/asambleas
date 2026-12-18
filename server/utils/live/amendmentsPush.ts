@@ -180,10 +180,10 @@ async function loadPush(key: string): Promise<LoadedPush> {
     const document = {
       ...row,
       coProponentMemberIds:
-        (await loadCoProponentIds([row.id])).get(row.id) ?? [],
+        (await loadCoProponentIds(db, [row.id])).get(row.id) ?? [],
     };
-    const milestones = await loadMilestones(assemblyId);
-    const presenterSeesValidated = await loadAnswersOnValidation(document);
+    const milestones = await loadMilestones(db, assemblyId);
+    const presenterSeesValidated = await loadAnswersOnValidation(db, document);
     // Every reader's: who recorded the answers, and the offices a masked
     // reader's answers hide.
     const data = await loadAmendmentsByIds(documentId, [...asked.keys()], {

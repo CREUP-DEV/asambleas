@@ -1,33 +1,9 @@
 <script lang="ts">
 import {
-  homeWorkAmendmentQuery,
+  homeTaskPath,
   type HomeWorkTask,
   type HomeWorkTaskKind,
 } from "~/components/home/-work";
-import { assemblyPath } from "~/composables/assembly/-sections";
-
-/**
- * Unlocalized path where a task is done: the document editor, the
- * presenter's review of the document's amendments, the document with the
- * amendment (or the transactional to answer) open, or the acta de acuerdos'
- * page, where that one is signed.
- */
-export function homeTaskPath(task: HomeWorkTask): string {
-  if (task.target === "agreements") {
-    return assemblyPath(task.assembly.slug, "agreements");
-  }
-  const base = `${assemblyPath(task.assembly.slug, "documents")}/${encodeURIComponent(task.document.slug)}`;
-  switch (task.target) {
-    case "edit":
-      return `${base}/editar`;
-    case "review":
-      return `${base}/revisar`;
-    case "consolidated":
-      return `${base}/consolidado`;
-    default:
-      return `${base}${homeWorkAmendmentQuery(task.amendment)}`;
-  }
-}
 
 const TASK_ICONS: Record<HomeWorkTaskKind, string> = {
   document_correction: "i-lucide-pencil-line",
@@ -46,7 +22,8 @@ const TASK_ICONS: Record<HomeWorkTaskKind, string> = {
  * The things a user has to do, one row each: what it is, a sentence that
  * says what to do (for a main presenter, how many amendments wait for an
  * answer; for a transactional, which of the user's amendments it would
- * replace), the Secretaría's note when it asked for a correction, the
+ * replace; for an amendment draft, where it acts, as «Mías» says it), the
+ * Secretaría's note when it asked for a correction, the
  * deadline of an expected document (for a main presenter, the start of the
  * assembly, before which it should answer), and one button that goes where
  * it is done. With `primary`, the first row carries the screen's primary action;
@@ -69,6 +46,8 @@ const { t, locale } = useI18n();
 
 const assemblyLabel = useAssemblyLabel();
 const localePath = useLocalePath();
+// Where a draft acts, written only here from the server's label (UXM-11).
+const blockLabels = useBlockLabels();
 
 function title(task: HomeWorkTask): string {
   if (!task.amendment) return task.document.title;
@@ -184,6 +163,13 @@ const isCorrection = (task: HomeWorkTask) =>
           </p>
           <p v-if="context(task)" class="text-muted text-xs break-words">
             {{ context(task) }}
+          </p>
+          <!-- Where an amendment draft acts, as «Mías» says it (UXM-11). -->
+          <p
+            v-if="blockLabels.text(task.where)"
+            class="text-muted text-sm break-words"
+          >
+            {{ blockLabels.text(task.where) }}
           </p>
           <p
             v-for="(sentence, line) in sentences(task)"

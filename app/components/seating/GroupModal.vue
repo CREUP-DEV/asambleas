@@ -54,11 +54,14 @@ const kindItems = computed(() =>
 
 const clean = (value: string) => value.replace(/\s+/g, " ").trim();
 
-function submit(): void {
+function submit(event: Event): void {
   tried.value = true;
   const group = props.group;
   if (!group || props.saving) return;
-  if (!clean(acronym.value) || !clean(name.value)) return;
+  if (!clean(acronym.value) || !clean(name.value)) {
+    void focusFirstInvalidField(event.currentTarget as HTMLFormElement | null);
+    return;
+  }
   const changes: Omit<SeatingGroupUpdateBody, "updatedAt"> = {};
   if (clean(acronym.value) !== group.acronym) {
     changes.acronym = clean(acronym.value);

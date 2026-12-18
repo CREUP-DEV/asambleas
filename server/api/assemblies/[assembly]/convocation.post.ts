@@ -1,3 +1,4 @@
+import { db } from "../../../db";
 import { defineEventHandler } from "h3";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
@@ -12,6 +13,7 @@ import {
   readUploadedFile,
 } from "../../../utils/domain/documents";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../utils/domain/closedAssembly";
 
 /**
  * The signed convocatoria as a PDF: multipart `file` (up to 20 MB) and
@@ -21,6 +23,7 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
   // Refuse before reading a large body the actor may not upload.
   requireCan(actor, PERMISSION_KEYS.ASSEMBLY_MANAGE);
+  assertAssemblyWritable(actor, assembly);
   const file = await readUploadedFile(
     event,
     PDF_MAX_BYTES,
@@ -28,7 +31,7 @@ export default defineEventHandler(async (event): Promise<AssemblyDto> => {
   );
   try {
     await attachConvocationFile(actor, assembly, file);
-    return await loadAssemblyDto(actor, assembly.id);
+    return await loadAssemblyDto(db, actor, assembly.id);
   } catch (error) {
     throwAssemblyMutationError("assemblies.convocation.upload", error, event);
   }

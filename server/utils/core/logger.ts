@@ -1,3 +1,5 @@
+import { timeZone } from "./env";
+
 type LogLevel = "info" | "warn" | "error";
 
 interface LogMeta {
@@ -145,7 +147,7 @@ function buildLogPayload(
     scope,
     timestamp: new Date()
       .toLocaleString("sv-SE", {
-        timeZone: process.env.TZ || "Europe/Madrid",
+        timeZone: timeZone(),
         year: "numeric",
         month: "2-digit",
         day: "2-digit",

@@ -103,6 +103,7 @@ const CODE_CLASS =
           :label="part.text"
           :base="links.baseOf(part.id!)"
           :can-open="canOpen"
+          :new-tab="links.newTab"
           @open="open(part.id!)"
         />
       </template>

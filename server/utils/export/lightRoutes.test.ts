@@ -193,7 +193,8 @@ describe("routes kept off the export stack", { timeout: 120_000 }, () => {
       "server/utils/export/package/build.ts",
       "server/utils/export/documentPages.ts",
       "server/utils/domain/agreementsSigning.ts",
-      "server/plugins/export-worker.ts",
+      "server/utils/export/worker.ts",
+      "server/plugins/jobs.ts",
     ];
     expect(reaches(stack[0]!, "server/utils/export/assets.ts")).toBe(true);
     expect(stack.filter((entry) => reaches(entry, "pkg:fontkit"))).toEqual([]);

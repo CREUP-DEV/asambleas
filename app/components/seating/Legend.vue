@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SeatingLegendEntry } from "~~/shared/utils/seating/groups";
-import { SEATING_COLOUR_STYLES } from "./-model";
+import { SEATING_COLOUR_STYLES } from "~/composables/seating/-model";
 
 /**
  * The legend of the room's colours (docs/seating-plan.md, section 7): one

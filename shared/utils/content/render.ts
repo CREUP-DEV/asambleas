@@ -3,7 +3,6 @@ import type {
   Block,
   ConsolidatedBlock,
   FormatChange,
-  ListMarker,
   Mark,
   MarkType,
   Segment,
@@ -13,15 +12,19 @@ import {
   IMAGE_ASSET_PATTERN,
   IMAGE_URL_PREFIX,
   clampHeadingLevel,
-  clampListLevel,
 } from "../../types/content";
 import { cellFillOf } from "../../constants/cellFills";
 import type { FragmentBlock } from "./consolidate";
 import { withAutolinks } from "./autolink";
+import {
+  formatChangeWords,
+  formatNoteQuote,
+  isShownFormatSegment,
+} from "./formatNotes";
 import { escapeHtml } from "./escapeHtml";
 import { renderFormula } from "./formula";
-import { formatListNumber, markerOf, orderedListNumbers } from "./lists";
-import { isSafeHref } from "./safeHref";
+import { listPlan, markerOf, type ListPlace } from "./lists";
+import { inlineRuns, runHref, type InlineRun } from "./inline";
 import {
   cellBorderTokens,
   gridSides,
@@ -64,86 +67,54 @@ function escapeText(text: string): string {
 /**
  * Renders `text` with the marks that apply to it; `offset` shifts the marks.
  * A formula is drawn whole; one cut by the range (a change inside it, in a
- * diff) shows its source instead, so half a formula is never drawn.
+ * diff) shows its source instead, so half a formula is never drawn. The
+ * runs come from inlineRuns, as the PDF's and Word's do (ARQ-14).
  */
 export function renderInline(text: string, marks: Mark[], offset = 0): string {
-  const formulas = marks
-    .filter((mark) => mark.type === "formula")
-    .map((mark) => ({
-      from: Math.max(0, mark.from - offset),
-      to: Math.min(text.length, mark.to - offset),
-      whole: mark.from - offset >= 0 && mark.to - offset <= text.length,
-    }))
-    .filter((mark) => mark.from < mark.to)
-    .sort((a, b) => a.from - b.from);
-  if (formulas.length === 0) return renderMarked(text, marks, offset);
   let html = "";
-  let at = 0;
-  for (const formula of formulas) {
-    if (formula.from < at) continue;
-    html += renderMarked(text.slice(at, formula.from), marks, offset + at);
-    const source = text.slice(formula.from, formula.to);
-    html += formula.whole
-      ? renderFormula(source, false)
-      : `<code class="cx-formula-source">${escapeText(source)}</code>`;
-    at = formula.to;
-  }
-  return html + renderMarked(text.slice(at), marks, offset + at);
-}
-
-/** `text` with its marks other than formulas. */
-function renderMarked(text: string, marks: Mark[], offset: number): string {
-  if (!text) return "";
-  const local = marks
-    .filter((mark) => mark.type !== "formula")
-    .map((mark) => ({
-      ...mark,
-      from: Math.max(0, mark.from - offset),
-      to: Math.min(text.length, mark.to - offset),
-    }))
-    .filter((mark) => mark.from < mark.to);
-  if (local.length === 0) return escapeText(text);
-
-  const cuts = new Set<number>([0, text.length]);
-  local.forEach((mark) => {
-    cuts.add(mark.from);
-    cuts.add(mark.to);
-  });
-  const points = [...cuts].sort((a, b) => a - b);
-
-  let html = "";
-  for (let k = 0; k < points.length - 1; k += 1) {
-    const from = points[k]!;
-    const to = points[k + 1]!;
-    const active = local.filter((mark) => mark.from <= from && mark.to >= to);
-    let piece = escapeText(text.slice(from, to));
-    for (const type of [...MARK_ORDER].reverse()) {
-      const mark = active.find((candidate) => candidate.type === type);
-      if (!mark) continue;
-      if (type === "link") {
-        if (isSafeHref(mark.href)) {
-          // Not draggable: a drag that starts on a link selects text, as the
-          // selection bar («Hacer enmienda aquí») and the Mesa's select mode
-          // need (Firefox reads the attribute, Chrome also main.css).
-          piece = `<a href="${escapeHtml(mark.href.trim())}" rel="noopener noreferrer nofollow" target="_blank" draggable="false">${piece}</a>`;
-        }
-      } else if (type !== "formula") {
-        const tag = MARK_TAGS[type];
-        piece = `<${tag}>${piece}</${tag}>`;
-      }
+  for (const run of inlineRuns(text, marks, offset)) {
+    if (run.formula) {
+      html += run.formula.whole
+        ? renderFormula(run.text, false)
+        : `<code class="cx-formula-source">${escapeText(run.text)}</code>`;
+      continue;
     }
-    html += piece;
+    html += markedHtml(run);
   }
   return html;
+}
+
+/** A run of text (not a formula) with its marks as tags. */
+function markedHtml(run: InlineRun): string {
+  const on: Record<Exclude<MarkType, "formula">, boolean> = {
+    link: run.links.length > 0,
+    bold: run.bold,
+    italic: run.italic,
+    underline: run.underline,
+    strike: run.strike,
+  };
+  let piece = escapeText(run.text);
+  for (const type of [...MARK_ORDER].reverse()) {
+    if (!on[type as Exclude<MarkType, "formula">]) continue;
+    if (type === "link") {
+      const href = runHref(run);
+      if (href) {
+        // Not draggable: a drag that starts on a link selects text, as the
+        // selection bar («Hacer enmienda aquí») and the Mesa's select mode
+        // need (Firefox reads the attribute, Chrome also main.css).
+        piece = `<a href="${escapeHtml(href)}" rel="noopener noreferrer nofollow" target="_blank" draggable="false">${piece}</a>`;
+      }
+    } else if (type !== "formula") {
+      const tag = MARK_TAGS[type];
+      piece = `<${tag}>${piece}</${tag}>`;
+    }
+  }
+  return piece;
 }
 
 interface ListFrame {
   tag: "ul" | "ol";
   level: number;
-  /** Ordered lists: their marker; null for bullets. */
-  marker: ListMarker | null;
-  /** Ordered lists: the number the next counted item shows. */
-  next: number;
   /**
    * Ordered lists: the number the browser gives the next <li>. Every <li>
    * counts for it, a struck one too, so a counted item after one carries
@@ -320,27 +291,40 @@ function wrapFlow(
     return `data-block-id="${escapeHtml(item.id)}"${item.attrs ?? ""}${classAttr}`;
   };
 
-  /** The opening of an item of `frame`, numbered as orderedListNumbers. */
-  const itemTag = (item: RenderableBlock, frame: ListFrame): string => {
+  /** The opening of an item of `frame`, numbered as listPlan says. */
+  const itemTag = (
+    item: RenderableBlock,
+    frame: ListFrame,
+    place: ListPlace,
+  ): string => {
     if (frame.tag !== "ol") return `<li ${attrsOf(item)}>`;
-    if (item.uncounted) {
+    if (item.uncounted || place.number === undefined) {
       frame.auto += 1;
       return `<li ${attrsOf(item, "cx-uncounted")}>`;
     }
-    const value = frame.auto === frame.next ? "" : ` value="${frame.next}"`;
-    frame.auto = frame.next + 1;
-    frame.next += 1;
+    const value = frame.auto === place.number ? "" : ` value="${place.number}"`;
+    frame.auto = place.number + 1;
     return `<li${value} ${attrsOf(item)}>`;
   };
 
-  for (const item of items) {
-    if (item.gapBefore && item !== opened && gap) {
+  // Which item opens a list and the number it shows (listPlan, as the
+  // PDF's); a gap ends every list.
+  const breaks = (item: RenderableBlock) =>
+    Boolean(item.gapBefore && item !== opened && gap);
+  const plan = listPlan(items, {
+    counted: (item) => !item.uncounted,
+    breaks,
+  });
+
+  for (const [index, item] of items.entries()) {
+    if (breaks(item)) {
       while (stack.length > 0) closeFrame();
       html += gap;
     }
     const attrs = attrsOf(item);
-    if (item.type === "list_item") {
-      const level = clampListLevel(item.level);
+    const place = plan[index];
+    if (item.type === "list_item" && place) {
+      const level = place.level;
       const tag = item.list === "ordered" ? "ol" : "ul";
       const marker = tag === "ol" ? markerOf(item) : null;
       // A struck item with `start` starts its list again all the same: the
@@ -353,15 +337,9 @@ function wrapFlow(
         closeFrame();
       }
       const top = stack[stack.length - 1];
-      // An item with `start` begins its list again (orderedListNumbers).
-      if (
-        top &&
-        top.level === level &&
-        top.tag === tag &&
-        top.marker === marker &&
-        start === undefined
-      ) {
-        html += `</li>${itemTag(item, top)}${item.inner}`;
+      // An item with `start` begins its list again (listPlan).
+      if (top && top.level === level && !place.opens) {
+        html += `</li>${itemTag(item, top, place)}${item.inner}`;
         continue;
       }
       if (top && top.level === level) closeFrame();
@@ -372,24 +350,22 @@ function wrapFlow(
         listAttrs += ` data-marker="${escapeHtml(marker)}"`;
       }
       if (start !== undefined) listAttrs += ` start="${start}"`;
-      const frame: ListFrame = {
-        tag,
-        level,
-        marker,
-        next: start ?? 1,
-        auto: start ?? 1,
-      };
-      html += `<${tag}${listAttrs}>${itemTag(item, frame)}${item.inner}`;
+      const frame: ListFrame = { tag, level, auto: start ?? 1 };
+      html += `<${tag}${listAttrs}>${itemTag(item, frame, place)}${item.inner}`;
       stack.push(frame);
       continue;
     }
     while (stack.length > 0) closeFrame();
     if (item.type === "heading") {
-      // Block levels 1-4 become h2-h5: pages keep their own h1.
-      const level = clampHeadingLevel(item.level) + 1;
+      // Block levels 1-4 become h2-h5: pages keep their own h1. The block
+      // level itself goes in `data-cx-level`, which the editor writes too:
+      // main.css styles headings by it, whatever the tag (ARQ-34).
+      const blockLevel = clampHeadingLevel(item.level);
+      const level = blockLevel + 1;
+      const levelAttr = ` data-cx-level="${blockLevel}"`;
       html += headings
-        ? `<h${level} ${attrs}>${item.inner}</h${level}>`
-        : `<p ${attrsOf(item, "cx-heading", `cx-heading-${level}`)}>${item.inner}</p>`;
+        ? `<h${level} ${attrs}${levelAttr}>${item.inner}</h${level}>`
+        : `<p ${attrsOf(item, "cx-heading")}${levelAttr}>${item.inner}</p>`;
     } else if (item.type === "quote") {
       html += `<blockquote ${attrs}><p>${item.inner}</p></blockquote>`;
     } else if (item.type === "formula") {
@@ -434,8 +410,6 @@ export interface AnnotatedOptions extends RenderOptions {
   mode: AnnotatedMode;
   /** Short label shown next to provenance, e.g. "12" or "T1". */
   label?: (amendmentId: string) => string;
-  /** Highlights the segments of one amendment. */
-  focus?: string | null;
   /**
    * Visually hidden words that say what the «[…]» before a block with
    * `gapBefore` means (e.g. "Text left out"), in any mode.
@@ -466,58 +440,12 @@ function formatLabel(
   changes: FormatChange[],
   options: AnnotatedOptions,
 ): string {
-  const describe = options.diffLabels?.format;
-  if (!describe) return "";
-  return changes
-    .map((change) => describe(change))
-    .filter(Boolean)
-    .join(", ");
-}
-
-/** Longest text a format note quotes before cutting it with an ellipsis. */
-const FORMAT_QUOTE_MAX = 40;
-
-/** The text a format note names: "«de»", cut when long. */
-function formatQuote(text: string, options: AnnotatedOptions): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const shown = flat
-    ? flat.length > FORMAT_QUOTE_MAX
-      ? `${flat.slice(0, FORMAT_QUOTE_MAX - 1).trimEnd()}…`
-      : flat
-    : (options.diffLabels?.space ?? " ");
-  return options.diffLabels?.quote?.(shown) ?? `«${shown}»`;
-}
-
-/**
- * Whether a change of format inside a block is shown. One on blank text
- * alone (a space losing its strike) has nothing to show: it is told only
- * when it is the block's one change, and otherwise goes with the changes
- * around it (it is still applied).
- */
-export function isShownFormatSegment(
-  block: Pick<ConsolidatedBlock, "segments" | "format" | "status">,
-  segment: Segment,
-): boolean {
-  if (!segment.format || !segment.source || segment.removed) return false;
-  if (segment.text.trim() !== "") return true;
-  if (block.status !== "kept" || block.format) return false;
-  return !block.segments.some(
-    (other) =>
-      other !== segment &&
-      other.source !== undefined &&
-      other.source !== null &&
-      (other.removed || !other.format || other.text.trim() !== ""),
-  );
+  return formatChangeWords(changes, options.diffLabels?.format);
 }
 
 /** One item of a block's format note, linked to its amendment. */
-function formatNotePart(
-  source: string,
-  words: string,
-  options: AnnotatedOptions,
-): string {
-  const focused = options.focus === source ? " cx-focus" : "";
-  return `<span class="cx-fmt-part${focused}" data-amendment-id="${escapeHtml(source)}">${escapeHtml(words)}</span>`;
+function formatNotePart(source: string, words: string): string {
+  return `<span class="cx-fmt-part" data-amendment-id="${escapeHtml(source)}">${escapeHtml(words)}</span>`;
 }
 
 function srOnly(label: string | undefined): string {
@@ -552,14 +480,13 @@ function segmentHtml(
 ): string {
   if (!segment.source) return inner;
   const id = escapeHtml(segment.source);
-  const focused = options.focus === segment.source ? " cx-focus" : "";
   const tiny =
     options.mode === "diff" && !wholeBlock && isTinyChange(segment.text)
       ? " cx-tiny"
       : "";
   if (segment.removed) {
     return options.mode === "diff"
-      ? `<del class="cx-del${tiny}${focused}" data-amendment-id="${id}">${srOnly(options.diffLabels?.removed)}${inner}</del>`
+      ? `<del class="cx-del${tiny}" data-amendment-id="${id}">${srOnly(options.diffLabels?.removed)}${inner}</del>`
       : "";
   }
   if (segment.format && options.mode === "diff") {
@@ -572,23 +499,22 @@ function segmentHtml(
       notes?.push(
         formatNotePart(
           segment.source,
-          `${formatQuote(segment.text, options)} ${label}`,
-          options,
+          `${formatNoteQuote(segment.text, options.diffLabels)} ${label}`,
         ),
       );
     }
     const title = label ? ` title="${escapeHtml(label)}"` : "";
-    return `<span class="cx-fmt${focused}" data-amendment-id="${id}"${title}>${inner}</span>`;
+    return `<span class="cx-fmt" data-amendment-id="${id}"${title}>${inner}</span>`;
   }
   if (options.mode === "diff") {
-    return `<ins class="cx-ins${tiny}${focused}" data-amendment-id="${id}">${srOnly(options.diffLabels?.inserted)}${inner}</ins>`;
+    return `<ins class="cx-ins${tiny}" data-amendment-id="${id}">${srOnly(options.diffLabels?.inserted)}${inner}</ins>`;
   }
   if (options.mode === "provenance") {
     const label = options.label?.(segment.source);
     const sup = label
       ? `<sup class="cx-ref" aria-hidden="true">${escapeHtml(label)}</sup>`
       : "";
-    return `<span class="cx-prov${focused}" data-amendment-id="${id}">${inner}</span>${sup}`;
+    return `<span class="cx-prov" data-amendment-id="${id}">${inner}</span>${sup}`;
   }
   return inner;
 }
@@ -740,18 +666,17 @@ export function renderAnnotated(
     if (block.format && block.status === "kept") {
       // The block already shows its new format: say what it was changed to.
       const id = escapeHtml(block.format.source);
-      const focused = options.focus === block.format.source ? " cx-focus" : "";
       if (options.mode === "diff") {
         const label = formatLabel(block.format.changes, options);
         if (label) {
-          notes.unshift(formatNotePart(block.format.source, label, options));
+          notes.unshift(formatNotePart(block.format.source, label));
         }
       } else if (options.mode === "provenance") {
         const label = options.label?.(block.format.source);
         const sup = label
           ? `<sup class="cx-ref" aria-hidden="true">${escapeHtml(label)}</sup>`
           : "";
-        inner = `<span class="cx-prov${focused}" data-amendment-id="${id}">${inner}</span>${sup}`;
+        inner = `<span class="cx-prov" data-amendment-id="${id}">${inner}</span>${sup}`;
       }
     }
     // What changes of format, in words, below the block's text.
@@ -772,207 +697,4 @@ export function renderAnnotated(
     gapBefore = false;
   }
   return wrapBlocks(items, options.headings, gapHtml(options.omitted));
-}
-
-/** How long a heading may be in a block's label before it is shortened. */
-const LABEL_HEADING_MAX = 80;
-
-/**
- * A heading as a block's label names it: whitespace collapsed and, past
- * LABEL_HEADING_MAX characters, cut at the last word that fits (at the limit
- * when no space falls in its second half) and closed with «…», so a cut
- * never reads as the whole heading.
- */
-export function labelHeading(text: string): string | null {
-  const heading = text.trim().replace(/\s+/g, " ");
-  if (!heading) return null;
-  if (heading.length <= LABEL_HEADING_MAX) return heading;
-  const head = heading.slice(0, LABEL_HEADING_MAX);
-  // One character more: a space right after the limit ends a whole word.
-  const space = heading.slice(0, LABEL_HEADING_MAX + 1).lastIndexOf(" ");
-  const cut = space >= LABEL_HEADING_MAX / 2 ? heading.slice(0, space) : head;
-  return `${cut.replace(/[\s.,;:·–-]+$/u, "")}…`;
-}
-
-/**
- * Assemblies ending on or after this instant label blocks by kind
- * (blockLabels' `byKind`, MOT-10): «apartado k)», «tabla · fila N», and
- * «párrafo N» counting only paragraphs outside lists and tables. Earlier
- * ones, the closed 80.ª AGO among them, keep «párrafo N» counting every
- * block, as they were read. Compared with the assembly's end date, as
- * WITHDRAWN_KEEPS_NUMBER_FROM.
- */
-export const BLOCK_LABELS_BY_KIND_FROM = "2026-12-13T00:00:00+01:00";
-
-/**
- * Whether an assembly ending on `assemblyEndDate` labels blocks by kind
- * (BLOCK_LABELS_BY_KIND_FROM). False without a date or with one that does
- * not parse, so a screen that cannot tell keeps the old labels.
- */
-export function blockLabelsByKind(
-  assemblyEndDate: Date | string | null | undefined,
-): boolean {
-  if (!assemblyEndDate) return false;
-  const end = new Date(assemblyEndDate).getTime();
-  return Number.isFinite(end) && end >= Date.parse(BLOCK_LABELS_BY_KIND_FROM);
-}
-
-/**
- * Where a block sits, for a human: the nearest preceding heading (null
- * before the first) and, under it, one of
- * - `paragraph`: its ordinal (0 for the heading itself, or for a block that
- *   only the heading places);
- * - `item`: with `byKind`, the number of the ordered list item it is or
- *   lies in, with those of the items it is nested in: "k)", "2.b)", "1.3";
- * - `row` (and `table`, when the heading has more than one): with
- *   `byKind`, the row of a table cell, counted from the table's first.
- */
-export interface BlockLabel {
-  heading: string | null;
-  paragraph: number;
-  item?: string;
-  row?: number;
-  table?: number;
-}
-
-/**
- * Human references for blocks: the nearest preceding heading and the
- * paragraph's ordinal under it, e.g. { heading: "3. Devolución", paragraph: 2 }.
- * A long heading is shortened with «…» (labelHeading).
- *
- * Without `byKind`, every block that is not a heading counts as a paragraph,
- * as assemblies before BLOCK_LABELS_BY_KIND_FROM were read. With it (MOT-10):
- * an ordered list item, or a bullet inside one, takes the item's number
- * (`item`); a table cell takes its row (`row`, and `table` when the heading
- * has several); an image takes no number; and only the remaining blocks
- * (paragraphs, quotes, formulas, bullets outside any ordered item) count as
- * paragraphs.
- */
-export function blockLabels(
-  blocks: Block[],
-  options: { byKind?: boolean } = {},
-): Map<string, BlockLabel> {
-  const labels = new Map<string, BlockLabel>();
-  let heading: string | null = null;
-  let paragraph = 0;
-  if (!options.byKind) {
-    for (const block of blocks) {
-      if (block.type === "heading") {
-        heading = labelHeading(block.text);
-        paragraph = 0;
-        labels.set(block.id, { heading, paragraph: 0 });
-        continue;
-      }
-      paragraph += 1;
-      labels.set(block.id, { heading, paragraph });
-    }
-    return labels;
-  }
-
-  const numbers = orderedListNumbers(blocks);
-  // The labels of the open ordered items, by level ("" for a bullet).
-  let chain: string[] = [];
-  // Tables under the current heading: the last one's id, its rows so far.
-  let tables = 0;
-  let table = "";
-  let rows: string[] = [];
-  // Cell labels of the current heading: `table` says which only when the
-  // heading has several.
-  let cells: BlockLabel[] = [];
-  const closeSection = () => {
-    if (tables > 1) return;
-    for (const label of cells) delete label.table;
-  };
-  for (const block of blocks) {
-    if (block.type === "heading") {
-      closeSection();
-      heading = labelHeading(block.text);
-      paragraph = 0;
-      chain = [];
-      tables = 0;
-      table = "";
-      cells = [];
-      labels.set(block.id, { heading, paragraph: 0 });
-      continue;
-    }
-    if (block.cell) {
-      chain = [];
-      if (block.cell.table !== table) {
-        table = block.cell.table;
-        tables += 1;
-        rows = [];
-      }
-      if (!rows.includes(block.cell.row)) rows.push(block.cell.row);
-      const label: BlockLabel = {
-        heading,
-        paragraph: 0,
-        row: rows.indexOf(block.cell.row) + 1,
-        table: tables,
-      };
-      cells.push(label);
-      labels.set(block.id, label);
-      continue;
-    }
-    table = "";
-    if (block.type === "list_item") {
-      const level = clampListLevel(block.level);
-      chain = chain.slice(0, level);
-      while (chain.length < level) chain.push("");
-      const n = numbers.get(block.id);
-      chain.push(n === undefined ? "" : formatListNumber(n, markerOf(block)));
-      const item = chain.filter(Boolean).join("").replace(/\.$/, "");
-      if (item) {
-        labels.set(block.id, { heading, paragraph: 0, item });
-        continue;
-      }
-    } else {
-      chain = [];
-    }
-    if (block.type === "image") {
-      labels.set(block.id, { heading, paragraph: 0 });
-      continue;
-    }
-    paragraph += 1;
-    labels.set(block.id, { heading, paragraph });
-  }
-  closeSection();
-  return labels;
-}
-
-/**
- * A block's label as one line, «3. Devolución · párrafo 2», with the words
- * of the reader's language. Only the heading for a block its heading alone
- * places; null when nothing places it.
- */
-export function blockLabelText(
-  label: BlockLabel | null | undefined,
-  words: BlockLabelWords,
-): string | null {
-  if (!label) return null;
-  return (
-    [label.heading, blockLabelPlace(label, words)]
-      .filter(Boolean)
-      .join(" · ") || null
-  );
-}
-
-/** The words a block's label is written with (blockLabelText). */
-export interface BlockLabelWords {
-  paragraph: (n: number) => string;
-  item: (item: string) => string;
-  row: (n: number, table?: number) => string;
-}
-
-/**
- * The part of a block's label under its heading, «párrafo 2», «apartado
- * k)» or «tabla · fila 3»; null for the heading itself or a block its
- * heading alone places.
- */
-export function blockLabelPlace(
-  label: BlockLabel,
-  words: BlockLabelWords,
-): string | null {
-  if (label.item !== undefined) return words.item(label.item);
-  if (label.row !== undefined) return words.row(label.row, label.table);
-  return label.paragraph > 0 ? words.paragraph(label.paragraph) : null;
 }

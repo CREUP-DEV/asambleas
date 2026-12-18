@@ -1,6 +1,9 @@
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import { firstTouchedBlockId } from "~~/shared/utils/content/ops";
-import { type BlockLabel, blockLabels } from "~~/shared/utils/content/render";
+import {
+  type BlockLabel,
+  blockLabels,
+} from "~~/shared/utils/content/locations";
 
 /**
  * Pure helpers of «Publicadas» in the validation inbox (ValidatedList):

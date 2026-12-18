@@ -7,7 +7,7 @@ import {
 } from "../../../shared/constants/drive";
 import type { MeWorkNewsDto } from "../../../shared/types/api";
 import { canManageAssemblies, type Actor } from "../domain/actor";
-import { assemblyRef } from "../domain/review";
+import { assemblyRef } from "../domain/workRefs";
 import { canSeeAssembly } from "../domain/visibility";
 import { readDriveConfig } from "./config";
 

@@ -13,8 +13,9 @@ import { MILESTONE_NOTE_MAX_LENGTH } from "~~/shared/constants/assembly";
  * Calendar editor: one date-time per milestone (Europe/Madrid), a note, the
  * default deadlines of the assembly type (its calendar rules, edited in
  * /admin/calendario) and live warnings from checkCalendar. Read-only for
- * non-managers. The agenda turns final on its own on the "Orden del día
- * definitivo" date set here (agendaFinalSince).
+ * non-managers, and for everyone but an Admin once the assembly is closed
+ * (useAssemblyWritable). The agenda turns final on its own on the "Orden
+ * del día definitivo" date set here (agendaFinalSince).
  */
 
 const { t, locale } = useI18n();
@@ -24,6 +25,10 @@ const toast = useToast();
 const api = useApi();
 const current = useCurrentAssembly();
 const { assembly, sectionPath } = current;
+const writable = useAssemblyWritable();
+const editable = computed(
+  () => Boolean(assembly.value?.can.manage) && writable.value,
+);
 
 useHead({
   title: () =>
@@ -306,7 +311,7 @@ const fieldId = (key: MilestoneKey, field: "at" | "note" | "label") =>
         </p>
       </div>
       <UButton
-        v-if="assembly.can.manage"
+        v-if="editable"
         color="neutral"
         variant="outline"
         icon="i-lucide-wand-sparkles"
@@ -316,7 +321,7 @@ const fieldId = (key: MilestoneKey, field: "at" | "note" | "label") =>
     </div>
 
     <!-- Read-only view -->
-    <template v-if="!assembly.can.manage">
+    <template v-if="!editable">
       <UCard class="mx-auto w-full max-w-5xl">
         <CalendarMilestoneTimeline
           :milestones="assembly.milestones"

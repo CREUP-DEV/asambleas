@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { documentPagePath } from "~/composables/document/documentLinks";
+import { documentApi } from "~/composables/document/-apiPaths";
 import type { TabsItem } from "@nuxt/ui";
 import {
   reviewsAmendments,
@@ -22,7 +24,7 @@ import {
   reviewGroupSize,
   reviewQueueKey,
   splitReviewParts,
-} from "~/components/review/-queue";
+} from "~/composables/review/-queue";
 import {
   affectsReviewQueue,
   refetchesAfterWrite,
@@ -373,7 +375,7 @@ const settings = computed(() => ({
 }));
 
 function documentPath(slug: string): string {
-  return sectionPath(`documentos/${encodeURIComponent(slug)}`);
+  return documentPagePath(sectionPath(), slug);
 }
 
 function patch(update: (value: ReviewQueueDto) => ReviewQueueDto) {
@@ -418,7 +420,7 @@ const correctionOpen = computed({
 });
 
 function documentUrl(document: DocumentSummaryDto): string {
-  return `${apiBase.value}/documents/${encodeURIComponent(document.id)}`;
+  return documentApi(apiBase.value, document.id);
 }
 
 async function confirmPublish() {
@@ -716,7 +718,13 @@ async function confirmBulkPublish() {
           <ul class="mt-1 space-y-1">
             <li v-for="entry in formCorrections" :key="entry.document.id">
               <ULink
-                :to="`${documentPath(entry.document.slug)}/consolidado`"
+                :to="
+                  documentPagePath(
+                    sectionPath(),
+                    entry.document.slug,
+                    'consolidado',
+                  )
+                "
                 class="text-highlighted font-medium underline underline-offset-2"
               >
                 {{ entry.document.title }}
@@ -796,7 +804,6 @@ async function confirmBulkPublish() {
           </h3>
           <ReviewValidatedList
             active
-            :api-base="apiBase"
             :assembly-id="assembly.id"
             :document-path="documentPath"
             :document-id="filterDocumentId"
@@ -1029,7 +1036,6 @@ async function confirmBulkPublish() {
           <ReviewValidatedList
             v-if="amendmentTab === 'validated'"
             active
-            :api-base="apiBase"
             :assembly-id="assembly.id"
             :document-path="documentPath"
             :document-id="filterDocumentId"

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { amendmentDto } from "~~/shared/testing/dtos";
 import type {
   AmendmentDto,
   DocumentSummaryDto,
@@ -125,52 +126,19 @@ const base = [
   b("b3", "Fin del texto."),
 ];
 let n = 0;
-const am = (id: string, over: Partial<AmendmentDto>): AmendmentDto => ({
-  id,
-  documentId: "d",
-  number: ++n,
-  code: id.toUpperCase(),
-  kind: "partial",
-  status: "submitted",
-  admission: "admitted",
-  late: false,
-  ops: [],
-  globalReplace: null,
-  justification: "",
-  positionKey: 0,
-  changeKinds: [],
-  authors: [],
-  mainAuthorId: null,
-  // Validated and published by the Secretaría unless a test says otherwise.
-  submittedAt: "2026-01-01T00:00:00Z",
-  validatedAt: "2026-01-01T00:00:00Z",
-  publishedAt: "2026-01-01T00:00:00Z",
-  reviewState: "published",
-  correctionNote: null,
-  decidedAt: null,
-  approvalMethod: null,
-  outcomeNote: null,
-  outcomeVote: null,
-  position: null,
-  sourceIds: [],
-  transactionalIds: [],
-  acceptances: [],
-  updatedAt: "2026-01-01T00:00:00Z",
-  can: {
-    edit: false,
-    submit: false,
-    withdraw: false,
-    accept: false,
-    position: false,
-    moderate: true,
-    review: true,
-    validate: false,
-    publish: false,
-    unvalidate: false,
-    revise: false,
-  },
-  ...over,
-});
+const am = (id: string, over: Partial<AmendmentDto>): AmendmentDto =>
+  amendmentDto(id, [], {
+    documentId: "d",
+    number: ++n,
+    code: id.toUpperCase(),
+    // Validated and published by the Secretaría unless a test says otherwise.
+    submittedAt: "2026-01-01T00:00:00Z",
+    validatedAt: "2026-01-01T00:00:00Z",
+    publishedAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    can: { ...amendmentDto(id, []).can, moderate: true, review: true },
+    ...over,
+  });
 /** Presented, not validated by the Secretaría yet. */
 const unvalidated = (id: string, over: Partial<AmendmentDto>): AmendmentDto =>
   am(id, {
@@ -3257,5 +3225,46 @@ describe("a vote that did not reach the screen (CON-7)", () => {
     expect(sessionVoteMissedScreen(false, false)).toBe(false);
     // A server of an earlier release, which does not say.
     expect(sessionVoteMissedScreen(true, undefined)).toBe(false);
+  });
+});
+
+describe("a late document the assembly has not decided to treat (2026-12-16)", () => {
+  const blockers = sessionFinalVoteBlockers([]);
+  const document = { voted: true, status: "published" as const };
+
+  it("holds the final vote back, as the server does", () => {
+    expect(
+      sessionFinalVoteReasons({
+        document,
+        amendmentsLoaded: false,
+        blockers,
+        lateDecision: "not_treated",
+      }),
+    ).toEqual([{ key: "notTreated" }]);
+  });
+
+  it("holds it back until the assembly decides to treat it, as the server does", () => {
+    expect(
+      sessionFinalVoteReasons({
+        document,
+        amendmentsLoaded: true,
+        blockers,
+        lateDecision: null,
+        lateUndecided: true,
+      }),
+    ).toEqual([{ key: "lateUndecided" }]);
+  });
+
+  it("lets it through once treated, or when it needs no decision", () => {
+    for (const lateDecision of ["treated", null, undefined] as const) {
+      expect(
+        sessionFinalVoteReasons({
+          document,
+          amendmentsLoaded: true,
+          blockers,
+          lateDecision,
+        }),
+      ).toEqual([]);
+    }
   });
 });

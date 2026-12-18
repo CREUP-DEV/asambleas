@@ -7,49 +7,13 @@ vi.mock("../../db", () => ({ db: {} }));
 const {
   ADMIN_USER_COLUMNS,
   adminUsersAccessWhere,
-  adminUsersQuerySchema,
+  adminUsersAfterWhere,
   adminUsersRoleWhere,
   adminUsersSearchWhere,
   adminUsersWhere,
 } = await import("./adminUsers");
 
 const dialect = new PgDialect();
-
-describe("adminUsersQuerySchema", () => {
-  it("lists every account by default", () => {
-    expect(adminUsersQuerySchema.parse({})).toEqual({
-      page: 1,
-      pageSize: 50,
-      access: "all",
-    });
-  });
-
-  it("reads the page, the page size and the access filter from the query", () => {
-    expect(
-      adminUsersQuerySchema.parse({
-        page: "3",
-        pageSize: "20",
-        access: "revoked",
-      }),
-    ).toEqual({ page: 3, pageSize: 20, access: "revoked" });
-  });
-
-  it("rejects an unknown access filter", () => {
-    expect(adminUsersQuerySchema.safeParse({ access: "foo" }).success).toBe(
-      false,
-    );
-    expect(
-      adminUsersQuerySchema.safeParse({ access: ["revoked", "all"] }).success,
-    ).toBe(false);
-  });
-
-  it("still rejects an invalid page", () => {
-    expect(adminUsersQuerySchema.safeParse({ page: "0" }).success).toBe(false);
-    expect(adminUsersQuerySchema.safeParse({ pageSize: "101" }).success).toBe(
-      false,
-    );
-  });
-});
 
 describe("adminUsersAccessWhere", () => {
   it("adds no condition for every account", () => {
@@ -69,39 +33,33 @@ describe("adminUsersAccessWhere", () => {
       '"users"."id" in (select up.user_id from user_permissions up)',
     );
   });
+});
 
-  it("lists nobody for review before any AGO closed (SEG-9)", () => {
-    expect(dialect.sqlToQuery(adminUsersAccessWhere("review")!).sql).toBe(
-      "false",
-    );
+describe("adminUsersAfterWhere", () => {
+  it("starts from the first account without a cursor", () => {
+    expect(adminUsersAfterWhere(undefined)).toBeUndefined();
   });
 
-  it("reviews Mesa roles not given again and extras granted before the handover", () => {
-    const since = new Date("2026-11-22T20:00:00.000Z");
-    const query = dialect.sqlToQuery(adminUsersAccessWhere("review", since)!);
-    expect(query.sql).toContain('"users"."access_revoked_at" is null');
-    expect(query.sql).toContain("select r.id from roles r where r.name in");
-    expect(query.sql).toContain("a.action = $");
-    expect(query.sql).toContain("up.created_at <");
-    expect(query.params).toEqual(
-      expect.arrayContaining([
-        "Secretaría",
-        "Presidencia",
-        "Moderador",
-        "role.assign",
-        "2026-11-22T20:00:00.000Z",
-      ]),
+  it("goes on after the cursor's name and id, the list's order", () => {
+    const query = dialect.sqlToQuery(
+      adminUsersAfterWhere({ name: "Ana", id: "u".repeat(32) })!,
     );
-    expect(query.params).not.toContain("Admin");
+    expect(query.sql).toBe(
+      '("users"."name", "users"."id") > ($1::text, $2::text)',
+    );
+    expect(query.params).toEqual(["Ana", "u".repeat(32)]);
   });
 
-  it("accepts the new access filters in the query", () => {
-    expect(adminUsersQuerySchema.parse({ access: "extra" }).access).toBe(
-      "extra",
+  it("joins the other filters", () => {
+    const query = dialect.sqlToQuery(
+      adminUsersWhere("extra", undefined, "r1", {
+        name: "Ana",
+        id: "u".repeat(32),
+      })!,
     );
-    expect(adminUsersQuerySchema.parse({ access: "review" }).access).toBe(
-      "review",
-    );
+    expect(query.sql).toContain("user_permissions up");
+    expect(query.sql).toContain('"users"."role_id" =');
+    expect(query.sql).toContain('("users"."name", "users"."id") >');
   });
 });
 
@@ -117,7 +75,6 @@ describe("ADMIN_USER_COLUMNS", () => {
 describe("adminUsersSearchWhere", () => {
   it("adds no condition for an empty search", () => {
     expect(adminUsersSearchWhere(undefined)).toBeUndefined();
-    expect(adminUsersQuerySchema.parse({ q: "   " }).q).toBeUndefined();
   });
 
   it("looks for the text in the account and in its member", () => {
@@ -148,15 +105,5 @@ describe("adminUsersSearchWhere", () => {
     const all = dialect.sqlToQuery(adminUsersWhere("revoked", "SE", "r1")!);
     expect(all.sql).toContain('"users"."access_revoked_at" is not null');
     expect(all.sql).toContain('"users"."role_id" =');
-  });
-});
-
-describe("the role filter in the query", () => {
-  it("reads a role id, blank being no filter", () => {
-    expect(adminUsersQuerySchema.parse({ role: " r1 " }).role).toBe("r1");
-    expect(adminUsersQuerySchema.parse({ role: "  " }).role).toBeUndefined();
-    expect(
-      adminUsersQuerySchema.safeParse({ role: "x".repeat(65) }).success,
-    ).toBe(false);
   });
 });

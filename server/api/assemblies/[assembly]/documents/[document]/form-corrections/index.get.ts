@@ -1,3 +1,4 @@
+import { db } from "../../../../../../db";
 import { defineEventHandler } from "h3";
 import { resolveDocumentRoute } from "../../../../../../utils/domain/documents";
 import { listFormCorrections } from "../../../../../../utils/domain/formCorrections";
@@ -7,6 +8,6 @@ import type { FormCorrectionsDto } from "~~/shared/types/api";
 export default defineEventHandler(
   async (event): Promise<FormCorrectionsDto> => {
     const ctx = await resolveDocumentRoute(event);
-    return listFormCorrections(ctx);
+    return listFormCorrections(db, ctx);
   },
 );

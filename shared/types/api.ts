@@ -7,10 +7,12 @@ import type { AssemblyType } from "../constants/assemblyTypes";
 import type { AttendanceMark, QuorumThreshold } from "../utils/headcount";
 import type { AgreementsRecord } from "../utils/agreementsRecord";
 import type { FinalVoteBlockCause } from "../utils/finalVoteGate";
+import type { BlockLabel } from "../utils/content/locations";
 import type {
   AcceptanceDecision,
   AcceptanceRole,
   AcceptedAmendmentRule,
+  AdminUsersAccessFilter,
   SpeakingTurnStatus,
   AdmissionStatus,
   AmendmentKind,
@@ -21,6 +23,7 @@ import type {
   ControlSheetManualResult,
   DecisionKind,
   DecisionMethod,
+  LateDocumentDecision,
   DocumentFormat,
   DocumentKind,
   DocumentStatus,
@@ -74,6 +77,7 @@ import type {
   ActivityKind,
   AuditSource,
   ImpersonationEndReason,
+  LiveType,
   MeActivityTab,
 } from "../constants/activity";
 import type {
@@ -462,6 +466,15 @@ export interface MeWorkNewsDto {
    */
   asMesa?: boolean;
   /**
+   * «Te toca responder» (UXM-8): a transactional over the member's
+   * amendment waits for its answer as a party (awaitsPartyAnswer, as the
+   * home page's `acceptances`), told on the latest event that asked for it
+   * (amendment_submitted awaiting its parties, or amendment_reopened) and
+   * only while the answer is pending; it leads where the task does, the
+   * document with the transactional open. Absent otherwise.
+   */
+  asParty?: boolean;
+  /**
    * On a `document_signature_voided` row (for the Secretaría Ejecutiva's
    * accounts: an acta lost its signed PDF and must be signed again,
    * `value` saying why: form_correction, final_vote_annulled,
@@ -563,6 +576,14 @@ export interface MeWorkAmendmentDto {
      * and when the window has no close.
      */
     amendmentsCloseAt?: IsoDate;
+    /**
+     * A draft (a correction too): where it acts, the label of the first
+     * block it changes in its document's base text (firstChangeLabel, by
+     * kind as its assembly labels blocks), as «Mías» places it. The home
+     * page writes it with useBlockLabels («3. Devolución · párrafo 2»;
+     * UXM-11). Absent otherwise, and when nothing places it.
+     */
+    where?: BlockLabel;
   };
 }
 
@@ -632,7 +653,20 @@ export interface MilestoneDto {
 export interface AssemblyCapabilities {
   manage: boolean;
   moderate: boolean;
+  /**
+   * The keys to present documents; whether the assembly still takes them
+   * is `write` (and the deadlines), which the screens read beside it to say
+   * why not.
+   */
   createDocuments: boolean;
+  /**
+   * The reader may still change the assembly (assemblyWritable): false once
+   * it is closed, unless the reader is an Admin (owner's decision of
+   * 2026-12-16). What a closed assembly still takes (notes, signing,
+   * corrections of form, the acta, the control sheet's observations,
+   * Drive, reopening) does not read it.
+   */
+  write: boolean;
 }
 
 export interface AssemblySummaryDto {
@@ -673,6 +707,19 @@ export interface ConvocationFileDto {
   url: string;
   name: string;
   uploadedAt: IsoDate;
+}
+
+/**
+ * A signed convocatoria a later one replaced, kept on disk (UXS-15):
+ * GET /api/assemblies/{assembly}/convocation/versions, for managers only.
+ */
+export interface ConvocationVersionDto {
+  /** Served by /api/uploads/convocations/[filename], to managers only. */
+  url: string;
+  name: string;
+  /** Null when its event did not record it. */
+  uploadedAt: IsoDate | null;
+  replacedAt: IsoDate;
 }
 
 export interface AssemblyDto extends AssemblySummaryDto {
@@ -1019,6 +1066,17 @@ export interface AgendaReorderBody {
   confirmFinal?: boolean;
 }
 
+/**
+ * POST .../agenda/copy (UXS-16): the items of another assembly's agenda,
+ * written by hand, copied into this one while it has none.
+ */
+export interface AgendaCopyBody {
+  /** The assembly whose agenda is copied: its id. */
+  sourceAssemblyId: string;
+  /** As in AgendaItemBody: the copy adds root items. */
+  confirmFinal?: boolean;
+}
+
 // Documents --------------------------------------------------------------
 
 export interface AmendmentWindowDto {
@@ -1080,6 +1138,14 @@ export interface DocumentSummaryDto {
    * agree to treat it (lateNeedsAssembly).
    */
   late: boolean;
+  /**
+   * What the assembly decided on a late document, by the latest decision
+   * recorded from the console (owner's decision of 2026-12-16;
+   * shared/utils/lateDocument.ts): «Tratarlo» or «No tratarlo», null while
+   * undecided. Only the summaries read it (buildDocumentSummaries), never
+   * DocumentDto, which leaves it out.
+   */
+  lateDecision?: LateDocumentDecision | null;
   /** Text or PDF is present (a placeholder created by the Secretaría has none). */
   hasContent: boolean;
   /**
@@ -1190,6 +1256,14 @@ export interface DocumentPagesDto {
   retryAfter?: number;
 }
 
+/**
+ * What the reader may do with a document. Once the assembly is closed,
+ * unless the reader is an Admin (assemblyWritable, owner's decision of
+ * 2026-12-16), `edit`, `publish`, `delete`, `position`, `withdraw`,
+ * `postpone` and `restore` are false; `correctForm` and `conciliate` stay,
+ * and so do `manage` and `moderate`, which the screens read beside
+ * `AssemblyCapabilities.write` for the rest.
+ */
 export interface DocumentCapabilities {
   /** Edit metadata and the working draft (before publication). */
   edit: boolean;
@@ -1224,6 +1298,15 @@ export interface DocumentCapabilities {
    * presenters; null when nothing is pending or the reader may do neither.
    */
   conciliate: "direct" | "propose" | null;
+  /**
+   * The Secretaría's status changes (document:manage) that the server's rule
+   * allows now (documentStatusChanges, shared/utils/documentStateRules.ts):
+   * withdraw a presented document, postpone a published one, restore a
+   * withdrawn submission never published. All false after a final vote.
+   */
+  withdraw: boolean;
+  postpone: boolean;
+  restore: boolean;
 }
 
 /**
@@ -1608,6 +1691,17 @@ export interface DocumentContentBody {
   baseHash: string;
 }
 
+/**
+ * POST .../documents/[document]/images: a picture stored for the draft's
+ * text (server/utils/domain/documentImages.ts), the `asset` an image block
+ * names, with its size in pixels.
+ */
+export interface StoredImageDto {
+  asset: string;
+  width: number;
+  height: number;
+}
+
 /** Heartbeat of an open draft editor (POST .../presence). */
 /** POST .../documents/[document]/reading: a beat of an open document. */
 export interface DocumentReadingBody {
@@ -1716,7 +1810,17 @@ export type PositionRecorder = "mesa" | "secretaria" | "presidencia";
  */
 export type ActorOffice = PositionRecorder;
 
+/**
+ * What the reader may do with an amendment. All false once the assembly is
+ * closed, unless the reader is an Admin (assemblyWritable, owner's decision
+ * of 2026-12-16), but `edit`.
+ */
 export interface AmendmentCapabilities {
+  /**
+   * The reader's own draft (an author, while it is a draft). The client
+   * also reads it as ownership, so a closed assembly leaves it on: editing
+   * or deleting the draft reads `AssemblyCapabilities.write` too.
+   */
   edit: boolean;
   submit: boolean;
   withdraw: boolean;
@@ -1784,6 +1888,7 @@ export interface TransactionalRevisionDto {
   staffProposed: boolean;
   createdAt: IsoDate;
   acceptances: AcceptanceDto[];
+  /** All false once the assembly is closed, unless the reader is an Admin. */
   can: {
     /** The reader's member has to answer, or the Mesa records answers. */
     answer: boolean;
@@ -2091,14 +2196,18 @@ export type OutcomeAction =
       wholeVote?: boolean;
     };
 
-export type OutcomeBody = OutcomeAction & {
+export type OutcomeBody = (
+  | Exclude<OutcomeAction, { action: "vote" }>
+  | (Extract<OutcomeAction, { action: "vote" }> & {
+      /**
+       * A vote goes on screen (the console's default); false records it and
+       * leaves the projection where it is (the control sheet). Only the Mesa
+       * projects. Only a vote carries it: the schema drops it elsewhere.
+       */
+      project?: boolean;
+    })
+) & {
   updatedAt: IsoDate;
-  /**
-   * A vote goes on screen (the console's default); false records it and
-   * leaves the projection where it is (the control sheet). Only the Mesa
-   * projects.
-   */
-  project?: boolean;
 };
 
 /**
@@ -2208,7 +2317,7 @@ export interface FinalVoteBody {
  * record; the document loses finalVoteId and its consolidated version, and a
  * `final_vote_annulled` event is recorded. Returns DocumentDto.
  */
-export interface FinalVoteAnnulBody {
+export interface FinalVoteVoidBody {
   updatedAt: IsoDate;
   note?: string | null;
 }
@@ -2253,6 +2362,30 @@ export interface AmendmentAdmissionDto {
   /** The admission applied to every amendment (a failed vote reverses it). */
   admission: Exclude<AdmissionStatus, "pending">;
   amendmentIds: string[];
+}
+
+/**
+ * POST .../documents/[document]/late-decision (session:moderate, in
+ * session): the assembly treats a document that came in late or not
+ * (owner's decision of 2026-12-16), by the Mesa, the Secretaría, assent or
+ * a vote. A vote that does not pass means the opposite. `note` stays in the
+ * decision's record.
+ */
+export interface LateDocumentDecisionBody {
+  decision: LateDocumentDecision;
+  method: DecisionMethod;
+  note?: string | null;
+  vote?: VoteInput | null;
+}
+
+/** The answer of POST .../late-decision. */
+export interface LateDocumentDecisionDto {
+  decision: DecisionDto;
+  /** What it made of the document (a failed vote reverses it). */
+  outcome: LateDocumentDecision;
+  documentId: string;
+  /** The vote went on screen (only from the console in control). */
+  projected: boolean;
 }
 
 // Votes, decisions, live -------------------------------------------------
@@ -2526,7 +2659,10 @@ export interface SessionProgressDto {
 /** The decision a decision vote on screen recorded (LiveStateDto.voteDecision). */
 export interface LiveVoteDecisionDto {
   kind: DecisionKind;
-  /** What it decided on: amendment ids for an admission. */
+  /**
+   * What it decided on: amendment ids for an admission, the document's id
+   * for a late document (LATE_DOCUMENT_DECISION_KINDS).
+   */
   subjectIds: string[];
 }
 
@@ -3353,7 +3489,7 @@ export interface SeatingPlanDto {
    */
   photosRemovedAt: IsoDate | null;
   can: {
-    /** seating:edit. */
+    /** seating:edit, while the assembly is writable (assemblyWritable). */
     edit: boolean;
   };
 }
@@ -3781,7 +3917,8 @@ export interface LiveTallyDto extends LiveTallyBody {
 export interface LiveEventDto {
   entityType: string;
   entityId: string;
-  type: string;
+  /** An event of the catalogue or a live-only notice (`poll`, …): MAN-7. */
+  type: LiveType;
   documentId?: string;
 }
 
@@ -3840,7 +3977,7 @@ export interface RolesDto {
 // Admin users ---------------------------------------------------------------
 
 /**
- * A row of GET /api/admin/users (`data`), also returned by the endpoints
+ * A row of GET /api/admin/users (`items`), also returned by the endpoints
  * that change one user so the client can replace it in place
  * (server/utils/auth/adminUsers.ts, ADMIN_USER_COLUMNS).
  */
@@ -3885,6 +4022,52 @@ export interface AdminUserDto {
    * live stream's heartbeat; kept in memory only, false after a restart).
    */
   online: boolean;
+}
+
+/**
+ * Keyset position of the users list: the last row's name and id (it is
+ * ordered by name, then id). Travels encoded as an opaque string
+ * (encodeAdminUsersCursor / decodeAdminUsersCursor in
+ * shared/utils/schemas/adminUsers.ts).
+ */
+export interface AdminUsersCursor {
+  name: string;
+  /** better-auth id. */
+  id: string;
+}
+
+/** GET /api/admin/users query, as parsed by adminUsersQuerySchema. */
+export interface AdminUsersQuery {
+  /** Opaque on the wire (the previous page's nextCursor); parsed into its position. */
+  cursor?: AdminUsersCursor;
+  /** 1..ADMIN_USERS_MAX_LIMIT, default ADMIN_USERS_PAGE_DEFAULT_LIMIT. */
+  limit: number;
+  /** Default `all`. */
+  access: AdminUsersAccessFilter;
+  /**
+   * Part of the name, the email, the intranet initials or the acronym or
+   * name of the member the account acts for; blank is no search.
+   */
+  q?: string;
+  /** A role's id: only the accounts that hold it. */
+  role?: string;
+}
+
+/** GET /api/admin/users: a page of accounts, by name. */
+export interface AdminUsersPageDto {
+  items: AdminUserDto[];
+  /** Pass as `cursor` for the next page; null on the last one. */
+  nextCursor: string | null;
+}
+
+/**
+ * PUT /api/admin/users/[id]/permissions (the user's own grants) and PUT
+ * /api/admin/roles/[id]/permissions (what the role grants): the whole set,
+ * an empty list removing every key. A key outside the catalog
+ * (PermissionKey) answers 422 with `data.unknown`.
+ */
+export interface PermissionsBody {
+  permissions: string[];
 }
 
 // Impersonation ------------------------------------------------------------

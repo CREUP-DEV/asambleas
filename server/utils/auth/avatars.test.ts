@@ -14,7 +14,7 @@ const createNotifiedQueue = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("../export/queue", () => ({
   NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
   createNotifiedQueue,
-  getExportQueue: vi.fn(),
+  getAppJobs: vi.fn(),
 }));
 const logger = vi.hoisted(() => ({
   logError: vi.fn(),

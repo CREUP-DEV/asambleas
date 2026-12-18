@@ -8,7 +8,7 @@ import {
 } from "./document";
 import {
   documentUpdateSchema,
-  finalVoteAnnulSchema,
+  finalVoteVoidSchema,
 } from "../utils/schemas/document";
 
 /**
@@ -37,7 +37,7 @@ describe("named length limits (ARQ-18)", () => {
 
   it("the note of an annulled final vote stops at its named limit", () => {
     const note = (length: number) =>
-      finalVoteAnnulSchema.safeParse({ updatedAt, note: "a".repeat(length) })
+      finalVoteVoidSchema.safeParse({ updatedAt, note: "a".repeat(length) })
         .success;
     expect(note(FINAL_VOTE_ANNUL_NOTE_MAX_LENGTH)).toBe(true);
     expect(note(FINAL_VOTE_ANNUL_NOTE_MAX_LENGTH + 1)).toBe(false);

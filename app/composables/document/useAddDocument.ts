@@ -69,10 +69,11 @@ export function useAddDocument(agenda: Ref<AgendaDto | null | undefined>) {
     ownKinds,
   );
 
-  /** The assembly still takes documents from managers. */
-  const assemblyOpen = computed(
-    () => !!assembly.value && assembly.value.status !== "closed",
-  );
+  /**
+   * The assembly still takes documents: not closed, or the reader is an
+   * Admin (`can.write`, owner's decision of 2026-12-16).
+   */
+  const assemblyOpen = computed(() => assembly.value?.can.write === true);
 
   /**
    * Members can present documents now: the assembly is open and some kind
@@ -138,7 +139,7 @@ export function useAddDocument(agenda: Ref<AgendaDto | null | undefined>) {
 
   /** Open the modal on the item after `after`, as "… y añadir otro" asks. */
   function openAfter(after: string): void {
-    if (!manager.value && !canAdd.value) return;
+    if (!canAdd.value) return;
     // A document presented under an item that takes several sits in its own
     // sub-item: the next one goes to the item above again.
     const previous = items.value.find((item) => item.id === after);

@@ -10,7 +10,7 @@ const recordDriveFailure = vi.fn();
 const execute = vi.fn(async (_query: SQL): Promise<{ rows: object[] }> => ({
   rows: [{ bound: true }],
 }));
-const getExportQueue = vi.fn();
+const getAppJobs = vi.fn();
 const createNotifiedQueue = vi.fn(async () => undefined);
 
 const logError = vi.fn();
@@ -20,7 +20,7 @@ vi.mock("../../db", () => ({ db: { execute } }));
 vi.mock("../export/queue", () => ({
   NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
   createNotifiedQueue,
-  getExportQueue,
+  getAppJobs,
 }));
 vi.mock("../core/logger", () => ({
   logError,
@@ -324,7 +324,7 @@ describe("onDriveLiveMessage", () => {
   it("queues one sync once the changes have been quiet, each change starting the wait again", async () => {
     vi.useFakeTimers();
     const { boss, send } = fakeBoss();
-    getExportQueue.mockResolvedValue(boss);
+    getAppJobs.mockResolvedValue(boss);
     onDriveLiveMessage(change);
     await vi.advanceTimersByTimeAsync(DRIVE_SYNC_QUIET_MS - 1000);
     onDriveLiveMessage(change);

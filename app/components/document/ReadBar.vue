@@ -2,6 +2,7 @@
 import type { RouteLocationRaw } from "vue-router";
 import type { DocumentSummaryDto } from "~~/shared/types/api";
 import { readNeighbours } from "~~/shared/utils/readMarks";
+import { documentPagePath } from "~/composables/document/documentLinks";
 
 /**
  * Reading the documentation one document after another: where this document
@@ -106,7 +107,7 @@ const shown = computed(
 const pathOf = (document: DocumentSummaryDto): RouteLocationRaw =>
   props.to
     ? props.to(document)
-    : sectionPath(`documentos/${encodeURIComponent(document.slug)}`);
+    : documentPagePath(sectionPath(), document.slug);
 
 /** "Anterior: <title>", or only "Anterior" when there is none. */
 const previousLabel = computed(() =>

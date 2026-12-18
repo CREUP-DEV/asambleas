@@ -31,7 +31,8 @@ import {
   type OverlapKind,
   type OverlapReport,
 } from "./overlaps";
-import { isShownFormatSegment, renderAnnotated, renderBlocks } from "./render";
+import { isShownFormatSegment } from "./formatNotes";
+import { renderAnnotated, renderBlocks } from "./render";
 
 /**
  * Property-based tests of the amendment engine.
@@ -980,6 +981,8 @@ const ALLOWED_ATTRIBUTES = new Set([
   "aria-hidden",
   "start",
   "data-marker",
+  // A heading's block level, a digit main.css styles by (ARQ-34).
+  "data-cx-level",
   // The words of a format change on hover, escaped like any text.
   "title",
 ]);
@@ -1099,6 +1102,10 @@ function scanHtml(html: string): Scan {
       throw new Error(`href on <${tag}>, or <a> without href`);
     }
     if (href !== undefined) scan.hrefs.push(href);
+    const level = attributes.get("data-cx-level");
+    if (level !== undefined && !/^[1-4]$/.test(level)) {
+      throw new Error(`data-cx-level="${level}" on <${tag}>`);
+    }
     const blockId = attributes.get("data-block-id");
     if (blockId !== undefined) scan.blockIds.push(blockId);
     const amendmentId = attributes.get("data-amendment-id");
@@ -1785,13 +1792,8 @@ describe("amendment engine properties", () => {
       Object.assign(ctx, { base, amendments });
 
       for (const mode of ["diff", "clean", "provenance"] as const) {
-        const focus =
-          amendments.length > 0 && rng.chance(0.5)
-            ? rng.pick(amendments).id
-            : null;
         const annotatedHtml = renderAnnotated(result.annotated, {
           mode,
-          focus,
           label: (id) => `<${id}>&"'`,
           diffLabels: {
             inserted: "<added>&",

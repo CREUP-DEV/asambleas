@@ -7,7 +7,7 @@ import {
   requireItemVoteRecorder,
   resolveVotableItem,
 } from "../../../../../utils/domain/itemVotes";
-import { controlsProjection } from "../../../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../../../utils/domain/projectionRequests";
 import { throwMutationError } from "../../../../../utils/errors";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
 

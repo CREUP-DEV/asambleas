@@ -79,7 +79,7 @@ vi.mock("./positionsPublication", () => ({ stampDebateStarted: vi.fn() }));
 vi.mock("./sessionProgress", () => ({ applyOnScreenMarks: vi.fn() }));
 vi.mock("./presenters", () => ({
   coPresentedBy: vi.fn(),
-  withCoProponentIds: vi.fn(),
+  withCoPresenterIds: vi.fn(),
 }));
 vi.mock("./visibility", () => ({ canSeeDocument: vi.fn() }));
 

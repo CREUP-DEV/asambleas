@@ -26,7 +26,7 @@ describe("affectsSheetObservations", () => {
       "amendment_approved",
       "speaking_turn_added",
       "live_changed",
-    ]) {
+    ] as const) {
       expect(affectsSheetObservations([{ type }])).toBe(false);
     }
     expect(affectsSheetObservations([])).toBe(false);

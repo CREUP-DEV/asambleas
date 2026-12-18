@@ -66,8 +66,8 @@ export function kickNotifications(): void {
 
 /**
  * The daily summaries' queue, schedule and worker, on the app's one pg-boss
- * instance (the export queue's): a starter of it (onExportQueueStart in
- * server/plugins/notifications.ts), so they come up with the instance
+ * instance (the app jobs): a starter of it (onAppJobsStart in
+ * server/plugins/jobs.ts), so they come up with the instance
  * whoever starts it, and stop with it. Never throws: problems are logged.
  */
 export async function startDigestSchedule(instance: PgBoss): Promise<void> {
@@ -141,7 +141,7 @@ export async function stopNotifications(): Promise<void> {
   sweep = null;
   debounce = null;
   await running;
-  // The instance is the app's, stopped by export-worker.ts: only the
+  // The instance is the app's, stopped by server/plugins/jobs.ts: only the
   // summaries' worker goes.
   await boss?.offWork(NOTIFICATION_DIGEST_QUEUE).catch(() => undefined);
   boss = null;

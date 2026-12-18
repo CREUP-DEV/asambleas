@@ -41,8 +41,9 @@ export function agendaChildrenId(itemId: string): string {
  * (mergedAgendaDocument), with a small link to the item's page when it has
  * sub-items, and the whole card opens it (E-027). Sub-items with none of
  * their own are rows of one list rather than cards (`row`, E-035). The
- * editing controls (move, one «Mover» menu on a phone; add document; and
- * the item's actions, «Editar» and «Más»: AgendaItemManageBar) appear only
+ * editing controls (move, «Mover a…», one «Mover» menu on a phone; add
+ * document; and the item's actions, «Editar» and «Más»:
+ * AgendaItemManageBar) appear only
  * while the page is in organize mode, which shows every item unfolded and item
  * and document apart, and says what members present under each item and,
  * to managers, which items are voted by themselves ("Se vota el punto").
@@ -85,6 +86,12 @@ const MOVES: { move: AgendaMove; icon: string }[] = [
 ];
 
 /**
+ * «Mover a…» (UXS-13): the item anywhere in one move, in a dialog of the
+ * page, instead of a press per step.
+ */
+const MOVE_TO_ICON = "i-lucide-corner-down-right";
+
+/**
  * What stands for the number in the labels about the item: the number, or
  * the words for an item that has none (not in the agenda for everyone yet).
  */
@@ -103,14 +110,30 @@ const moveLabel = (move: AgendaMove) =>
  * four small buttons side by side moved the wrong item at the first touch
  * (M-029).
  */
-const moveMenuItems = computed(() =>
-  MOVES.map((entry) => ({
+const moveMenuItems = computed(() => {
+  const steps = MOVES.map((entry) => ({
     label: t(`agenda.move.${entry.move}Short`),
     icon: entry.icon,
     disabled: !ctx.canMove(item.value.id, entry.move),
     onSelect: () => ctx.move(item.value.id, entry.move),
-  })),
-);
+  }));
+  const moveTo = ctx.moveTo;
+  return moveTo
+    ? [
+        steps,
+        [
+          {
+            label: t("agenda.move.to"),
+            icon: MOVE_TO_ICON,
+            disabled: !canMoveTo.value,
+            onSelect: () => moveTo(item.value.id),
+          },
+        ],
+      ]
+    : [steps];
+});
+
+const canMoveTo = computed(() => ctx.canMoveTo?.(item.value.id) ?? true);
 
 const organizing = computed(() => ctx.organizing.value);
 const showItemControls = computed(() => organizing.value && ctx.manage.value);
@@ -334,6 +357,21 @@ const childRows = computed(
             />
           </UTooltip>
         </UFieldGroup>
+        <UButton
+          v-if="showItemControls && ctx.moveTo"
+          color="neutral"
+          variant="outline"
+          size="xs"
+          class="max-sm:hidden"
+          :icon="MOVE_TO_ICON"
+          :label="t('agenda.move.to')"
+          :aria-label="
+            t('agenda.move.toOf', { number: numberText, title: item.title })
+          "
+          :disabled="!canMoveTo"
+          :data-agenda-move-to="item.id"
+          @click="ctx.moveTo?.(item.id)"
+        />
 
         <p
           v-if="containerLabel"

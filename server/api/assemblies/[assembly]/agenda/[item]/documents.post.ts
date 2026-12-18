@@ -7,6 +7,7 @@ import { requireCan } from "../../../../../utils/domain/actor";
 import { createDocuments } from "../../../../../utils/domain/documentCreate";
 import { resolveAgendaItem } from "../../../../../utils/domain/resolvers";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 /**
  * Adds several documents to one agenda item in one go (document:manage):
@@ -20,6 +21,7 @@ import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute"
 export default defineEventHandler(async (event): Promise<BulkDocumentsDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
   requireCan(actor, PERMISSION_KEYS.DOCUMENT_MANAGE);
+  assertAssemblyWritable(actor, assembly);
   const item = await resolveAgendaItem(
     assembly.id,
     getRouterParam(event, "item"),

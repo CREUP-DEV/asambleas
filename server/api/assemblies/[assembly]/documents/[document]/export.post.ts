@@ -12,7 +12,7 @@ import {
   EXPORT_REFUSAL_STATUS,
   exportRefusal,
 } from "../../../../../utils/export/rules";
-import { formatAssemblyOrdinal } from "~~/shared/utils/slug";
+import { formatAssemblyOrdinal } from "~~/shared/utils/assemblyName";
 import { documentExportSchema } from "~~/shared/utils/schemas/export";
 import type { ExportJobDto } from "~~/shared/types/api";
 

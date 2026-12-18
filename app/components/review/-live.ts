@@ -6,14 +6,10 @@
  * The leading dash keeps Nuxt from registering this file as a component
  * (`ignorePrefix`); import it explicitly.
  */
-import type { EventType } from "~~/shared/constants/activity";
+import type { LiveType } from "~~/shared/constants/activity";
 
-/**
- * What the lists below may name: a type of the event catalogue, or "poll"
- * (the stream's synthetic refetch), so a misspelt type does not compile
- * (MAN-7). The sets stay `ReadonlySet<string>` for the events they test.
- */
-type LiveType = EventType | "poll";
+// The sets below hold LiveType, so a misspelt or undeclared type does not
+// compile (MAN-7).
 
 /**
  * Live event types that can change the inbox: documents and amendments
@@ -35,7 +31,7 @@ type LiveType = EventType | "poll";
  * so they count only for the amendments the list holds (affectsReviewQueue
  * with `watched`).
  */
-export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set<string>([
+export const REVIEW_LIVE_TYPES: ReadonlySet<LiveType> = new Set<LiveType>([
   "poll",
   "document_created",
   "document_updated",
@@ -77,7 +73,7 @@ export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set<string>([
   // Conciliations of a passage left pending by the final vote.
   "passage_conciliated",
   "passage_conciliation_proposed",
-] satisfies LiveType[]);
+]);
 
 /**
  * The outcomes among REVIEW_LIVE_TYPES: they come with every vote,
@@ -87,13 +83,13 @@ export const REVIEW_LIVE_TYPES: ReadonlySet<string> = new Set<string>([
  * for the transactional itself). `amendment_reopened` is not one: a reopened
  * amendment may come back to the inbox without being in it.
  */
-export const REVIEW_OUTCOME_TYPES: ReadonlySet<string> = new Set<string>([
+export const REVIEW_OUTCOME_TYPES: ReadonlySet<LiveType> = new Set<LiveType>([
   "amendment_approved",
   "amendment_rejected",
   "amendment_lapsed",
   "amendment_transacted",
   "amendment_withdrawn",
-] satisfies LiveType[]);
+]);
 
 /**
  * The amendment ids whose outcome changes a list of the inbox: each one
@@ -146,7 +142,7 @@ export function reviewWatchedIdsWhile(
  * publications, reopenings, acceptances, the document's types and `poll`.
  */
 export function affectsReviewQueue(
-  events: readonly { type: string; entityId?: string }[],
+  events: readonly { type: LiveType; entityId?: string }[],
   watched: ReadonlySet<string> | null = null,
 ): boolean {
   return events.some(
@@ -182,7 +178,7 @@ const VALIDATED_DROP_TYPES: ReadonlySet<string> = new Set([
  * yet, so even a decision of an id not listed now reads again.
  */
 export function validatedListLivePlan(
-  events: readonly { type: string; entityId?: string }[],
+  events: readonly { type: LiveType; entityId?: string }[],
   rows: readonly { amendment: { id: string } }[] | null,
   reading = false,
 ): "none" | "reload" | { drop: string[] } {

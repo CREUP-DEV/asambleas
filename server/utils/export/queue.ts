@@ -1,5 +1,6 @@
 import { PgBoss, type WipData } from "pg-boss";
 import { z } from "zod/v4";
+import { databaseUrl } from "../core/env";
 import { logError } from "../core/logger";
 import {
   EXPORT_LOCALES,
@@ -7,6 +8,12 @@ import {
   type ExportVariant,
 } from "../../../shared/constants/export";
 
+/*
+ * The app's one pg-boss instance, "app jobs" (ARQ-41): it was the export
+ * queue's and kept that home, but every queue and schedule of the app runs
+ * on it (see APP_JOBS_MAX_CONNECTIONS). server/plugins/jobs.ts starts it at
+ * boot and registers every area's workers through onAppJobsStart.
+ */
 let boss: PgBoss | null = null;
 let starting: Promise<PgBoss> | null = null;
 
@@ -15,16 +22,13 @@ const starters: { name: string; start: ExportQueueStarter }[] = [];
 
 /**
  * Runs `start` (registering workers) on the instance whoever starts it: the
- * worker plugin's boot start, or, when that gave up, the first request that
+ * jobs plugin's boot start (server/plugins/jobs.ts), or, when that gave up, the first request that
  * starts the instance later. Registered before the instance exists, it runs
  * inside the start, before any caller gets the instance; registered after,
  * it runs at once. A starter that fails is logged and the others still run:
  * the instance stays up, and /api/health calls it stalled.
  */
-export function onExportQueueStart(
-  name: string,
-  start: ExportQueueStarter,
-): void {
+export function onAppJobsStart(name: string, start: ExportQueueStarter): void {
   starters.push({ name, start });
   if (boss) void runStarter(boss, { name, start });
 }
@@ -47,9 +51,9 @@ export const EXPORT_RETRY_LIMIT = 2;
  * Start attempts at boot. After a host reboot the app can come up before the
  * shared PostgreSQL accepts connections; pg-boss waits 1, 2, 4... up to 30 s
  * between attempts, so 20 cover about 7 minutes instead of giving up at once
- * and leaving the export worker unregistered until the next restart.
+ * and leaving the workers unregistered until the next restart.
  */
-export const EXPORT_QUEUE_BOOT_ATTEMPTS = 20;
+export const APP_JOBS_BOOT_ATTEMPTS = 20;
 
 /**
  * Connections of the instance's own pool. It is the app's only pg-boss
@@ -59,7 +63,7 @@ export const EXPORT_QUEUE_BOOT_ATTEMPTS = 20;
  * at a time; the shared cluster's budget is small (DEPLOYMENT.md). LISTEN
  * holds one more (useListenNotify).
  */
-const EXPORT_QUEUE_MAX_CONNECTIONS = 3;
+const APP_JOBS_MAX_CONNECTIONS = 3;
 
 type QueueOptions = NonNullable<Parameters<PgBoss["createQueue"]>[1]>;
 
@@ -95,11 +99,12 @@ export const NOTIFIED_WORK_OPTIONS = {
 } as const;
 
 /**
- * The started queue. Concurrent callers share one start, so a request that
+ * The started app jobs instance (every queue's, not only the exports').
+ * Concurrent callers share one start, so a request that
  * arrives while the boot start is still retrying waits for it instead of
  * opening a second instance.
  */
-export function getExportQueue(
+export function getAppJobs(
   options: { attempts?: number } = {},
 ): Promise<PgBoss> {
   if (boss) return Promise.resolve(boss);
@@ -110,15 +115,15 @@ export function getExportQueue(
 }
 
 async function startExportQueue(attempts: number): Promise<PgBoss> {
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
+  const connectionString = databaseUrl();
+  if (!connectionString) {
     throw new Error("DATABASE_URL is required for pg-boss queue");
   }
 
   const instance = new PgBoss({
-    connectionString: databaseUrl,
+    connectionString,
     schema: "pgboss",
-    max: EXPORT_QUEUE_MAX_CONNECTIONS,
+    max: APP_JOBS_MAX_CONNECTIONS,
     // A job queued on an idle queue (createNotifiedQueue) starts at once,
     // not up to 2 s later; the workers still poll every 2 s
     // (NOTIFIED_WORK_OPTIONS), with the listener down too.
@@ -141,7 +146,7 @@ async function startExportQueue(attempts: number): Promise<PgBoss> {
     throw error;
   }
 
-  // The workers, before any caller gets the instance (onExportQueueStart).
+  // The workers, before any caller gets the instance (onAppJobsStart).
   for (const starter of starters) await runStarter(instance, starter);
 
   boss = instance;
@@ -191,7 +196,8 @@ async function createExportQueues(instance: PgBoss): Promise<void> {
   }
 }
 
-export function getExportQueueInstance(): PgBoss | null {
+/** The app jobs instance if it is started, without starting it. */
+export function getAppJobsInstance(): PgBoss | null {
   return boss;
 }
 
@@ -210,9 +216,9 @@ export function resetExportQueueForTests(): void {
 export const EXPORT_WORKER_STALL_MS = 5 * 60_000;
 
 /**
- * Whether the export instance's workers have stopped working: a required
+ * Whether the app jobs instance's workers have stopped working: a required
  * queue has no worker (REQUIRED_WORKER_QUEUES: its starter failed, see
- * onExportQueueStart), or an idle worker has not fetched for `stallMs` (a
+ * onAppJobsStart), or an idle worker has not fetched for `stallMs` (a
  * database that stays unreachable). A worker busy with a job is not judged:
  * a package build takes minutes.
  */
@@ -236,7 +242,7 @@ export function exportWorkersStalled(
   );
 }
 
-/** The export queue's state, for /api/health to report as `checks.queue`. */
+/** The app jobs instance's state, for /api/health to report as `checks.queue`. */
 export function exportQueueHealth(
   now: number = Date.now(),
 ): "unavailable" | "stalled" | "ok" {
@@ -261,8 +267,8 @@ export const RETIRED_QUEUE_NAMES = ["assembly-export"] as const;
 export const PACKAGE_QUEUE_NAME = "assembly-package";
 
 /**
- * The queues whose worker must be up on the export instance: the document
- * export and the package (server/plugins/export-worker.ts), the room's
+ * The queues whose worker must be up on the app jobs instance: the document
+ * export and the package (server/utils/export/worker.ts), the room's
  * images (seating/images.ts), the accounts' photos (auth/avatars.ts), the
  * images' clean-up (domain/imageCleanup.ts), the retention of the room's
  * photos (seating/retention.ts) and the daily retention of personal data

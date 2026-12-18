@@ -10,7 +10,7 @@ describe("what the reader reads follows the reader's preferences", () => {
 
   it("the content's headings and header cells take the reading font (ACC-ENM-11)", () => {
     expect(css).toMatch(
-      /\.rich-text \.cx-heading \{[^}]*font-family: var\(--user-content-font\);/,
+      /\.rich-text \[data-cx-level\] \{[^}]*font-family: var\(--user-content-font\);/,
     );
     expect(css).toMatch(
       /:is\(\.rich-text, \.content-editor\) th \{[^}]*font-family: var\(--user-content-font\);/,
@@ -19,13 +19,13 @@ describe("what the reader reads follows the reader's preferences", () => {
 
   it("provenance reads on the burgundy bar (ACC-ENM-12)", () => {
     expect(css).toMatch(
-      /\.rich-text :is\(h2, \.cx-heading-2, th:not\(\[class\*="cx-fill-"\]\)\) \{\s*--cx-prov-0: #60a5fa;/,
+      /\.rich-text :is\(\[data-cx-level="1"\], th:not\(\[class\*="cx-fill-"\]\)\) \{\s*--cx-prov-0: #60a5fa;/,
     );
   });
 
   it("a header cell with a fill keeps the page's provenance palette (ACC-ENM-12)", () => {
     // A light fill (beige, light grey) would not read the bar's lighter hues.
-    expect(css).not.toMatch(/\.rich-text :is\(h2, \.cx-heading-2, th\) \{/);
+    expect(css).not.toMatch(/\.rich-text :is\(\[data-cx-level="1"\], th\) \{/);
   });
 
   it("a long link in a justification breaks (ACC-ENM-18)", () => {

@@ -433,7 +433,7 @@ export async function loadSessionProgress(
         })
         .from(documents)
         .where(eq(documents.assemblyId, assemblyId)),
-      loadItemVoteRows(assemblyId),
+      loadItemVoteRows(db, assemblyId),
     ]);
   const finalVoteIds = documentRows
     .map((row) => row.finalVoteId)

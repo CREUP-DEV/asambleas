@@ -1,5 +1,5 @@
 import type * as Nodemailer from "nodemailer";
-import { getOptionalConfigUrl } from "~~/shared/utils/config";
+import type { SmtpConfig } from "../core/env";
 import { logError, logInfo } from "../core/logger";
 
 /**
@@ -11,54 +11,11 @@ import { logError, logInfo } from "../core/logger";
  * nothing is sent: the deliveries are skipped as `unconfigured`.
  */
 
-export interface SmtpConfig {
-  host: string;
-  port: number;
-  secure: boolean;
-  user: string | null;
-  pass: string | null;
-  fromEmail: string;
-  fromName: string;
-}
-
-const DEFAULT_FROM_NAME = "CREUP Asambleas";
-
-function text(value: string | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
-
-/** The SMTP configuration from the environment, or null while incomplete. */
-export function readSmtpConfig(
-  env: NodeJS.ProcessEnv = process.env,
-): SmtpConfig | null {
-  const host = text(env.NUXT_SMTP_HOST);
-  const fromEmail = text(env.NUXT_SMTP_FROM_EMAIL);
-  if (!host || !fromEmail) return null;
-  const secure = text(env.NUXT_SMTP_SECURE)?.toLowerCase() === "true";
-  const port = Number.parseInt(text(env.NUXT_SMTP_PORT) ?? "", 10);
-  return {
-    host,
-    port: Number.isInteger(port) && port > 0 ? port : secure ? 465 : 587,
-    secure,
-    user: text(env.NUXT_SMTP_USER),
-    pass: text(env.NUXT_SMTP_PASS),
-    fromEmail,
-    // A quote would break the From header.
-    fromName: (text(env.NUXT_SMTP_FROM_NAME) ?? DEFAULT_FROM_NAME).replace(
-      /["\r\n]/g,
-      "",
-    ),
-  };
-}
-
-/** The platform's public origin, for the links and the banner. */
-export function siteOrigin(): string {
-  return (
-    getOptionalConfigUrl(process.env.NUXT_SITE_URL, "NUXT_SITE_URL") ||
-    "http://localhost:3000"
-  ).replace(/\/+$/, "");
-}
+// The SMTP configuration and the public origin are read in
+// server/utils/core/env.ts, the server's one reader of the environment
+// (ARQ-44); re-exported here, where the senders (and their tests' mocks)
+// take them.
+export { readSmtpConfig, siteOrigin, type SmtpConfig } from "../core/env";
 
 let cached: { key: string; transporter: Nodemailer.Transporter } | null = null;
 

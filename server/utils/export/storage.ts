@@ -7,6 +7,7 @@ import {
   type ExportVariant,
 } from "./queue";
 import type { ExportLocale } from "./labels";
+import { exportStorageDir } from "../core/env";
 import { fail } from "../core/http";
 import { logError } from "../core/logger";
 import type { Actor } from "../domain/actor";
@@ -43,7 +44,7 @@ export function validateExportJobId(jobId: string | undefined): string {
 }
 
 export function getExportStorageDir() {
-  return resolve(process.env.EXPORT_STORAGE_DIR || ".data/exports");
+  return resolve(exportStorageDir() ?? ".data/exports");
 }
 
 export function getExportPdfPath(jobId: string) {

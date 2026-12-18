@@ -61,16 +61,16 @@ const {
   RETIRED_QUEUE_NAMES,
   exportQueueHealth,
   exportWorkersStalled,
-  getExportQueue,
-  getExportQueueInstance,
-  onExportQueueStart,
+  getAppJobs,
+  getAppJobsInstance,
+  onAppJobsStart,
   resetExportQueueForTests,
 } = await import("./queue");
 
-describe("getExportQueue", () => {
+describe("getAppJobs", () => {
   it("listens to errors before starting, and logs them", async () => {
     process.env.DATABASE_URL ??= "postgres://test";
-    await getExportQueue();
+    await getAppJobs();
     expect(calls.indexOf("on:error")).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf("on:error")).toBeLessThan(calls.indexOf("start"));
 
@@ -117,8 +117,8 @@ describe("getExportQueue", () => {
     resetExportQueueForTests();
     const error = new Error("lock not available");
     failNext.deleteQueue = error;
-    const instance = await getExportQueue();
-    expect(getExportQueueInstance()).toBe(instance);
+    const instance = await getAppJobs();
+    expect(getAppJobsInstance()).toBe(instance);
     expect(logError).toHaveBeenCalledWith("export.queue", error, {
       action: "retire",
       queue: "assembly-export",
@@ -130,35 +130,35 @@ describe("getExportQueue", () => {
   });
 });
 
-describe("onExportQueueStart", () => {
+describe("onAppJobsStart", () => {
   it("registers the workers whoever starts the instance, before it is handed out", async () => {
     resetExportQueueForTests();
     const seen: unknown[] = [];
-    onExportQueueStart("worker", async (instance) => {
+    onAppJobsStart("worker", async (instance) => {
       // Not handed out yet: no request can queue before the workers exist.
-      seen.push(getExportQueueInstance(), instance);
+      seen.push(getAppJobsInstance(), instance);
     });
     // A request after the boot start gave up starts it with one attempt.
-    const instance = await getExportQueue();
+    const instance = await getAppJobs();
     expect(seen).toEqual([null, instance]);
-    await getExportQueue();
+    await getAppJobs();
     expect(seen).toHaveLength(2);
   });
 
   it("logs a starter that fails and still starts, and runs a late one at once", async () => {
     resetExportQueueForTests();
     const error = new Error("work failed");
-    onExportQueueStart("broken", async () => {
+    onAppJobsStart("broken", async () => {
       throw error;
     });
-    const instance = await getExportQueue();
+    const instance = await getAppJobs();
     expect(logError).toHaveBeenCalledWith("export.queue", error, {
       action: "start",
       starter: "broken",
     });
 
     const late = vi.fn(async () => {});
-    onExportQueueStart("late", late);
+    onAppJobsStart("late", late);
     expect(late).toHaveBeenCalledWith(instance);
   });
 
@@ -168,20 +168,20 @@ describe("onExportQueueStart", () => {
   it("stops an instance whose queues could not be created, and starts again", async () => {
     resetExportQueueForTests();
     const starter = vi.fn(async () => {});
-    onExportQueueStart("worker", starter);
+    onAppJobsStart("worker", starter);
     const before = constructed.length;
     const dropped = new Error("Connection terminated unexpectedly");
     failNext.updateQueue = dropped;
     stops.length = 0;
 
-    await expect(getExportQueue()).rejects.toBe(dropped);
+    await expect(getAppJobs()).rejects.toBe(dropped);
     expect(stops).toEqual([{ graceful: false }]);
-    expect(getExportQueueInstance()).toBeNull();
+    expect(getAppJobsInstance()).toBeNull();
     expect(starter).not.toHaveBeenCalled();
 
-    const instance = await getExportQueue();
+    const instance = await getAppJobs();
     expect(constructed).toHaveLength(before + 2);
-    expect(getExportQueueInstance()).toBe(instance);
+    expect(getAppJobsInstance()).toBe(instance);
     expect(starter).toHaveBeenCalledTimes(1);
     expect(stops).toHaveLength(1);
   });

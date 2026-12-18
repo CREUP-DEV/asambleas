@@ -2,7 +2,7 @@
  * The one retry of a read, the same for every read of the app (REC-15,
  * user's decision of 2026-12-09): `api.get`, the reads through
  * `useReadFetch` / `useLazyReadFetch` and the raw reads through `readFetch`
- * (./readFetch.ts) all wait READ_FETCH_OPTIONS' delay.
+ * (./useReadFetch.ts) all wait READ_FETCH_OPTIONS' delay.
  *
  * Only the delay is shared, never `retry`: ofetch retries a GET or a HEAD
  * once and a POST, PUT, PATCH or DELETE never when `retry` is unset, so the

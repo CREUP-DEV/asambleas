@@ -11,10 +11,10 @@ import { logError, logInfo, logWarn } from "../core/logger";
 import {
   NOTIFIED_WORK_OPTIONS,
   createNotifiedQueue,
-  getExportQueue,
+  getAppJobs,
 } from "../export/queue";
 import { errorSummary } from "../errors";
-import { renderSeatingImage } from "../seating/images";
+import { SQUARE_PHOTO, renderSquareWebp } from "../core/images";
 import { isTooLarge, readCapped } from "../core/cappedRead";
 import {
   avatarDir,
@@ -32,7 +32,8 @@ import {
  * in `users.image`; a job of the pg-boss queue `user-avatars` (on the export
  * queue's instance) fetches it from Google's photo host only, at most
  * AVATAR_MAX_BYTES, and stores a 192 × 192 WebP without metadata drawn as
- * the seating view draws its photos (renderSeatingImage). The row names the
+ * the seating view draws its photos (renderSquareWebp with SQUARE_PHOTO,
+ * core/images.ts). The row names the
  * file only if `users.image` is still the URL fetched and the account still
  * has access, under the account's row FOR SHARE: applyIntranetNotFound
  * takes it FOR UPDATE, so a photo never comes back after a revocation.
@@ -294,7 +295,7 @@ export async function processUserAvatarJob(
   const fetched = await fetchAvatarSource(source);
   let name: string | null = null;
   if (fetched.outcome === "ok") {
-    const picture = await renderSeatingImage(fetched.data, "photo");
+    const picture = await renderSquareWebp(fetched.data, SQUARE_PHOTO);
     if (picture) {
       name = avatarFileName(userId, avatarVersion(source));
       await writeAvatarFile(name, picture);
@@ -333,7 +334,7 @@ export async function processUserAvatarJob(
  * `short`): it reads the account when it runs. Never throws: a missing
  * queue only means the photo comes with a later sign-in or boot. The boot
  * backfill passes the instance it starts on (`started`): asking
- * getExportQueue for it there would wait for the start it is part of.
+ * getAppJobs for it there would wait for the start it is part of.
  */
 export async function enqueueUserAvatars(
   userIds: readonly string[],
@@ -341,7 +342,7 @@ export async function enqueueUserAvatars(
 ): Promise<void> {
   if (userIds.length === 0) return;
   try {
-    const boss = started ?? (await getExportQueue());
+    const boss = started ?? (await getAppJobs());
     await boss.insert(
       USER_AVATARS_QUEUE,
       userIds.map((userId) => ({ data: { userId }, singletonKey: userId })),
@@ -423,9 +424,9 @@ export async function backfillUserAvatars(boss?: PgBoss): Promise<{
 }
 
 /**
- * Creates the queue (idempotent), starts its worker on the export queue's
+ * Creates the queue (idempotent), starts its worker on the app jobs
  * pg-boss instance and runs the boot backfill. Started by
- * server/plugins/user-avatars.ts.
+ * server/plugins/jobs.ts.
  */
 export async function startUserAvatars(boss: PgBoss): Promise<void> {
   await createNotifiedQueue(boss, USER_AVATARS_QUEUE, {
@@ -463,7 +464,7 @@ export async function startUserAvatars(boss: PgBoss): Promise<void> {
     },
   );
   // Not awaited: the instance is handed out once every starter is done
-  // (onExportQueueStart), and the backfill's query is no reason to hold it.
+  // (onAppJobsStart), and the backfill's query is no reason to hold it.
   void backfillUserAvatars(boss)
     .then((backfill) =>
       logInfo("auth.avatars", { message: "worker started", ...backfill }),

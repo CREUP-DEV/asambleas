@@ -196,9 +196,9 @@ const positionLine = computed(() => {
 
 <style scoped>
 /* The change, large enough to read on a phone held at arm's length. */
-.live-text :deep(.rich-text) {
-  font-size: 1.125rem;
-  line-height: 1.65;
+.live-text {
+  --cx-text-size: 1.125rem;
+  --cx-leading: 1.65;
 }
 
 .live-text :deep(.rich-text > * + *) {
@@ -206,8 +206,8 @@ const positionLine = computed(() => {
 }
 
 @media (min-width: 640px) {
-  .live-text :deep(.rich-text) {
-    font-size: 1.25rem;
+  .live-text {
+    --cx-text-size: 1.25rem;
   }
 }
 </style>

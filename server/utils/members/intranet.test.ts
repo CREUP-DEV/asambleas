@@ -33,7 +33,6 @@ beforeEach(() => {
   unsetEnv("NUXT_INTRANET_API_URL");
   unsetEnv("NUXT_ROLE_API_URL");
   unsetEnv("NUXT_INTRANET_API_TOKEN");
-  unsetEnv("BETTER_AUTH_SECRET");
   vi.stubEnv("APP_SECRET", "test-secret");
   resetIntranetConfigLogForTests();
   vi.mocked(logWarn).mockClear();
@@ -41,7 +40,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -208,13 +206,12 @@ describe("emailFingerprint", () => {
     expect(emailFingerprint("other@ue.example")).not.toBe(ref);
   });
 
-  it("depends on the secret and prefers BETTER_AUTH_SECRET", () => {
+  it("depends on APP_SECRET alone, never BETTER_AUTH_SECRET", () => {
     const withAppSecret = emailFingerprint(EMAIL);
     vi.stubEnv("BETTER_AUTH_SECRET", "another-secret");
-    const withAuthSecret = emailFingerprint(EMAIL);
-    expect(withAuthSecret).not.toBe(withAppSecret);
-    unsetEnv("APP_SECRET");
-    expect(emailFingerprint(EMAIL)).toBe(withAuthSecret);
+    expect(emailFingerprint(EMAIL)).toBe(withAppSecret);
+    vi.stubEnv("APP_SECRET", "another-secret");
+    expect(emailFingerprint(EMAIL)).not.toBe(withAppSecret);
   });
 
   it("is null without a secret", () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AmendmentDto } from "~~/shared/types/api";
-import { amendmentNoVoteKey } from "./-model";
+import { amendmentNoVoteKey } from "~/composables/control-sheet/-model";
 
 /**
  * «Votación» of an amendment in the control sheet, for the table and the

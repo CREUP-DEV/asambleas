@@ -8,10 +8,7 @@ import {
   SIGNING_UNSIGNED_REASON,
 } from "~~/shared/constants/errorReasons";
 import type { EventType } from "~~/shared/constants/activity";
-import type {
-  AgreementsRecordDto,
-  AgreementsRecordSigningDto,
-} from "~~/shared/types/api";
+import type { AgreementsRecordDto } from "~~/shared/types/api";
 import { db } from "../../db";
 import { agreementRecordSignings, votes } from "../../db/schema";
 import { logWarn } from "../core/logger";
@@ -22,13 +19,12 @@ import type { ExportImage } from "../export/content";
 import { loadExportLabels } from "../export/labels";
 import { renderPdf } from "../export/pdfRender";
 import {
-  INTRANET_TIMEOUT_MS,
   getIntranetApiBaseUrl,
-  intranetAuthHeaders,
+  intranetFetch,
   intranetUrl,
 } from "../members/intranet";
 import { isTooLarge, readCapped } from "../core/cappedRead";
-import { sniffImageFormat } from "../seating/images";
+import { sniffImageFormat } from "../core/images";
 import { assertOptimisticLock, STALE_WRITE_DATA } from "../optimisticLock";
 import type { Actor } from "./actor";
 import {
@@ -44,12 +40,12 @@ import {
   checkSignedPdf,
   hasDigitalSignature,
   hasSigning,
+  loadSigningRow,
   preparedFileName,
   readPreparedFile,
   removeStoredSigningFile as removeStored,
   signedRecordStoredName,
   signedTextVersionId,
-  toSigningDto,
 } from "./agreementsSignedFile";
 import type { AssemblyRow } from "./assemblies";
 import {
@@ -105,8 +101,6 @@ const SIGNATURE_BOX = { width: 800, height: 320 };
 const STALE_MESSAGE =
   "El documento ha cambiado mientras tanto. Recarga e inténtalo de nuevo";
 
-type SigningRow = typeof agreementRecordSignings.$inferSelect;
-
 /**
  * Whose visible signature a signing's PDF carries: the Secretaría
  * Ejecutiva's (the acta de acuerdos, an acta), an individual Intranet
@@ -134,10 +128,9 @@ async function fetchSignature(path: string): Promise<ExportImage | null> {
   if (!base) return null;
   let response: Response;
   try {
-    response = await fetch(intranetUrl(base, path), {
-      headers: { Accept: "image/*", ...intranetAuthHeaders() },
+    response = await intranetFetch(intranetUrl(base, path), {
+      accept: "image/*",
       redirect: "manual",
-      signal: AbortSignal.timeout(INTRANET_TIMEOUT_MS),
     });
   } catch (error) {
     logWarn("agreementsSigning.signature", {
@@ -203,28 +196,9 @@ async function fetchSignature(path: string): Promise<ExportImage | null> {
   }
 }
 
-async function loadSigningRow(
-  documentId: string,
-  executor: Executor = db,
-): Promise<SigningRow | null> {
-  const [row] = await executor
-    .select()
-    .from(agreementRecordSignings)
-    .where(eq(agreementRecordSignings.documentId, documentId));
-  return row ?? null;
-}
-
-/** The signing as the Secretaría's panel reads it. */
-export async function loadSigningDto(
-  document: DocumentRow,
-): Promise<AgreementsRecordSigningDto | null> {
-  const row = await loadSigningRow(document.id);
-  return row ? toSigningDto(row, document.consolidatedVersionId) : null;
-}
-
 /** The approved, frozen record of the assembly, or a refusal. */
 async function signableRecord(assembly: AssemblyRow): Promise<DocumentRow> {
-  const document = await findAgreementsRecord(assembly.id);
+  const document = await findAgreementsRecord(db, assembly.id);
   if (!document) fail(404, "La asamblea no tiene acta de acuerdos");
   if (
     !(await isApproved(db, document)) ||
@@ -336,7 +310,7 @@ export async function prepareForSigning(
       ) {
         fail(409, STALE_MESSAGE, STALE_WRITE_DATA);
       }
-      const row = await loadSigningRow(document.id, tx);
+      const row = await loadSigningRow(tx, document.id);
       const values = {
         versionId,
         preparedFile: name,
@@ -414,7 +388,7 @@ export async function preparedSigningFile(
   /** «para firmar», in the language of whoever downloads it. */
   suffix: string,
 ): Promise<{ path: string; filename: string }> {
-  const row = document ? await loadSigningRow(document.id) : null;
+  const row = document ? await loadSigningRow(db, document.id) : null;
   if (
     !document ||
     !row?.preparedFile ||
@@ -436,7 +410,10 @@ export async function preparedRecordFile(
   suffix: string,
 ): Promise<{ path: string; filename: string }> {
   requireRecordManager(actor);
-  return preparedSigningFile(await findAgreementsRecord(assembly.id), suffix);
+  return preparedSigningFile(
+    await findAgreementsRecord(db, assembly.id),
+    suffix,
+  );
 }
 
 function readUpdatedAt(value: string | undefined): string | null {
@@ -617,7 +594,7 @@ export async function removeSignedRecord(
   updatedAt: string,
 ): Promise<AgreementsRecordDto> {
   requireRecordManager(actor);
-  const document = await findAgreementsRecord(assembly.id);
+  const document = await findAgreementsRecord(db, assembly.id);
   if (!document) fail(404, "La asamblea no tiene acta de acuerdos");
   await removeSigned(
     actor,

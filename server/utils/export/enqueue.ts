@@ -7,7 +7,7 @@ import { logError } from "../core/logger";
 import { recordAudit } from "../domain/audit";
 import { exportAuditTarget } from "./audit";
 import {
-  getExportQueue,
+  getAppJobs,
   type DocumentExportJobData,
   type EXPORT_QUEUE_NAMES,
 } from "./queue";
@@ -203,7 +203,7 @@ async function queueExport(
         },
       });
 
-      const boss = await getExportQueue();
+      const boss = await getAppJobs();
       await writeExportMetadata({
         jobId,
         queueName: request.queueName,

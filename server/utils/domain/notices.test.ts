@@ -65,8 +65,8 @@ vi.mock("../auth/rbac", () => ({
   isAdmin: (name: string | null | undefined) => name === "Admin",
 }));
 vi.mock("./news", () => ({ loadWorkNews: vi.fn() }));
-vi.mock("./review", () => ({
-  loadWorkAssemblies: vi.fn(),
+vi.mock("./review", () => ({ loadWorkAssemblies: vi.fn() }));
+vi.mock("./workRefs", () => ({
   assemblyRef: (row: { id: string }) => ({
     id: row.id,
     slug: row.id,

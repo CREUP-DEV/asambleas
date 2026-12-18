@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   GLOBAL_REPLACE_MAX_LENGTH,
   JUSTIFICATION_MAX_LENGTH,
@@ -259,28 +260,36 @@ export const amendmentAuthorsBodySchema = z.object({
   updatedAt: updatedAtSchema,
 });
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _AmendmentSchemaChecks = [
-  Assignable<AmendmentAuthorsBody, z.output<typeof amendmentAuthorsBodySchema>>,
-  Assignable<ReclassifyBody, z.output<typeof reclassifyBodySchema>>,
-  Assignable<VoteInput, z.output<typeof voteInputSchema>>,
-  Assignable<AmendmentDraftBody, z.output<typeof amendmentDraftBodySchema>>,
-  Assignable<AmendmentUpdateBody, z.output<typeof amendmentUpdateBodySchema>>,
-  Assignable<TransactionalBody, z.output<typeof transactionalBodySchema>>,
-  Assignable<AdmissionBody, z.output<typeof admissionBodySchema>>,
-  Assignable<
-    ValidateAmendmentsBody,
-    z.output<typeof validateAmendmentsBodySchema>
-  >,
-  Assignable<
-    PublishAmendmentsBody,
-    z.output<typeof publishAmendmentsBodySchema>
-  >,
-  Assignable<BulkAssentBody, z.output<typeof bulkAssentBodySchema>>,
-  Assignable<PositionBody, z.output<typeof positionBodySchema>>,
-  Assignable<AcceptanceBody, z.output<typeof acceptanceBodySchema>>,
-  Assignable<OutcomeBody, z.output<typeof outcomeBodySchema>>,
-  Assignable<RelationBody, z.output<typeof relationBodySchema>>,
-  Assignable<PassageWordingBody, z.output<typeof passageWordingBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _AmendmentSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<
+      AmendmentAuthorsBody,
+      z.output<typeof amendmentAuthorsBodySchema>
+    >,
+    BodyMatches<ReclassifyBody, z.output<typeof reclassifyBodySchema>>,
+    BodyMatches<VoteInput, z.output<typeof voteInputSchema>>,
+    BodyMatches<AmendmentDraftBody, z.output<typeof amendmentDraftBodySchema>>,
+    BodyMatches<
+      AmendmentUpdateBody,
+      z.output<typeof amendmentUpdateBodySchema>
+    >,
+    BodyMatches<TransactionalBody, z.output<typeof transactionalBodySchema>>,
+    BodyMatches<AdmissionBody, z.output<typeof admissionBodySchema>>,
+    BodyMatches<
+      ValidateAmendmentsBody,
+      z.output<typeof validateAmendmentsBodySchema>
+    >,
+    BodyMatches<
+      PublishAmendmentsBody,
+      z.output<typeof publishAmendmentsBodySchema>
+    >,
+    BodyMatches<BulkAssentBody, z.output<typeof bulkAssentBodySchema>>,
+    BodyMatches<PositionBody, z.output<typeof positionBodySchema>>,
+    BodyMatches<AcceptanceBody, z.output<typeof acceptanceBodySchema>>,
+    BodyMatches<OutcomeBody, z.output<typeof outcomeBodySchema>>,
+    BodyMatches<RelationBody, z.output<typeof relationBodySchema>>,
+    BodyMatches<PassageWordingBody, z.output<typeof passageWordingBodySchema>>,
+  ]
+>;

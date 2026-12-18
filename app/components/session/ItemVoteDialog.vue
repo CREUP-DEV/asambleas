@@ -21,7 +21,7 @@ import {
   itemVoteSeenHolds,
   newestItemVoteId,
 } from "~~/shared/utils/controlSheet";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { useVoteBaseText } from "~/composables/session/useVoteBaseText";
 import {
@@ -31,6 +31,7 @@ import {
 } from "~/composables/session/dirtyDialog";
 import type { ComponentPublicInstance } from "vue";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
+import { seenVoteReader } from "./-seenVote";
 import {
   assentElectionRecord,
   computeElectionOutcome,
@@ -85,7 +86,7 @@ import { STATUS_BOX } from "~/utils/statusTone";
  * and takes the focus unless the Mesa is typing in a field; acknowledging
  * it hands the focus to «Registrar votación».
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const open = computed({
@@ -138,9 +139,21 @@ const itemVoteList = computed(() =>
 /**
  * The item's newest vote when the dialog opened (null for none), or
  * undefined while the console had not read the item votes: then nothing is
- * checked.
+ * checked. Opened before the console had them, the dialog reads them
+ * (seenVoteReader) and takes the newest once they come, so the recording
+ * sends it unless that read fails.
  */
 const seenVoteId = ref<string | null | undefined>(undefined);
+const seenVote = seenVoteReader({
+  ready: () => session.itemVotesReady.value,
+  refresh: () => session.refreshItemVotes(),
+  isOpen: () => open.value,
+  onRead: () => {
+    if (seenVoteId.value === undefined && session.itemVotesReady.value) {
+      seenVoteId.value = newestItemVoteId(itemVoteList.value);
+    }
+  },
+});
 /** The server refused the recording: another vote came meanwhile. */
 const serverChanged = ref(false);
 /**
@@ -376,6 +389,7 @@ watch(open, (isOpen) => {
   seenVoteId.value = session.itemVotesReady.value
     ? newestItemVoteId(itemVoteList.value)
     : undefined;
+  seenVote.opened();
   serverChanged.value = false;
   // The question goes to the room with the vote, so it starts with the
   // item's title only when someone who sees only what is public reads that
@@ -505,7 +519,11 @@ const methodText = computed(() => {
       : t("session.enums.approvalMethod.assent");
   }
   return `${t(`session.enums.voteMethod.${vote.value.method}`)} · ${t(
-    voteTextKey("session.card.voteCounts", vote.value.method),
+    voteTextKey(
+      vote.value.method,
+      "session.card.voteCounts",
+      "session.card.voteCountsSecret",
+    ),
     {
       inFavor: vote.value.inFavor ?? 0,
       against: vote.value.against ?? 0,
@@ -576,9 +594,26 @@ function cancelOrBack(close: () => void): void {
   else close();
 }
 
+/** Set from the click until the request ends, waiting for the votes included. */
+const recording = ref(false);
+
 async function record(): Promise<void> {
   const target = itemId.value;
-  if (blocked.value || !confirming.value || !target) return;
+  if (recording.value || blocked.value || !confirming.value || !target) return;
+  recording.value = true;
+  try {
+    await recordItem(target);
+  } finally {
+    recording.value = false;
+  }
+}
+
+async function recordItem(target: string): Promise<void> {
+  // The item votes the dialog asked for on opening, so it sends what it saw.
+  if (seenVoteId.value === undefined) {
+    await seenVote.settled();
+    if (!open.value || itemId.value !== target || blocked.value) return;
+  }
   // By assent, without any count typed before the method changed.
   const elected: ElectionInput = electionAssent.value
     ? {
@@ -867,8 +902,8 @@ async function record(): Promise<void> {
           icon="i-lucide-gavel"
           :color="expected === 'approved' || goesToRunoff ? 'primary' : 'error'"
           :label="t('session.finalVote.confirm')"
-          :loading="Boolean(session.busy.value['item-vote'])"
-          :disabled="blocked"
+          :loading="recording || Boolean(session.busy.value['item-vote'])"
+          :disabled="blocked || recording"
           @click="record"
         />
         <UButton

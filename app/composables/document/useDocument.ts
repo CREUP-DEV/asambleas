@@ -2,6 +2,7 @@ import type { MaybeRefOrGetter, Ref } from "vue";
 import type { DocumentDto, LiveEventDto } from "~~/shared/types/api";
 import { affectsDocumentDto } from "../assembly/-liveFilters";
 import { requireCurrentAssembly } from "../assembly/useCurrentAssembly";
+import { assemblyApi, documentApi } from "./-apiPaths";
 import { seedOrRead, settledForHandover } from "../amendment/documentHandover";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { keepUnchangedVersions } from "~/utils/keepUnchanged";
@@ -81,8 +82,7 @@ export function useDocument(
       ? options.seed
       : null;
   const asyncData = useReadFetch<DocumentDto>(
-    () =>
-      `/api/assemblies/${encodeURIComponent(assemblyParam.value)}/documents/${encodeURIComponent(documentParam.value)}`,
+    () => documentApi(assemblyApi(assemblyParam.value), documentParam.value),
     {
       key: () => `document:${assemblyParam.value}:${documentParam.value}`,
       immediate: hasParams && !seed,

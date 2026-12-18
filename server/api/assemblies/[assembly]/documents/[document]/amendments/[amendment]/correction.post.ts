@@ -7,6 +7,7 @@ import {
   loadAmendmentContext,
   requestAmendmentCorrection,
 } from "../../../../../../../utils/domain/amendments";
+import { assertAssemblyWritable } from "../../../../../../../utils/domain/closedAssembly";
 
 /**
  * The Secretaría sends a presented amendment back to draft with a note, or,
@@ -15,6 +16,7 @@ import {
  */
 export default defineEventHandler(async (event): Promise<AmendmentDto> => {
   const ctx = await loadAmendmentContext(event);
+  assertAssemblyWritable(ctx.actor, ctx.assembly);
   const { correctable, ...body } = await readBodyWith(
     event,
     amendmentCorrectionBodySchema,

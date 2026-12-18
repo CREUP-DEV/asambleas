@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { amendmentDto } from "~~/shared/testing/dtos";
 import type { AmendmentDto } from "~~/shared/types/api";
 import {
   admissionDecisionOf,
@@ -14,51 +15,19 @@ import {
 const amendment = (
   id: string,
   over: Partial<AmendmentDto> = {},
-): AmendmentDto => ({
-  id,
-  documentId: "d1",
-  number: 1,
-  code: id.toUpperCase(),
-  kind: "partial",
-  status: "submitted",
-  admission: "pending",
-  late: true,
-  ops: [],
-  globalReplace: null,
-  justification: "",
-  positionKey: 0,
-  changeKinds: [],
-  authors: [],
-  mainAuthorId: null,
-  submittedAt: "2026-11-01T00:00:00Z",
-  validatedAt: "2026-11-02T00:00:00Z",
-  publishedAt: "2026-11-02T00:00:00Z",
-  reviewState: "published",
-  correctionNote: null,
-  decidedAt: null,
-  approvalMethod: null,
-  outcomeNote: null,
-  outcomeVote: null,
-  position: null,
-  sourceIds: [],
-  transactionalIds: [],
-  acceptances: [],
-  updatedAt: "2026-11-02T00:00:00Z",
-  can: {
-    edit: false,
-    submit: false,
-    withdraw: false,
-    accept: false,
-    position: false,
-    moderate: false,
-    review: false,
-    validate: false,
-    publish: false,
-    unvalidate: false,
-    revise: false,
-  },
-  ...over,
-});
+): AmendmentDto =>
+  amendmentDto(id, [], {
+    documentId: "d1",
+    number: 1,
+    code: id.toUpperCase(),
+    admission: "pending",
+    late: true,
+    submittedAt: "2026-11-01T00:00:00Z",
+    validatedAt: "2026-11-02T00:00:00Z",
+    publishedAt: "2026-11-02T00:00:00Z",
+    updatedAt: "2026-11-02T00:00:00Z",
+    ...over,
+  });
 
 const screen = (
   over: Partial<{

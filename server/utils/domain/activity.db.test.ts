@@ -1,18 +1,17 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
+import { describeDb, useScratchData } from "../../testing/db";
 import type { Actor } from "./actor";
 
 /**
- * Opt-in check of the activity SQL against a real database (the UNION ALL,
- * the keyset and every filter combination the unit tests only render):
- *
- *   ACTIVITY_DB_TEST=1 pnpm exec vitest run server/utils/domain/activity.db.test.ts
- *
- * It reads, except for one ended impersonation with two audit rows that it
- * writes and deletes again, and the sweep GET /api/admin/impersonations runs
- * (closing impersonations already past their expiry). Use a development
- * database. Skipped otherwise, and nothing touching the database is
- * imported then.
+ * Check of the activity SQL against a real database (the UNION ALL, the
+ * keyset and every filter combination the unit tests only render), in
+ * `pnpm test:db` (DB_TEST, server/testing/db.ts). It reads the seeded log
+ * (the demo's events, the RBAC seed's audit rows) and makes an account with
+ * two audit rows of its own, so its tabs have a second page, and one ended
+ * impersonation with two audit rows; it deletes them again. The sweep GET
+ * /api/admin/impersonations runs closes impersonations already past their
+ * expiry.
  */
 vi.mock("../auth/requireAuth", () => ({
   getAuthUserWithRole: vi.fn(),
@@ -23,9 +22,14 @@ vi.mock("../auth/rbac", () => ({
   isAdmin: (name: string | null | undefined) => name === "Admin",
 }));
 
-const enabled = Boolean(process.env.ACTIVITY_DB_TEST);
+type UserRow = {
+  id: string;
+  name: string;
+  email: string;
+  memberId: string | null;
+};
 
-describe.skipIf(!enabled)("activity SQL on the database", () => {
+describeDb("activity SQL on the database", () => {
   const load = async () => {
     const { db } = await import("../../db");
     const schema = await import("../../db/schema");
@@ -35,10 +39,28 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
     return { db, schema, activity, decodeActivityCursor };
   };
 
-  afterAll(async () => {
-    if (!enabled) return;
-    const { db } = await import("../../db");
-    await db.$client.end();
+  const data = useScratchData();
+  let user: UserRow;
+
+  beforeAll(async () => {
+    const { db, schema } = await load();
+    const { eq } = await import("drizzle-orm");
+    const { recordAudit } = await import("./audit");
+    const { id } = await data.user({ name: "Prueba de la actividad" });
+    [user] = (await db
+      .select()
+      .from(schema.users)
+      .where(eq(schema.users.id, id))) as unknown as [UserRow];
+    // Two rows by the account (on itself, so cleanup takes them).
+    for (const variant of ["base", "consolidated"]) {
+      await recordAudit(db, {
+        actor: { userId: id },
+        action: "user.permissions_set",
+        targetType: "user",
+        targetId: id,
+        after: { variant },
+      });
+    }
   });
 
   /** testActor, imported only when the suite runs (it loads the database). */
@@ -56,12 +78,9 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
   }
 
   it("runs every tab and pages without repeating rows", async () => {
-    const { db, schema, activity, decodeActivityCursor } = await load();
-    const [user] = await db.select().from(schema.users).limit(1);
-    expect(user).toBeDefined();
-
+    const { activity, decodeActivityCursor } = await load();
     for (const isAdmin of [false, true]) {
-      const actor = await actorOf(user!, isAdmin);
+      const actor = await actorOf(user, isAdmin);
       for (const tab of ["by", "to", "access", "member"] as const) {
         const page = await activity.loadMeActivity(actor, {
           tab,
@@ -78,6 +97,7 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
         tab: "by",
         limit: 1,
       });
+      expect(first.nextCursor).not.toBeNull();
       if (first.nextCursor) {
         const cursor = decodeActivityCursor(first.nextCursor)!;
         expect(cursor.at).toMatch(/\.\d{6}Z$/);
@@ -93,7 +113,6 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
 
   it("runs the Admin log with its filters", async () => {
     const { db, schema, activity, decodeActivityCursor } = await load();
-    const [user] = await db.select().from(schema.users).limit(1);
     const [assembly] = await db
       .select({
         number: schema.assemblies.number,
@@ -142,9 +161,9 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
     expect(seen.length).toBe(Number(totals.rows[0]!.total));
 
     const plans = [
-      { actor: user!.id },
-      { target: user!.id },
-      { user: user!.id, impersonated: false },
+      { actor: user.id },
+      { target: user.id },
+      { user: user.id, impersonated: false },
       { member: "zzzzzzzzzzzzzzzzzzzzzzzz" },
       { action: ["assembly_created", "role.assign", "impersonation.session"] },
       { category: ["document" as const, "other" as const] },
@@ -165,7 +184,7 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
       const page = await activity.loadAdminImpersonations({
         limit: 5,
         active,
-        admin: active === false ? user!.id : undefined,
+        admin: active === false ? user.id : undefined,
       });
       expect(Array.isArray(page.items)).toBe(true);
     }
@@ -178,7 +197,7 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
         at: "2026-01-01T00:00:00.000000Z",
         action: "amendment_deleted",
         source: "user",
-        actorUserId: user!.id,
+        actorUserId: user.id,
         actorMemberId: null,
         impersonationId: null,
         assemblyId: null,
@@ -195,7 +214,7 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
         at: "2026-01-01T00:00:00.000000Z",
         action: "export.request",
         source: "user",
-        actorUserId: user!.id,
+        actorUserId: user.id,
         actorMemberId: null,
         impersonationId: null,
         assemblyId: null,
@@ -208,7 +227,7 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
       },
     ]);
     expect(lookups.amendments.size).toBe(0);
-    expect(lookups.users.get(user!.id)).toBeDefined();
+    expect(lookups.users.get(user.id)).toBeDefined();
     // The whole log plus every filter: on a clone of production that can
     // take longer than the 30 s given to a test that hangs.
   }, 180_000);
@@ -217,13 +236,12 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
     const { db, schema, activity } = await load();
     const { eq } = await import("drizzle-orm");
     const { recordAudit } = await import("./audit");
-    const [user] = await db.select().from(schema.users).limit(1);
     const startedAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
     const [row] = await db
       .insert(schema.impersonations)
       .values({
-        adminUserId: user!.id,
-        targetUserId: user!.id,
+        adminUserId: user.id,
+        targetUserId: user.id,
         sessionId: "activity-db-test",
         reason: "activity.db.test",
         startedAt,
@@ -235,13 +253,13 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
       .returning({ id: schema.impersonations.id });
     const id = row!.id;
     try {
-      const actor = { userId: user!.id, impersonationId: id };
+      const actor = { userId: user.id, impersonationId: id };
       // Its own row (not counted) and one change done under it (counted).
       await recordAudit(db, {
         actor,
         action: "impersonation.start",
         targetType: "user",
-        targetId: user!.id,
+        targetId: user.id,
         after: { reason: "activity.db.test" },
       });
       await recordAudit(db, {
@@ -254,7 +272,7 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
 
       const page = await activity.loadAdminImpersonations({
         limit: 50,
-        target: user!.id,
+        target: user.id,
       });
       const item = page.items.find((entry) => entry.id === id);
       expect(item).toMatchObject({
@@ -263,8 +281,8 @@ describe.skipIf(!enabled)("activity SQL on the database", () => {
         active: false,
         ipAddress: "192.0.2.10",
         actionCount: 1,
-        admin: { id: user!.id },
-        target: { id: user!.id },
+        admin: { id: user.id },
+        target: { id: user.id },
       });
       expect(item!.target).toHaveProperty("member");
       expect(item!.target).toHaveProperty("role");

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import type { RouteLocationRaw } from "vue-router";
 import type { AmendmentDto } from "~~/shared/types/api";
-import { transactionalSourceEligible } from "~/composables/amendment/transactional";
+import {
+  documentCanTransact,
+  documentOwnsASource,
+  documentPresentedBy,
+  documentTransactsAmendment,
+  documentTransactsAny,
+} from "~/composables/document/-documentPage";
+import { presentsOriginal } from "~/composables/amendment/transactional";
 import {
   combinableOnTransact,
   composerTakes,
@@ -139,15 +146,9 @@ const closed = computed(() => document.value?.status !== "published");
  * The actor's member presents the document, as main presenter or
  * co-presenter: either answers its amendments.
  */
-const isPresenter = computed(() => {
-  const doc = document.value;
-  const id = actorMemberId.value;
-  if (!doc || id === null) return false;
-  return (
-    doc.proponent?.id === id ||
-    doc.coProponents.some((coProponent) => coProponent.id === id)
-  );
-});
+const isPresenter = computed(() =>
+  documentPresentedBy(document.value, actorMemberId.value),
+);
 
 /**
  * Whoever answers the amendments: a presenter's member, or the Mesa. The
@@ -191,36 +192,70 @@ const acceptedRule = computed(
 );
 
 /**
- * The actor may propose a transactional from the workspace: the same rule
- * as its "Proponer una transaccional" (canTransact in the document page),
- * where the Mesa, a member that may amend and the main presenter's member
- * (a party to what it negotiates, as on the server) qualify.
+ * The actor combines anyone's amendments: the Mesa, the document's
+ * presenters, or anyone when the assembly opens it
+ * (`transactionalProposers: "anyone"`). Otherwise only the parties: those
+ * whose originals include one the actor's member presented.
  */
-const canProposeTransactional = computed(() => {
-  const doc = document.value;
-  if (
-    !doc ||
-    doc.format !== "structured" ||
-    !isPublished.value ||
-    doc.finalVote ||
-    assembly.value?.status === "closed"
-  ) {
-    return false;
-  }
+const transactAny = computed(() =>
+  documentTransactsAny(
+    document.value,
+    isPresenter.value,
+    assembly.value?.settings?.transactionalProposers,
+  ),
+);
+
+/**
+ * The actor may propose a transactional from the workspace: the same rule
+ * as its "Proponer una transaccional" (documentCanTransact, the document
+ * page's canTransact) and as the server (canProposeTransactional): the
+ * Mesa; a party (the document's presenters, or one of the amendments it
+ * could combine presented by the actor's member); any member that may
+ * amend when the assembly opens it to anyone.
+ */
+const canProposeTransactional = computed(() =>
+  documentCanTransact({
+    document: document.value,
+    structured: document.value?.format === "structured",
+    published: isPublished.value,
+    assemblyClosed: assembly.value?.status === "closed",
+    hasMember: Boolean(member.value),
+    presenter: isPresenter.value,
+    transactsAny: () => transactAny.value,
+    ownsASource: () =>
+      documentOwnsASource(
+        list.listed.value,
+        actorMemberId.value,
+        list.byId.value,
+      ),
+  }),
+);
+
+/**
+ * The actor may start a transactional on this amendment: it can be
+ * combined (the composer would drop it otherwise), and the actor combines
+ * anyone's or is a party to it (presents one of its originals), as the
+ * server checks over the sources.
+ */
+function transactsAmendment(amendment: AmendmentDto): boolean {
   return (
-    doc.can.moderate ||
-    (Boolean(member.value) && (doc.can.amend || isPresenter.value))
+    canProposeTransactional.value &&
+    documentTransactsAmendment(
+      amendment,
+      transactAny.value,
+      actorMemberId.value,
+      list.byId.value,
+    )
   );
-});
+}
 
 /**
  * Where "Proponer la transaccional" goes for an amendment: the workspace's
- * composer with it preselected (`?transaccional=<id>`). Null when it cannot
- * be combined (the composer would drop it) or the actor cannot propose one.
+ * composer with it preselected (`?transaccional=<id>`). Null when the actor
+ * cannot transact it (transactsAmendment).
  */
 function transactLink(amendment: AmendmentDto): RouteLocationRaw | null {
-  if (!canProposeTransactional.value) return null;
-  if (!transactionalSourceEligible(amendment)) return null;
+  if (!transactsAmendment(amendment)) return null;
   return { path: documentPath(), query: { transaccional: amendment.id } };
 }
 
@@ -240,7 +275,12 @@ async function askTransact(
   if (
     !canProposeTransactional.value ||
     amendment.position?.position === "transact" ||
-    !combinableOnTransact(amendment)
+    !combinableOnTransact(amendment) ||
+    // Only a party to it, unless the actor combines anyone's.
+    !(
+      transactAny.value ||
+      presentsOriginal(amendment, actorMemberId.value, list.byId.value)
+    )
   ) {
     return null;
   }

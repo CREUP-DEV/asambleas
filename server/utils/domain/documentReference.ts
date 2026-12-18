@@ -30,12 +30,35 @@ export function nextReference(
 }
 
 /**
+ * The reference a document gets back when its kind returns to a prefix it
+ * already had (DAT-4, owner's decision of 2026-12-16): the last one with
+ * `prefix` and `year` among those it held (`past`, oldest first, as its own
+ * `document_updated` events name them), unless another document holds it
+ * now (`heldByOthers`). Null: it is numbered as a new one (nextReference).
+ */
+export function reclaimedReference(
+  prefix: string,
+  year: string,
+  past: Iterable<string | null | undefined>,
+  heldByOthers: ReadonlySet<string>,
+): string | null {
+  const pattern = new RegExp(`^${escapeRegExp(prefix)} \\d+/${year}$`);
+  let last: string | null = null;
+  for (const reference of past) {
+    if (reference && pattern.test(reference)) last = reference;
+  }
+  return last && !heldByOthers.has(last) ? last : null;
+}
+
+/**
  * What a published document's reference becomes when its kind changes
  * (DAT-4): `keep` while the new kind has the same prefix (or the assembly is
  * closed, or the document had its final vote: what was voted or closed is
  * cited by its reference and is never renumbered), `clear` when
- * the new kind has none, `assign` (a new number with the new prefix, in the
- * year of the old reference) otherwise. A document never published keeps
+ * the new kind has none, `assign` (a number with the new prefix, in the year
+ * of the old reference: the one it held under that prefix, if it had one
+ * and nobody holds it now, else the next, reclaimedReference) otherwise. A
+ * document never published keeps
  * none: publishing gives it one. A published one without a reference (its
  * kind had no prefix) gets one when the new kind has a prefix (`year` null:
  * the caller numbers it in the year it was published).

@@ -33,6 +33,7 @@ vi.mock("../auth/rbac", () => ({
 }));
 
 const { loadExecutiveMemberIds } = await import("./executiveMembers");
+const { db } = await import("../../db");
 
 function answer(ids: string[]) {
   const next = reads.queue.shift();
@@ -47,8 +48,8 @@ describe("loadExecutiveMemberIds", () => {
   });
 
   it("shares the read in flight, giving each caller its own set", async () => {
-    const first = loadExecutiveMemberIds();
-    const second = loadExecutiveMemberIds();
+    const first = loadExecutiveMemberIds(db);
+    const second = loadExecutiveMemberIds(db);
     expect(reads.count).toBe(1);
     answer(["sg", "pres"]);
     const [a, b] = await Promise.all([first, second]);
@@ -58,22 +59,22 @@ describe("loadExecutiveMemberIds", () => {
   });
 
   it("keeps nothing once the read answers: a new office shows at once", async () => {
-    const first = loadExecutiveMemberIds();
+    const first = loadExecutiveMemberIds(db);
     answer(["sg"]);
     await first;
 
-    const next = loadExecutiveMemberIds();
+    const next = loadExecutiveMemberIds(db);
     expect(reads.count).toBe(2);
     answer(["sg", "new-office"]);
     expect([...(await next)]).toEqual(["sg", "new-office"]);
   });
 
   it("does not keep a failed read", async () => {
-    const failed = loadExecutiveMemberIds();
+    const failed = loadExecutiveMemberIds(db);
     reads.queue.shift()!.reject(new Error("pool timeout"));
     await expect(failed).rejects.toThrow("pool timeout");
 
-    const retried = loadExecutiveMemberIds();
+    const retried = loadExecutiveMemberIds(db);
     expect(reads.count).toBe(2);
     answer(["sg"]);
     expect([...(await retried)]).toEqual(["sg"]);
@@ -85,7 +86,7 @@ describe("loadExecutiveMemberIds", () => {
       txReads += 1;
       return [{ id: "sg" }];
     }) as unknown as Parameters<typeof loadExecutiveMemberIds>[0];
-    const outside = loadExecutiveMemberIds();
+    const outside = loadExecutiveMemberIds(db);
     await loadExecutiveMemberIds(tx);
     await loadExecutiveMemberIds(tx);
     expect(txReads).toBe(2);

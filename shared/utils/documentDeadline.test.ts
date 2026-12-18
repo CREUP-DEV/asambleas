@@ -109,6 +109,48 @@ describe("documentCameLate", () => {
     ).toBe(false);
   });
 
+  it("lets a later internal deadline govern, never an earlier one (2026-12-17)", () => {
+    // Expected by the Secretaría until after documents_close: on time.
+    expect(
+      documentCameLate(
+        {
+          kind: "resolution",
+          submittedAt: late,
+          publishedAt: late,
+          dueAt: "2026-11-14T10:00:00.000Z",
+        },
+        true,
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+    // Past that internal deadline too: late.
+    expect(
+      documentCameLate(
+        {
+          kind: "resolution",
+          submittedAt: "2026-11-15T10:00:00.000Z",
+          publishedAt: null,
+          dueAt: "2026-11-14T10:00:00.000Z",
+        },
+        true,
+        at(MILESTONES),
+      ),
+    ).toBe(true);
+    // An earlier internal deadline does not make it late before the kind's.
+    expect(
+      documentCameLate(
+        {
+          kind: "resolution",
+          submittedAt: onTime,
+          publishedAt: null,
+          dueAt: "2026-11-01T10:00:00.000Z",
+        },
+        true,
+        at(MILESTONES),
+      ),
+    ).toBe(false);
+  });
+
   it("reads one the Secretaría published without sending by its publication", () => {
     expect(
       documentCameLate(

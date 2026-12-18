@@ -6,6 +6,7 @@ import type {
   AmendmentKind,
   AmendmentStatus,
   ApprovalMethod,
+  DocumentStatus,
   ProponentPosition,
 } from "~~/shared/constants/domain";
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
@@ -1107,7 +1108,7 @@ export interface ReviewCounts {
  */
 export function isDocumentOverdue(
   document: {
-    status: string;
+    status: DocumentStatus;
     dueAt: Date | null;
     correctionNote?: string | null;
     correctionRequestedAt?: Date | null;

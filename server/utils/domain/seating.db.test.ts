@@ -1,22 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
+import { describeDb, useScratchData } from "../../testing/db";
 import type { IntranetAttendeesResponse } from "~~/shared/utils/schemas/seating";
 import type { SeatingLayout } from "~~/shared/utils/seating/layout";
 import type { Actor } from "./actor";
 import type { AssemblyRow } from "./assemblies";
 
 /**
- * Opt-in check of the seating SQL against a real database (locks, the
- * partial unique indexes, the batch's delete and insert, the sync's
- * writes and its throttle, the photo retention of its own plans only):
+ * Check of the seating SQL against a real database (locks, the partial
+ * unique indexes, the batch's delete and insert, the sync's writes and its
+ * throttle, the photo retention of its own plans only), in `pnpm test:db`
+ * (DB_TEST, server/testing/db.ts).
  *
- *   SEATING_DB_TEST=1 pnpm exec vitest run server/utils/domain/seating.db.test.ts
- *
- * It makes a draft AGO numbered 990 to 999 (the first free one) and deletes
- * it at the end with everything it held. The Intranet is never called: a
- * fake answer with invented people stands in for it, without images, so
- * nothing is queued, and the image worker gets a picture made here. Its
- * files go to a temporary folder. Use a development database. Skipped
- * otherwise, and nothing touching the database is imported then.
+ * It makes an account and a draft AGO and deletes them at the end, the
+ * assembly with everything it held. The Intranet is never called: a fake
+ * answer with invented people stands in for it, without images, so nothing
+ * is queued, and the image worker gets a picture made here. Its files go to
+ * a temporary folder.
  */
 vi.mock("../auth/requireAuth", () => ({
   getAuthUserWithRole: vi.fn(),
@@ -30,8 +29,6 @@ vi.mock("../seating/intranet", async (original) => ({
   ...(await original<typeof import("../seating/intranet")>()),
   fetchSeatingImage: vi.fn(),
 }));
-
-const enabled = Boolean(process.env.SEATING_DB_TEST);
 
 const id = (seed: string) => seed.padEnd(24, "0");
 
@@ -94,7 +91,7 @@ function answer(
   };
 }
 
-describe.skipIf(!enabled)("seating SQL on the database", () => {
+describeDb("seating SQL on the database", () => {
   const load = async () => {
     const { db } = await import("../../db");
     const schema = await import("../../db/schema");
@@ -103,14 +100,17 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
     return { db, schema, seating, drizzle };
   };
 
+  const data = useScratchData();
   let actor: Actor;
   let assembly: AssemblyRow;
 
   beforeAll(async () => {
-    if (!enabled) return;
     const { db, schema, drizzle } = await load();
-    const [user] = await db.select().from(schema.users).limit(1);
-    expect(user).toBeDefined();
+    const { id } = await data.user({ name: "Prueba de la sala" });
+    const [user] = await db
+      .select()
+      .from(schema.users)
+      .where(drizzle.eq(schema.users.id, id));
     const permissions = ["seating:view", "seating:edit"];
     actor = {
       user: { ...user!, role: null },
@@ -121,43 +121,7 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       can: (key: string) => permissions.includes(key),
       impersonation: null,
     } as unknown as Actor;
-    const taken = await db
-      .select({ number: schema.assemblies.number })
-      .from(schema.assemblies)
-      .where(
-        drizzle.and(
-          drizzle.eq(schema.assemblies.type, "AGO"),
-          drizzle.gte(schema.assemblies.number, 990),
-        ),
-      );
-    const used = new Set(taken.map((row) => row.number));
-    const number = [990, 991, 992, 993, 994, 995, 996, 997, 998, 999].find(
-      (candidate) => !used.has(candidate),
-    );
-    expect(number).toBeDefined();
-    const [created] = await db
-      .insert(schema.assemblies)
-      .values({
-        type: "AGO",
-        number: number!,
-        status: "draft",
-        startDate: new Date("2099-11-18T09:00:00Z"),
-        endDate: new Date("2099-11-22T14:00:00Z"),
-        location: "Sala de pruebas",
-      })
-      .returning();
-    assembly = created!;
-  });
-
-  afterAll(async () => {
-    if (!enabled) return;
-    const { db, schema, drizzle } = await load();
-    if (assembly) {
-      await db
-        .delete(schema.assemblies)
-        .where(drizzle.eq(schema.assemblies.id, assembly.id));
-    }
-    await db.$client.end();
+    assembly = await data.assembly({ status: "draft" });
   });
 
   const reasonOf = async (promise: Promise<unknown>) => {
@@ -649,41 +613,17 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       permissions,
       can: (key: string) => permissions.includes(key),
     } as unknown as Actor;
-    const taken = await db
-      .select({ number: schema.assemblies.number })
-      .from(schema.assemblies)
-      .where(
-        drizzle.and(
-          drizzle.eq(schema.assemblies.type, "AGO"),
-          drizzle.gte(schema.assemblies.number, 990),
-        ),
-      );
-    const used = new Set(taken.map((row) => row.number));
-    const number = [990, 991, 992, 993, 994, 995, 996, 997, 998, 999].find(
-      (candidate) => !used.has(candidate),
-    );
-    expect(number).toBeDefined();
-    const [other] = await db
-      .insert(schema.assemblies)
-      .values({
-        type: "AGO",
-        number: number!,
-        status: "draft",
-        startDate: new Date("2099-11-18T09:00:00Z"),
-        endDate: new Date("2099-11-22T14:00:00Z"),
-        location: "Sala de pruebas",
-      })
-      .returning();
+    const other = await data.assembly({ status: "draft" });
     try {
       const plans = () =>
         db
           .select({ source: schema.seatingPlans.sourceAssemblyId })
           .from(schema.seatingPlans)
-          .where(drizzle.eq(schema.seatingPlans.assemblyId, other!.id));
+          .where(drizzle.eq(schema.seatingPlans.assemblyId, other.id));
 
       // Its own attendees, asked for while it has none: no plan is made.
       expect(
-        await seating.setSeatingSource(mesa, other!, {
+        await seating.setSeatingSource(mesa, other, {
           sourceAssemblyId: null,
           expected: null,
         }),
@@ -693,11 +633,11 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       // Two first choices at once: the second finds the first's plan and
       // is stale, never overwriting it.
       const race = await Promise.allSettled([
-        seating.setSeatingSource(mesa, other!, {
+        seating.setSeatingSource(mesa, other, {
           sourceAssemblyId: assembly.id,
           expected: null,
         }),
-        seating.setSeatingSource(mesa, other!, {
+        seating.setSeatingSource(mesa, other, {
           sourceAssemblyId: assembly.id,
           expected: null,
         }),
@@ -717,7 +657,7 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
     } finally {
       await db
         .delete(schema.assemblies)
-        .where(drizzle.eq(schema.assemblies.id, other!.id));
+        .where(drizzle.eq(schema.assemblies.id, other.id));
     }
   });
 
@@ -734,38 +674,14 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
     const intranet = await import("../seating/intranet");
     const images = await import("../seating/images");
     const retention = await import("../seating/retention");
-    const taken = await db
-      .select({ number: schema.assemblies.number })
-      .from(schema.assemblies)
-      .where(
-        drizzle.and(
-          drizzle.eq(schema.assemblies.type, "AGO"),
-          drizzle.gte(schema.assemblies.number, 990),
-        ),
-      );
-    const used = new Set(taken.map((row) => row.number));
-    const number = [990, 991, 992, 993, 994, 995, 996, 997, 998, 999].find(
-      (candidate) => !used.has(candidate),
-    );
-    expect(number).toBeDefined();
     // Its end date is far ahead: only the close event makes it due.
-    const [closed] = await db
-      .insert(schema.assemblies)
-      .values({
-        type: "AGO",
-        number: number!,
-        status: "closed",
-        startDate: new Date("2099-11-18T09:00:00Z"),
-        endDate: new Date("2099-11-22T14:00:00Z"),
-        location: "Sala de pruebas",
-      })
-      .returning();
+    const closed = await data.assembly({ status: "closed" });
     const dir = await mkdtemp(join(tmpdir(), "seating-retention-db-"));
     vi.stubEnv("UPLOAD_STORAGE_DIR", dir);
     try {
       const [plan] = await db
         .insert(schema.seatingPlans)
-        .values({ assemblyId: closed!.id })
+        .values({ assemblyId: closed.id })
         .returning();
       const [group] = await db
         .insert(schema.seatingGroups)
@@ -809,7 +725,7 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
         data: picture,
       });
       const job = {
-        assemblyId: closed!.id,
+        assemblyId: closed.id,
         planId: plan!.id,
         kind: "photo" as const,
         id: person!.id,
@@ -836,27 +752,27 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       const now = new Date();
       const close = (daysAgo: number) =>
         db.insert(schema.events).values({
-          assemblyId: closed!.id,
+          assemblyId: closed.id,
           entityType: "assembly",
-          entityId: closed!.id,
+          entityId: closed.id,
           type: "assembly_status_changed",
           payload: { from: "in_session", to: "closed" },
           createdAt: new Date(now.getTime() - daysAgo * 86_400_000),
         });
       await close(29);
       expect(
-        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, now),
+        await retention.retireSeatingPlanPhotos(plan!.id, closed.id, now),
       ).toBeNull();
       // An earlier close does not count: the latest one does.
       await close(45);
       expect(
-        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, now),
+        await retention.retireSeatingPlanPhotos(plan!.id, closed.id, now),
       ).toBeNull();
 
       // 31 days after the latest close.
       const later = new Date(now.getTime() + 2 * 86_400_000);
       expect(
-        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, later),
+        await retention.retireSeatingPlanPhotos(plan!.id, closed.id, later),
       ).toBe(1);
       expect(await images.sweepSeatingPhotoFiles(plan!.id)).toBe(1);
       expect(await readdir(folder)).toEqual([logo]);
@@ -879,14 +795,14 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
         .from(schema.events)
         .where(
           drizzle.and(
-            drizzle.eq(schema.events.assemblyId, closed!.id),
+            drizzle.eq(schema.events.assemblyId, closed.id),
             drizzle.eq(schema.events.type, "seating_photos_removed"),
           ),
         );
       expect(recorded!.payload).toEqual({ photos: 1 });
       // Once stamped, never again.
       expect(
-        await retention.retireSeatingPlanPhotos(plan!.id, closed!.id, later),
+        await retention.retireSeatingPlanPhotos(plan!.id, closed.id, later),
       ).toBeNull();
 
       // A job queued before the purge fetches nothing.
@@ -899,8 +815,8 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       await db
         .update(schema.assemblies)
         .set({ status: "in_session" })
-        .where(drizzle.eq(schema.assemblies.id, closed!.id));
-      const reopened = { ...closed!, status: "in_session" as const };
+        .where(drizzle.eq(schema.assemblies.id, closed.id));
+      const reopened = { ...closed, status: "in_session" as const };
       const response = answer([900_901], [[900_911, 900_901]]);
       response.attendees[0]!.photo_version = "cd34";
       const synced = await seating.syncSeating(actor, reopened, async () => ({
@@ -925,7 +841,7 @@ describe.skipIf(!enabled)("seating SQL on the database", () => {
       await rm(dir, { recursive: true, force: true });
       await db
         .delete(schema.assemblies)
-        .where(drizzle.eq(schema.assemblies.id, closed!.id));
+        .where(drizzle.eq(schema.assemblies.id, closed.id));
     }
   });
 });

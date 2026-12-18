@@ -170,6 +170,7 @@ const {
   runDriveSync,
   setDriveApiFactoryForTests,
 } = await import("./service");
+const { db } = await import("../../db");
 
 const PLAN = { plan: { entries: [], fingerprint: "plan-1" }, source: {} };
 
@@ -528,7 +529,7 @@ describe("driveRetractionPending", () => {
 
   it("reads only the binding's syncs and the assembly's latest move into draft", async () => {
     execute.mockResolvedValueOnce({ rows: [{ pending: true }] });
-    await expect(driveRetractionPending("a1")).resolves.toBe(true);
+    await expect(driveRetractionPending(db, "a1")).resolves.toBe(true);
     const { sql, params } = rendered();
     expect(params).toEqual(["a1"]);
     expect(sql).toContain("where d.assembly_id = $1");
@@ -549,20 +550,20 @@ describe("driveRetractionPending", () => {
 
   it("answers false when the statement does", async () => {
     execute.mockResolvedValueOnce({ rows: [{ pending: false }] });
-    await expect(driveRetractionPending("a1")).resolves.toBe(false);
+    await expect(driveRetractionPending(db, "a1")).resolves.toBe(false);
     execute.mockResolvedValueOnce({ rows: [] });
-    await expect(driveRetractionPending("a1")).resolves.toBe(false);
+    await expect(driveRetractionPending(db, "a1")).resolves.toBe(false);
   });
 
   it("is never pending without the server's Drive account", async () => {
     config.value = null;
-    await expect(driveRetractionPending("a1")).resolves.toBe(false);
+    await expect(driveRetractionPending(db, "a1")).resolves.toBe(false);
     expect(execute).not.toHaveBeenCalled();
   });
 
   it("reads through the executor it is given: the deletion's transaction", async () => {
     const tx = { execute: vi.fn(async () => ({ rows: [{ pending: true }] })) };
-    await expect(driveRetractionPending("a1", tx as never)).resolves.toBe(true);
+    await expect(driveRetractionPending(tx as never, "a1")).resolves.toBe(true);
     expect(tx.execute).toHaveBeenCalledTimes(1);
     expect(execute).not.toHaveBeenCalled();
   });

@@ -26,7 +26,10 @@ import {
 } from "~/composables/session/sessionModel";
 import { isTypingInField } from "~/composables/session/dirtyDialog";
 import type { ComponentPublicInstance } from "vue";
-import type { GeneralSheetRow, ItemVoteContext } from "./-model";
+import type {
+  GeneralSheetRow,
+  ItemVoteContext,
+} from "~/composables/control-sheet/-model";
 
 /**
  * «Votaciones del punto» in the row panel: the votes on the agenda item

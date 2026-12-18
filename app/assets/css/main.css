@@ -360,27 +360,77 @@ html {
 }
 
 /*
- * The editor's headings look like the rendered ones (TipTap writes levels
- * 1-4 as h1-h4). Outside any layer: the editor's theme colours every heading
- * with a utility (`text-highlighted`, bold), which would win over a component
- * rule.
+ * Headings, once per block level (ARQ-34), in the editor and the views
+ * alike: the editor writes levels 1-4 as h1-h4, the views as h2-h5 or, in
+ * excerpts, as `p.cx-heading`, and both carry the level as `data-cx-level`
+ * (render.ts, HeadingLevelExtension). Never style a heading by its tag.
+ * Sizes are in em of the text (1.0625rem by default, where they match the
+ * template's 1.75 / 1.375 / 1.125 rem), so a view that enlarges the text
+ * enlarges them: it sets `--cx-text-size` on its own container, and
+ * `--cx-heading-N-size` for a flatter scale, never `:deep(.rich-text …)`.
+ * Outside any layer: the editor's theme colours and sizes every heading
+ * with utilities (`text-highlighted`, `text-3xl`…), which would win over a
+ * component rule. Spacing is the views' own (`@layer components`).
  */
-.content-editor h1 {
+.content-editor {
+  font-size: var(--cx-text-size, 1.0625rem);
+}
+
+:is(.rich-text, .content-editor) [data-cx-level="1"] {
   padding: 0.2em 0.45em;
   color: var(--content-heading-bar-fg);
   background-color: var(--content-heading-bar);
+  font-size: var(--cx-heading-1-size, calc(1em * 1.75 / 1.0625));
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
 }
 
-.content-editor h2,
-.content-editor h4 {
+:is(.rich-text, .content-editor) [data-cx-level="2"] {
   color: var(--content-heading);
+  font-size: var(--cx-heading-2-size, calc(1em * 1.375 / 1.0625));
 }
 
-.content-editor h3 {
+:is(.rich-text, .content-editor) [data-cx-level="3"] {
   padding: 0.15em 0.45em;
   border: 1px solid currentColor;
   color: var(--content-heading);
   font-weight: 400;
+  font-size: var(--cx-heading-3-size, calc(1em * 1.125 / 1.0625));
+}
+
+/* The fourth level keeps the size of the text; weight and family set it apart. */
+:is(.rich-text, .content-editor) [data-cx-level="4"] {
+  color: var(--content-heading);
+  font-size: var(--cx-heading-4-size, 1em);
+}
+
+/*
+ * In the views, on a phone the first two levels come down a step (M-042):
+ * at 1.75rem a long title took five lines of a 286 px column. The text
+ * keeps its size. The same in a narrow column on a wide screen (E-048): the
+ * text beside the amendments at 1024 is under 300 px. ContentView's root is
+ * the container (`cx-view`), so the width counts the page marks' and the
+ * gutter's padding (5.25rem together): 36rem leaves about 31rem of text.
+ * A view's own scale (`--cx-heading-N-size`) still wins.
+ */
+@media (width < 40rem) {
+  .rich-text [data-cx-level="1"] {
+    font-size: var(--cx-heading-1-size, calc(1em * 1.375 / 1.0625));
+  }
+
+  .rich-text [data-cx-level="2"] {
+    font-size: var(--cx-heading-2-size, calc(1em * 1.2 / 1.0625));
+  }
+}
+
+@container cx-view (width < 36rem) {
+  .rich-text [data-cx-level="1"] {
+    font-size: var(--cx-heading-1-size, calc(1em * 1.375 / 1.0625));
+  }
+
+  .rich-text [data-cx-level="2"] {
+    font-size: var(--cx-heading-2-size, calc(1em * 1.2 / 1.0625));
+  }
 }
 
 /*
@@ -416,7 +466,7 @@ html {
 }
 
 /* Clear of the floating toolbar when the editor's index jumps to them. */
-.content-editor :is(h1, h2, h3, h4) {
+.content-editor [data-cx-level] {
   scroll-margin-top: 5rem;
 }
 
@@ -448,10 +498,9 @@ html {
   text-decoration-line: underline;
 }
 
-.rich-text
-  :is(th, td[class*="cx-fill-"])
-  :is(h3, h4, h5, .cx-heading-3, .cx-heading-4, .cx-heading-5),
-.content-editor :is(th, td[data-fill]) :is(h2, h3, h4) {
+:is(.rich-text, .content-editor)
+  :is(th, td:is([class*="cx-fill-"], [data-fill]))
+  [data-cx-level]:not([data-cx-level="1"]) {
   color: inherit;
 }
 
@@ -475,8 +524,9 @@ html {
   .rich-text {
     max-width: none;
     font-family: var(--user-content-font);
-    font-size: 1.0625rem;
-    line-height: 1.85;
+    /* A view that reads larger sets these on its own container (ARQ-34). */
+    font-size: var(--cx-text-size, 1.0625rem);
+    line-height: var(--cx-leading, 1.85);
     overflow-wrap: break-word;
     /* Justified unless the reader turned it off (`content-ragged` on
        <html>, ShellPreferences), as the PDFs are. Hyphens keep narrow
@@ -489,10 +539,6 @@ html {
   .content-ragged .rich-text {
     text-align: start;
     hyphens: manual;
-  }
-
-  .rich-text :is(h1, h2, h3, h4, h5, h6, .cx-heading) {
-    text-align: start;
   }
 
   .rich-text > * {
@@ -511,33 +557,33 @@ html {
     margin-top: 1.75rem;
   }
 
-  .rich-text h2,
-  .rich-text h3,
-  .rich-text h4,
-  .rich-text h5,
-  .rich-text .cx-heading {
+  /* Headings: their look and size are set by level, outside any layer
+     (`data-cx-level`, ARQ-34); here, what only the views give them. */
+  .rich-text [data-cx-level] {
     /* The reading font the reader chose reaches the headings too
        (ACC-ENM-11); with the default it is still Raleway. */
     font-family: var(--user-content-font);
     font-weight: 700;
     line-height: 1.25;
+    text-align: start;
     /* Clear of the sticky selection bar when the index jumps to it. */
     scroll-margin-top: 4.5rem;
   }
 
-  .rich-text h2 {
+  .rich-text [data-cx-level="1"] {
     margin-top: 2rem;
-    font-size: 1.75rem;
   }
 
-  .rich-text h3 {
+  .rich-text [data-cx-level="2"] {
     margin-top: 1.75rem;
-    font-size: 1.375rem;
   }
 
-  .rich-text h4 {
+  .rich-text [data-cx-level="3"] {
     margin-top: 1.5rem;
-    font-size: 1.125rem;
+  }
+
+  .rich-text [data-cx-level="4"] {
+    margin-top: 1.25rem;
   }
 
   /*
@@ -1023,111 +1069,13 @@ html {
     white-space: nowrap;
   }
 
-  /* The template's colours (see --content-heading). */
-  .rich-text h2,
-  .rich-text .cx-heading-2 {
-    padding: 0.2em 0.45em;
-    color: var(--content-heading-bar-fg);
-    background-color: var(--content-heading-bar);
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
-  }
-
-  .rich-text h3,
-  .rich-text h5,
-  .rich-text .cx-heading-3,
-  .rich-text .cx-heading-5 {
-    color: var(--content-heading);
-  }
-
-  .rich-text h4,
-  .rich-text .cx-heading-4 {
-    padding: 0.15em 0.45em;
-    border: 1px solid currentColor;
-    color: var(--content-heading);
-    font-weight: 400;
-  }
-
-  /* The fourth level keeps the size of the text; weight and family set it apart. */
-  .rich-text h5 {
-    margin-top: 1.25rem;
-    font-size: 1em;
-  }
-
   /*
-   * Headings of excerpts (`cx-heading-N`): they look like h2-h5 but stay out
-   * of the page outline. Sizes follow the text (1.0625rem by default, where
-   * they match the headings above), so views that enlarge it enlarge them.
-   */
-  .rich-text .cx-heading-2 {
-    margin-top: 2rem;
-    font-size: calc(1em * 1.75 / 1.0625);
-  }
-
-  .rich-text .cx-heading-3 {
-    margin-top: 1.75rem;
-    font-size: calc(1em * 1.375 / 1.0625);
-  }
-
-  .rich-text .cx-heading-4 {
-    margin-top: 1.5rem;
-    font-size: calc(1em * 1.125 / 1.0625);
-  }
-
-  .rich-text .cx-heading-5 {
-    margin-top: 1.25rem;
-    font-size: 1em;
-  }
-
-  /*
-   * On a phone the first two levels come down a step (M-042): at 1.75rem a
-   * long title took five lines of a 286 px column. The text keeps its size;
-   * excerpts still follow it. After the rules above, which it overrides.
-   */
-  @media (width < 40rem) {
-    .rich-text h2 {
-      font-size: 1.375rem;
-    }
-
-    .rich-text h3 {
-      font-size: 1.2rem;
-    }
-
-    .rich-text .cx-heading-2 {
-      font-size: calc(1em * 1.375 / 1.0625);
-    }
-
-    .rich-text .cx-heading-3 {
-      font-size: calc(1em * 1.2 / 1.0625);
-    }
-  }
-
-  /*
-   * The same step down in a narrow column on a wide screen (E-048): the
-   * text beside the amendments at 1024 is under 300 px. ContentView's root
-   * is the container, so the width counts the page marks' and the gutter's
-   * padding (5.25rem together): 36rem leaves about 31rem of text.
+   * ContentView's root is a container (`cx-view`): narrow columns step the
+   * headings down (the level rules, outside any layer) and the console's
+   * side column its text (below).
    */
   .cx-view {
     container: cx-view / inline-size;
-  }
-
-  @container cx-view (width < 36rem) {
-    .rich-text h2 {
-      font-size: 1.375rem;
-    }
-
-    .rich-text h3 {
-      font-size: 1.2rem;
-    }
-
-    .rich-text .cx-heading-2 {
-      font-size: calc(1em * 1.375 / 1.0625);
-    }
-
-    .rich-text .cx-heading-3 {
-      font-size: calc(1em * 1.2 / 1.0625);
-    }
   }
 
   /*
@@ -1264,7 +1212,7 @@ html {
    * own colours in both colour modes: a change inside them takes the light
    * palette and dark text on its tint, which reads on every fill.
    */
-  .rich-text :is(h2, .cx-heading-2, th, td[class*="cx-fill-"]) {
+  .rich-text :is([data-cx-level="1"], th, td[class*="cx-fill-"]) {
     --cx-ins-fg: var(--ui-color-neutral-900);
     --cx-ins-bg: var(--ui-color-success-100);
     --cx-ins-line: var(--ui-color-success-700);
@@ -1280,7 +1228,7 @@ html {
    * under 3:1 there (ACC-ENM-12). Filled cells, header cells with a fill
    * among them, keep the page's palette: a fill can be light.
    */
-  .rich-text :is(h2, .cx-heading-2, th:not([class*="cx-fill-"])) {
+  .rich-text :is([data-cx-level="1"], th:not([class*="cx-fill-"])) {
     --cx-prov-0: #60a5fa;
     --cx-prov-1: #fbbf24;
     --cx-prov-2: #34d399;
@@ -1372,7 +1320,7 @@ html {
     user-select: none;
   }
 
-  .rich-text :is(h2, .cx-heading-2, th, td[class*="cx-fill-"]) .cx-fmt-label {
+  .rich-text :is([data-cx-level="1"], th, td[class*="cx-fill-"]) .cx-fmt-label {
     color: inherit;
     opacity: 0.85;
   }
@@ -1771,11 +1719,7 @@ html {
     line-height: 1.55;
   }
 
-  .rich-text h2,
-  .rich-text h3,
-  .rich-text h4,
-  .rich-text h5,
-  .rich-text .cx-heading {
+  .rich-text [data-cx-level] {
     break-after: avoid;
   }
 

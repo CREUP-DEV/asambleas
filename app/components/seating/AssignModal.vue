@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CommandPaletteGroup, CommandPaletteItem } from "@nuxt/ui";
 import type { SeatingWalk } from "~~/shared/utils/seating/runs";
-import type { TrayGroup } from "./-placing";
+import type { TrayGroup } from "~/composables/seating/-placing";
 
 /**
  * «Asignar…» of «Lista»: who sits on one seat, chosen from everyone who

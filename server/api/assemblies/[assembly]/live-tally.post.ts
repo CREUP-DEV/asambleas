@@ -1,10 +1,11 @@
+import { db } from "../../../db";
 import { readBodyWith } from "../../../utils/core/http";
 import { defineEventHandler, setResponseStatus } from "h3";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { liveTallyBodySchema } from "~~/shared/utils/schemas/assembly";
 import { requireCan } from "../../../utils/domain/actor";
 import { loadPublicItemMarks } from "../../../utils/domain/assemblies";
-import { controlsProjection } from "../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../utils/domain/projectionRequests";
 import {
   publishLiveTally,
   takeLiveTallyTicket,
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
   if (tally?.question) {
     const itemId =
       tally.subject?.type === "agenda_item" ? tally.subject.id : null;
-    const marks = itemId ? await loadPublicItemMarks(assembly.id) : null;
+    const marks = itemId ? await loadPublicItemMarks(db, assembly.id) : null;
     const titlePublic =
       itemId !== null &&
       marks !== null &&

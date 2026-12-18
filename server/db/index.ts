@@ -1,33 +1,21 @@
 import "dotenv/config";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { ConfigError } from "../../shared/utils/config";
 import {
-  ConfigError,
-  requireConfigPositiveInt,
-  requireConfigString,
-} from "../../shared/utils/config";
+  databaseMaxConnections,
+  timeZone,
+  requireDatabaseUrl,
+} from "../utils/core/env";
 import { logError } from "../utils/core/logger";
 import * as schema from "./schema";
 
-const connectionString = requireConfigString(
-  process.env.DATABASE_URL,
-  "DATABASE_URL",
-);
-const databaseTimeZone = process.env.TZ?.trim() || "Europe/Madrid";
+const connectionString = requireDatabaseUrl();
+const databaseTimeZone = timeZone();
 
 function resolveDatabaseMaxConnections() {
-  const rawValue = process.env.DATABASE_MAX_CONNECTIONS;
-
-  if (
-    rawValue === undefined ||
-    rawValue === null ||
-    String(rawValue).trim() === ""
-  ) {
-    return 20;
-  }
-
   try {
-    return requireConfigPositiveInt(rawValue, "DATABASE_MAX_CONNECTIONS");
+    return databaseMaxConnections() ?? 20;
   } catch (error) {
     if (error instanceof ConfigError) {
       logError("db.config", error);

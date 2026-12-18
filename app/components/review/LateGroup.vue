@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import type {
   AdmissionBody,
   AmendmentAdmissionDto,
@@ -12,7 +13,7 @@ import {
   type AdmissionChoice,
   type ReviewAmendmentAction,
   type ReviewDocumentGroup,
-} from "./-queue";
+} from "~/composables/review/-queue";
 import { amendmentDisplayLabel } from "~/composables/amendment/workspace";
 
 /**
@@ -59,9 +60,8 @@ const { document: fullDocument, pending: documentPending } = useDocument(
 );
 const base = computed(() => fullDocument.value?.baseVersion?.blocks ?? null);
 
-const documentUrl = computed(
-  () =>
-    `${props.apiBase}/documents/${encodeURIComponent(props.group.document.id)}`,
+const documentUrl = computed(() =>
+  documentApi(props.apiBase, props.group.document.id),
 );
 
 function labelOf(amendment: AmendmentDto): string {

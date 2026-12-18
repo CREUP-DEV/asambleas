@@ -18,6 +18,7 @@ import "mathjax-full/js/handlers/html.js";
 import "mathjax-full/js/input/tex/base/BaseConfiguration.js";
 import "mathjax-full/js/input/tex/ams/AmsConfiguration.js";
 import { z } from "zod/v4";
+import { pickEnv } from "../core/env";
 import { logError, logWarn } from "../core/logger";
 import { BRAND_OUTLINE_GEOMETRY } from "./brand";
 import { brandOutlineNode, brandTextOutline } from "./brandOutline";
@@ -460,12 +461,7 @@ const RENDER_ENV_KEYS = [
 ];
 
 function renderEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of RENDER_ENV_KEYS) {
-    const value = process.env[key];
-    if (value !== undefined) env[key] = value;
-  }
-  return env;
+  return pickEnv(RENDER_ENV_KEYS);
 }
 
 let pdfmakeEntry: string | undefined;

@@ -421,7 +421,15 @@ const showRelations = computed(
 const review = computed(() => amendmentReviewView(props.amendment));
 /** "Corregir y volver a enviar" already opens the composer, which sends it. */
 const fixing = computed(() => review.value?.key === "correction");
-const showEdit = computed(() => props.amendment.can.edit && !fixing.value);
+/**
+ * `can.edit` also says «the viewer's draft» (workspace.ts reads it so), so a
+ * closed assembly leaves it on: editing and deleting the draft read the
+ * assembly's `can.write` too (useAssemblyWritable), as the server refuses
+ * them then.
+ */
+const writable = useAssemblyWritable();
+const canEditDraft = computed(() => props.amendment.can.edit && writable.value);
+const showEdit = computed(() => canEditDraft.value && !fixing.value);
 const showSubmit = computed(() => props.amendment.can.submit && !fixing.value);
 /** Same timing rule as the server: a corrected one keeps its first timing. */
 const lateOnSend = computed(() =>
@@ -474,7 +482,7 @@ const includable = computed(() => revisable(props.amendment));
  */
 const showFooter = computed(
   () =>
-    props.amendment.can.edit ||
+    canEditDraft.value ||
     props.amendment.can.submit ||
     props.amendment.can.withdraw ||
     transactable.value ||
@@ -1106,7 +1114,7 @@ async function remove(): Promise<void> {
              so the change shows sooner in a narrow column. -->
         <div
           ref="diffBox"
-          class="border-default rounded-md border p-3 sm:p-4 [&_.cx-heading-2]:text-lg/snug [&_.cx-heading-3]:text-base/snug [&_.cx-heading-4]:text-base/snug [&_.rich-text]:text-base/relaxed lg:max-xl:[&_.rich-text]:text-sm/relaxed"
+          class="border-default rounded-md border p-3 sm:p-4 [--cx-heading-1-size:1.125rem] [--cx-heading-2-size:1rem] [--cx-heading-3-size:1rem] [&_.rich-text]:text-base/relaxed [&_[data-cx-level]]:leading-snug lg:max-xl:[&_.rich-text]:text-sm/relaxed"
         >
           <ContentAmendmentDiff
             :id="amendment.id"
@@ -1384,7 +1392,10 @@ async function remove(): Promise<void> {
                 ? t("amendment.detail.approvedAuto")
                 : amendment.position?.recordedBy === "mesa"
                   ? t(
-                      `amendment.detail.approvedBy${positionRecorderKey(amendment.position)}`,
+                      positionRecorderKey(
+                        amendment.position,
+                        APPROVED_BY_RECORDER_KEYS,
+                      ),
                     )
                   : t("amendment.detail.approvedByPresenter")
             }}
@@ -1738,7 +1749,7 @@ async function remove(): Promise<void> {
           @click="emit('include', amendment.id, [])"
         />
         <UButton
-          v-if="amendment.can.edit"
+          v-if="canEditDraft"
           ref="deleteButton"
           icon="i-lucide-trash-2"
           color="error"

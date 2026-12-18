@@ -95,5 +95,5 @@ export async function withdrawDocumentInRoom(
     });
   });
 
-  return loadDocumentDto(assembly, ctx.document.id, actor);
+  return loadDocumentDto(db, assembly, ctx.document.id, actor);
 }

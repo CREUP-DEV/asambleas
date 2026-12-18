@@ -6,8 +6,8 @@
  * would replace), and how much waits for the document's main presenter in
  * the review mode. No Nuxt or Vue APIs here (transactional.test.ts).
  *
- * Every export is auto-imported app-wide (`imports.dirs: composables/**`),
- * hence the explicit, distinctive names.
+ * Not auto-imported (only `use*.ts` modules of composables/ are, ARQ-6):
+ * import each name by path. The prefixed names date from when they were.
  */
 import type {
   AcceptedAmendmentRule,

@@ -56,4 +56,17 @@ describe("the routes that serve a stored PDF", () => {
     expect(source).toContain('"Content-Type": "application/pdf"');
     expect(source).not.toContain("sendReadStream");
   });
+
+  // Named inline as every download names its file (ARQ-43): the same ASCII
+  // fallback («80.a») and the real name as filename*.
+  it("name the PDF as every download does", () => {
+    const source = readFileSync(fileResponse, "utf8");
+    expect(source).toContain(
+      '"Content-Disposition": inlineDisposition(options.name)',
+    );
+    expect(source).toContain('return contentDisposition("inline", name');
+    expect(source).toContain(
+      'return contentDisposition("attachment", filename',
+    );
+  });
 });

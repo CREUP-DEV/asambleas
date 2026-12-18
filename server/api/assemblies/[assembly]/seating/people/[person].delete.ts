@@ -6,6 +6,7 @@ import {
 } from "../../../../../utils/domain/seating";
 import { throwMutationError } from "../../../../../utils/errors";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 /**
  * Removes someone added by hand, or a seat without a name, from the room
@@ -15,6 +16,7 @@ export default defineEventHandler(
   async (event): Promise<SeatingDeleteResultDto> => {
     const { actor, assembly } = await resolveAssemblyRoute(event);
     requireSeatingEditor(actor);
+    assertAssemblyWritable(actor, assembly);
     try {
       return await deleteSeatingPerson(
         actor,

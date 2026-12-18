@@ -1,5 +1,6 @@
 import { and, eq, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { documents, members } from "../../db/schema";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 
 /**
  * The documents a member signs, as a condition on `documents` (user's
@@ -23,7 +24,7 @@ export function signedByMember(memberId: string): SQL {
       eq(documents.kind, "minutes"),
       or(
         eq(documents.signed, true),
-        eq(documents.generated, "agreements_record"),
+        eq(documents.generated, AGREEMENTS_RECORD),
       ),
       isSecretary,
     ),

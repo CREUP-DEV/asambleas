@@ -9,14 +9,11 @@
     "cancel": "Cancelar",
     "delete": "Eliminar",
     "edit": "Editar",
-    "create": "Crear",
     "back": "Volver",
     "search": "Buscar",
     "loading": "Cargando...",
-    "noResults": "No se encontraron resultados",
     "confirm": "Confirmar",
     "close": "Cerrar",
-    "actions": "Acciones",
     "status": {
       "assembly": {
         "draft": "Borrador",
@@ -62,14 +59,11 @@
         "rejected": "No acepta"
       }
     },
-    "type": "Tipo",
-    "date": "Fecha",
     "yes": "Sí",
     "no": "No",
     "previous": "Anterior",
     "next": "Siguiente",
     "discard": "Descartar cambios",
-    "statusLabel": "Estado",
     "errors": {
       "validation": "Los datos enviados no son válidos. Revisa el formulario.",
       "unauthorized": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
@@ -95,6 +89,8 @@
       "assemblyClosed": "La asamblea ya está cerrada: no admite cambios.",
       "assemblyCloseAgreementsUnvoted": "La asamblea no puede finalizar sin votar antes el acta de acuerdos (art. 29.2 del RFAG).",
       "agendaDeleteAgreements": "Este punto contiene el acta de acuerdos ya votada: no se elimina con el orden del día.",
+      "agendaNotEmpty": "El orden del día ya tiene puntos: solo se copia en uno vacío.",
+      "agendaCopySourceEmpty": "Esa asamblea no tiene puntos que copiar.",
       "assemblyTypeLocked": "El tipo de la asamblea no se puede cambiar en sesión ni una vez terminada.",
       "documentsDeadlinePassed": "El plazo de presentación de documentos ha terminado. Solo la Secretaría puede presentar documentos fuera de plazo.",
       "itemHasVotedDocuments": "Este punto se vota con sus documentos: registra la votación final de cada uno.",
@@ -143,7 +139,12 @@
       "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian.",
       "finalVoteAmendmentsOpen": "Quedan enmiendas por publicar o por decidir: la Secretaría tiene que publicarlas, o la Mesa decidirlas, antes de la votación final.",
       "documentNotPublished": "La Secretaría tiene que publicar el documento antes de debatirlo.",
-      "documentWithdrawn": "El documento está retirado: no se debate."
+      "documentWithdrawn": "El documento está retirado: no se debate.",
+      "documentNotLate": "Este documento no llegó fuera de plazo: no hay que decidir si se trata.",
+      "documentLateDecided": "Esa decisión sobre el documento fuera de plazo ya consta.",
+      "documentNotTreated": "La asamblea decidió no tratar este documento: no se vota.",
+      "documentLateUndecided": "La Mesa debe decidir antes si se trata este documento, que llegó fuera de plazo.",
+      "documentLateNotVoted": "Este documento no se vota por sí solo: no hay que decidir si se trata."
     },
     "content": {
       "empty": "No hay contenido que mostrar.",
@@ -352,9 +353,6 @@
       "copied": "Enlace copiado: pégalo en Chrome o Safari",
       "copyFailed": "No se ha podido copiar el enlace"
     },
-    "signOut": "Cerrar sesión",
-    "unauthorized": "No tienes permisos para acceder a esta página",
-    "sessionExpired": "Tu sesión ha expirado. Inicia sesión de nuevo.",
     "identityChanged": "La cuenta con la que actúas ha cambiado, quizá en otra pestaña. Se va a recargar la página.",
     "signInErrors": {
       "title": "No has podido entrar",
@@ -367,13 +365,6 @@
     "home": "Inicio"
   },
   "accessibility": {
-    "skipToNavigation": "Ir al menú principal",
-    "skipToMain": "Ir al contenido principal",
-    "collapseSidebar": "Contraer menú lateral",
-    "expandSidebar": "Expandir menú lateral",
-    "closeSidebar": "Cerrar menú lateral",
-    "userAvatar": "Avatar de {user}",
-    "userMenu": "Abrir menú de usuario",
     "diffModeLabel": "Cómo se marcan los cambios",
     "diffMode": {
       "color": "Color (verde/rojo)",
@@ -421,35 +412,9 @@
     }
   },
   "assembly": {
-    "title": "Asambleas",
-    "create": "Crear asamblea",
-    "edit": "Editar asamblea",
     "delete": "Eliminar asamblea",
-    "number": "Número",
-    "type": "Tipo",
     "status": "Estado",
     "startDate": "Fecha de inicio",
-    "endDate": "Fecha de fin",
-    "dates": "Fechas",
-    "startTime": "Hora de inicio",
-    "endTime": "Hora de fin",
-    "datePlaceholder": "dd/mm/aaaa → dd/mm/aaaa",
-    "location": "Lugar",
-    "locationPlaceholder": "Ciudad",
-    "noAssemblies": "No hay asambleas",
-    "noAssembliesDescription": "Crea la primera asamblea para comenzar.",
-    "deleteConfirm": "¿Eliminar asamblea?",
-    "deleteConfirmDescription": "Esta acción no se puede deshacer. Solo se pueden eliminar asambleas en estado borrador.",
-    "created": "Asamblea creada correctamente",
-    "updated": "Asamblea actualizada correctamente",
-    "deleted": "Asamblea eliminada correctamente",
-    "statusChanged": "Estado actualizado a {status}",
-    "changeStatus": "Cambiar estado",
-    "promoteToProvisional": "Publicar como provisional",
-    "promoteToDefinitive": "Marcar como definitivo",
-    "revertToProvisional": "Revertir a provisional",
-    "revertToDraft": "Revertir a borrador",
-    "onlyDraftDelete": "Solo se pueden eliminar asambleas en estado borrador",
     "types": {
       "AGO": "Asamblea General Ordinaria",
       "AGE": "Asamblea General Extraordinaria",
@@ -460,37 +425,6 @@
       "AGE": "AGE",
       "AGET": "AGET"
     },
-    "agenda": {
-      "title": "Orden del día",
-      "addItem": "Añadir punto",
-      "addSubItem": "Añadir subpunto",
-      "editItem": "Editar punto",
-      "deleteItem": "Eliminar punto",
-      "deleteItemConfirm": "¿Eliminar punto del orden del día?",
-      "deleteItemDescription": "Se eliminarán también todos los subpuntos y documentos asociados. Esta acción no se puede deshacer.",
-      "noItems": "No hay puntos en el orden del día.",
-      "rootLockedDefinitive": "No se pueden añadir, editar ni eliminar puntos raíz en una asamblea definitiva.",
-      "settings": "Configuración",
-      "allowDocumentSubmission": "Permitir presentación de documentos",
-      "documentSubmissionDeadline": "Plazo presentación documentos",
-      "allowAmendments": "Permitir enmiendas",
-      "amendmentDeadline": "Plazo enmiendas",
-      "itemTitle": "Título del punto",
-      "itemCreated": "Punto creado correctamente",
-      "itemUpdated": "Punto actualizado correctamente",
-      "itemDeleted": "Punto eliminado correctamente",
-      "reordered": "Orden actualizado",
-      "expanded": "Expandido",
-      "collapsed": "Contraído",
-      "expandItem": "Expandir punto",
-      "collapseItem": "Contraer punto",
-      "dragItem": "Arrastrar punto para reordenar",
-      "expandAll": "Expandir todo",
-      "collapseAll": "Contraer todo"
-    },
-    "filter": {
-      "allStatuses": "Todos los estados"
-    },
     "notFound": "No hay ninguna asamblea en esta dirección, o no tienes acceso a ella.",
     "hub": {
       "loading": "Cargando la asamblea",
@@ -499,10 +433,6 @@
       "retry": "Reintentar",
       "deletedElsewhere": "Esta asamblea se ha eliminado",
       "statusError": "No se ha podido cambiar el estado",
-      "moreStatusActions": "Más acciones de estado",
-      "type": "Tipo",
-      "dates": "Fechas",
-      "location": "Lugar",
       "nextMilestone": "Próximo plazo",
       "liveOn": "En sesión",
       "liveOffline": "Sin conexión en directo",
@@ -883,7 +813,8 @@
       "selectionExpired": "La selección ya no está disponible: vuelve a pedirla.",
       "downloadShort": "Descargar",
       "authorsNeeded": "Elige al menos un enmendante."
-    }
+    },
+    "closedNotice": "La asamblea está cerrada: solo admite firmas, correcciones de forma, el acta de acuerdos, las observaciones de la hoja de control y Drive. Para cambiar algo más, hay que reabrirla."
   },
   "document": {
     "pdfPages": {
@@ -1178,9 +1109,9 @@
     },
     "metadata": {
       "heading": "Datos del documento",
-      "referenceRenumbered": "Al guardar, deja de ser {reference} y recibe la siguiente referencia del nuevo tipo.",
+      "referenceRenumbered": "Al guardar, deja de ser {reference} y recibe la siguiente referencia del nuevo tipo, o la que ya tuvo con él ese año si sigue libre.",
       "referenceCleared": "Al guardar, deja de ser {reference}: este tipo no lleva referencia oficial.",
-      "referenceAssigned": "Al guardar, recibe la siguiente referencia oficial de este tipo.",
+      "referenceAssigned": "Al guardar, recibe la siguiente referencia oficial de este tipo, o la que ya tuvo con él si sigue libre.",
       "unsavedHint": "Hay cambios sin guardar en los datos.",
       "title": "Título",
       "summary": "Resumen",
@@ -1538,20 +1469,7 @@
   },
   "amendment": {
     "mesaWording": "Mesa",
-    "title": "Enmiendas",
-    "create": "Crear enmienda",
-    "edit": "Editar enmienda",
     "justification": "Justificación",
-    "justificationPlaceholder": "Explica la razón de la enmienda...",
-    "content": "Texto propuesto",
-    "noAmendments": "No hay enmiendas",
-    "noAmendmentsDescription": "Aún no se han presentado enmiendas para este documento.",
-    "submit": "Enviar enmienda",
-    "submitConfirm": "¿Enviar enmienda a revisión?",
-    "submitConfirmDescription": "Una vez enviada, no podrás editarla hasta que sea revisada.",
-    "submitted": "Enmienda enviada correctamente",
-    "created": "Enmienda creada correctamente",
-    "updated": "Enmienda actualizada correctamente",
     "review": {
       "label": "Revisión de Secretaría",
       "badges": {
@@ -1613,56 +1531,8 @@
       "transactionalPublishHint": "Una transaccional se publica al validarla, porque sustituye a enmiendas que ya ve toda la asamblea.",
       "formalPublishHint": "Una enmienda de forma se publica al validarla y entra en el texto al momento; quien presenta el documento puede rechazarla."
     },
-    "reviewAction": {
-      "accept": "Validar",
-      "reject": "Rechazar",
-      "formal": "Marcar de forma"
-    },
-    "reviewed": "Enmienda revisada correctamente",
-    "proponentDecision": "Decisión del proponente",
-    "proponentAction": {
-      "accept": "Aceptar enmienda",
-      "reject": "Rechazar enmienda"
-    },
-    "proponentDecided": "Decisión registrada correctamente",
-    "voteResult": "Resultado de votación",
-    "voteAction": {
-      "approved": "Aprobada",
-      "rejected": "Rechazada"
-    },
-    "voteRecorded": "Resultado registrado correctamente",
-    "transactional": "Crear transaccional",
-    "transactionalDescription": "Proponer una versión alternativa para negociación",
-    "transactionalCreated": "Enmienda transaccional creada correctamente",
-    "viewDiff": "Ver cambios",
-    "diff": {
-      "inline": "En línea",
-      "sideBySide": "Comparado",
-      "original": "Texto original",
-      "proposed": "Propuesto"
-    },
-    "incorporated": "Incorporada",
-    "pendingVote": "Pendiente votación",
     "author": "Autor",
     "submittedAt": "Enviada",
-    "type": {
-      "regular": "Ordinaria",
-      "formal": "De forma"
-    },
-    "deadlinePassed": "El plazo para presentar enmiendas ha vencido",
-    "onlyPlatform": "Solo los documentos de plataforma admiten enmiendas",
-    "onlyAccepted": "Solo se pueden enmendar documentos aceptados",
-    "statuses": {
-      "draft": "Borrador",
-      "pending_review": "Pendiente de revisión",
-      "rejected_secretaria": "Rechazada por Secretaría",
-      "formal": "De forma",
-      "accepted_secretaria": "Validada por Secretaría",
-      "accepted_proponent": "Aceptada por proponente",
-      "rejected_proponent": "Rechazada por proponente",
-      "approved_vote": "Aprobada en votación",
-      "rejected_vote": "Rechazada en votación"
-    },
     "draftLabel": "Borrador",
     "unnumberedLabel": "Sin número",
     "draftShort": "Borr.",
@@ -1771,7 +1641,6 @@
       "showInText": "Ver en el documento",
       "showDetails": "Ver detalles",
       "hideDetails": "Ocultar detalles",
-      "history": "Historial",
       "paragraph": "párrafo {n}",
       "listItem": "apartado {item}",
       "tableRow": "tabla · fila {n}",
@@ -2385,14 +2254,10 @@
   },
   "admin": {
     "title": "Administración",
-    "dashboard": "Panel de administración",
-    "viewSite": "Ver sitio",
     "users": {
       "title": "Usuarios",
-      "changeRole": "Cambiar rol",
       "roleChanged": "{user} tiene ahora el rol {role}",
       "noUsers": "No hay usuarios registrados",
-      "email": "Correo electrónico",
       "role": "Rol",
       "lastSync": "Última sincronización",
       "user": "Usuario",
@@ -2465,10 +2330,8 @@
       "leadershipLocked": "El rol y los permisos de la Secretaría y la Presidencia solo los cambia un Administrador.",
       "actions": "Acciones",
       "viewActivity": "Ver actividad",
-      "viewActivityFor": "Ver actividad de {user}",
       "impersonation": {
         "button": "Acceder como",
-        "buttonFor": "Acceder como {user}",
         "title": "Acceder como {user}",
         "description": "Verás la plataforma y actuarás exactamente como {user}: con su rol, sus permisos y en nombre de su miembro.",
         "timeLimit": "Dura {minutes} minutos como máximo. Para seguir, tendrás que volver a empezar.",
@@ -2495,12 +2358,6 @@
         "noneRevoked": "Ninguna cuenta ha perdido el acceso",
         "extraOnly": "Con permisos extra",
         "noneExtra": "Ninguna cuenta tiene permisos extra",
-        "reviewOnly": "Por revisar tras la última AGO",
-        "reviewHelp": "Cuentas con un rol de la Mesa o con permisos extra concedidos antes de que terminara la {assembly}. Nada caduca solo: cambia el rol o quita los permisos a quien ya no le corresponda.",
-        "reviewNone": "Todavía no ha terminado ninguna AGO: no hay nada que revisar.",
-        "reviewNotice": "Una cuenta conserva un rol de la Mesa o permisos extra concedidos antes de que terminara la {assembly}. | {count} cuentas conservan un rol de la Mesa o permisos extra concedidos antes de que terminara la {assembly}.",
-        "reviewAction": "Revisar",
-        "noneReview": "No hay cuentas por revisar",
         "showAll": "Ver todas las cuentas",
         "roleLocked": "Esta cuenta no tiene acceso, así que su rol no se puede cambiar."
       },
@@ -2525,8 +2382,6 @@
     },
     "roles": {
       "title": "Roles y permisos",
-      "permissions": "Permisos",
-      "editPermissions": "Editar permisos",
       "permissionsUpdated": "Permisos actualizados",
       "adminPermissionsLocked": "El rol Administrador tiene todos los permisos y no se puede editar.",
       "description": "Elige qué puede hacer cada rol. Los cambios se aplican al guardar.",
@@ -3465,7 +3320,8 @@
         "rejected": "{who} rechazó {amendment}: se cierra y siguen las enmiendas originales.",
         "pending": "{who} todavía no ha respondido a {amendment}.",
         "rejectedOverYours": "{who} rechazó {amendment}: sigue tu enmienda.",
-        "acceptedOverYours": "{who} aceptó {amendment}: sustituirá a tu enmienda cuando la acepten todos y esté validada."
+        "acceptedOverYours": "{who} aceptó {amendment}: sustituirá a tu enmienda cuando la acepten todos y esté validada.",
+        "yourTurn": "Te toca responder a {amendment}: di si aceptas que sustituya a tu enmienda."
       },
       "amendment": {
         "validated": "Se ha validado {amendment}: ya se puede debatir.",
@@ -3641,7 +3497,10 @@
         "duplicate": "Ya existe una {type} con el número {number}",
         "failed": "No se ha podido crear la asamblea"
       },
-      "driveFailed": "La asamblea se ha creado sin carpeta de Drive: se puede poner en Ajustes, «Copia en Drive»"
+      "driveFailed": "La asamblea se ha creado sin carpeta de Drive: se puede poner en Ajustes, «Copia en Drive»",
+      "copyAgenda": "Copiar el orden del día de otra asamblea",
+      "copyAgendaHelp": "Se copian sus puntos, con sus subpuntos y su orden. No se copian documentos, enmiendas, votaciones ni resultados.",
+      "copyFailed": "La asamblea se ha creado sin orden del día: se puede copiar desde su orden del día, «Copiar de otra asamblea»"
     }
   },
   "agenda": {
@@ -3682,8 +3541,6 @@
     "emptyTitle": "El orden del día está vacío",
     "emptyDescription": "Todavía no se ha publicado ningún punto.",
     "emptyManagerDescription": "Añade los puntos del orden del día. Después podrás crear subpuntos y documentos en cada uno.",
-    "acceptsSubmissions": "Admite documentos de los miembros",
-    "acceptsSubmissionsHelp": "Los miembros podrán presentar documentos en este punto hasta el cierre del plazo de documentos.",
     "documentsOf": "Documentos del punto {number}: {title}",
     "submissionsClosedAssembly": "La asamblea ha finalizado: ya no se pueden presentar documentos.",
     "submissionsDeadlinePassed": "El plazo para presentar documentos nuevos ha terminado.",
@@ -3731,7 +3588,39 @@
       "upShort": "Subir",
       "downShort": "Bajar",
       "indentShort": "Convertir en subpunto",
-      "outdentShort": "Subir de nivel"
+      "outdentShort": "Subir de nivel",
+      "to": "Mover a…",
+      "toOf": "Mover el punto {number} a otro sitio: {title}",
+      "toTitle": "Mover el punto",
+      "toDescription": "Elige dónde va «{title}» en el orden del día.",
+      "toParent": "Dentro de",
+      "toRoot": "Ninguno: punto principal",
+      "toParentSearch": "Buscar un punto",
+      "toPosition": "Posición",
+      "toFirst": "Al principio",
+      "toAfter": "Después de {item}",
+      "toOnly": "Será el único subpunto de ese punto.",
+      "toUnchanged": "El punto ya está ahí.",
+      "toConfirm": "Mover"
+    },
+    "copy": {
+      "action": "Copiar de otra asamblea",
+      "title": "Copiar el orden del día de otra asamblea",
+      "description": "Se copian los puntos con su título, su descripción, sus subpuntos y su orden, y qué documentos se presentan en cada uno. No se copian documentos, enmiendas, votaciones ni resultados.",
+      "source": "Asamblea de origen",
+      "placeholder": "Elige una asamblea",
+      "search": "Buscar una asamblea",
+      "loading": "Cargando las asambleas…",
+      "loadError": "No se han podido cargar las asambleas.",
+      "previewLoading": "Cargando su orden del día…",
+      "previewError": "No se ha podido cargar el orden del día de esa asamblea.",
+      "previewTitle": "Puntos principales de su orden del día",
+      "previewEmpty": "Esa asamblea no tiene puntos que copiar.",
+      "finalNote": "El orden del día ya es definitivo. La copia quedará anotada en el historial.",
+      "confirm": "Copiar el orden del día",
+      "doneToast": "Orden del día copiado",
+      "done": "{count} punto copiado de {assembly} | {count} puntos copiados de {assembly}",
+      "error": "No se ha podido copiar el orden del día."
     },
     "actions": {
       "addSubItem": "Añadir subpunto",
@@ -4072,6 +3961,20 @@
       "removeTitle": "¿Quitar la convocatoria firmada?",
       "removeDescription": "La página volverá a mostrar la convocatoria generada. El PDF se borra y no se puede recuperar.",
       "removeConfirm": "Quitar"
+    },
+    "versions": {
+      "title": "Versiones anteriores de la convocatoria firmada",
+      "description": "Los PDF que se sustituyeron. Solo los ve quien gestiona la asamblea.",
+      "uploadedReplaced": "Subida el {uploaded} · sustituida el {replaced}",
+      "replaced": "Sustituida el {replaced}",
+      "delete": "Borrar",
+      "deleteNamed": "Borrar {name}",
+      "deleteTitle": "¿Borrar esta versión anterior?",
+      "deleteDescription": "Se borra el PDF «{name}» y no se puede recuperar. La convocatoria vigente no cambia.",
+      "deleteConfirm": "Borrar",
+      "deleted": "Versión anterior borrada",
+      "deleteError": "No se ha podido borrar la versión anterior",
+      "empty": "Ya no quedan versiones anteriores."
     }
   },
   "workspace": {
@@ -4250,7 +4153,9 @@
       "downloadAnnotated": "Descargar PDF anotado",
       "readyClean": "PDF limpio listo para descargar",
       "readyAnnotated": "PDF anotado listo para descargar",
-      "timeout": "La exportación está tardando demasiado. Inténtalo más tarde."
+      "timeout": "La exportación está tardando demasiado. Inténtalo más tarde.",
+      "internalLabel": "Uso interno del PDF anotado",
+      "internalHint": "Si el anexo nombra cargos de la CEA, este PDF es de uso interno. Para archivar o enviar fuera, usa «Descargar con enmiendas», en «Más» del documento: lleva el texto y cada enmienda en su PDF, sin nombrar los cargos."
     },
     "editRecord": "Editar la ficha del documento",
     "cta": {
@@ -4412,6 +4317,10 @@
       "debateItemShort": "Poner en debate el punto",
       "late": "Fuera de plazo",
       "lateHint": "Llegó fuera de plazo: la asamblea tiene que acordar tratarlo antes de debatirlo.",
+      "lateTreated": "Fuera de plazo, se trata",
+      "lateNotTreated": "Fuera de plazo, no se trata",
+      "lateTreatedHint": "Llegó fuera de plazo y la asamblea acordó tratarlo.",
+      "lateNotTreatedHint": "Llegó fuera de plazo y la asamblea acordó no tratarlo: no se vota.",
       "withdraw": {
         "action": "Registrar la retirada",
         "title": "¿Registrar la retirada del documento?",
@@ -4476,18 +4385,12 @@
       "needsAcceptances": "Los autores principales tienen que aceptarla antes de decidirla",
       "voteCounts": "A favor {inFavor} · En contra {against} · Abstenciones {abstentions}",
       "voteCountsSecret": "A favor {inFavor} · En contra {against} · En blanco {blank}",
-      "show": "Ver cambios",
-      "hide": "Ocultar cambios",
-      "awaitingBadge": "Sin validar",
-      "correctionBadge": "En corrección",
       "awaiting": "La Secretaría aún no la ha validado. Hasta entonces no se puede debatir.",
       "awaitingCanValidate": "Aún no está validada. Revísala y valídala para poder debatirla.",
       "correctionRequested": "La Secretaría ha pedido a sus autores que la corrijan. Volverá aquí cuando la envíen de nuevo.",
       "correctionNote": "Nota:",
       "notPublic": "Aún no es pública",
-      "notPublicHint": "Solo la ven sus autores, la Secretaría y la Mesa.",
       "publishFirst": "La Secretaría tiene que hacerla pública antes de decidirla.",
-      "authorsBadge": "Espera a los autores",
       "awaitingAuthors": "Transaccional propuesta por un miembro: primero tienen que aceptarla los autores principales de {codes} y después la valida la Secretaría. Hasta entonces no se puede debatir.",
       "incorporated": "Está en el texto sin votación: quien presenta el documento la aceptó. Si cambia su respuesta, vuelve a quedar pendiente.",
       "replacedBy": "La sustituye {codes}",
@@ -4655,6 +4558,32 @@
       "titleInadmit": "Declarar enmiendas inadmisibles",
       "emptyAdmit": "No hay enmiendas que se puedan admitir",
       "emptyInadmit": "No hay enmiendas que se puedan inadmitir"
+    },
+    "lateDocument": {
+      "treated": "Tratarlo",
+      "not_treated": "No tratarlo",
+      "pending": "Llegó fuera de plazo: la asamblea decide si lo trata.",
+      "treatNamed": "Tratar {title}",
+      "notTreatNamed": "No tratar {title}",
+      "decidedTreated": "Fuera de plazo: la asamblea acordó tratarlo.",
+      "decidedNotTreated": "Fuera de plazo: la asamblea acordó no tratarlo.",
+      "correct": "Corregir",
+      "correctNamed": "Corregir la decisión sobre {title}",
+      "error": "No se ha podido registrar la decisión",
+      "toasts": {
+        "treated": "El documento se trata",
+        "notTreated": "El documento no se trata",
+        "voteFailed": "La votación no ha salido adelante: se aplica la decisión contraria"
+      },
+      "dialog": {
+        "title": "Documento fuera de plazo",
+        "description": "La asamblea decide si trata «{title}», que llegó fuera de plazo. La decisión queda registrada con su método y, si se vota, con el recuento.",
+        "decision": "Decisión",
+        "voteTreated": "Se vota tratarlo: si no sale adelante, el documento no se trata.",
+        "voteNotTreated": "Se vota no tratarlo: si no sale adelante, el documento se trata.",
+        "noteHelp": "Opcional. Queda en el registro de la decisión.",
+        "save": "Registrar la decisión"
+      }
     },
     "admissionProposal": {
       "project": "Proyectar propuesta",
@@ -4855,6 +4784,8 @@
       "finalRejected": "Texto final rechazado",
       "notVoted": "Este documento no se somete a votación",
       "notPublished": "El documento no está publicado",
+      "notTreated": "La asamblea decidió no tratar este documento: no se vota.",
+      "lateUndecided": "Llegó fuera de plazo: antes de votarlo, la asamblea tiene que decidir si lo trata («Tratarlo»).",
       "undecided": "Queda 1 enmienda por decidir | Quedan {count} enmiendas por decidir",
       "amendmentsLoading": "Cargando las enmiendas del documento…",
       "pendingWordings": "Falta que la Mesa fije la redacción de 1 pasaje donde chocan enmiendas aprobadas. | Falta que la Mesa fije la redacción de {count} pasajes donde chocan enmiendas aprobadas.",
@@ -5082,7 +5013,6 @@
         "other": "Otros",
         "executive": "Comisión Ejecutiva Ampliada (CEA)"
       },
-      "member": "Quién pide la palabra",
       "memberPlaceholder": "Busca por siglas, nombre o universidad",
       "memberInRoom": "Consejos y sectoriales en la sala o con delegación según el último recuento.",
       "person": "Nombre de la persona",
@@ -5480,6 +5410,13 @@
         "more": "{codes} y una más | {codes} y {count} más",
         "outcomeAdmitted": "Admitida | Admitidas",
         "outcomeNotAdmitted": "No admitida | No admitidas"
+      },
+      "lateDocument": {
+        "treated": "Se trata: {title}",
+        "notTreated": "No se trata: {title}",
+        "unknown": "un documento fuera de plazo",
+        "outcomeTreated": "Se trata",
+        "outcomeNotTreated": "No se trata"
       }
     },
     "stale": "Mostrando los últimos datos recibidos",
@@ -5489,8 +5426,7 @@
     "attendance": {
       "present": "{present} de {eligible} presentes",
       "absolute": "Absoluta: {count}",
-      "twoThirds": "Dos tercios: {count}",
-      "takenAtDay": "Recuento: {moment}"
+      "twoThirds": "Dos tercios: {count}"
     }
   },
   "documents": {
@@ -5927,7 +5863,6 @@
       "amendmentTitle": "Enmienda de la hoja",
       "amendmentOf": "Enmienda de {author} a «{document}»",
       "amendmentTo": "Enmienda a «{document}»",
-      "close": "Cerrar",
       "observations": "Observaciones",
       "observationsHint": "Las ven y editan quienes leen la hoja. Se guarda quién escribió cada versión.",
       "placeholder": "Mociones, intervenciones que deben constar en el acta, lo que se acordó...",
@@ -5956,8 +5891,6 @@
       "treatedByNoName": "Marcado: {when}",
       "moderateOnly": "Solo la Mesa lo marca.",
       "readOnly": "Puedes leer la hoja, pero no editarla.",
-      "listed": "En la hoja",
-      "history": "Historial",
       "showHistory": "Ver el historial",
       "hideHistory": "Ocultar el historial",
       "historyEmpty": "Nadie ha cambiado nada todavía.",
@@ -5980,7 +5913,8 @@
       "positionHint": "Queda registrado quién la cambia y cuándo.",
       "unsavedNotice": "Las observaciones de «{row}» no se han guardado",
       "unsavedOpen": "Ver",
-      "leaveUnsaved": "Hay observaciones de la hoja sin guardar. ¿Salir de todos modos? Se perderán."
+      "leaveUnsaved": "Hay observaciones de la hoja sin guardar. ¿Salir de todos modos? Se perderán.",
+      "closedAssembly": "La asamblea está cerrada: solo se anotan observaciones."
     },
     "noObservations": "Sin observaciones",
     "sort": {
@@ -6894,7 +6828,15 @@
       "document": "Ahora se debate: {title}",
       "speaker": "Hablando {name}",
       "message": "Aviso de la Mesa: {message}",
-      "outcome": "Enmienda {code}: {state}"
+      "outcome": "Enmienda {code}: {state}",
+      "blocAssent": "Aprobado el bloque por asentimiento: 1 enmienda | Aprobado el bloque por asentimiento: {count} enmiendas",
+      "blocAssentPartial": "Bloque por asentimiento: {approved} de {total} enmiendas aprobadas"
+    },
+    "pendingAnswer": {
+      "code": "Te toca responder a la transaccional {code}: sustituiría a una enmienda tuya.",
+      "noCode": "Te toca responder a una transaccional que sustituiría a una enmienda tuya.",
+      "several": "Te toca responder a {count} transaccionales que sustituirían a enmiendas tuyas.",
+      "action": "Responder"
     },
     "loadFailed": "No podemos mostrar qué se está debatiendo ahora mismo. Lo volvemos a intentar enseguida; no hace falta recargar la página.",
     "attendance": {
@@ -7648,6 +7590,7 @@
       "agenda_reopened": "Orden del día reabierto",
       "convocation_uploaded": "Convocatoria firmada subida",
       "convocation_removed": "Convocatoria firmada quitada",
+      "convocation_version_deleted": "Versión anterior de la convocatoria firmada borrada",
       "agenda_item_created": "Punto añadido al orden del día",
       "agenda_item_updated": "Punto del orden del día cambiado",
       "agenda_item_deleted": "Punto quitado del orden del día",
@@ -7698,6 +7641,8 @@
       "document_deleted": "Documento borrado",
       "document_voted": "Votación final del documento",
       "final_vote_annulled": "Votación final anulada",
+      "document_late_treated": "Documento fuera de plazo: se trata",
+      "document_late_not_treated": "Documento fuera de plazo: no se trata",
       "document_form_corrected": "Corrección de forma del texto aprobado",
       "agreements_record_corrected": "Corrección del acta de acuerdos",
       "agreements_record_regenerated": "Acta de acuerdos regenerada con las correcciones",

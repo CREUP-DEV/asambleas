@@ -7,7 +7,8 @@ import { loadDriveNotices } from "../drive/notices";
 import type { Actor } from "./actor";
 import { assemblySettings } from "./documents";
 import { loadWorkNews } from "./news";
-import { assemblyRef, loadWorkAssemblies } from "./review";
+import { loadWorkAssemblies } from "./review";
+import { assemblyRef } from "./workRefs";
 
 /**
  * GET /api/me/notices («Avisos»): the news of the actor's member, and the

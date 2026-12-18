@@ -138,12 +138,12 @@ export function roomViewOf(event: H3Event): Actor | undefined {
  * document manager.
  */
 export async function screenTitleReadable(
+  executor: Executor,
   mesa: Actor | undefined,
   row: AgendaItemRow,
-  executor: Executor = db,
 ): Promise<boolean> {
   if (!mesa || row.titleWithheld) return false;
-  return canReadItemTitle(mesa, row, executor);
+  return canReadItemTitle(executor, mesa, row);
 }
 
 /**
@@ -221,7 +221,7 @@ export async function roomAgenda(
   if (!screenItemId) return agenda;
   const listed = agenda.items.find((item) => item.id === screenItemId);
   if (listed && !listed.titleHidden) return agenda;
-  const rows = await loadAgendaItems(assemblyId);
+  const rows = await loadAgendaItems(db, assemblyId);
   const screenRow = rows.find((row) => row.id === screenItemId);
   if (!screenRow) return agenda;
   return {
@@ -230,7 +230,7 @@ export async function roomAgenda(
       agenda.items,
       rows,
       screenItemId,
-      await screenTitleReadable(mesa, screenRow),
+      await screenTitleReadable(db, mesa, screenRow),
     ),
   };
 }

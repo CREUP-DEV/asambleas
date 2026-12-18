@@ -22,7 +22,7 @@ import {
   sameLayout,
   sameToken,
   seatingRefusal,
-} from "~/components/seating/-model";
+} from "./-model";
 import { useCurrentAssembly } from "../assembly/useCurrentAssembly";
 
 /**

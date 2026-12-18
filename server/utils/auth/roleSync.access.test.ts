@@ -190,13 +190,11 @@ beforeEach(() => {
   vi.stubEnv("NUXT_ROLE_API_URL", ROLE_URL);
   vi.stubEnv("NUXT_INTRANET_API_URL", "");
   vi.stubEnv("NUXT_INTRANET_API_TOKEN", "asm_test_token");
-  vi.stubEnv("BETTER_AUTH_SECRET", "");
   vi.stubEnv("APP_SECRET", "test-secret-test-secret-test-secret");
   vi.stubEnv("INITIAL_ADMIN_EMAIL", "tic@creup.example");
 });
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 

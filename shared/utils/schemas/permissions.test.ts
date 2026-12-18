@@ -3,30 +3,29 @@ import { PERMISSION_KEYS } from "../../constants/permissions";
 import {
   normalizePermissionKeys,
   unknownPermissionKeys,
-  userPermissionsBodySchema,
+  permissionsBodySchema,
 } from "./permissions";
 
-describe("userPermissionsBodySchema", () => {
+describe("permissionsBodySchema", () => {
   it("accepts a list of keys, empty included", () => {
     expect(
-      userPermissionsBodySchema.safeParse({
+      permissionsBodySchema.safeParse({
         permissions: [PERMISSION_KEYS.SESSION_MODERATE],
       }).success,
     ).toBe(true);
-    expect(
-      userPermissionsBodySchema.safeParse({ permissions: [] }).success,
-    ).toBe(true);
+    expect(permissionsBodySchema.safeParse({ permissions: [] }).success).toBe(
+      true,
+    );
   });
 
   it("refuses a malformed body", () => {
-    expect(userPermissionsBodySchema.safeParse({}).success).toBe(false);
+    expect(permissionsBodySchema.safeParse({}).success).toBe(false);
     expect(
-      userPermissionsBodySchema.safeParse({ permissions: "member:manage" })
-        .success,
+      permissionsBodySchema.safeParse({ permissions: "member:manage" }).success,
     ).toBe(false);
-    expect(
-      userPermissionsBodySchema.safeParse({ permissions: [""] }).success,
-    ).toBe(false);
+    expect(permissionsBodySchema.safeParse({ permissions: [""] }).success).toBe(
+      false,
+    );
   });
 });
 

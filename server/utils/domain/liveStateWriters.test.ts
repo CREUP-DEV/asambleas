@@ -1,10 +1,11 @@
 /**
- * Guard of the writers of `live_state` (ARQ-9): the row has a fixed list of
- * writers, each with its own `live_changed` payload and its own effects on
- * what goes on screen (`applyOnScreenMarks`, sessionProgress.ts). A new one
- * must be added here on purpose, after checking it records `live_changed`
- * and runs the effects its move calls for, or better, by going through an
- * existing writer.
+ * Guard of the writers of `live_state` (ARQ-9): only liveStateWrites.ts
+ * writes the row. Each writer (the PUT and `endRecess` in assemblies.ts,
+ * `writeLiveState` in documents.ts, `repointSession` in agendaWrites.ts,
+ * the closing of the turns in speakers.ts) goes through `applyLiveChange`,
+ * which records `live_changed` with the payload `liveChangedPayload` builds,
+ * and runs itself the effects its move calls for (`applyOnScreenMarks`,
+ * sessionProgress.ts). A new statement here must be added on purpose.
  *
  * The scan sees `.update(liveState)` and `.insert(liveState)` in server code
  * and raw SQL on `live_state`. It cannot see the foreign keys of the table
@@ -40,19 +41,12 @@ const RAW_WRITE_LIVE_STATE =
   /\b(?:update|insert\s+into)\s+(?:"?public"?\.)?"?live_state\b/gi;
 
 /**
- * Each writer, by file, and how many statements it holds:
- * - assemblies.ts: `endRecess` (update), `ensureLiveState` (insert, no
- *   event) and the PUT `updateLiveState` (insert or update);
- * - documents.ts: `writeLiveState` (votes on screen, `clearLiveDocument`);
- * - agendaWrites.ts: `repointSession` (an item deleted or folded under its
- *   parent);
- * - speakers.ts: hiding the turns when the session closes.
+ * The statements, by file: liveStateWrites.ts holds `ensureLiveState`
+ * (insert, no event) and the two of `applyLiveChange` (the PUT's upsert and
+ * the update of every other writer).
  */
 const WRITERS: Record<string, number> = {
-  "server/utils/domain/assemblies.ts": 3,
-  "server/utils/domain/documents.ts": 1,
-  "server/utils/domain/agendaWrites.ts": 1,
-  "server/utils/domain/speakers.ts": 1,
+  "server/utils/domain/liveStateWrites.ts": 3,
 };
 
 describe("live_state writers (ARQ-9)", () => {

@@ -65,6 +65,12 @@ const PRESENTED = new Map<string, AwaitingAnswerDocument>([
 ]);
 
 describe("awaitingAnswerCounts", () => {
+  it("counts nothing once the assembly takes no changes from the reader", () => {
+    // Closed and not an Admin: `can.position` is off, as «Por responder».
+    expect(awaitingAnswerCounts([row()], PRESENTED, false).size).toBe(0);
+    expect(awaitingAnswerCounts([row()], PRESENTED, true).get("doc")).toBe(1);
+  });
+
   it("counts the published, undecided amendments still without an answer", () => {
     const counts = awaitingAnswerCounts(
       [
@@ -74,6 +80,7 @@ describe("awaitingAnswerCounts", () => {
         row({ position: { position: "transact" } }),
       ],
       PRESENTED,
+      true,
     );
     expect(counts.get("doc")).toBe(2);
   });
@@ -89,6 +96,7 @@ describe("awaitingAnswerCounts", () => {
         row({ documentId: "other" }),
       ],
       PRESENTED,
+      true,
     );
     expect(counts.size).toBe(0);
   });
@@ -106,6 +114,7 @@ describe("awaitingAnswerCounts", () => {
           },
         ],
       ]),
+      true,
     );
     expect(counts.get("doc")).toBe(1);
   });
@@ -123,6 +132,7 @@ describe("awaitingAnswerCounts", () => {
           },
         ],
       ]),
+      true,
     );
     expect(counts.size).toBe(0);
   });
@@ -140,6 +150,7 @@ describe("awaitingAnswerCounts", () => {
         }),
       ],
       PRESENTED,
+      true,
     );
     expect(counts.get("doc")).toBe(1);
   });

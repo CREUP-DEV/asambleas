@@ -49,7 +49,7 @@ afterEach(() => {
 
 describe("Temml on demand", () => {
   // Temml is some 67 KB gz: every page that shows a text, or only reads
-  // blockLabels from render.ts, downloaded it, whether or not the text held
+  // blockLabels (then in render.ts), downloaded it, whether or not the text held
   // a formula.
   it.each([
     "shared/utils/content/render.ts",

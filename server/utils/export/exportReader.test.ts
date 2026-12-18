@@ -16,7 +16,7 @@ import { EXPORT_QUEUE_NAMES } from "./queue";
 // everyone else before anything else happens.
 const requireActor = vi.hoisted(() => vi.fn());
 const readExportMetadata = vi.hoisted(() => vi.fn());
-const getExportQueue = vi.hoisted(() => vi.fn());
+const getAppJobs = vi.hoisted(() => vi.fn());
 const recordExportDownload = vi.hoisted(() => vi.fn());
 
 vi.mock("../../db", () => ({ db: {} }));
@@ -38,7 +38,7 @@ vi.mock("./storage", async (original) => ({
 }));
 vi.mock("./queue", async (original) => ({
   ...(await original<typeof import("./queue")>()),
-  getExportQueue,
+  getAppJobs,
 }));
 vi.mock("./audit", () => ({ recordExportDownload }));
 
@@ -146,7 +146,7 @@ describe.each([
   beforeEach(() => {
     requireActor.mockReset();
     readExportMetadata.mockReset();
-    getExportQueue.mockReset();
+    getAppJobs.mockReset();
     recordExportDownload.mockReset();
     readExportMetadata.mockResolvedValue(documentExport);
   });
@@ -161,7 +161,7 @@ describe.each([
       statusCode: 403,
     });
     expect(readExportMetadata).toHaveBeenCalledWith(JOB_ID);
-    expect(getExportQueue).not.toHaveBeenCalled();
+    expect(getAppJobs).not.toHaveBeenCalled();
     expect(recordExportDownload).not.toHaveBeenCalled();
   });
 

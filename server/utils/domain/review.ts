@@ -14,6 +14,7 @@ import {
   notExists,
   notInArray,
   or,
+  sql,
 } from "drizzle-orm";
 import { db } from "../../db";
 import {
@@ -22,9 +23,11 @@ import {
   amendmentAuthors,
   amendments,
   assemblies,
+  documentVersions,
   documents,
 } from "../../db/schema";
 import type { DocumentStatus } from "~~/shared/constants/domain";
+import type { AmendmentOp, Block } from "~~/shared/types/content";
 import type {
   MeWorkAcceptanceDto,
   MeWorkAmendmentDto,
@@ -39,7 +42,12 @@ import type {
 } from "~~/shared/types/api";
 import { amendmentWindow, deadlineCutoff } from "~~/shared/utils/calendar";
 import { usesReviewQueue } from "~~/shared/utils/permissionRules";
-import { buildAssemblySlug, formatAssemblyLabel } from "~~/shared/utils/slug";
+import {
+  type BlockLabel,
+  blockLabels,
+  blockLabelsByKind,
+  firstChangeLabel,
+} from "~~/shared/utils/content/locations";
 import { canManageDocuments, canReviewAmendments, type Actor } from "./actor";
 import { countPendingFormCorrections } from "./formCorrections";
 import {
@@ -56,6 +64,7 @@ import {
 import { loadAgendaItems, visibleDocumentsCondition } from "./assemblies";
 import { loadExecutiveMemberIds } from "./executiveMembers";
 import { loadWorkSigning } from "./workSigning";
+import { assemblyRef } from "./workRefs";
 import {
   buildDocumentSummaries,
   loadMilestones,
@@ -64,7 +73,7 @@ import {
 import {
   coPresentedBy,
   loadCoProponentIds,
-  withCoProponentIds,
+  withCoPresenterIds,
 } from "./presenters";
 import {
   SETTLED_PRIVATE_STATUSES,
@@ -115,16 +124,6 @@ export function requireReviewQueue(actor: Actor): void {
   }
 }
 
-export function assemblyRef(assembly: AssemblyRow): MeWorkAssemblyRef {
-  return {
-    id: assembly.id,
-    slug: buildAssemblySlug(assembly),
-    label: formatAssemblyLabel(assembly),
-    number: assembly.number,
-    type: assembly.type,
-  };
-}
-
 /**
  * MeWorkProponentDto.answerBy: the main presenter is expected to answer
  * every amendment before the assembly starts. Nothing once it is in session.
@@ -165,6 +164,7 @@ export async function loadReviewQueue(
 
   const documentDtos = manageDocuments
     ? await buildDocumentSummaries(
+        db,
         actor,
         visible.filter((row) => row.status === "submitted"),
         new Map([[assembly.id, milestones]]),
@@ -189,7 +189,10 @@ export async function loadReviewQueue(
 
   // Corrections of form a presenter proposed, for the Secretaría.
   const pendingCorrections = manageDocuments
-    ? await countPendingFormCorrections(visible.map((row) => row.id))
+    ? await countPendingFormCorrections(
+        db,
+        visible.map((row) => row.id),
+      )
     : new Map<string, number>();
   const formCorrections = visible
     .filter((row) => (pendingCorrections.get(row.id) ?? 0) > 0)
@@ -225,9 +228,9 @@ async function loadReviewDocuments(actor: Actor, assembly: AssemblyRow) {
           ascending(table.id),
         ],
       })
-      .then((list) => withCoProponentIds(list)),
-    loadMilestones(assembly.id),
-    loadAgendaItems(assembly.id),
+      .then((list) => withCoPresenterIds(db, list)),
+    loadMilestones(db, assembly.id),
+    loadAgendaItems(db, assembly.id),
   ]);
   // The Secretaría reviews in the order the assembly will debate.
   const position = agendaPositions(items);
@@ -252,7 +255,7 @@ async function buildReviewAmendments(
 ): Promise<ReviewQueueAmendmentDto[]> {
   const result: ReviewQueueAmendmentDto[] = [];
   if (found.length === 0) return result;
-  const executiveIds = await loadExecutiveMemberIds();
+  const executiveIds = await loadExecutiveMemberIds(db);
   for (const document of visible) {
     const own = found.filter((row) => row.documentId === document.id);
     if (own.length === 0) continue;
@@ -364,10 +367,10 @@ async function loadWorkDocuments(
       ascending(table.id),
     ],
   });
-  const seen = (await withCoProponentIds(rows)).filter((row) =>
+  const seen = (await withCoPresenterIds(db, rows)).filter((row) =>
     canSeeDocument(actor, row),
   );
-  const milestones = await loadMilestonesByAssembly([...byId.keys()]);
+  const milestones = await loadMilestonesByAssembly(db, [...byId.keys()]);
   const manager = canManageDocuments(actor);
   const draftItemIds = manager
     ? []
@@ -391,7 +394,13 @@ async function loadWorkDocuments(
       : []
     ).map((item) => [item.id, item]),
   );
-  const summaries = await buildDocumentSummaries(actor, seen, milestones, now);
+  const summaries = await buildDocumentSummaries(
+    db,
+    actor,
+    seen,
+    milestones,
+    now,
+  );
   return byAssemblyOrder(
     seen.map((row, index) => {
       const closedAt = workDocumentClosedAt(
@@ -450,6 +459,11 @@ async function loadWorkAmendments(
       assemblyId: documents.assemblyId,
       amendmentsOpenAt: documents.amendmentsOpenAt,
       amendmentsCloseAt: documents.amendmentsCloseAt,
+      // Only a draft's changes, for where it acts (UXM-11): no other
+      // amendment's travel.
+      draftOps: sql<
+        AmendmentOp[] | null
+      >`case when ${amendments.status} = 'draft' then ${amendments.ops} end`,
     })
     .from(amendments)
     .innerJoin(
@@ -484,7 +498,16 @@ async function loadWorkAmendments(
   const transactionalIds = rows
     .filter((row) => row.kind === "transactional")
     .map((row) => row.id);
-  const [acceptanceRows, coProponents] = await Promise.all([
+  // The base text of each document with a draft, read once, for where its
+  // drafts act (UXM-11); no read when there are none.
+  const draftBaseIds = [
+    ...new Set(
+      rows
+        .filter((row) => row.draftOps !== null && row.baseVersionId !== null)
+        .map((row) => row.baseVersionId!),
+    ),
+  ];
+  const [acceptanceRows, coProponents, baseRows] = await Promise.all([
     transactionalIds.length > 0
       ? db
           .select({
@@ -495,10 +518,19 @@ async function loadWorkAmendments(
           .from(amendmentAcceptances)
           .where(inArray(amendmentAcceptances.amendmentId, transactionalIds))
       : Promise.resolve([]),
-    loadCoProponentIds([...new Set(rows.map((row) => row.documentId))]),
+    loadCoProponentIds(db, [...new Set(rows.map((row) => row.documentId))]),
+    draftBaseIds.length > 0
+      ? db
+          .select({ id: documentVersions.id, blocks: documentVersions.blocks })
+          .from(documentVersions)
+          .where(inArray(documentVersions.id, draftBaseIds))
+      : Promise.resolve([]),
   ]);
+  const whereOf = draftWhere(baseRows, (assemblyId) =>
+    blockLabelsByKind(byId.get(assemblyId)?.endDate),
+  );
   // The close of the amendment window of a plain draft (UXM-11).
-  const milestones = await loadMilestonesByAssembly([
+  const milestones = await loadMilestonesByAssembly(db, [
     ...new Set(
       rows
         .filter((row) => showsAmendmentWindow(row))
@@ -545,8 +577,45 @@ async function loadWorkAmendments(
         admission: row.admission,
         updatedAt: row.updatedAt.toISOString(),
         ...withClosesAt(closesAtOf(row)),
+        ...withWhere(whereOf(row)),
       },
     }));
+}
+
+/**
+ * Where each of the member's drafts acts (MeWorkAmendmentDto.where,
+ * UXM-11), as «Mías» places it (firstChangeLabel): the label of the first
+ * block it changes in its document's base text (`bases`, the base texts of
+ * the documents with drafts), labelled by kind as its assembly does
+ * (`byKind`, blockLabelsByKind). Each text's labels are built once,
+ * whatever its number of drafts. Null for anything but a draft, and when
+ * nothing places it.
+ */
+export function draftWhere(
+  bases: readonly { id: string; blocks: Block[] }[],
+  byKind: (assemblyId: string) => boolean,
+): (row: {
+  draftOps: AmendmentOp[] | null;
+  baseVersionId: string | null;
+  assemblyId: string;
+}) => BlockLabel | null {
+  const blocksById = new Map(bases.map((base) => [base.id, base.blocks]));
+  const labelsById = new Map<string, Map<string, BlockLabel>>();
+  return (row) => {
+    if (row.draftOps === null || row.baseVersionId === null) return null;
+    const blocks = blocksById.get(row.baseVersionId);
+    if (!blocks) return null;
+    let labels = labelsById.get(row.baseVersionId);
+    if (!labels) {
+      labels = blockLabels(blocks, { byKind: byKind(row.assemblyId) });
+      labelsById.set(row.baseVersionId, labels);
+    }
+    return firstChangeLabel(row.draftOps, blocks, labels);
+  };
+}
+
+function withWhere(where: BlockLabel | null): { where?: BlockLabel } {
+  return where ? { where } : {};
 }
 
 /**
@@ -706,7 +775,11 @@ async function loadWorkReview(
   return result;
 }
 
-/** Published documents of these assemblies with no final vote yet. */
+/**
+ * Published documents of these assemblies with no final vote yet. The
+ * notices read the same for a party's «Te toca responder»
+ * (partyAnswerStands in news.ts).
+ */
 function openPublishedDocuments(assemblyIds: string[]) {
   return and(
     inArray(documents.assemblyId, assemblyIds),
@@ -806,7 +879,7 @@ async function loadWorkAcceptances(
     .from(documents)
     .where(openPublishedDocuments([...byId.keys()]))
     .orderBy(asc(documents.createdAt), asc(documents.id))
-    .then((list) => withCoProponentIds(list));
+    .then((list) => withCoPresenterIds(db, list));
   const documentById = new Map(documentRows.map((row) => [row.id, row]));
   const transactionals = (
     await findTransactionalsAwaitingMember(

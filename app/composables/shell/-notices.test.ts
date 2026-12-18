@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { LiveType } from "~~/shared/constants/activity";
 import type { LiveEventDto, MeNoticesDto } from "~~/shared/types/api";
 import {
   NOTICES_JITTER_MS,
@@ -130,7 +131,7 @@ describe("liveEventsTouchNotices, by amendment and type", () => {
   });
   const on = (
     documentId: string | undefined,
-    type: string,
+    type: LiveType,
     entityId = "am1",
   ): LiveEventDto => ({
     entityType: "amendment",

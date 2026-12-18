@@ -8,6 +8,7 @@ import type {
   PartialDocumentAmendmentsDto,
 } from "~~/shared/types/api";
 import { requireCurrentAssembly } from "../assembly/useCurrentAssembly";
+import { amendmentsApi, assemblyApi } from "../document/-apiPaths";
 import { affectsDocumentAmendments } from "../assembly/-liveFilters";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { seedOrRead, settledForHandover } from "./documentHandover";
@@ -92,7 +93,7 @@ export function useDocumentAmendments(options: UseDocumentAmendmentsOptions) {
     const assembly = toValue(options.assembly);
     const document = toValue(options.document);
     if (!assembly || !document) return null;
-    return `/api/assemblies/${encodeURIComponent(assembly)}/documents/${encodeURIComponent(document)}/amendments`;
+    return amendmentsApi(assemblyApi(assembly), document);
   });
 
   const fetchKey = computed(() => `document-amendments:${url.value ?? "none"}`);

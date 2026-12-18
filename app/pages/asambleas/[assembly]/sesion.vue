@@ -13,10 +13,7 @@ import {
   sessionShortcutNeedsConfirm,
   shortcutKeyIgnoredAt,
 } from "~/composables/session/shortcutGuards";
-import {
-  provideSessionConsole,
-  useSessionConsole,
-} from "~/composables/session/useSessionConsole";
+import { provideSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * Session console of the Mesa de Moderación, used by several Mesa members
@@ -35,8 +32,7 @@ const assemblyLabel = useAssemblyLabel();
 const toast = useToast();
 
 const param = computed(() => String(route.params.assembly ?? ""));
-const session = useSessionConsole(param);
-provideSessionConsole(session);
+const session = provideSessionConsole(param);
 
 // Codes of other amendments in the console preview them and, clicked, bring
 // their row into view (user's decision of 2026-11-20).
@@ -489,6 +485,7 @@ defineShortcuts({
 
       <SessionVoteDialog />
       <SessionAdmissionDialog />
+      <SessionLateDocumentDialog />
       <SessionRelationDialog />
       <SessionFinalVoteDialog />
       <SessionItemVoteDialog />

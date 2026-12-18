@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import type { SeatingWalk } from "~~/shared/utils/seating/runs";
-import type { SeatView } from "./-model";
-import { listRuns, type ListRun, type TrayGroup } from "./-placing";
+import type { SeatView } from "~/composables/seating/-model";
+import {
+  listRuns,
+  type ListRun,
+  type TrayGroup,
+} from "~/composables/seating/-placing";
 
 /**
  * «Lista» (docs/seating-plan.md, section 7): the room as text, the

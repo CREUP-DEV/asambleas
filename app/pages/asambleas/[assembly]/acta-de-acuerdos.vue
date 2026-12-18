@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type {
   AgreementsRecordDto,
@@ -216,9 +217,7 @@ const readonly = computed(
 );
 const documentPath = computed(() =>
   record.value?.document
-    ? sectionPath(
-        `documentos/${encodeURIComponent(record.value.document.slug)}`,
-      )
+    ? documentPagePath(sectionPath(), record.value.document.slug)
     : null,
 );
 

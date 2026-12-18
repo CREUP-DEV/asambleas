@@ -256,7 +256,7 @@ const answerText = computed(() => {
   }
   return props.amendment.position?.recordedBy === "mesa"
     ? t(
-        `amendment.position.answersBy${positionRecorderKey(props.amendment.position)}.${value}`,
+        `${positionRecorderKey(props.amendment.position, ANSWERS_BY_RECORDER_KEYS)}.${value}`,
         { member: presenter.value },
       )
     : t(`amendment.position.answers.${value}`, { member: answerer.value });

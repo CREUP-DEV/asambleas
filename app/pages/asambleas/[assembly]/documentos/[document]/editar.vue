@@ -2,6 +2,7 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { AssemblyDto, DocumentDto } from "~~/shared/types/api";
 import { isPastDeadline } from "~~/shared/utils/calendar";
+import { presentationDeadlineExempt } from "~~/shared/utils/documentStateRules";
 import type { MilestoneKey } from "~~/shared/constants/domain";
 import {
   closesForMembers,
@@ -9,6 +10,11 @@ import {
   presentationDeadlineAt,
 } from "~~/shared/utils/documentDeadline";
 import { errorStatus } from "~/composables/api/useApi";
+import { documentPagePath } from "~/composables/document/documentLinks";
+import {
+  assemblyApi,
+  documentApi as documentApiPath,
+} from "~/composables/document/-apiPaths";
 import {
   formatMemberList,
   isDocumentPresenter,
@@ -45,7 +51,8 @@ import {
  * and the metadata form (advanced options folded; on the page under the
  * «Texto publicado» notice for a text, not in the drawer) and the status actions
  * (withdraw, postpone, publish again, delete before publication) remain.
- * Anyone else is sent to the document workspace.
+ * Anyone else is sent to the document workspace, and so is the Secretaría
+ * once the assembly is closed, but for an Admin (`AssemblyDto.can.write`).
  *
  * Opened right after adding the document on the home page or the agenda
  * (`?desde=inicio`, `?desde=orden-del-dia`), the header offers "Guardar y
@@ -86,8 +93,14 @@ const { document, pending, error, stale, refresh } = await useDocument(
 // Names the document in the breadcrumb row, from the DTO loaded above.
 useDocumentBreadcrumb(document, error);
 
-/** Secretaría-level management (document:manage) at any stage. */
-const manager = computed(() => Boolean(document.value?.can.manage));
+/**
+ * Secretaría-level management (document:manage) at any stage, while the
+ * assembly takes changes (a closed one only from an Admin).
+ */
+const manager = computed(
+  () =>
+    Boolean(document.value?.can.manage) && assembly.value?.can.write === true,
+);
 /** A presenter preparing their draft: the guided, numbered layout. */
 const guided = computed(
   () => Boolean(document.value?.can.edit) && !manager.value,
@@ -97,18 +110,19 @@ const textEditable = computed(() => Boolean(document.value?.can.edit));
 /** Who may stay on this page; undefined until the document loads. */
 const canAccess = computed(() => {
   const capabilities = document.value?.can;
-  return capabilities ? capabilities.edit || capabilities.manage : undefined;
+  if (!capabilities || !assembly.value) return undefined;
+  return capabilities.edit || manager.value;
 });
 
-const documentApi = computed(
-  () =>
-    `/api/assemblies/${encodeURIComponent(assembly.value?.id ?? assemblyParam.value)}/documents/${encodeURIComponent(document.value?.id ?? documentParam.value)}`,
+const documentApi = computed(() =>
+  documentApiPath(
+    assemblyApi(assembly.value?.id ?? assemblyParam.value),
+    document.value?.id ?? documentParam.value,
+  ),
 );
 
 const workspacePath = computed(() =>
-  sectionPath(
-    `documentos/${encodeURIComponent(document.value?.slug ?? documentParam.value)}`,
-  ),
+  documentPagePath(sectionPath(), document.value?.slug ?? documentParam.value),
 );
 const documentsPath = computed(() => sectionPath("documentos"));
 
@@ -534,21 +548,23 @@ const correctionOpen = ref(false);
 const { data: agenda } = useAssemblyAgenda();
 
 /**
- * Not bound by the calendar's deadline for presenting documents (same rule
- * as the server): a document the Secretaría expects, because it set an
- * internal deadline (`dueAt`, which governs instead) or put it under an
- * item that takes no submissions, and a draft sent back for a correction,
- * which reopens the presentation. The automatic sub-item of a document
- * presented under an item that takes them never exempts it.
+ * Not bound by the calendar's deadline for presenting documents (the
+ * server's rule, presentationDeadlineExempt in
+ * shared/utils/documentStateRules.ts): a document the Secretaría expects,
+ * because it set an internal deadline (`dueAt`, which governs instead) or
+ * put it under an item that takes no submissions, and a draft sent back for
+ * a correction, which reopens the presentation. The automatic sub-item of a
+ * document presented under an item that takes them never exempts it.
  */
 const deadlineExempt = computed(() => {
   const current = document.value;
   if (!current) return false;
-  if (current.dueAt || resending.value) return true;
-  const item = agenda.value?.items.find(
-    (candidate) => candidate.id === current.agendaItemId,
+  return presentationDeadlineExempt(
+    current,
+    agenda.value?.items.find(
+      (candidate) => candidate.id === current.agendaItemId,
+    ),
   );
-  return item?.acceptsSubmissions === false && !item.auto;
 });
 
 /**

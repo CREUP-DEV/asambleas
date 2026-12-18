@@ -10,7 +10,7 @@ import { hasSeatingRoom } from "~~/shared/utils/seating/groups";
 import {
   REVIEW_BADGE_STATE_KEY,
   type ReviewBadgeState,
-} from "~/components/review/-queue";
+} from "~/composables/review/-queue";
 import {
   assemblySectionPath,
   groupAssemblySections,

@@ -9,7 +9,7 @@ import {
   sessionEmptyVote,
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
@@ -21,7 +21,7 @@ import { statusLabelKey } from "~/utils/statusColors";
  * document's kind (amendmentVoteMajority: absolute in a reform of the
  * Estatutos or a regulation, simple otherwise); the Mesa may pick another.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 /** Every counted method; the voting portal only in an AGET. */

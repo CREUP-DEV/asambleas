@@ -8,6 +8,7 @@ import {
 } from "../../../../../utils/domain/seating";
 import { throwMutationError } from "../../../../../utils/errors";
 import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute";
+import { assertAssemblyWritable } from "../../../../../utils/domain/closedAssembly";
 
 /**
  * Adds someone by hand, or a seat without a name, to a group of the room
@@ -16,6 +17,7 @@ import { resolveAssemblyRoute } from "../../../../../utils/domain/assemblyRoute"
 export default defineEventHandler(async (event): Promise<SeatingPersonDto> => {
   const { actor, assembly } = await resolveAssemblyRoute(event);
   requireSeatingEditor(actor);
+  assertAssemblyWritable(actor, assembly);
   const body = await readBodyWith(event, seatingPersonCreateBodySchema);
   try {
     return await createSeatingPerson(actor, assembly, body);

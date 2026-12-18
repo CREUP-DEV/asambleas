@@ -5,15 +5,15 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
  * Every top-level section of server/api runs behind its gate in
- * `serverHandlers` (nuxt.config.ts): `auth.ts` for the admin section,
- * `protected.ts` (CSRF, same origin, `x-acting-user`, read-only while
+ * `serverHandlers` (nuxt.config.ts): `adminSection.ts` for the admin section,
+ * `protectedSection.ts` (CSRF, same origin, `x-acting-user`, read-only while
  * impersonating where it says so) for every other one. A section missing
  * from that list would serve its mutations without those checks, and
  * nothing else would notice. `/api/auth` stays out on purpose (Google's
  * callback is a cross-origin POST), and so does `/api/health`, which the
  * container's probe reads with no session.
  *
- * Behind `protected.ts`, which checks no permission key, every handler
+ * Behind `protectedSection.ts`, which checks no permission key, every handler
  * outside the admin and assemblies sections (each with its own test,
  * adminEndpoints.test.ts and assemblyEndpoints.test.ts) opens with the
  * request's actor: its first `await` inside `defineEventHandler` is
@@ -88,7 +88,7 @@ function firstAwait(source: string): string | null {
   return match ? match[1]!.trim() : null;
 }
 
-/** The handlers of the sections behind protected.ts but assemblies. */
+/** The handlers of the sections behind protectedSection.ts but assemblies. */
 function protectedFiles(): string[] {
   return handlerFiles(apiDir).filter((file) => {
     const top = relative(apiDir, file).split(/[\\/]/)[0]!.split(".")[0]!;
@@ -111,8 +111,8 @@ describe("API sections", () => {
       expect(gates[0]!.middleware).toBe(true);
       expect(gates[0]!.handler).toBe(
         name === "admin"
-          ? "./server/handlers/auth.ts"
-          : "./server/handlers/protected.ts",
+          ? "./server/handlers/adminSection.ts"
+          : "./server/handlers/protectedSection.ts",
       );
     },
   );

@@ -6,7 +6,7 @@ import {
   decideBlocVote,
   loadAmendmentDocumentContext,
 } from "../../../../../../utils/domain/amendments";
-import { controlsProjection } from "../../../../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../../../../utils/domain/projectionRequests";
 
 /**
  * The Mesa votes a bloc of amendments: carried, every one approved; not

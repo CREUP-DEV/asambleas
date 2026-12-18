@@ -1,28 +1,17 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { SYSTEM_ROLES } from "~~/shared/constants/roles";
+import { describeDb } from "../../testing/db";
 
 /**
- * Opt-in check of currentRoleGivenByHand against a real database: the jsonb
- * filter that skips the rows leaving the role as it was, inside a relational
- * findFirst, and its order (created_at, id, descending), which the unit
- * tests only stub:
- *
- *   ROLESYNC_DB_TEST=1 pnpm exec vitest run server/utils/auth/roleSync.db.test.ts
- *
- * It writes audit rows for an account id no user has, each in its own
+ * Check of currentRoleGivenByHand against a real database, in
+ * `pnpm test:db` (DB_TEST, server/testing/db.ts): the jsonb filter that
+ * skips the rows leaving the role as it was, inside a relational findFirst,
+ * and its order (created_at, id, descending), which the unit tests only
+ * stub. It writes audit rows for an account id no user has, each in its own
  * statement so their created_at differ as they do between requests, and
- * deletes them again. Use a development database. Skipped otherwise, and
- * nothing touching the database is imported then.
+ * deletes them again.
  */
-const enabled = Boolean(process.env.ROLESYNC_DB_TEST);
-
-describe.skipIf(!enabled)("a role given by hand, on the database", () => {
-  afterAll(async () => {
-    if (!enabled) return;
-    const { db } = await import("../../db");
-    await db.$client.end();
-  });
-
+describeDb("a role given by hand, on the database", () => {
   it(
     "finds the last role change past rows that left the role as it was",
     { timeout: 60_000 },

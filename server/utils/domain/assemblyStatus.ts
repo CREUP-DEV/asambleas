@@ -8,10 +8,10 @@ import type { Actor } from "./actor";
 import {
   assertAgreementsRecordVoted,
   endRecess,
-  ensureLiveState,
   type AssemblyRow,
 } from "./assemblies";
 import { recordEvent } from "./events";
+import { ensureLiveState } from "./liveStateWrites";
 import { markOnScreenAtOpen } from "./sessionProgress";
 import { closeSpeakingTurns } from "./speakers";
 import {

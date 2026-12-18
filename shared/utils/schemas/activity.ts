@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   ACTIVITY_CATEGORIES,
   ACTIVITY_FILTER_MAX_VALUES,
@@ -243,17 +244,19 @@ export type ControlSheetActivityQuery = z.output<
   typeof controlSheetActivityQuerySchema
 >;
 
-// Compile-time checks: every parsed body or query is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _ActivitySchemaChecks = [
-  Assignable<
-    ImpersonationStartBody,
-    z.output<typeof impersonationStartBodySchema>
-  >,
-  Assignable<
-    AdminImpersonationQuery,
-    z.output<typeof adminImpersonationQuerySchema>
-  >,
-  Assignable<MeActivityQuery, z.output<typeof meActivityQuerySchema>>,
-  Assignable<AdminActivityQuery, z.output<typeof adminActivityQuerySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _ActivitySchemaChecks = SchemaChecks<
+  [
+    BodyMatches<
+      ImpersonationStartBody,
+      z.output<typeof impersonationStartBodySchema>
+    >,
+    BodyMatches<
+      AdminImpersonationQuery,
+      z.output<typeof adminImpersonationQuerySchema>
+    >,
+    BodyMatches<MeActivityQuery, z.output<typeof meActivityQuerySchema>>,
+    BodyMatches<AdminActivityQuery, z.output<typeof adminActivityQuerySchema>>,
+  ]
+>;

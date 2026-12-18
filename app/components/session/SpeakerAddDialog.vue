@@ -4,7 +4,7 @@ import type { MemberDto } from "~~/shared/types/api";
 import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/constants/speakers";
 import { DEFAULT_SPEAKING_LIMIT_SECONDS } from "~~/shared/constants/assembly";
 import { sessionFormatDuration } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { picksAlreadyWaiting } from "./-speakerWaiting";
 
 /**
@@ -32,7 +32,7 @@ const props = defineProps<{
   loading: boolean;
 }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const speakers = session.speakers;
 const { t, locale } = useI18n();
 

@@ -56,7 +56,8 @@ export interface FormulaSvg {
  * under mathjax-full/js. The TeX configurations are loaded by path too: as
  * imports in the app, the build dropped them (side effects only), and an
  * AMS macro (\dfrac, aligned) then drew as an error. Without noundefined,
- * an unknown macro is an error, and the formula prints as text.
+ * an unknown macro is an error, and the formula prints as text (and
+ * drawFormulaSvg refuses noundefined's red output, should it be loaded).
  */
 export function mathjaxConverter(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,7 +96,15 @@ export function drawFormulaSvg(
         return match ? Number(match[1]) * 4.9 : null;
       },
     );
-    if (svg.includes('data-mml-node="merror"') || !width || !height) {
+    // An error (merror), or an unknown macro that noundefined, were it
+    // loaded, would paint in red: the formula prints as text, as on screen
+    // and in Word (temmlMarkup).
+    if (
+      svg.includes('data-mml-node="merror"') ||
+      / (?:fill|stroke)="red"/.test(svg) ||
+      !width ||
+      !height
+    ) {
       return null;
     }
     // pdfmake's SVG reader knows no currentColor: the text's black.

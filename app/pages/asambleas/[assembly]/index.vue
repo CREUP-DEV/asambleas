@@ -12,6 +12,7 @@ import { warnedMilestoneKeys } from "~/components/calendar/-warnings";
 import { driveLineOnOverview } from "~/composables/assembly/-drive";
 import { welcomeAudience } from "~/components/shell/-welcome";
 import { agendaItemPath } from "~/composables/document/agendaReturn";
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { useAddDocument } from "~/composables/document/useAddDocument";
 import { formatDateTime } from "~/utils/format";
 
@@ -55,6 +56,12 @@ const packageOpen = ref(false);
 const { me } = useMe();
 const current = useCurrentAssembly();
 const { assembly, sectionPath } = current;
+const writable = useAssemblyWritable();
+// Managers change the calendar and the agenda while the assembly takes
+// changes: a closed one only an Admin (useAssemblyWritable).
+const editable = computed(
+  () => Boolean(assembly.value?.can.manage) && writable.value,
+);
 
 useHead({
   title: () =>
@@ -323,10 +330,12 @@ const warnedKeys = computed(() =>
          stay close -->
     <h2 class="sr-only">{{ t("assembly.overview.title") }}</h2>
 
+    <AssemblyClosedNotice />
+
     <!-- The calendar's warnings: one quiet line for managers; each warning,
          with what it breaks, is on the calendar page -->
     <p
-      v-if="assembly.can.manage && warnedKeys.length > 0"
+      v-if="editable && warnedKeys.length > 0"
       class="flex items-start gap-2 text-sm"
       data-testid="overview-calendar-warnings"
     >
@@ -590,9 +599,7 @@ const warnedKeys = computed(() =>
                   ? t('readMarks.overview.start')
                   : t('readMarks.overview.resume')
               "
-              :to="
-                sectionPath(`documentos/${encodeURIComponent(nextToRead.slug)}`)
-              "
+              :to="documentPagePath(sectionPath(), nextToRead.slug)"
               data-testid="overview-reading-next"
             />
           </div>
@@ -631,7 +638,7 @@ const warnedKeys = computed(() =>
           :description="t('agenda.emptyDescription')"
           size="sm"
         >
-          <template v-if="assembly.can.manage" #action>
+          <template v-if="editable" #action>
             <UButton
               size="sm"
               icon="i-lucide-plus"
@@ -778,14 +785,14 @@ const warnedKeys = computed(() =>
           <CalendarMilestoneTimeline
             :milestones="assembly.milestones"
             :start-date="assembly.startDate"
-            :warned-keys="assembly.can.manage ? warnedKeys : []"
+            :warned-keys="editable ? warnedKeys : []"
           />
           <template #footer>
             <UButton
               variant="link"
               trailing-icon="i-lucide-arrow-right"
               :label="
-                assembly.can.manage
+                editable
                   ? t('assembly.overview.editCalendar')
                   : t('assembly.overview.next.open')
               "

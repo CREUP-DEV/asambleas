@@ -31,6 +31,7 @@ import { actsFor, canManageDocuments, type Actor } from "./actor";
 import { hasDigitalSignature } from "./agreementsRules";
 import { recordEvent, type Executor } from "./events";
 import { signedTextVersionId } from "./signedText";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 
 type VersionRow = typeof documentVersions.$inferSelect;
 
@@ -54,11 +55,11 @@ export { signedTextVersionId };
 
 /** The signed PDF of a document for its text in force, or null. */
 export async function loadSignedRecordFile(
+  executor: Executor,
   document: Pick<
     DocumentRow,
     "id" | "consolidatedVersionId" | "baseVersionId" | "voted"
   >,
-  executor: Executor = db,
 ): Promise<AgreementsRecordSignedFileDto | null> {
   const inForce = signedTextVersionId(document);
   if (!inForce) return null;
@@ -114,9 +115,7 @@ export function canSignDocument(
 export function hasSigning(
   document: Pick<DocumentRow, "generated" | "format" | "signed">,
 ): boolean {
-  return (
-    document.generated === "agreements_record" || isSignedDocument(document)
-  );
+  return document.generated === AGREEMENTS_RECORD || isSignedDocument(document);
 }
 
 type SigningRow = typeof agreementRecordSignings.$inferSelect;
@@ -148,6 +147,26 @@ export function toSigningDto(
   };
 }
 
+/** A document's signing row, if it was ever prepared or signed. */
+export async function loadSigningRow(
+  executor: Executor,
+  documentId: string,
+): Promise<SigningRow | null> {
+  const [row] = await executor
+    .select()
+    .from(agreementRecordSignings)
+    .where(eq(agreementRecordSignings.documentId, documentId));
+  return row ?? null;
+}
+
+/** The signing as the Secretaría's panel reads it. */
+export async function loadSigningDto(
+  document: DocumentRow,
+): Promise<AgreementsRecordSigningDto | null> {
+  const row = await loadSigningRow(db, document.id);
+  return row ? toSigningDto(row, document.consolidatedVersionId) : null;
+}
+
 /**
  * Who signs a document and how its PDF closes (user's decisions of
  * 2026-11-28): an acta, the Secretaría Ejecutiva of the roster; any other,
@@ -169,8 +188,8 @@ export interface SigningCloser {
 }
 
 export async function loadSigningCloser(
+  executor: Executor,
   document: Pick<DocumentRow, "kind" | "proponentMemberId">,
-  executor: Executor = db,
 ): Promise<SigningCloser | null> {
   const columns = {
     kind: members.kind,
@@ -236,6 +255,7 @@ export function endsWithClosing(blocks: readonly Block[]): boolean {
  * far.
  */
 export async function loadDocumentSigning(
+  executor: Executor,
   document: Pick<
     DocumentRow,
     | "id"
@@ -246,20 +266,18 @@ export async function loadDocumentSigning(
     | "consolidatedVersionId"
     | "baseVersionId"
   >,
-  /** The version in force (signedTextVersionId), when loaded. */
   text: Pick<
     VersionRow,
     "blocks" | "pendingPassages" | "unappliedAmendments"
   > | null,
   finalVote: { result: string | null; voidedAt?: Date | null } | null,
-  executor: Executor = db,
 ): Promise<DocumentSigningDto> {
   const [rows, closer] = await Promise.all([
     executor
       .select()
       .from(agreementRecordSignings)
       .where(eq(agreementRecordSignings.documentId, document.id)),
-    loadSigningCloser(document, executor),
+    loadSigningCloser(executor, document),
   ]);
   const inForce = signedTextVersionId(document);
   const textReady = document.voted

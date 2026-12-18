@@ -6,6 +6,7 @@ import {
   changeAmendmentAuthors,
   loadAmendmentContext,
 } from "../../../../../../../utils/domain/amendments";
+import { assertAssemblyWritable } from "../../../../../../../utils/domain/closedAssembly";
 
 /**
  * The Secretaría corrects who presents a presented, undecided amendment or
@@ -14,6 +15,7 @@ import {
  */
 export default defineEventHandler(async (event): Promise<AmendmentDto> => {
   const ctx = await loadAmendmentContext(event);
+  assertAssemblyWritable(ctx.actor, ctx.assembly);
   const body = await readBodyWith(event, amendmentAuthorsBodySchema, {
     empty: {},
   });

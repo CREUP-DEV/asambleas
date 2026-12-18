@@ -9,14 +9,11 @@
     "cancel": "Cancel",
     "delete": "Delete",
     "edit": "Edit",
-    "create": "Create",
     "back": "Back",
     "search": "Search",
     "loading": "Loading...",
-    "noResults": "No results found",
     "confirm": "Confirm",
     "close": "Close",
-    "actions": "Actions",
     "status": {
       "assembly": {
         "draft": "Draft",
@@ -62,14 +59,11 @@
         "rejected": "Declines"
       }
     },
-    "type": "Type",
-    "date": "Date",
     "yes": "Yes",
     "no": "No",
     "previous": "Previous",
     "next": "Next",
     "discard": "Discard changes",
-    "statusLabel": "Status",
     "errors": {
       "validation": "The data sent is not valid. Check the form.",
       "unauthorized": "Your session has expired. Sign in again.",
@@ -95,6 +89,8 @@
       "assemblyClosed": "The assembly is closed: no more changes can be made.",
       "assemblyCloseAgreementsUnvoted": "The assembly cannot be closed until the record of decisions has been voted on (RFAG art. 29.2).",
       "agendaDeleteAgreements": "This item holds the record of decisions, already voted on: it is not deleted with the agenda.",
+      "agendaNotEmpty": "The agenda already has items: it is only copied into an empty one.",
+      "agendaCopySourceEmpty": "That assembly has no items to copy.",
       "assemblyTypeLocked": "The assembly's type cannot be changed while in session or once it has finished.",
       "documentsDeadlinePassed": "The document submission deadline has passed. Only the Secretariat can submit documents late.",
       "itemHasVotedDocuments": "This item is voted on through its documents: record each one’s final vote.",
@@ -143,7 +139,12 @@
       "documentVoted": "The document has already been voted on: its text and amendments no longer change.",
       "finalVoteAmendmentsOpen": "Some amendments are still unpublished or undecided: the Secretariat has to publish them, or the Mesa decide them, before the final vote.",
       "documentNotPublished": "The Secretariat has to publish the document before it is debated.",
-      "documentWithdrawn": "The document has been withdrawn: it is not debated."
+      "documentWithdrawn": "The document has been withdrawn: it is not debated.",
+      "documentNotLate": "This document did not arrive late: there is nothing to decide about considering it.",
+      "documentLateDecided": "That decision on the late document is already recorded.",
+      "documentNotTreated": "The assembly decided not to consider this document: it is not put to a vote.",
+      "documentLateUndecided": "The Mesa must first decide whether this document, which arrived late, is considered.",
+      "documentLateNotVoted": "This document is not voted on by itself: there is nothing to decide about considering it."
     },
     "content": {
       "empty": "There is no content to show.",
@@ -352,9 +353,6 @@
       "copied": "Link copied: paste it into Chrome or Safari",
       "copyFailed": "The link could not be copied"
     },
-    "signOut": "Sign out",
-    "unauthorized": "You do not have permission to access this page",
-    "sessionExpired": "Your session has expired. Please sign in again.",
     "identityChanged": "The account you are acting as has changed, maybe in another tab. The page will reload.",
     "signInErrors": {
       "title": "You could not sign in",
@@ -367,13 +365,6 @@
     "home": "Home"
   },
   "accessibility": {
-    "skipToNavigation": "Skip to navigation",
-    "skipToMain": "Skip to main content",
-    "collapseSidebar": "Collapse sidebar",
-    "expandSidebar": "Expand sidebar",
-    "closeSidebar": "Close sidebar",
-    "userAvatar": "{user}'s avatar",
-    "userMenu": "Open user menu",
     "diffModeLabel": "How changes are marked",
     "diffMode": {
       "color": "Colour (green/red)",
@@ -421,35 +412,9 @@
     }
   },
   "assembly": {
-    "title": "Assemblies",
-    "create": "Create assembly",
-    "edit": "Edit assembly",
     "delete": "Delete assembly",
-    "number": "Number",
-    "type": "Type",
     "status": "Status",
     "startDate": "Start date",
-    "endDate": "End date",
-    "dates": "Dates",
-    "startTime": "Start time",
-    "endTime": "End time",
-    "datePlaceholder": "dd/mm/yyyy → dd/mm/yyyy",
-    "location": "Venue",
-    "locationPlaceholder": "City",
-    "noAssemblies": "No assemblies",
-    "noAssembliesDescription": "Create the first assembly to get started.",
-    "deleteConfirm": "Delete assembly?",
-    "deleteConfirmDescription": "This action cannot be undone. Only draft assemblies can be deleted.",
-    "created": "Assembly created successfully",
-    "updated": "Assembly updated successfully",
-    "deleted": "Assembly deleted successfully",
-    "statusChanged": "Status updated to {status}",
-    "changeStatus": "Change status",
-    "promoteToProvisional": "Publish as provisional",
-    "promoteToDefinitive": "Mark as final",
-    "revertToProvisional": "Revert to provisional",
-    "revertToDraft": "Revert to draft",
-    "onlyDraftDelete": "Only draft assemblies can be deleted",
     "types": {
       "AGO": "Ordinary General Assembly",
       "AGE": "Extraordinary General Assembly",
@@ -460,37 +425,6 @@
       "AGE": "AGE",
       "AGET": "AGET"
     },
-    "agenda": {
-      "title": "Agenda",
-      "addItem": "Add item",
-      "addSubItem": "Add sub-item",
-      "editItem": "Edit item",
-      "deleteItem": "Delete item",
-      "deleteItemConfirm": "Delete agenda item?",
-      "deleteItemDescription": "All sub-items and associated documents will also be deleted. This action cannot be undone.",
-      "noItems": "No agenda items.",
-      "rootLockedDefinitive": "Root items cannot be added, edited or deleted in a final assembly.",
-      "settings": "Settings",
-      "allowDocumentSubmission": "Allow document submission",
-      "documentSubmissionDeadline": "Document submission deadline",
-      "allowAmendments": "Allow amendments",
-      "amendmentDeadline": "Amendment deadline",
-      "itemTitle": "Item title",
-      "itemCreated": "Item created successfully",
-      "itemUpdated": "Item updated successfully",
-      "itemDeleted": "Item deleted successfully",
-      "reordered": "Order updated",
-      "expanded": "Expanded",
-      "collapsed": "Collapsed",
-      "expandItem": "Expand item",
-      "collapseItem": "Collapse item",
-      "dragItem": "Drag item to reorder",
-      "expandAll": "Expand all",
-      "collapseAll": "Collapse all"
-    },
-    "filter": {
-      "allStatuses": "All statuses"
-    },
     "notFound": "There is no assembly at this address, or you do not have access to it.",
     "hub": {
       "loading": "Loading the assembly",
@@ -499,10 +433,6 @@
       "retry": "Try again",
       "deletedElsewhere": "This assembly has been deleted",
       "statusError": "The status could not be changed",
-      "moreStatusActions": "More status actions",
-      "type": "Type",
-      "dates": "Dates",
-      "location": "Venue",
       "nextMilestone": "Next deadline",
       "liveOn": "In session",
       "liveOffline": "Live connection lost",
@@ -883,7 +813,8 @@
       "selectionExpired": "The selection is no longer available: ask for it again.",
       "downloadShort": "Download",
       "authorsNeeded": "Choose at least one amendment author."
-    }
+    },
+    "closedNotice": "The assembly is closed: it only takes signatures, formal corrections, the record of decisions, the control sheet's observations and Drive. To change anything else, reopen it."
   },
   "document": {
     "pdfPages": {
@@ -1178,9 +1109,9 @@
     },
     "metadata": {
       "heading": "Document details",
-      "referenceRenumbered": "Once saved, it is no longer {reference} and gets the next reference of the new kind.",
+      "referenceRenumbered": "Once saved, it is no longer {reference} and gets the next reference of the new kind, or the one it had under that kind that year if it is still free.",
       "referenceCleared": "Once saved, it is no longer {reference}: this kind has no official reference.",
-      "referenceAssigned": "Once saved, it gets the next official reference of this kind.",
+      "referenceAssigned": "Once saved, it gets the next official reference of this kind, or the one it had under this kind if it is still free.",
       "unsavedHint": "The details have unsaved changes.",
       "title": "Title",
       "summary": "Summary",
@@ -1538,20 +1469,7 @@
   },
   "amendment": {
     "mesaWording": "Mesa",
-    "title": "Amendments",
-    "create": "Create amendment",
-    "edit": "Edit amendment",
     "justification": "Justification",
-    "justificationPlaceholder": "Explain the reason for the amendment...",
-    "content": "Proposed text",
-    "noAmendments": "No amendments",
-    "noAmendmentsDescription": "No amendments have been submitted for this document yet.",
-    "submit": "Submit amendment",
-    "submitConfirm": "Submit amendment for review?",
-    "submitConfirmDescription": "Once submitted, you will not be able to edit it until it has been reviewed.",
-    "submitted": "Amendment submitted successfully",
-    "created": "Amendment created successfully",
-    "updated": "Amendment updated successfully",
     "review": {
       "label": "Secretariat review",
       "badges": {
@@ -1613,56 +1531,8 @@
       "transactionalPublishHint": "A compromise amendment is published when validated, because it replaces amendments the whole assembly can already see.",
       "formalPublishHint": "A formal amendment is published when validated and is incorporated into the text at once; the document's presenter can reject it."
     },
-    "reviewAction": {
-      "accept": "Validate",
-      "reject": "Reject",
-      "formal": "Mark as formal"
-    },
-    "reviewed": "Amendment reviewed successfully",
-    "proponentDecision": "Presenter's decision",
-    "proponentAction": {
-      "accept": "Accept amendment",
-      "reject": "Reject amendment"
-    },
-    "proponentDecided": "Decision recorded successfully",
-    "voteResult": "Vote result",
-    "voteAction": {
-      "approved": "Approved",
-      "rejected": "Rejected"
-    },
-    "voteRecorded": "Vote result recorded successfully",
-    "transactional": "Create compromise amendment",
-    "transactionalDescription": "Propose an alternative version for negotiation",
-    "transactionalCreated": "Compromise amendment created successfully",
-    "viewDiff": "View changes",
-    "diff": {
-      "inline": "Inline",
-      "sideBySide": "Side by side",
-      "original": "Original text",
-      "proposed": "Proposed"
-    },
-    "incorporated": "Incorporated",
-    "pendingVote": "Pending vote",
     "author": "Author",
     "submittedAt": "Submitted",
-    "type": {
-      "regular": "Regular",
-      "formal": "Formal"
-    },
-    "deadlinePassed": "The amendment submission deadline has passed",
-    "onlyPlatform": "Only platform documents accept amendments",
-    "onlyAccepted": "Only accepted documents can be amended",
-    "statuses": {
-      "draft": "Draft",
-      "pending_review": "Pending review",
-      "rejected_secretaria": "Rejected by the Secretariat",
-      "formal": "Formal",
-      "accepted_secretaria": "Validated by the Secretariat",
-      "accepted_proponent": "Accepted by the presenter",
-      "rejected_proponent": "Rejected by the presenter",
-      "approved_vote": "Approved by vote",
-      "rejected_vote": "Rejected by vote"
-    },
     "draftLabel": "Draft",
     "unnumberedLabel": "No number yet",
     "draftShort": "Draft",
@@ -1771,7 +1641,6 @@
       "showInText": "See it in the document",
       "showDetails": "See details",
       "hideDetails": "Hide details",
-      "history": "History",
       "paragraph": "paragraph {n}",
       "listItem": "item {item}",
       "tableRow": "table · row {n}",
@@ -2385,14 +2254,10 @@
   },
   "admin": {
     "title": "Administration",
-    "dashboard": "Admin dashboard",
-    "viewSite": "View site",
     "users": {
       "title": "Users",
-      "changeRole": "Change role",
       "roleChanged": "{user} now has the {role} role",
       "noUsers": "No registered users",
-      "email": "Email",
       "role": "Role",
       "lastSync": "Last sync",
       "user": "User",
@@ -2465,10 +2330,8 @@
       "leadershipLocked": "Only an Administrator can change the role and permissions of the Secretariat and the Presidency.",
       "actions": "Actions",
       "viewActivity": "View activity",
-      "viewActivityFor": "View activity of {user}",
       "impersonation": {
         "button": "Act as",
-        "buttonFor": "Act as {user}",
         "title": "Act as {user}",
         "description": "You will see the platform and act exactly as {user}: with their role, their permissions and on behalf of their member.",
         "timeLimit": "It lasts {minutes} minutes at most. To continue, you will have to start again.",
@@ -2495,12 +2358,6 @@
         "noneRevoked": "No account has lost access",
         "extraOnly": "With extra permissions",
         "noneExtra": "No account has extra permissions",
-        "reviewOnly": "To review after the last AGO",
-        "reviewHelp": "Accounts with a Mesa role or extra permissions granted before the {assembly} ended. Nothing expires by itself: change the role or remove the permissions of anyone who no longer holds the office.",
-        "reviewNone": "No AGO has ended yet: there is nothing to review.",
-        "reviewNotice": "One account keeps a Mesa role or extra permissions granted before the {assembly} ended. | {count} accounts keep a Mesa role or extra permissions granted before the {assembly} ended.",
-        "reviewAction": "Review",
-        "noneReview": "No accounts to review",
         "showAll": "Show all accounts",
         "roleLocked": "This account has no access, so its role cannot be changed."
       },
@@ -2525,8 +2382,6 @@
     },
     "roles": {
       "title": "Roles and permissions",
-      "permissions": "Permissions",
-      "editPermissions": "Edit permissions",
       "permissionsUpdated": "Permissions updated",
       "adminPermissionsLocked": "The Administrator role has every permission and cannot be edited.",
       "description": "Choose what each role can do. Changes apply when you save.",
@@ -3465,7 +3320,8 @@
         "rejected": "{who} rejected {amendment}: it is closed and the original amendments stand.",
         "pending": "{who} has not answered {amendment} yet.",
         "rejectedOverYours": "{who} rejected {amendment}: your amendment stands.",
-        "acceptedOverYours": "{who} accepted {amendment}: it will replace your amendment once everyone accepts it and it is validated."
+        "acceptedOverYours": "{who} accepted {amendment}: it will replace your amendment once everyone accepts it and it is validated.",
+        "yourTurn": "It is your turn to answer {amendment}: say whether you accept it in place of your amendment."
       },
       "amendment": {
         "validated": "Validated: {amendment} can now be debated.",
@@ -3641,7 +3497,10 @@
         "duplicate": "There is already an {type} with number {number}",
         "failed": "The assembly could not be created"
       },
-      "driveFailed": "The assembly was created without a Drive folder: you can set it in Settings, «Copy in Drive»"
+      "driveFailed": "The assembly was created without a Drive folder: you can set it in Settings, «Copy in Drive»",
+      "copyAgenda": "Copy the agenda of another assembly",
+      "copyAgendaHelp": "Its items are copied, with their sub-items and their order. No documents, amendments, votes or results are copied.",
+      "copyFailed": "The assembly was created without an agenda: you can copy it from its agenda, «Copy from another assembly»"
     }
   },
   "agenda": {
@@ -3682,8 +3541,6 @@
     "emptyTitle": "The agenda is empty",
     "emptyDescription": "No items have been published yet.",
     "emptyManagerDescription": "Add the agenda items. You can then create sub-items and documents in each one.",
-    "acceptsSubmissions": "Accepts documents from members",
-    "acceptsSubmissionsHelp": "Members can submit documents under this item until the document submission deadline.",
     "documentsOf": "Documents of item {number}: {title}",
     "submissionsClosedAssembly": "The assembly has finished: documents can no longer be submitted.",
     "submissionsDeadlinePassed": "The deadline for submitting new documents has passed.",
@@ -3731,7 +3588,39 @@
       "upShort": "Move up",
       "downShort": "Move down",
       "indentShort": "Make sub-item",
-      "outdentShort": "Up one level"
+      "outdentShort": "Up one level",
+      "to": "Move to…",
+      "toOf": "Move item {number} somewhere else: {title}",
+      "toTitle": "Move the item",
+      "toDescription": "Choose where “{title}” goes in the agenda.",
+      "toParent": "Inside",
+      "toRoot": "None: main item",
+      "toParentSearch": "Search for an item",
+      "toPosition": "Position",
+      "toFirst": "At the start",
+      "toAfter": "After {item}",
+      "toOnly": "It will be that item's only sub-item.",
+      "toUnchanged": "The item is already there.",
+      "toConfirm": "Move"
+    },
+    "copy": {
+      "action": "Copy from another assembly",
+      "title": "Copy the agenda of another assembly",
+      "description": "The items are copied with their title, description, sub-items and order, and which documents are submitted under each. Documents, amendments, votes and results are not copied.",
+      "source": "Source assembly",
+      "placeholder": "Choose an assembly",
+      "search": "Search for an assembly",
+      "loading": "Loading the assemblies…",
+      "loadError": "The assemblies could not be loaded.",
+      "previewLoading": "Loading its agenda…",
+      "previewError": "The agenda of that assembly could not be loaded.",
+      "previewTitle": "Main items on its agenda",
+      "previewEmpty": "That assembly has no items to copy.",
+      "finalNote": "The agenda is already final. The copy will be recorded in the history.",
+      "confirm": "Copy the agenda",
+      "doneToast": "Agenda copied",
+      "done": "{count} item copied from {assembly} | {count} items copied from {assembly}",
+      "error": "The agenda could not be copied."
     },
     "actions": {
       "addSubItem": "Add sub-item",
@@ -4072,6 +3961,20 @@
       "removeTitle": "Remove the signed notice of meeting?",
       "removeDescription": "The page will show the generated notice of meeting again. The PDF is deleted and cannot be recovered.",
       "removeConfirm": "Remove"
+    },
+    "versions": {
+      "title": "Earlier versions of the signed notice of meeting",
+      "description": "The PDFs that were replaced. Only those who manage the assembly see them.",
+      "uploadedReplaced": "Uploaded on {uploaded} · replaced on {replaced}",
+      "replaced": "Replaced on {replaced}",
+      "delete": "Delete",
+      "deleteNamed": "Delete {name}",
+      "deleteTitle": "Delete this earlier version?",
+      "deleteDescription": "The PDF «{name}» is deleted and cannot be recovered. The current notice of meeting does not change.",
+      "deleteConfirm": "Delete",
+      "deleted": "Earlier version deleted",
+      "deleteError": "The earlier version could not be deleted",
+      "empty": "There are no earlier versions left."
     }
   },
   "workspace": {
@@ -4250,7 +4153,9 @@
       "downloadAnnotated": "Download annotated PDF",
       "readyClean": "Clean PDF ready to download",
       "readyAnnotated": "Annotated PDF ready to download",
-      "timeout": "The export is taking too long. Try again later."
+      "timeout": "The export is taking too long. Try again later.",
+      "internalLabel": "Internal use of the annotated PDF",
+      "internalHint": "If the annex names CEA offices, this PDF is for internal use only. To file it or send it outside, use “Download with amendments” under “More” on the document: it holds the text and each amendment in its own PDF, without naming the offices."
     },
     "editRecord": "Edit the document details",
     "cta": {
@@ -4412,6 +4317,10 @@
       "debateItemShort": "Put the item under debate",
       "late": "Late",
       "lateHint": "It arrived late: the assembly has to agree to consider it before debating it.",
+      "lateTreated": "Late, considered",
+      "lateNotTreated": "Late, not considered",
+      "lateTreatedHint": "It arrived late and the assembly agreed to consider it.",
+      "lateNotTreatedHint": "It arrived late and the assembly agreed not to consider it: it is not put to a vote.",
       "withdraw": {
         "action": "Record the withdrawal",
         "title": "Record the withdrawal of the document?",
@@ -4476,18 +4385,12 @@
       "needsAcceptances": "The main authors must accept it before it can be decided",
       "voteCounts": "In favour {inFavor} · Against {against} · Abstentions {abstentions}",
       "voteCountsSecret": "In favour {inFavor} · Against {against} · Blank {blank}",
-      "show": "Show changes",
-      "hide": "Hide changes",
-      "awaitingBadge": "Not validated",
-      "correctionBadge": "Being corrected",
       "awaiting": "The Secretariat has not validated it yet. It cannot be debated until then.",
       "awaitingCanValidate": "It is not validated yet. Review it and validate it so it can be debated.",
       "correctionRequested": "The Secretariat asked its authors to correct it. It will come back here when they submit it again.",
       "correctionNote": "Note:",
       "notPublic": "Not public yet",
-      "notPublicHint": "Only its authors, the Secretariat and the Mesa can see it.",
       "publishFirst": "The Secretariat has to make it public before it is decided.",
-      "authorsBadge": "Awaiting authors",
       "awaitingAuthors": "Compromise amendment proposed by a member: the main authors of {codes} must accept it first, and then the Secretariat validates it. Until then it cannot be debated.",
       "incorporated": "Incorporated into the text without a vote: the document's presenter accepted it. If they change their answer, it becomes pending again.",
       "replacedBy": "Replaced by {codes}",
@@ -4655,6 +4558,32 @@
       "titleInadmit": "Declare amendments inadmissible",
       "emptyAdmit": "No amendments can be admitted",
       "emptyInadmit": "No amendments can be declared inadmissible"
+    },
+    "lateDocument": {
+      "treated": "Consider it",
+      "not_treated": "Do not consider it",
+      "pending": "It arrived late: the assembly decides whether to consider it.",
+      "treatNamed": "Consider {title}",
+      "notTreatNamed": "Do not consider {title}",
+      "decidedTreated": "Late: the assembly agreed to consider it.",
+      "decidedNotTreated": "Late: the assembly agreed not to consider it.",
+      "correct": "Correct",
+      "correctNamed": "Correct the decision on {title}",
+      "error": "The decision could not be recorded",
+      "toasts": {
+        "treated": "The document will be considered",
+        "notTreated": "The document will not be considered",
+        "voteFailed": "The vote did not pass: the opposite decision applies"
+      },
+      "dialog": {
+        "title": "Late document",
+        "description": "The assembly decides whether to consider “{title}”, which arrived late. The decision is recorded with its method and, if voted on, with the count.",
+        "decision": "Decision",
+        "voteTreated": "The vote is on considering it: if it does not pass, the document is not considered.",
+        "voteNotTreated": "The vote is on not considering it: if it does not pass, the document is considered.",
+        "noteHelp": "Optional. It stays in the decision's record.",
+        "save": "Record the decision"
+      }
     },
     "admissionProposal": {
       "project": "Project proposal",
@@ -4855,6 +4784,8 @@
       "finalRejected": "Final text rejected",
       "notVoted": "This document is not put to a vote",
       "notPublished": "The document is not published",
+      "notTreated": "The assembly decided not to consider this document: it is not put to a vote.",
+      "lateUndecided": "It arrived late: before voting on it, the assembly has to decide whether to consider it (“Consider it”).",
       "undecided": "1 amendment is still undecided | {count} amendments are still undecided",
       "amendmentsLoading": "Loading the document's amendments…",
       "pendingWordings": "The Mesa still has to set the wording of 1 passage where approved amendments collide. | The Mesa still has to set the wording of {count} passages where approved amendments collide.",
@@ -5082,7 +5013,6 @@
         "other": "Others",
         "executive": "Extended Executive Committee (CEA)"
       },
-      "member": "Who asks for the floor",
       "memberPlaceholder": "Search by acronym, name or university",
       "memberInRoom": "Councils and sectorial associations in the room or represented by proxy at the latest headcount.",
       "person": "Person's name",
@@ -5480,6 +5410,13 @@
         "more": "{codes} and one more | {codes} and {count} more",
         "outcomeAdmitted": "Admitted | Admitted",
         "outcomeNotAdmitted": "Not admitted | Not admitted"
+      },
+      "lateDocument": {
+        "treated": "Considered: {title}",
+        "notTreated": "Not considered: {title}",
+        "unknown": "a late document",
+        "outcomeTreated": "Considered",
+        "outcomeNotTreated": "Not considered"
       }
     },
     "stale": "Showing the last data received",
@@ -5489,8 +5426,7 @@
     "attendance": {
       "present": "{present} of {eligible} present",
       "absolute": "Absolute: {count}",
-      "twoThirds": "Two thirds: {count}",
-      "takenAtDay": "Headcount: {moment}"
+      "twoThirds": "Two thirds: {count}"
     }
   },
   "documents": {
@@ -5927,7 +5863,6 @@
       "amendmentTitle": "Sheet amendment",
       "amendmentOf": "Amendment by {author} to “{document}”",
       "amendmentTo": "Amendment to “{document}”",
-      "close": "Close",
       "observations": "Observations",
       "observationsHint": "Everyone who reads the sheet sees and edits them. Who wrote each version is recorded.",
       "placeholder": "Motions, statements to put in the minutes, what was decided...",
@@ -5956,8 +5891,6 @@
       "treatedByNoName": "Marked: {when}",
       "moderateOnly": "Only the Mesa marks it.",
       "readOnly": "You can read the sheet but not edit it.",
-      "listed": "On the sheet",
-      "history": "History",
       "showHistory": "Show the history",
       "hideHistory": "Hide the history",
       "historyEmpty": "Nobody has changed anything yet.",
@@ -5980,7 +5913,8 @@
       "positionHint": "Each change is recorded with who made it and when.",
       "unsavedNotice": "The observations on “{row}” were not saved",
       "unsavedOpen": "View",
-      "leaveUnsaved": "Some control sheet observations are not saved. Leave anyway? They will be lost."
+      "leaveUnsaved": "Some control sheet observations are not saved. Leave anyway? They will be lost.",
+      "closedAssembly": "The assembly is closed: only observations can be noted."
     },
     "noObservations": "No observations",
     "sort": {
@@ -6894,7 +6828,15 @@
       "document": "Now under debate: {title}",
       "speaker": "Now speaking: {name}",
       "message": "Notice from the Mesa: {message}",
-      "outcome": "Amendment {code}: {state}"
+      "outcome": "Amendment {code}: {state}",
+      "blocAssent": "Bloc approved by assent: 1 amendment | Bloc approved by assent: {count} amendments",
+      "blocAssentPartial": "Bloc by assent: {approved} of {total} amendments approved"
+    },
+    "pendingAnswer": {
+      "code": "Compromise amendment {code} awaits your answer: it would replace an amendment of yours.",
+      "noCode": "A compromise amendment that would replace an amendment of yours awaits your answer.",
+      "several": "{count} compromise amendments that would replace amendments of yours await your answer.",
+      "action": "Answer"
     },
     "loadFailed": "We cannot show what is being debated right now. We will try again shortly; there is no need to reload the page.",
     "attendance": {
@@ -7648,6 +7590,7 @@
       "agenda_reopened": "Agenda reopened",
       "convocation_uploaded": "Signed notice of meeting uploaded",
       "convocation_removed": "Signed notice of meeting removed",
+      "convocation_version_deleted": "Earlier version of the signed notice of meeting deleted",
       "agenda_item_created": "Agenda item added",
       "agenda_item_updated": "Agenda item changed",
       "agenda_item_deleted": "Agenda item removed",
@@ -7698,6 +7641,8 @@
       "document_deleted": "Document deleted",
       "document_voted": "Final vote on the document",
       "final_vote_annulled": "Final vote annulled",
+      "document_late_treated": "Late document: considered",
+      "document_late_not_treated": "Late document: not considered",
       "document_form_corrected": "Formal correction to the approved text",
       "agreements_record_corrected": "Record of decisions corrected",
       "agreements_record_regenerated": "Record of decisions regenerated with the corrections",

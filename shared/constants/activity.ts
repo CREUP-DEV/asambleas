@@ -342,6 +342,8 @@ export const EVENT_TYPES = [
   "agenda_reopened",
   "convocation_uploaded",
   "convocation_removed",
+  /** A signed convocatoria a later upload replaced, deleted (UXS-15). */
+  "convocation_version_deleted",
   // Agenda items
   "agenda_item_created",
   "agenda_item_updated",
@@ -401,6 +403,10 @@ export const EVENT_TYPES = [
   "document_deleted",
   "document_voted",
   "final_vote_annulled",
+  // The assembly treats a late document or not (owner's decision of
+  // 2026-12-16): the decision itself is a decision_recorded.
+  "document_late_treated",
+  "document_late_not_treated",
   "document_form_corrected",
   "document_form_correction_proposed",
   "document_form_correction_rejected",
@@ -456,6 +462,20 @@ export const EVENT_TYPES = [
   "relation_deleted",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+/**
+ * The live notices that are not events (MAN-7): sent on the live stream
+ * only, never written to the history, so they stay out of EVENT_TYPES and
+ * the activity pages. `poll` is the stream's synthetic "refetch everything
+ * once" (server/utils/live/hub.ts, after LISTEN failed); the client's
+ * reconnect sends it too. `seating_images_ready` says the cached images of
+ * the room view arrived (server/utils/seating/images.ts).
+ */
+export const LIVE_ONLY_TYPES = ["poll", "seating_images_ready"] as const;
+export type LiveOnlyType = (typeof LIVE_ONLY_TYPES)[number];
+
+/** What a live notice's `type` may be: an event, or a live-only notice. */
+export type LiveType = EventType | LiveOnlyType;
 
 /** Why an impersonation ended (impersonations.end_reason). */
 export const IMPERSONATION_END_REASONS = [
@@ -549,6 +569,7 @@ const EVENT_CATEGORIES: Record<EventType, ActivityCategory> = {
   agenda_reopened: "assembly",
   convocation_uploaded: "assembly",
   convocation_removed: "assembly",
+  convocation_version_deleted: "assembly",
   agenda_item_created: "agenda",
   agenda_item_updated: "agenda",
   agenda_item_deleted: "agenda",
@@ -590,6 +611,8 @@ const EVENT_CATEGORIES: Record<EventType, ActivityCategory> = {
   document_created: "document",
   document_updated: "document",
   document_status_changed: "document",
+  document_late_treated: "document",
+  document_late_not_treated: "document",
   document_content_updated: "document",
   document_file_uploaded: "document",
   document_image_uploaded: "document",
@@ -898,6 +921,8 @@ export const CONTROL_SHEET_ACTIVITY_GROUPS = {
     "passage_worded",
     "passage_wording_removed",
     "document_status_changed",
+    "document_late_treated",
+    "document_late_not_treated",
     "amendment_admitted",
     "amendment_inadmissible",
     "amendment_approved",

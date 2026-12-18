@@ -121,31 +121,20 @@ const place = computed(() => {
 </template>
 
 <style scoped>
-/* Large type: the change is what the presenter decides on. */
-.review-text :deep(.rich-text) {
-  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
-  line-height: 1.7;
+/*
+ * Large type: the change is what the presenter decides on. Its headings
+ * keep a flatter scale, set by level in main.css (`data-cx-level`).
+ */
+.review-text {
+  --cx-text-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  --cx-leading: 1.7;
+  --cx-heading-1-size: 1.3em;
+  --cx-heading-2-size: 1.15em;
+  --cx-heading-3-size: 1.15em;
 }
 
 .review-text :deep(.rich-text p + p),
 .review-text :deep(.rich-text > * + *) {
   margin-top: 1em;
-}
-
-.review-text :deep(.rich-text h2),
-.review-text :deep(.rich-text .cx-heading-2) {
-  font-size: 1.3em;
-}
-
-.review-text :deep(.rich-text h3),
-.review-text :deep(.rich-text h4),
-.review-text :deep(.rich-text .cx-heading-3),
-.review-text :deep(.rich-text .cx-heading-4) {
-  font-size: 1.15em;
-}
-
-.review-text :deep(.rich-text h5),
-.review-text :deep(.rich-text .cx-heading-5) {
-  font-size: 1em;
 }
 </style>

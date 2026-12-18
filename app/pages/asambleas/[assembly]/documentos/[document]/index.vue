@@ -8,9 +8,23 @@ import {
   type FoldState,
 } from "~/components/document/-fold";
 import {
-  positionsArePublic,
-  positionsUnpublishable,
-} from "~~/shared/utils/positions";
+  documentCanAmend,
+  documentCanEditDraft,
+  documentCanEditRecord,
+  documentCanExportClean,
+  documentCanTransact,
+  documentDownloadsWithAmendments,
+  documentInReview,
+  documentIsPublished,
+  documentOwnsASource,
+  documentPositionsAction,
+  documentPresentedBy,
+  documentReviewLeads,
+  documentShowsAcceptedToggle,
+  documentShowsReviewEntry,
+  documentShowsTransactEntry,
+  documentTransactsAny,
+} from "~/composables/document/-documentPage";
 import type { OutlineEntry } from "~/components/content/ContentView.vue";
 import type {
   AmendmentComposerAuthorsDto,
@@ -44,7 +58,6 @@ import {
   transactionalSourceCandidates,
   transactionalSourceEligible,
   transactionalStandIn,
-  presentsOriginal,
 } from "~/composables/amendment/transactional";
 import {
   amendmentNeighbours,
@@ -82,6 +95,7 @@ import {
   useDocumentPages,
 } from "~/composables/document/useDocumentPages";
 import { scrollParentOf } from "~/utils/scrollAnchor";
+import { AGREEMENTS_RECORD } from "~~/shared/constants/domain";
 
 /**
  * Document workspace (inside the assembly hub). Its one primary action, for
@@ -251,15 +265,14 @@ const workspaceBox = useTemplateRef<HTMLElement>("workspaceBox");
 
 // Document state ----------------------------------------------------------------
 
+// Who may do what, and which entries show: the rules are in -documentPage.ts
+// (MAN-11), tested; these computed values pass them what the page reads.
 const isStructured = computed(() => document.value?.format === "structured");
-const isPublished = computed(
-  () => Boolean(document.value?.baseVersion) && base.value.length > 0,
+const isPublished = computed(() =>
+  documentIsPublished(document.value, base.value.length),
 );
-const canAmend = computed(
-  () =>
-    Boolean(document.value?.can.amend) &&
-    isPublished.value &&
-    !document.value?.finalVote,
+const canAmend = computed(() =>
+  documentCanAmend(document.value, isPublished.value),
 );
 const finalText = computed(
   () => document.value?.consolidatedVersion?.blocks ?? null,
@@ -271,26 +284,20 @@ const finalText = computed(
  * document, and before the record has one.
  */
 const recordInForce = computed(() =>
-  document.value?.generated === "agreements_record" ? finalText.value : null,
+  document.value?.generated === AGREEMENTS_RECORD ? finalText.value : null,
 );
 /** The working draft is edited on .../editar until the text is frozen. */
-const canEditDraft = computed(
-  () =>
-    Boolean(document.value?.can.edit) && document.value?.status !== "published",
-);
+const canEditDraft = computed(() => documentCanEditDraft(document.value));
 /**
  * Secretaría manages the document record there at every stage (metadata,
  * amendment window, status), also once the text is frozen: published,
  * withdrawn or postponed after publication.
  */
 /** The Secretaría looks at a presented document to validate it. */
-const reviewing = computed(
-  () =>
-    Boolean(document.value?.can.manage) &&
-    document.value?.status === "submitted",
-);
-const canEditRecord = computed(
-  () => Boolean(document.value?.can.manage) && !canEditDraft.value,
+const reviewing = computed(() => documentInReview(document.value));
+const writable = useAssemblyWritable();
+const canEditRecord = computed(() =>
+  documentCanEditRecord(document.value, canEditDraft.value, writable.value),
 );
 /**
  * The header tells the presenter of a draft what comes next ("Tienes que
@@ -320,15 +327,9 @@ const labels = computed(() => blockLabelsOf.labelsOf(base.value));
  * The viewer's member presents the document, as main presenter or
  * co-presenter: any of them answers the amendments to it.
  */
-const isDocumentPresenter = computed(() => {
-  const doc = document.value;
-  const memberId = member.value?.id ?? null;
-  if (!doc || memberId === null) return false;
-  return (
-    doc.proponent?.id === memberId ||
-    doc.coProponents.some((coProponent) => coProponent.id === memberId)
-  );
-});
+const isDocumentPresenter = computed(() =>
+  documentPresentedBy(document.value, member.value?.id ?? null),
+);
 
 /**
  * Any member who can amend, the document's presenters and the Mesa may
@@ -336,40 +337,37 @@ const isDocumentPresenter = computed(() => {
  * text is open. The server also lets the authors of the chosen amendments
  * do it; it checks the rest.
  */
-const canTransact = computed(() => {
-  const doc = document.value;
-  if (
-    !doc ||
-    !isStructured.value ||
-    !isPublished.value ||
-    doc.finalVote ||
-    assembly.value?.status === "closed"
-  ) {
-    return false;
-  }
-  if (doc.can.moderate) return true;
-  if (!member.value) return false;
-  if (transactAny.value) return doc.can.amend || isDocumentPresenter.value;
-  // Only the parties (user's decision of 2026-11-20): one of the
-  // amendments it would combine must be the member's own.
-  const memberId = member.value.id;
-  return list.listed.value.some(
-    (amendment) =>
-      transactionalSourceEligible(amendment) &&
-      presentsOriginal(amendment, memberId, list.byId.value),
-  );
-});
+const canTransact = computed(() =>
+  documentCanTransact({
+    document: document.value,
+    structured: isStructured.value,
+    published: isPublished.value,
+    assemblyClosed: assembly.value?.status === "closed",
+    hasMember: Boolean(member.value),
+    presenter: isDocumentPresenter.value,
+    transactsAny: () => transactAny.value,
+    // Only the parties (user's decision of 2026-11-20): one of the
+    // amendments it would combine must be the member's own.
+    ownsASource: () =>
+      documentOwnsASource(
+        list.listed.value,
+        member.value?.id ?? null,
+        list.byId.value,
+      ),
+  }),
+);
 /**
  * Whether the viewer may combine anyone's amendments in a transactional:
  * the Mesa, the document's presenters, or anyone when the assembly opens
  * it (`transactionalProposers: "anyone"`). Otherwise only those whose
  * originals include one the viewer's member presented.
  */
-const transactAny = computed(
-  () =>
-    Boolean(document.value?.can.moderate) ||
-    isDocumentPresenter.value ||
-    assembly.value?.settings?.transactionalProposers === "anyone",
+const transactAny = computed(() =>
+  documentTransactsAny(
+    document.value,
+    isDocumentPresenter.value,
+    assembly.value?.settings?.transactionalProposers,
+  ),
 );
 const transactionalCandidates = computed(() =>
   canTransact.value ? transactionalSourceCandidates(list.listed.value) : [],
@@ -395,41 +393,42 @@ const reviewBacklog = computed(() =>
 function amendmentStatusOf(id: string) {
   return list.byId.value.get(id)?.status;
 }
-const showReviewEntry = computed(
-  () =>
-    Boolean(document.value?.can.position) &&
-    isStructured.value &&
-    isPublished.value &&
-    list.listed.value.length > 0,
+const showReviewEntry = computed(() =>
+  documentShowsReviewEntry(
+    document.value,
+    isStructured.value,
+    isPublished.value,
+    list.listed.value.length,
+  ),
 );
 /**
  * "Revisar enmiendas" leads for the presenter with something pending,
  * unless a composer is open.
  */
-const reviewIsPrimary = computed(
-  () =>
-    showReviewEntry.value &&
-    isDocumentPresenter.value &&
-    reviewBacklog.value.total > 0 &&
-    !composing.value,
+const reviewIsPrimary = computed(() =>
+  documentReviewLeads({
+    reviewEntry: showReviewEntry.value,
+    presenter: isDocumentPresenter.value,
+    backlog: reviewBacklog.value.total,
+    composing: composing.value,
+  }),
 );
 
 /** "Proponer una transaccional", in "Más" while there is something to combine. */
-const showTransactEntry = computed(
-  () =>
-    canTransact.value &&
-    !composing.value &&
-    transactionalCandidates.value.length > 0,
+const showTransactEntry = computed(() =>
+  documentShowsTransactEntry(
+    canTransact.value,
+    composing.value,
+    transactionalCandidates.value.length,
+  ),
 );
 
 /**
  * The text as a PDF: the published one, or the draft for managers
  * (canExportWorkingDraft).
  */
-const canExportClean = computed(
-  () =>
-    isStructured.value &&
-    Boolean(document.value?.can.manage || document.value?.baseVersion),
+const canExportClean = computed(() =>
+  documentCanExportClean(document.value, isStructured.value),
 );
 const cleanExport = useTemplateRef<{ start: () => Promise<void> }>(
   "cleanExport",
@@ -442,8 +441,8 @@ const cleanExport = useTemplateRef<{ start: () => Promise<void> }>(
  * and the annotated PDF, the text with the approved amendments marked and
  * an annex of all of them.
  */
-const canDownloadWithAmendments = computed(
-  () => isStructured.value && document.value?.status === "published",
+const canDownloadWithAmendments = computed(() =>
+  documentDownloadsWithAmendments(document.value, isStructured.value),
 );
 const annotatedExport = useTemplateRef<{ start: () => Promise<void> }>(
   "annotatedExport",
@@ -479,13 +478,9 @@ interface MoreItem {
  * or take that back while the debate of its agenda item has not started.
  * Nothing once it started: they are public for good.
  */
-const positionsAction = computed<"publish" | "unpublish" | null>(() => {
-  const current = document.value;
-  if (!current?.can.manage || !current.amendable) return null;
-  if (current.status !== "published") return null;
-  if (positionsUnpublishable(current)) return "unpublish";
-  return positionsArePublic(current) ? null : "publish";
-});
+const positionsAction = computed<"publish" | "unpublish" | null>(() =>
+  documentPositionsAction(document.value, writable.value),
+);
 const positionsBusy = ref(false);
 
 async function setPositionsPublic(value: boolean): Promise<void> {
@@ -2167,11 +2162,8 @@ const textPage = computed(() => {
  * as if approved. Under the "incorporate" rule accepting already approves
  * them, so there is nothing to add.
  */
-const showAcceptedToggle = computed(
-  () =>
-    !finalText.value &&
-    Boolean(document.value?.positionsVisible) &&
-    document.value?.acceptedAmendments !== "incorporate",
+const showAcceptedToggle = computed(() =>
+  documentShowsAcceptedToggle(document.value, Boolean(finalText.value)),
 );
 
 /** The passage a transactional being written rewrites, marked in the text. */
@@ -2371,6 +2363,11 @@ const filteredBlockLabel = computed(() =>
                   ? t('workspace.text.openSignedRecord')
                   : t('workspace.text.openSignedDocument')
               "
+              :aria-label="`${
+                document.kind === 'minutes'
+                  ? t('workspace.text.openSignedRecord')
+                  : t('workspace.text.openSignedDocument')
+              } ${t('document.file.opensNewTab')}`"
             />
             <span v-if="document.signedFile" class="text-muted text-xs">
               {{

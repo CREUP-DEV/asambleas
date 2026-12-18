@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { LIVE_MESSAGE_MAX_LENGTH } from "~~/shared/constants/assembly";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { formatTime } from "~/utils/format";
 import { recessTimeOf, recessUntilFromTime } from "~/utils/recess";
 import { projectionPath } from "~/composables/assembly/-sections";
@@ -17,7 +17,7 @@ import type { ComponentPublicInstance } from "vue";
  * another one, with «Tomar el control» at any time, a console that opened
  * later included.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t, locale } = useI18n();
 
 const assembly = computed(() => session.assembly.value);

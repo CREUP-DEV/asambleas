@@ -39,6 +39,7 @@ import {
  *
  * Item managers (assembly.can.manage) get the item actions and document
  * managers (document:manage) the documents; with neither, nothing renders.
+ * A closed assembly takes neither, but from an Admin (useAssemblyWritable).
  * `compact` gives every action as a small button of its own.
  * `menu` is for the item's page, beside its title (user's decision of
  * 2026-11-20), and for each item of the agenda in organize mode (M-029):
@@ -73,9 +74,15 @@ const named = computed(() => ({
   title: dto.value.title,
 }));
 
-const manage = computed(() => Boolean(assembly.value?.can.manage));
+const writable = useAssemblyWritable();
+const manage = computed(
+  () => Boolean(assembly.value?.can.manage) && writable.value,
+);
 const canAddDocuments = computed(
-  () => me.can(PERMISSION_KEYS.DOCUMENT_MANAGE) && !dto.value.auto,
+  () =>
+    me.can(PERMISSION_KEYS.DOCUMENT_MANAGE) &&
+    !dto.value.auto &&
+    writable.value,
 );
 const agendaFinal = computed(() => Boolean(assembly.value?.agendaFinalizedAt));
 

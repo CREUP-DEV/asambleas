@@ -57,10 +57,10 @@ describe("reads", () => {
   });
 
   it("all go through the readers that share the retry delay", () => {
-    // `readFetch.ts` builds them; `useApi.ts` reads with the same options
+    // `useReadFetch.ts` builds them; `useApi.ts` reads with the same options
     // and writes with `$fetch`, which never retries a write.
     const allowed = new Set([
-      join("composables", "fetch", "readFetch.ts"),
+      join("composables", "fetch", "useReadFetch.ts"),
       join("composables", "api", "useApi.ts"),
     ]);
     const bare = files.flatMap((path) => {

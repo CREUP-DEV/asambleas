@@ -8,7 +8,6 @@ import { emailFingerprint } from "./intranet";
  */
 describe("accountRef in logs", () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 

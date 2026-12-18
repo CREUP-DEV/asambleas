@@ -103,21 +103,21 @@ describe("AssemblyDto.closeBlock", () => {
   it("names the state and the acta's slug for a manager in session", async () => {
     const { tx } = executor({ slug: "acta-de-acuerdos", finalVoteId: null });
     expect(
-      await loadCloseBlock(manager, { ...ago, status: "in_session" }, tx),
+      await loadCloseBlock(tx, manager, { ...ago, status: "in_session" }),
     ).toEqual({ state: "unvoted", documentSlug: "acta-de-acuerdos" });
   });
 
   it("has no slug while the acta is missing", async () => {
     const { tx } = executor(null);
     expect(
-      await loadCloseBlock(manager, { ...ago, status: "in_session" }, tx),
+      await loadCloseBlock(tx, manager, { ...ago, status: "in_session" }),
     ).toEqual({ state: "missing", documentSlug: null });
   });
 
   it("is null once voted, outside the session, for others and in an AGET", async () => {
     const voted = executor({ slug: "acta", finalVoteId: "v1" });
     expect(
-      await loadCloseBlock(manager, { ...ago, status: "in_session" }, voted.tx),
+      await loadCloseBlock(voted.tx, manager, { ...ago, status: "in_session" }),
     ).toBeNull();
     for (const [actor, row] of [
       [manager, { ...ago, status: "convened" as const }],
@@ -125,7 +125,7 @@ describe("AssemblyDto.closeBlock", () => {
       [manager, { ...aget, status: "in_session" as const }],
     ] as const) {
       const { tx, reads } = executor(null);
-      expect(await loadCloseBlock(actor, row, tx)).toBeNull();
+      expect(await loadCloseBlock(tx, actor, row)).toBeNull();
       expect(reads.count).toBe(0);
     }
   });

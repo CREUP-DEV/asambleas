@@ -32,6 +32,7 @@ import {
 } from "~/utils/editor/formulaExtension";
 import { ListMarkerExtension } from "~/utils/editor/listMarkerExtension";
 import { TableIdsExtension } from "~/utils/editor/tableIdsExtension";
+import { HeadingLevelExtension } from "~/utils/editor/headingLevelExtension";
 import { SpanishQuotesExtension } from "~/utils/editor/spanishQuotesExtension";
 import {
   PageBreakExtension,
@@ -241,6 +242,8 @@ const extensions = [
   SpanishQuotesExtension,
   // «Empezar en una página nueva» on a heading or paragraph.
   PageBreakExtension,
+  // A heading's block level as `data-cx-level`, which main.css styles.
+  HeadingLevelExtension,
 ];
 
 /** Whether the cursor is in a table, and its cells' fill, for the swatches. */
@@ -1778,7 +1781,7 @@ const editorUi = computed(() => ({
     !props.compact && props.outline && outlineItems.value.length > 1
       ? "sm:ps-12"
       : "",
-    "[&_h1]:text-[1.75rem] [&_h2]:text-[1.375rem] [&_h3]:text-lg [&_h4]:text-[1.0625rem] [&_h4]:font-bold",
+    // Headings take their look and size from main.css (`data-cx-level`).
     "content-editor",
   ].join(" "),
 }));

@@ -132,6 +132,10 @@ const STEPS = [
   ["format:check"],
   ["i18n:check"],
   ["i18n:audit-identical"],
+  // Every key of es.json is reached by the code (ARQ-37), about a second.
+  ["i18n:unused"],
+  // .env.example names every variable server/utils/core/env.ts reads (ARQ-44).
+  ["env:check"],
   ["test", serial ? undefined : "pnpm exec vitest run --maxWorkers=50%"],
 ].map(([label, command]) => ({
   label,

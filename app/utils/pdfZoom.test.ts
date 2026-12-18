@@ -5,6 +5,8 @@ import {
   MAX_CANVAS_PIXELS_MOBILE,
   maxCanvasPixels,
   needsRedraw,
+  pageBoxWidth,
+  pageFitFactor,
   pageRenderScale,
   PDF_ZOOM_MAX,
   PDF_ZOOM_STEPS,
@@ -129,6 +131,59 @@ describe("pageRenderScale", () => {
         ...A4,
       }),
     ).toBeCloseTo(1);
+  });
+});
+
+describe("pageFitFactor", () => {
+  it("is 1 for an upright page, whatever its size", () => {
+    expect(pageFitFactor(595, 842)).toBe(1);
+    expect(pageFitFactor(612, 792)).toBe(1);
+    expect(pageFitFactor(500, 500)).toBe(1);
+  });
+
+  it("makes a landscape page as tall as an upright A4", () => {
+    expect(pageFitFactor(842, 595)).toBeCloseTo(2, 2);
+    expect(pageFitFactor(792, 612)).toBeCloseTo(1.83, 2);
+  });
+
+  it("is 1 without a size", () => {
+    expect(pageFitFactor(0, 842)).toBe(1);
+    expect(pageFitFactor(842, Number.NaN)).toBe(1);
+  });
+});
+
+describe("pageBoxWidth", () => {
+  const upright = { pageWidth: 595, pageHeight: 842 };
+  const landscape = { pageWidth: 842, pageHeight: 595 };
+
+  it("takes the column's width without a fit, times the zoom", () => {
+    expect(pageBoxWidth({ column: 896, zoom: 1, ...landscape })).toBe(896);
+    expect(pageBoxWidth({ column: 360, zoom: 2, ...upright })).toBe(720);
+  });
+
+  it("keeps an upright page to the fit and lets a landscape one grow to the column", () => {
+    const fit = 896;
+    expect(pageBoxWidth({ column: 1152, zoom: 1, fit, ...upright })).toBe(896);
+    expect(pageBoxWidth({ column: 1152, zoom: 1, fit, ...landscape })).toBe(
+      1152,
+    );
+    // Narrower than the fit, every page takes the column, as before.
+    expect(pageBoxWidth({ column: 600, zoom: 1, fit, ...upright })).toBe(600);
+    expect(pageBoxWidth({ column: 600, zoom: 1, fit, ...landscape })).toBe(600);
+  });
+
+  it("zooms each page's own width", () => {
+    expect(
+      pageBoxWidth({ column: 1000, zoom: 1.5, fit: 896, ...upright }),
+    ).toBe(1344);
+    expect(
+      pageBoxWidth({ column: 1000, zoom: 1.5, fit: 896, ...landscape }),
+    ).toBe(1500);
+  });
+
+  it("is 0 before the column is measured, and takes a zoom below 1 as 1", () => {
+    expect(pageBoxWidth({ column: 0, zoom: 1, fit: 896, ...upright })).toBe(0);
+    expect(pageBoxWidth({ column: 800, zoom: 0.5, ...upright })).toBe(800);
   });
 });
 

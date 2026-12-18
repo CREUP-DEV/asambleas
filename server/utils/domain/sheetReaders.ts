@@ -18,6 +18,7 @@ import type {
   AdmissionStatus,
   AcceptanceDecision,
   AcceptanceRole,
+  DocumentStatus,
   ProponentPosition,
 } from "~~/shared/constants/domain";
 import type {
@@ -76,13 +77,19 @@ export interface AwaitingAnswerDocument {
  * undecided, still without an answer, and with nothing holding the answer
  * back (positionBlocker, the rule `can.position` reads). An amendment the
  * assembly already approved can still be answered, but never waits for it.
- * `rows` are those the reader sees (visibleSheetAmendments).
+ * `rows` are those the reader sees (visibleSheetAmendments). Nothing waits
+ * while the assembly takes no changes from the reader (`writable`,
+ * assemblyWritable: closed and not an Admin), where `can.position` is off
+ * too, so the count matches the client's «Por responder»
+ * (awaitsPresenterAnswer).
  */
 export function awaitingAnswerCounts(
   rows: readonly AwaitingAnswerRow[],
   presented: ReadonlyMap<string, AwaitingAnswerDocument>,
+  writable: boolean,
 ): Map<string, number> {
   const counts = new Map<string, number>();
+  if (!writable) return counts;
   for (const row of rows) {
     const document = presented.get(row.documentId);
     if (!document || row.status !== "submitted") continue;
@@ -154,7 +161,7 @@ export async function loadPresentedDocuments(
             voted: Boolean(
               document.finalVoteId || document.consolidatedVersionId,
             ),
-            presenterSeesValidated: await loadAnswersOnValidation(document),
+            presenterSeesValidated: await loadAnswersOnValidation(db, document),
           },
         ] as const,
     ),
@@ -250,7 +257,7 @@ export async function loadControlSheetNotes(
   actor: Actor,
   visibleDocuments: readonly (DocumentPresenters & {
     id: string;
-    status: string;
+    status: DocumentStatus;
   })[],
 ): Promise<ControlSheetNotesDto> {
   const userId = actor.user.id;
@@ -307,7 +314,7 @@ export async function loadControlSheetNotes(
   // Only the amendments the account wrote about are loaded, then judged as
   // the sheet judges them: of a document it sees, past draft, and readable.
   const noted = [...new Set(ownAmendmentNotes.map((row) => row.amendmentId))];
-  const loaded = await findAmendmentsByIds(noted);
+  const loaded = await findAmendmentsByIds(db, noted);
   const amendmentIds = new Set(
     loaded
       .filter((row) => {

@@ -18,6 +18,7 @@ import {
   DOCUMENT_MAX_BLOCKS,
 } from "../../../shared/constants/content";
 import { DOCX_EMPTY_REASON } from "../../../shared/constants/errorReasons";
+import { pickEnv } from "../core/env";
 import { httpError } from "../core/http";
 import { logError, logWarn } from "../core/logger";
 import { prepareImportedHtml } from "./docxHtml";
@@ -1607,12 +1608,7 @@ async function withConversionSlot<T>(
 let mammothEntry: string | undefined;
 
 function converterEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of CONVERTER_ENV_KEYS) {
-    const value = process.env[key];
-    if (value !== undefined) env[key] = value;
-  }
-  return env;
+  return pickEnv(CONVERTER_ENV_KEYS);
 }
 
 /**

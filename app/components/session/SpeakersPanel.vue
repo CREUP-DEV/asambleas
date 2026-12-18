@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 import { createReusableTemplate } from "@vueuse/core";
-import type { MemberDto, SpeakingTurnDto } from "~~/shared/types/api";
+import type { SpeakingTurnDto } from "~~/shared/types/api";
 import { SPEAKER_NAME_MAX_LENGTH } from "~~/shared/constants/speakers";
 import {
   DEFAULT_SPEAKING_LIMIT_SECONDS,
@@ -16,7 +16,7 @@ import {
 import { sessionRemovedTurns } from "~/composables/session/removedTurns";
 import {
   SPEAKERS_VISIBLE_BUSY_KEY,
-  useSessionConsoleContext,
+  useSessionConsole,
 } from "~/composables/session/useSessionConsole";
 
 /**
@@ -43,7 +43,7 @@ import {
  * written down nor given the floor; while it is suspended the Mesa may
  * still end the floor and take turns off the list.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const speakers = session.speakers;
 const { t } = useI18n();
 const toast = useToast();
@@ -139,14 +139,7 @@ const limitText = (seconds: number) => sessionFormatDuration(seconds);
 /** Nothing is written down or given before the session opens. */
 const closed = computed(() => !session.inSession.value);
 
-const { data: members, status: membersStatus } = useLazyReadFetch<MemberDto[]>(
-  "/api/members",
-  {
-    key: "session-speaker-members",
-    server: false,
-    default: () => [],
-  },
-);
+const { data: members, status: membersStatus } = useMembers("active");
 
 function openAdd(): void {
   if (!session.requireInSession()) return;

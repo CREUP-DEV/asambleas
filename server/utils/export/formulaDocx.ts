@@ -14,19 +14,15 @@ import {
   MathSuperScript,
 } from "docx";
 import { parseHTML } from "linkedom";
-import temml from "temml";
-import {
-  FORMULA_MAX_LENGTH,
-  isSafeMathMl,
-} from "../../../shared/utils/content/formula";
+import { temmlMarkup } from "../../../shared/utils/content/formula";
 
 /**
  * A formula as a native Word equation (user's decision of 2026-11-20): its
  * LaTeX source read by Temml into MathML, and that MathML walked into the
  * `docx` library's equation parts (fractions, scripts, radicals, sums,
  * integrals, brackets). What has no part of its own reads as its text, so
- * nothing is lost. Null when the source does not parse: the caller writes
- * it as text instead (formulaRuns).
+ * nothing is lost. Null when the source cannot be drawn (temmlMarkup): the
+ * caller writes it as text instead (formulaRuns).
  */
 
 type MathPart = ConstructorParameters<typeof WordMath>[0]["children"][number];
@@ -143,26 +139,19 @@ function part(node: Element): MathPart[] {
   }
 }
 
-/** A formula's source as a Word equation, or null when it does not parse. */
+/**
+ * A formula's source as a Word equation: the MathML the screen draws
+ * (temmlMarkup, so both agree on what is drawn), walked into Word's parts.
+ * Null when the screen would show its source instead, and the caller writes
+ * it as text. Temml must be loaded (loadFormulaEngine; buildDocumentDocx
+ * awaits it), or every formula comes out as text.
+ */
 export function formulaToDocx(
   source: string,
   display: boolean,
 ): WordMath | null {
-  if (!source.trim() || source.length > FORMULA_MAX_LENGTH) return null;
-  let markup: string;
-  try {
-    markup = temml.renderToString(source, {
-      displayMode: display,
-      trust: false,
-      throwOnError: false,
-      strict: false,
-      maxSize: [20, 20],
-      maxExpand: 300,
-    });
-  } catch {
-    return null;
-  }
-  if (markup.includes("temml-error") || !isSafeMathMl(markup)) return null;
+  const markup = temmlMarkup(source, display);
+  if (markup === null) return null;
   const { document } = parseHTML(
     `<!doctype html><html><body>${markup}</body></html>`,
   );

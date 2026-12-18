@@ -14,7 +14,7 @@ import {
   fillApprovalLines,
 } from "../../../../shared/utils/content/approvalLine";
 import { previewAmendment } from "../../../../shared/utils/content/consolidate";
-import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
+import { formatAssemblyOrdinal } from "../../../../shared/utils/assemblyName";
 import { logInfo, logWarn } from "../../core/logger";
 import { loadBrand, loadPdfFonts } from "../assets";
 import type { ExportBrand } from "../brand";
@@ -36,13 +36,13 @@ import {
 } from "../packagePdf";
 import {
   documentLeadLines,
-  pendingConciliationNotes,
+  pendingPassageNote,
   type ExportDocumentMeta,
 } from "../pdfBuilder";
 import { storeDocumentPages } from "../documentPages";
 import { PAGE_MAP_LOCALE } from "../pageKeys";
 import { cleanDocumentDefinition, cleanDocumentMeta } from "./documentPdf";
-import { withBlockNotes } from "../../../../shared/utils/content/pendingPassages";
+import { pendingConciliationNotes } from "../../../../shared/utils/content/pendingPassages";
 import { renderPdfBatch } from "../pdfRender";
 import type { PackageJobData } from "../queue";
 import {
@@ -393,13 +393,7 @@ class PieceRenderer {
     const t = createTranslator(this.locale);
     const meta = this.meta(document, version);
     const text = await this.text(document, version);
-    // A passage pending conciliation opens with its note, as in the PDF.
-    const blocks = withBlockNotes(
-      text.blocks,
-      version === "consolidated"
-        ? pendingConciliationNotes(meta, this.locale, t)
-        : new Map(),
-    );
+    const blocks = text.blocks;
     return buildDocumentDocx(
       {
         title: document.title || t("untitled"),
@@ -414,6 +408,11 @@ class PieceRenderer {
           t,
         ),
         blocks,
+        // A passage pending conciliation opens with its note, as in the PDF.
+        notes:
+          version === "consolidated"
+            ? pendingConciliationNotes(meta, pendingPassageNote(this.locale, t))
+            : undefined,
         images: await loadExportImages([document.id], blocks),
       },
       this.brand,

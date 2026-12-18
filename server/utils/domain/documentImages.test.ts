@@ -116,3 +116,92 @@ describe("imageFileName", () => {
     expect(imageFileName("../../etc/passwd", "image/png")).toBeNull();
   });
 });
+
+/**
+ * What each source takes, pinned before the format check moved onto
+ * `sniffImageFormat` (core/images.ts, ARQ-40 step 2, owner's decision of
+ * 2026-12-16: the same images as before). A format refused by its bytes
+ * reads «Solo se admiten imágenes PNG o JPEG»; one taken that sharp cannot
+ * draw reads «No se ha podido leer la imagen».
+ */
+describe("processImage: the formats each source takes", () => {
+  const FORMAT_REFUSED = "Solo se admiten imágenes PNG o JPEG";
+  const UNREADABLE = "No se ha podido leer la imagen";
+  const drawn = (format: "png" | "jpeg" | "gif" | "webp" | "tiff" | "avif") =>
+    sharp({
+      create: { width: 16, height: 8, channels: 3, background: "#792225" },
+    })
+      [format]()
+      .toBuffer();
+  // An SVG sharp could draw (librsvg): refused by its bytes, never drawn.
+  const svg = Buffer.from(
+    '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="16" height="8"><rect width="16" height="8" fill="#792225"/></svg>',
+  );
+
+  it.each([
+    ["png", "image/png", "image/png"],
+    ["jpeg", "image/jpeg", "image/jpeg"],
+    ["gif", null, "image/png"],
+    ["webp", null, "image/png"],
+    ["tiff", null, "image/png"],
+    ["avif", null, null],
+  ] as const)("%s: upload %s, import %s", async (format, upload, imported) => {
+    const input = await drawn(format);
+    for (const [source, expected] of [
+      ["upload", upload],
+      ["import", imported],
+    ] as const) {
+      if (expected) {
+        await expect(processImage(input, source)).resolves.toMatchObject({
+          mimeType: expected,
+          width: 16,
+          height: 8,
+        });
+      } else {
+        await expect(processImage(input, source)).rejects.toMatchObject({
+          statusCode: 415,
+          message: FORMAT_REFUSED,
+        });
+      }
+    }
+  });
+
+  it("refuses an SVG, from an upload or a Word file, by its bytes", async () => {
+    for (const source of ["upload", "import"] as const) {
+      await expect(processImage(svg, source)).rejects.toMatchObject({
+        statusCode: 415,
+        message: FORMAT_REFUSED,
+      });
+    }
+  });
+
+  it("refuses unknown bytes by format, and a broken picture as unreadable", async () => {
+    for (const bytes of [
+      Buffer.from("BM\x00\x00\x00\x00", "latin1"),
+      Buffer.from([0xff, 0xd8]),
+      Buffer.from([0xff, 0xd8, 0x00, 0x00]),
+      Buffer.alloc(0),
+    ]) {
+      for (const source of ["upload", "import"] as const) {
+        await expect(processImage(bytes, source)).rejects.toMatchObject({
+          statusCode: 415,
+          message: FORMAT_REFUSED,
+        });
+      }
+    }
+    const broken = (await drawn("png")).subarray(0, 40);
+    await expect(processImage(broken)).rejects.toMatchObject({
+      statusCode: 415,
+      message: UNREADABLE,
+    });
+    const tiffHead = Buffer.from("II*\x00garbage", "latin1");
+    await expect(processImage(tiffHead, "import")).rejects.toMatchObject({
+      statusCode: 415,
+      message: UNREADABLE,
+    });
+    await expect(processImage(tiffHead)).rejects.toMatchObject({
+      statusCode: 415,
+      message: FORMAT_REFUSED,
+    });
+  });
+});

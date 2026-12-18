@@ -1,5 +1,5 @@
 import { toLocaleCode } from "~~/shared/constants/locales";
-import { formatAssemblyOrdinal } from "~~/shared/utils/slug";
+import { formatAssemblyOrdinal } from "~~/shared/utils/assemblyName";
 
 /**
  * Names an assembly in the UI language («80.ª AGO», «80th AGO», «80a AGO»,

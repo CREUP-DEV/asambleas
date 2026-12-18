@@ -1,4 +1,8 @@
 import { shownVoteCounts } from "~~/shared/utils/votes";
+import {
+  isLateDocumentDecisionKind,
+  lateDocumentOutcome,
+} from "~~/shared/utils/lateDocument";
 /**
  * Pure helpers of the attendees' live view (/asambleas/<slug>/directo) and
  * the projection: who has the floor, where every amendment of the document
@@ -36,7 +40,11 @@ import {
   keepsAgendaTitles,
 } from "~/composables/assembly/-liveFilters";
 import { numberedAgendaTitle } from "~/utils/agendaTree";
-import { memberSpokenName, positionRecorderKey } from "~/utils/format";
+import {
+  ANSWERS_BY_RECORDER_KEYS,
+  memberSpokenName,
+  positionRecorderKey,
+} from "~/utils/format";
 
 // Speaking turns --------------------------------------------------------------
 
@@ -527,6 +535,87 @@ export function liveBlocEntries(
   });
 }
 
+/**
+ * The bloc on screen proposed for approval, as the screen-reader line
+ * follows it (liveBlocAssent): which bloc (`key`, its ids as the live state
+ * names them), how many of its amendments the reader reads (`total`), how
+ * many are approved, and which of them by assent.
+ */
+export interface LiveBlocSnapshot {
+  key: string;
+  total: number;
+  approved: number;
+  assentedIds: readonly string[];
+}
+
+/**
+ * The snapshot of the bloc on screen (liveBlocEntries), or null with no
+ * bloc and for a proposal on admission (`purpose`), whose chips say what
+ * was admitted, not approved.
+ */
+export function liveBlocSnapshot(
+  ids: readonly string[] | null | undefined,
+  purpose: LiveBlocPurpose | null,
+  entries: readonly LiveBlocEntry[],
+  list: readonly Pick<AmendmentDto, "id" | "approvalMethod">[],
+): LiveBlocSnapshot | null {
+  if (!ids || ids.length === 0 || purpose !== null) return null;
+  const assent = new Set(
+    list
+      .filter((amendment) => amendment.approvalMethod === "assent")
+      .map((amendment) => amendment.id),
+  );
+  return {
+    key: ids.join(","),
+    total: entries.length,
+    approved: entries.filter((entry) => entry.approved).length,
+    assentedIds: entries
+      .filter((entry) => entry.approved && assent.has(entry.id))
+      .map((entry) => entry.id),
+  };
+}
+
+/**
+ * The bloc on screen was approved by assent (ACC-ENM-10), for the one line
+ * screen readers hear: how many of its amendments are approved now, of how
+ * many, when some amendment of the same bloc, read before, turned approved
+ * by assent. Null for another bloc, a bloc first read (its amendments
+ * arriving are not news), or nothing new. The Mesa approves the whole bloc
+ * in one request and the room reads it in one batch, so the line comes
+ * once; a bloc vote takes the bloc off the screen (one pointer), and the
+ * vote's own line says its result. The amendment in debate gives way to
+ * the bloc too, so liveDebatedOutcome never says the same.
+ */
+export function liveBlocAssent(
+  previous: LiveBlocSnapshot | null,
+  current: LiveBlocSnapshot | null,
+): { approved: number; total: number } | null {
+  if (!previous || !current || previous.key !== current.key) return null;
+  if (previous.total === 0) return null;
+  const before = new Set(previous.assentedIds);
+  if (!current.assentedIds.some((id) => !before.has(id))) return null;
+  return { approved: current.approved, total: current.total };
+}
+
+// What the reader has to answer -----------------------------------------------
+
+/**
+ * The transactionals of the document in debate waiting for the reader's
+ * answer as main author of an amendment they would replace (UXM-8): the
+ * same rule as the «Responder» task of Inicio and the assembly overview
+ * (`can.accept`, awaitsPartyAnswer on the server), read from the list the
+ * page already holds, private ones included (a transactional waits for its
+ * parties before it is published).
+ */
+export function livePendingAnswers(
+  list: readonly AmendmentDto[],
+): AmendmentDto[] {
+  return list.filter(
+    (amendment) =>
+      amendment.kind === "transactional" && amendment.can.accept === true,
+  );
+}
+
 /** A sentence under a row, as an i18n key and its parameters. */
 export interface LiveAmendmentNote {
   key: string;
@@ -676,7 +765,7 @@ export function livePositionLine(
   }
   const group =
     position.recordedBy === "mesa"
-      ? `amendment.position.answersBy${positionRecorderKey(position)}`
+      ? positionRecorderKey(position, ANSWERS_BY_RECORDER_KEYS)
       : "amendment.position.answers";
   return {
     key: `${group}.${position.position}`,
@@ -701,6 +790,12 @@ export type LiveVoteSubject =
    * rest.
    */
   | { kind: "admission"; admitted: boolean; codes: string[]; hidden: number }
+  /**
+   * A vote on treating a late document (owner's decision of 2026-12-16):
+   * what it came to, and the document's title when it is the one shown
+   * (null otherwise).
+   */
+  | { kind: "lateDocument"; treated: boolean; title: string | null }
   | { kind: "other" };
 
 /** An agenda row as the viewer reads it: its number and title. */
@@ -766,6 +861,28 @@ export function liveVoteSubject(
 }
 
 /**
+ * A vote on treating a late document names it when it is the document
+ * shown, and says what the vote made of it (lateDocumentOutcome).
+ */
+function liveLateDocumentSubject(
+  result: VoteResult,
+  decision: LiveVoteDecisionDto,
+  document: { id: string; title: string; reference: string | null } | null,
+): LiveVoteSubject {
+  const kind = decision.kind;
+  if (!isLateDocumentDecisionKind(kind)) return { kind: "decision" };
+  const id = decision.subjectIds[0];
+  return {
+    kind: "lateDocument",
+    treated: lateDocumentOutcome(kind, result) === "treated",
+    title:
+      document && document.id === id
+        ? (document.reference ?? document.title)
+        : null,
+  };
+}
+
+/**
  * A decision vote names what it decided when the live state says
  * (user's decision of 2026-11-21): admitting amendments or declaring them
  * inadmissible says which ones, and what the vote made of them (a failed
@@ -776,10 +893,14 @@ function liveDecisionSubject(
   result: VoteResult | undefined,
   context: {
     amendments: readonly AmendmentDto[];
+    document: { id: string; title: string; reference: string | null } | null;
     decision?: LiveVoteDecisionDto | null;
   },
 ): LiveVoteSubject {
   const decision = context.decision;
+  if (result && decision && isLateDocumentDecisionKind(decision.kind)) {
+    return liveLateDocumentSubject(result, decision, context.document);
+  }
   if (
     !result ||
     !decision ||
@@ -861,6 +982,14 @@ export function liveVoteSubjectText(
         total,
       );
     }
+    case "lateDocument": {
+      const key = subject.treated
+        ? "projection.vote.lateDocument.treated"
+        : "projection.vote.lateDocument.notTreated";
+      return t(key, {
+        title: subject.title ?? t("projection.vote.lateDocument.unknown"),
+      });
+    }
     default:
       return t("projection.vote.other");
   }
@@ -878,6 +1007,15 @@ export function liveVoteOutcome(
   result: VoteResult,
   subject: LiveVoteSubject | null,
 ): { positive: boolean; key: string; count: number } {
+  if (subject?.kind === "lateDocument") {
+    return {
+      positive: subject.treated,
+      key: subject.treated
+        ? "projection.vote.lateDocument.outcomeTreated"
+        : "projection.vote.lateDocument.outcomeNotTreated",
+      count: 1,
+    };
+  }
   if (subject?.kind === "admission") {
     return {
       positive: subject.admitted,
@@ -915,7 +1053,9 @@ export function liveVoteAnnouncement(
   t: LiveTranslate,
 ): string {
   const outcome = liveVoteOutcomeText(liveVoteOutcome(result, subject), t);
-  if (subject?.kind === "admission") return heading || outcome;
+  if (subject?.kind === "admission" || subject?.kind === "lateDocument") {
+    return heading || outcome;
+  }
   return [heading, outcome].join(": ");
 }
 

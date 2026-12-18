@@ -11,6 +11,7 @@ import {
   MEMBER_ACRONYM_TAKEN_REASON,
 } from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
+import { refreshMembers } from "~/composables/members/useMembers";
 import type { MemberKind } from "~~/shared/constants/domain";
 import type {
   IsoDate,
@@ -55,15 +56,7 @@ const api = useApi();
 
 useHead({ title: () => t("admin.members.title") });
 
-const {
-  data,
-  status,
-  error: loadError,
-  refresh,
-} = await useReadFetch<MemberRow[]>("/api/members", {
-  key: "admin-members",
-  query: { all: 1, guests: 1 },
-});
+const { data, status, error: loadError, refresh } = await useMembers("admin");
 
 const members = computed(() => data.value ?? []);
 
@@ -317,7 +310,7 @@ async function runSync(
         icon: "i-lucide-triangle-alert",
       });
     }
-    await refresh();
+    await refreshMembers();
   } catch (error) {
     const kinds = blockedSyncKinds(error);
     if (kinds) {
@@ -458,7 +451,7 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
       icon: "i-lucide-check",
     });
     formOpen.value = false;
-    await refresh();
+    await refreshMembers();
   } catch (error) {
     const { status: statusCode, reason } = errorPayload(error);
     // A create has no lock: its only 409 is the acronym.
@@ -483,7 +476,7 @@ async function submit(event: FormSubmitEvent<MemberFormState>): Promise<void> {
         icon: "i-lucide-refresh-ccw",
       });
       formOpen.value = false;
-      await refresh();
+      await refreshMembers();
     } else {
       api.notifyError(error, "admin.members.errors.saveFailed");
     }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { amendmentDto } from "~~/shared/testing/dtos";
 import { computeApprovalWarnings } from "~~/server/utils/domain/amendments";
 import type { AmendmentOp, Block } from "~~/shared/types/content";
 import type {
@@ -67,57 +68,23 @@ type Overrides = Partial<Omit<AmendmentDto, "can">> & {
 
 function amendment(id: string, overrides: Overrides = {}): AmendmentDto {
   const { can, ...rest } = overrides;
-  return {
-    id,
-    documentId: "doc",
+  const base = amendmentDto(id, [], {
     number: 1,
     code: `CEUM ${id}`,
-    kind: "partial",
-    status: "submitted",
-    admission: "admitted",
-    late: false,
-    ops: [],
-    globalReplace: null,
-    justification: "",
-    positionKey: 0,
-    changeKinds: [],
     authors: [CEUM],
     mainAuthorId: CEUM.id,
     submittedAt: "2026-11-01T10:00:00.000Z",
     validatedAt: "2026-11-01T11:00:00.000Z",
     publishedAt: "2026-11-01T11:00:00.000Z",
-    reviewState: "published",
-    correctionNote: null,
-    decidedAt: null,
-    approvalMethod: null,
-    outcomeNote: null,
-    outcomeVote: null,
     position: {
       position: "pending",
       comment: null,
       recordedBy: "presenter",
       updatedAt: "",
     },
-    sourceIds: [],
-    transactionalIds: [],
-    acceptances: [],
-    updatedAt: "2026-11-01T10:00:00.000Z",
     ...rest,
-    can: {
-      edit: false,
-      submit: false,
-      withdraw: false,
-      accept: false,
-      position: true,
-      moderate: false,
-      review: false,
-      validate: false,
-      publish: false,
-      unvalidate: false,
-      revise: false,
-      ...can,
-    },
-  };
+  });
+  return { ...base, can: { ...base.can, position: true, ...can } };
 }
 
 function party(

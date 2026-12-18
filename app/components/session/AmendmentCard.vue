@@ -24,7 +24,7 @@ import {
   sessionSupersededSourceIds,
   sessionTransactionalRejectors,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { useSessionPosition } from "~/composables/session/useSessionPosition";
 import { CONTENT_LANG } from "~/components/content/-contentLang";
 
@@ -68,7 +68,7 @@ import { CONTENT_LANG } from "~/components/content/-contentLang";
  */
 const props = defineProps<{ amendment: AmendmentDto }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const answer = useSessionPosition(session);
 const { t } = useI18n();
 const alternativesText = useAlternativesVoteText();
@@ -126,6 +126,11 @@ const voted = computed(() => Boolean(session.document.value?.finalVote));
 const closureReversible = computed(() =>
   isSessionClosureReversible(props.amendment, session.byId.value, voted.value),
 );
+/**
+ * The Mesa's actions on it: none in a closed assembly but for an Admin
+ * (useAssemblyWritable).
+ */
+const writable = useAssemblyWritable();
 /** Its authors or the Mesa may withdraw a presented, undecided amendment. */
 const withdrawable = computed(
   () =>
@@ -174,12 +179,19 @@ const voteSummary = computed(() => {
   if (alternativesText.isAlternatives(vote)) {
     return alternativesText.summary(vote);
   }
-  return t(voteTextKey("session.card.voteCounts", vote.method), {
-    inFavor: vote.inFavor,
-    against: vote.against,
-    abstentions: vote.abstentions,
-    blank: vote.blank,
-  });
+  return t(
+    voteTextKey(
+      vote.method,
+      "session.card.voteCounts",
+      "session.card.voteCountsSecret",
+    ),
+    {
+      inFavor: vote.inFavor,
+      against: vote.against,
+      abstentions: vote.abstentions,
+      blank: vote.blank,
+    },
+  );
 });
 
 /**
@@ -560,7 +572,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
 
     <!-- The actions come before what unfolds, so a long change never pushes
          them below its text. -->
-    <footer class="mt-3 flex flex-wrap items-center gap-2">
+    <footer v-if="writable" class="mt-3 flex flex-wrap items-center gap-2">
       <!-- Another transactional got ahead of it: only withdrawing settles it. -->
       <template v-if="supersededCodes">
         <UButton

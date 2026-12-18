@@ -48,6 +48,13 @@ export interface AgendaTreeContext {
   canMove: (itemId: string, move: AgendaMove) => boolean;
   move: (itemId: string, move: AgendaMove) => void;
   /**
+   * «Mover a…» (UXS-13): opens the dialog that puts the item anywhere in
+   * one move (AgendaMoveToModal). Absent: no such entry.
+   */
+  moveTo?: (itemId: string) => void;
+  /** Whether the item has anywhere else to go (more than one item). */
+  canMoveTo?: (itemId: string) => boolean;
+  /**
    * No longer used: editing, adding a sub-item, deleting and who presents
    * under an item belong to AgendaItemManageBar and the item form. Optional
    * so a page may stop providing them.

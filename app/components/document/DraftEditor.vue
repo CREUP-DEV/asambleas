@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DocumentDto } from "~~/shared/types/api";
+import type { DocumentDto, StoredImageDto } from "~~/shared/types/api";
 import type { Block } from "~~/shared/types/content";
 import { cellFillOf } from "~~/shared/constants/cellFills";
 import { DOCUMENT_IMAGE_MAX_BYTES } from "~~/shared/constants/uploads";
@@ -161,9 +161,7 @@ let inflight: Promise<boolean> | null = null;
  * Stores an image for the text (the editor asks for its description next).
  * A file the server refuses is said in the editor's words.
  */
-async function uploadImage(
-  file: File,
-): Promise<{ asset: string; width: number; height: number } | null> {
+async function uploadImage(file: File): Promise<StoredImageDto | null> {
   // Said before uploading: past the route rule's margin the refusal would
   // come from nuxt-security, without the figure.
   if (file.size > DOCUMENT_IMAGE_MAX_BYTES) {
@@ -178,10 +176,7 @@ async function uploadImage(
   const body = new FormData();
   body.append("file", file, file.name);
   try {
-    return await send<{ asset: string; width: number; height: number }>(
-      `${props.documentApi}/images`,
-      { body },
-    );
+    return await send<StoredImageDto>(`${props.documentApi}/images`, { body });
   } catch (error) {
     notifyError(error, "common.editor.image.uploadError");
     return null;

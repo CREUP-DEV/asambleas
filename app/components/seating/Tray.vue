@@ -7,7 +7,7 @@ import {
   SEATING_COLOUR_STYLES,
   personInitials,
   type SeatingPlanView,
-} from "./-model";
+} from "~/composables/seating/-model";
 import {
   TRAY_SECTIONS,
   filterTray,
@@ -19,7 +19,7 @@ import {
   type TrayGroup,
   type TrayPerson,
   type TraySection,
-} from "./-placing";
+} from "~/composables/seating/-placing";
 
 /**
  * The tray of «Colocar» (docs/seating-plan.md, section 7): every group in

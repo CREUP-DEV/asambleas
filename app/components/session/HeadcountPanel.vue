@@ -24,7 +24,7 @@ import {
 } from "~/composables/session/headcountForm";
 import { useApi } from "~/composables/api/useApi";
 import { intlLocale } from "~/utils/format";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * Headcounts of the members with a vote (the active asociados): the Mesa
@@ -50,7 +50,7 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
  * draft on this device, so closing it by mistake (or reloading) loses
  * nothing.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const headcounts = session.headcounts;
 const { t, locale } = useI18n();
 

@@ -3,32 +3,26 @@ import { readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { databaseName, isScratchDatabase as isScratch } from "../../testing/db";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { describeDb, useScratchData } from "../../testing/db";
 import type { Block } from "~~/shared/types/content";
 import type { Actor } from "./actor";
 
 /**
- * Opt-in check of signing a document against a real database, end to end
- * through the domain (FIR-2 to FIR-7):
+ * Check of signing a document against a real database, end to end through
+ * the domain (FIR-2 to FIR-7), in `pnpm test:db` (DB_TEST,
+ * server/testing/db.ts).
  *
- *   SIGNING_DB_TEST=1 DATABASE_URL=postgres://drive_scratch:drive_scratch@localhost:5433/drive_scratch \
- *     pnpm exec vitest run server/utils/domain/signing.db.test.ts --maxWorkers=1
- *
- * Only on a scratch or test database: it refuses to run (beforeAll throws)
- * unless a segment of the database's name in DATABASE_URL is `scratch` or
- * `test` (`drive_scratch`), with every migration applied. It makes its
- * own fixtures: a user, two members (the main presenter, a CEA office with
- * a holder and no Intranet account, so no signature image is fetched; and
- * another one), an AGO numbered from
- * 90000 up with an agenda item, a budget approved by its final vote and a
- * published report nothing votes, both signed («Se firma»). Its files go to
- * a temporary upload directory (UPLOAD_STORAGE_DIR), never private/, and
- * the Intranet is off (no NUXT_INTRANET_API_URL); the PDF's fonts and logos
- * are read from server/assets (Nitro's `useStorage`, stubbed), and each
- * PDF is rendered for real. At the end it deletes
- * everything it made: the assembly with what it held, its audit rows, the
- * members, the user and the directory.
+ * It makes its own fixtures: a user, two members (the main presenter, a CEA
+ * office with a holder and no Intranet account, so no signature image is
+ * fetched; and another one), an AGO with an agenda item, a budget approved
+ * by its final vote and a published report nothing votes, both signed
+ * («Se firma»). Its files go to a temporary upload directory
+ * (UPLOAD_STORAGE_DIR), never private/, and the Intranet is off (no
+ * NUXT_INTRANET_API_URL); the PDF's fonts and logos are read from
+ * server/assets (Nitro's `useStorage`, stubbed), and each PDF is rendered
+ * for real. At the end it deletes everything it made: the assembly with
+ * what it held, its audit rows, the members, the user and the directory.
  *
  * Checked: only the PDF prepared with a signature appended is published
  * (FIR-2); a correction of form, another main presenter and «Se firma»
@@ -37,15 +31,12 @@ import type { Actor } from "./actor";
  * answers 409 and keeps the PDF (FIR-4); deleting a signed report leaves
  * none of its PDFs on disk (FIR-6). The acta de acuerdos' regeneration
  * (FIR-3) is not: it needs the roster's Secretaría Ejecutiva, a unique
- * office a scratch database may already hold. Skipped otherwise, and
- * nothing touching the database is imported then.
+ * office the seeded database may already hold.
  */
 vi.mock("../auth/requireAuth", () => ({
   getAuthUserWithRole: vi.fn(),
   requireAuth: vi.fn(),
 }));
-
-const enabled = Boolean(process.env.SIGNING_DB_TEST);
 
 /** A fake signature appended to a PDF as a new revision. */
 const REVISION = Buffer.from(
@@ -77,29 +68,27 @@ const blocks = (prefix: string): Block[] => [
   },
 ];
 
-describe.skipIf(!enabled)("signing a document, on the database", () => {
-  const stamp = Date.now().toString(36);
+describeDb("signing a document, on the database", () => {
+  const scratch = useScratchData();
   let uploadDir = "";
   let userId = "";
   let assemblyId = "";
-  const memberIds: string[] = [];
   let presenterId = "";
   let otherId = "";
   let budgetId = "";
   let reportId = "";
 
-  beforeAll(async () => {
-    const name = databaseName();
-    if (!isScratch(name)) {
-      throw new Error(
-        `signing.db.test.ts runs only on a scratch or test database (DATABASE_URL names ${name ?? "none"})`,
-      );
-    }
-    uploadDir = mkdtempSync(join(tmpdir(), "signing-db-test-"));
+  // Before each test: Vitest takes every stubbed env back before each one
+  // (vitest.config.ts, unstubEnvs).
+  beforeEach(() => {
     vi.stubEnv("UPLOAD_STORAGE_DIR", uploadDir);
     // No signature image is ever fetched: the presenter has no Intranet
     // account either.
     vi.stubEnv("NUXT_INTRANET_API_URL", "");
+  });
+
+  beforeAll(async () => {
+    uploadDir = mkdtempSync(join(tmpdir(), "signing-db-test-"));
     // Nitro's storage, which exists only in a build: the PDF's fonts and
     // logos straight from server/assets (export/assets.ts).
     vi.stubGlobal("useStorage", (base: string) => {
@@ -109,176 +98,65 @@ describe.skipIf(!enabled)("signing a document, on the database", () => {
           readFile(join(SERVER_ASSETS, path)).catch(() => null),
       };
     });
-    const { db } = await import("../../db");
-    const schema = await import("../../db/schema");
-    const { eq, sql } = await import("drizzle-orm");
-    const { hashBlocks } = await import("./documents");
 
-    const members = await db
-      .insert(schema.members)
-      .values([
-        {
-          kind: "executive",
-          acronym: `ZT${stamp}`.toUpperCase(),
-          name: "Tesorería de prueba de la firma",
-          holderName: "Persona de prueba",
-          intranetId: null,
-        },
-        {
-          kind: "asociado",
-          acronym: `ZA${stamp}`.toUpperCase(),
-          name: "Asociado de prueba de la firma",
-        },
-      ])
-      .returning({ id: schema.members.id });
-    memberIds.push(...members.map((member) => member.id));
-    [presenterId, otherId] = memberIds as [string, string];
-
-    userId = `signing-db-test-${stamp}`;
-    await db.insert(schema.users).values({
-      id: userId,
-      name: "Prueba de la firma",
-      email: `${userId}@example.test`,
-      // The presenter's account: the PDF is built as it would see it.
-      memberId: presenterId,
-    });
-
-    const [row] = (
-      await db.execute<{ max: number | null }>(
-        sql`select max(number) as max from assemblies where type = 'AGO' and number >= 90000`,
-      )
-    ).rows;
-    const [assembly] = await db
-      .insert(schema.assemblies)
-      .values({
-        number: row?.max ? Number(row.max) + 1 : 90000,
-        type: "AGO",
-        status: "convened",
-        startDate: new Date("2026-11-18T09:00:00Z"),
-        endDate: new Date("2026-11-22T14:00:00Z"),
-        location: "Universidad de León",
-      })
-      .returning({ id: schema.assemblies.id });
-    assemblyId = assembly!.id;
-    const [item] = await db
-      .insert(schema.agendaItems)
-      .values({ assemblyId, title: "Punto de prueba de la firma" })
-      .returning({ id: schema.agendaItems.id });
+    [presenterId, otherId] = (await scratch.members([
+      {
+        kind: "executive",
+        name: "Tesorería de prueba de la firma",
+        holderName: "Persona de prueba",
+        intranetId: null,
+      },
+      { kind: "asociado", name: "Asociado de prueba de la firma" },
+    ])) as [string, string];
+    // The presenter's account: the PDF is built as it would see it.
+    userId = (
+      await scratch.user({ name: "Prueba de la firma", memberId: presenterId })
+    ).id;
+    assemblyId = (await scratch.assembly({ status: "convened" })).id;
+    const agendaItemId = await scratch.agendaItem(
+      assemblyId,
+      "Punto de prueba de la firma",
+    );
 
     /** A published structured document, signed, with its text. */
     const makeDocument = async (input: {
-      slug: string;
+      prefix: string;
       kind: "budget" | "report";
       title: string;
       voted: boolean;
-    }): Promise<string> => {
-      const [document] = await db
-        .insert(schema.documents)
-        .values({
+    }): Promise<string> =>
+      (
+        await scratch.structuredDocument({
           assemblyId,
-          agendaItemId: item!.id,
-          slug: input.slug,
+          agendaItemId,
           kind: input.kind,
-          format: "structured",
           title: input.title,
-          status: "published",
           proponentMemberId: presenterId,
           submittedByUserId: userId,
           voted: input.voted,
+          amendable: false,
           signed: true,
-          publishedAt: new Date(),
+          blocks: blocks(`${input.prefix}-${scratch.stamp.toLowerCase()}`),
+          approved: input.voted,
         })
-        .returning({ id: schema.documents.id });
-      const id = document!.id;
-      const text = blocks(input.slug);
-      const contentHash = await hashBlocks(text);
-      const [base] = await db
-        .insert(schema.documentVersions)
-        .values({
-          documentId: id,
-          number: 1,
-          kind: "base",
-          blocks: text,
-          contentHash,
-        })
-        .returning({ id: schema.documentVersions.id });
-      let consolidatedVersionId: string | null = null;
-      let finalVoteId: string | null = null;
-      if (input.voted) {
-        const [consolidated] = await db
-          .insert(schema.documentVersions)
-          .values({
-            documentId: id,
-            number: 2,
-            kind: "consolidated",
-            blocks: text,
-            contentHash,
-          })
-          .returning({ id: schema.documentVersions.id });
-        consolidatedVersionId = consolidated!.id;
-        const [vote] = await db
-          .insert(schema.votes)
-          .values({
-            assemblyId,
-            subjectType: "document",
-            subjectId: id,
-            method: "assent",
-            majority: "simple",
-            result: "approved",
-          })
-          .returning({ id: schema.votes.id });
-        finalVoteId = vote!.id;
-      }
-      await db
-        .update(schema.documents)
-        .set({
-          baseVersionId: base!.id,
-          consolidatedVersionId,
-          finalVoteId,
-        })
-        .where(eq(schema.documents.id, id));
-      return id;
-    };
+      ).id;
     budgetId = await makeDocument({
-      slug: `presupuesto-firma-${stamp}`,
+      prefix: "presupuesto-firma",
       kind: "budget",
       title: "Presupuesto de prueba de la firma",
       voted: true,
     });
     reportId = await makeDocument({
-      slug: `informe-firma-${stamp}`,
+      prefix: "informe-firma",
       kind: "report",
       title: "Informe de prueba de la firma",
       voted: false,
     });
   });
 
-  afterAll(async () => {
-    if (!enabled) return;
-    if (!isScratch(databaseName())) return;
-    const { db } = await import("../../db");
-    const schema = await import("../../db/schema");
-    const { eq, inArray } = await import("drizzle-orm");
-    if (assemblyId) {
-      await db
-        .delete(schema.auditLog)
-        .where(eq(schema.auditLog.assemblyId, assemblyId));
-      await db
-        .delete(schema.assemblies)
-        .where(eq(schema.assemblies.id, assemblyId));
-    }
-    if (userId) {
-      await db.delete(schema.users).where(eq(schema.users.id, userId));
-    }
-    if (memberIds.length > 0) {
-      await db
-        .delete(schema.members)
-        .where(inArray(schema.members.id, memberIds));
-    }
+  afterAll(() => {
     if (uploadDir) rmSync(uploadDir, { recursive: true, force: true });
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
-    await db.$client.end();
   });
 
   async function setup() {
@@ -544,6 +422,7 @@ describe.skipIf(!enabled)("signing a document, on the database", () => {
         signed: true,
       });
       const dtoAfter = await s.documents.loadDocumentDto(
+        (await import("../../db")).db,
         s.assembly,
         id,
         s.admin,

@@ -3,7 +3,7 @@
 ## Status (2026-11-24)
 
 Built and deployed. This plan is now a record of the design. The rules in
-force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
+force are in [`control-sheet.md`](control-sheet.md), `docs/design.md` and
 `docs/api.md`. Where they disagree with the sections below, they win.
 
 - **Phases.** Phases 1, 2, 4 and 8 are done. Phases 3, 6 and 7 are done in
@@ -25,7 +25,7 @@ force are in `AGENTS.md` («Control sheet»), `docs/design.md` and
   - The Excel workbook is built in the browser from the rows on screen
     (`79b7137`, `9fd00f7`). There is no export endpoint, and the OOXML
     writer of §10 is `shared/utils/xlsx.ts`, used by
-    `app/components/control-sheet/-export.ts`.
+    `app/composables/control-sheet/-export.ts`.
   - No assent vote row was built: assent reads «por asentimiento» from the
     approval method.
 - **Done since (2026-12-07).**
@@ -105,8 +105,11 @@ R-SES-04, R-VOT-01/03/04, R-TRZ-03/04 and R-OTR-02 in
   item's result or treated state.
 - A registered vote records «No vota» too. A missing or old headcount warns
   and never blocks.
-- Sheet fields stay editable after the assembly closes (for the minutes).
-  Recording or voiding votes after closing stays refused, as today.
+- Only the observations stay editable after the assembly closes (for the
+  minutes); the result and «tratado» are locked like every other write to a
+  closed assembly, an Admin excepted (owner's decision of 2026-12-16,
+  docs/assemblies-and-agenda.md). Recording or voiding votes after closing
+  stays refused, as today.
 - An item with several voted documents (the accounts: three documents) is
   voted once, and that vote becomes the final vote of each of them; the
   Mesa may still vote them one by one.

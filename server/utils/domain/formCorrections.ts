@@ -9,7 +9,7 @@ import {
 } from "~~/shared/constants/errorReasons";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
-import type { Executor } from "../../db/types";
+import type { Executor, Tx } from "../../db/types";
 import {
   documentFormCorrections,
   documents,
@@ -191,8 +191,8 @@ async function votedVersionId(
 
 /** The corrections of a document as the actor reads them, oldest first. */
 export async function listFormCorrections(
+  executor: Executor,
   ctx: DocumentRouteContext,
-  executor: Executor = db,
 ): Promise<FormCorrectionsDto> {
   const { actor } = ctx;
   const [document] = await executor
@@ -434,11 +434,11 @@ export async function createFormCorrection(
   });
   await removeAllSigningFiles(cleanup);
 
-  return listFormCorrections(ctx);
+  return listFormCorrections(db, ctx);
 }
 
 async function lockCorrection(
-  tx: Executor,
+  tx: Tx,
   documentId: string,
   correctionId: string,
 ): Promise<CorrectionRow> {
@@ -603,7 +603,7 @@ export async function decideFormCorrection(
     });
   });
   await removeAllSigningFiles(cleanup);
-  return listFormCorrections(ctx);
+  return listFormCorrections(db, ctx);
 }
 
 /** Its author withdraws a proposal still waiting. */
@@ -641,7 +641,7 @@ export async function withdrawFormCorrection(
       actor,
     });
   });
-  return listFormCorrections(ctx);
+  return listFormCorrections(db, ctx);
 }
 
 // Conciliations ----------------------------------------------------------------
@@ -955,13 +955,13 @@ export async function createConciliation(
   });
   await removeAllSigningFiles(cleanup);
 
-  return listFormCorrections(ctx);
+  return listFormCorrections(db, ctx);
 }
 
 /** How many proposals wait for the Secretaría, per document. */
 export async function countPendingFormCorrections(
+  executor: Executor,
   documentIds: string[],
-  executor: Executor = db,
 ): Promise<Map<string, number>> {
   if (documentIds.length === 0) return new Map();
   const rows = await executor

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LiveType } from "~~/shared/constants/activity";
 import type {
   AmendmentDto,
   LiveAmendmentsPushDto,
@@ -6,7 +7,10 @@ import type {
 } from "~~/shared/types/api";
 import { amendmentPushTracker } from "./-amendmentPushes";
 
-function change(id: string, type = "amendment_approved"): LiveEventDto {
+function change(
+  id: string,
+  type: LiveType = "amendment_approved",
+): LiveEventDto {
   return { type, entityType: "amendment", entityId: id, documentId: "d1" };
 }
 

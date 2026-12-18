@@ -5,7 +5,7 @@ import {
   sessionValidationBreakdown,
   sessionValidationIds,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { assemblyPath } from "~/composables/assembly/-sections";
 import { sameBloc } from "~~/shared/utils/liveBloc";
 import { scrollParentOf } from "~/utils/scrollAnchor";
@@ -47,7 +47,7 @@ import { scrollParentOf } from "~/utils/scrollAnchor";
  * view and puts the other actions in «Más» (M-121), so it does not cover a
  * third of the screen; the range hint shows only with a mouse.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 const localePath = useLocalePath();
 
@@ -83,6 +83,8 @@ const validationOpen = ref(false);
 const validatable = computed(() =>
   sessionValidationIds(awaitingValidation.value),
 );
+/** A closed assembly takes no admission but from an Admin. */
+const writable = useAssemblyWritable();
 const validating = computed(() => Boolean(session.busy.value.validate));
 /** Who the folded group waits for, as one short line under its title. */
 const validationDetail = computed(() => {
@@ -519,6 +521,7 @@ useEventListener(scroller, "pointerdown", letGo);
             }}
           </h3>
           <UButton
+            v-if="writable"
             class="ms-auto"
             size="xs"
             color="warning"

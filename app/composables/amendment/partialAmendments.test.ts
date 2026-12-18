@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { LiveType } from "~~/shared/constants/activity";
 import type {
   AmendmentDto,
   DocumentAmendmentsDto,
@@ -49,6 +50,7 @@ function partial(
   return { amendments, gone, baseVersionId };
 }
 
+// Any type, also one outside the catalogue ("something_new").
 const ev = (
   entityType: string,
   type: string,
@@ -56,7 +58,7 @@ const ev = (
   documentId?: string,
 ): LiveEventDto => ({
   entityType,
-  type,
+  type: type as LiveType,
   entityId,
   ...(documentId ? { documentId } : {}),
 });

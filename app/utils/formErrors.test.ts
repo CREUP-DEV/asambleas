@@ -1,7 +1,20 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { firstFormErrorId, focusFirstFormError } from "./formErrors";
+import {
+  firstFormErrorId,
+  focusFirstFormError,
+  focusFirstInvalidField,
+} from "./formErrors";
+
+/** Every .vue file under `dir`, recursively. */
+function vueFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return vueFiles(path);
+    return entry.name.endsWith(".vue") ? [path] : [];
+  });
+}
 
 describe("form errors (ACC-8)", () => {
   afterEach(() => {
@@ -26,20 +39,57 @@ describe("form errors (ACC-8)", () => {
     expect(field.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
-  it("is hooked to the forms the report named", () => {
+  it("focuses the first invalid control of a form without UForm", async () => {
+    const radio = { scrollIntoView: vi.fn(), focus: vi.fn() };
+    const group = {
+      matches: () => false,
+      querySelector: () => radio,
+    };
+    const root = {
+      querySelector: (selector: string) =>
+        selector === '[aria-invalid="true"]' ? group : null,
+    };
+    await focusFirstInvalidField(root as unknown as ParentNode);
+    expect(radio.focus).toHaveBeenCalledWith({ preventScroll: true });
+    await expect(focusFirstInvalidField(null)).resolves.toBeUndefined();
+  });
+
+  it("is hooked to every UForm that validates", () => {
+    // A UForm with a schema or a validate function can fail: it must take
+    // the reader to the first field in error (`@error`), as
+    // focusFirstFormError does (MetadataForm calls it from its own onError).
     const root = join(process.cwd(), "app");
-    for (const path of [
-      "components/agenda/NewDocumentModal.vue",
-      "components/tracking/ExpectedDocumentModal.vue",
-      "components/agenda/ItemFormModal.vue",
-      "components/assembly/AssemblyCreateModal.vue",
-      "components/review/CorrectionModal.vue",
-      "pages/asambleas/[assembly]/ajustes.vue",
-      "pages/admin/miembros.vue",
-    ]) {
-      expect(readFileSync(join(root, path), "utf8"), path).toContain(
-        '@error="focusFirstFormError"',
-      );
+    const unhooked: string[] = [];
+    let validating = 0;
+    for (const path of vueFiles(root)) {
+      const source = readFileSync(path, "utf8");
+      for (const match of source.matchAll(/<UForm\b[^>]*>/g)) {
+        const tag = match[0];
+        if (!/(^|\s):(schema|validate)=/.test(tag)) continue;
+        validating += 1;
+        if (!/\s@error="/.test(tag)) unhooked.push(path);
+      }
     }
+    expect(validating).toBeGreaterThan(0);
+    expect(unhooked).toEqual([]);
+  });
+
+  it("is called by the forms that check their own fields, without UForm", () => {
+    // Each validates on saving (or hears a refusal from the server) and
+    // must take the reader to the first field in error.
+    const forms = [
+      "components/agenda/BulkDocumentsModal.vue",
+      "components/amendment/AuthorsChange.vue",
+      "components/seating/GroupModal.vue",
+      "components/seating/PersonModal.vue",
+    ];
+    const root = join(process.cwd(), "app");
+    const missing = forms.filter(
+      (path) =>
+        !readFileSync(join(root, path), "utf8").includes(
+          "focusFirstInvalidField(",
+        ),
+    );
+    expect(missing).toEqual([]);
   });
 });

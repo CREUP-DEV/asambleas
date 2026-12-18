@@ -15,7 +15,7 @@ import {
   sessionVoteOutcome,
   type SessionAdmissionDecision,
 } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import type { LiveTallyAnnounce } from "~/composables/session/liveTally";
 import { sessionVoteCounted } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
@@ -44,7 +44,7 @@ const ADMISSION_ANNOUNCE: LiveTallyAnnounce = {
  * put the late ones ticked on screen as a proposal (user's decision of
  * 2026-11-21): only published ones, the others counted.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 /** The vote's counted methods; the voting portal only in an AGET. */

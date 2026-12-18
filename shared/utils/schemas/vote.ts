@@ -1,11 +1,17 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   VOTE_NOTE_MAX_LENGTH,
   VOTE_QUESTION_MAX_LENGTH,
   MAX_VOTE_COUNT,
   MAX_VOTE_BALLOTS,
 } from "../../constants/vote";
-import { MAJORITIES, VOTE_METHODS } from "../../constants/domain";
+import {
+  ALTERNATIVES_TIE_RESOLUTIONS,
+  ALTERNATIVES_WINNER_OUTCOMES,
+  MAJORITIES,
+  VOTE_METHODS,
+} from "../../constants/domain";
 import { foreignBallotKeys } from "../votes";
 import { ROLL_CALL_CHOICES } from "../rollCall";
 import {
@@ -15,8 +21,6 @@ import {
 } from "../election";
 import {
   ALTERNATIVES_OPTION_COUNT,
-  ALTERNATIVES_TIE_RESOLUTIONS,
-  ALTERNATIVES_WINNER_OUTCOMES,
   alternativesSetsProblem,
 } from "../alternativesVote";
 import type {
@@ -302,13 +306,18 @@ export const voteUnanimityBodySchema = z.object({
   updatedAt: updatedAtSchema,
 });
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _VoteSchemaChecks = [
-  Assignable<VoteInput, z.output<typeof voteInputSchema>>,
-  Assignable<BlocVoteBody, z.output<typeof blocVoteBodySchema>>,
-  Assignable<AlternativesVoteBody, z.output<typeof alternativesVoteBodySchema>>,
-  Assignable<ItemVoteBody, z.output<typeof itemVoteBodySchema>>,
-  Assignable<VoteVoidBody, z.output<typeof voteVoidBodySchema>>,
-  Assignable<VoteUnanimityBody, z.output<typeof voteUnanimityBodySchema>>,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _VoteSchemaChecks = SchemaChecks<
+  [
+    BodyMatches<VoteInput, z.output<typeof voteInputSchema>>,
+    BodyMatches<BlocVoteBody, z.output<typeof blocVoteBodySchema>>,
+    BodyMatches<
+      AlternativesVoteBody,
+      z.output<typeof alternativesVoteBodySchema>
+    >,
+    BodyMatches<ItemVoteBody, z.output<typeof itemVoteBodySchema>>,
+    BodyMatches<VoteVoidBody, z.output<typeof voteVoidBodySchema>>,
+    BodyMatches<VoteUnanimityBody, z.output<typeof voteUnanimityBodySchema>>,
+  ]
+>;

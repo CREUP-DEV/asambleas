@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import {
   DOCUMENT_FORMATS,
   DOCUMENT_KINDS,
@@ -16,6 +17,7 @@ import { BULK_DOCUMENTS_MAX } from "~~/shared/utils/agendaSubmissions";
 import { orderMembers } from "~~/shared/utils/memberOrder";
 import { memberMayPresent } from "~~/shared/utils/presenterKinds";
 import { proposeFromItem } from "~/composables/document/itemProposal";
+import { documentPagePath } from "~/composables/document/documentLinks";
 import {
   BULK_TITLE_MAX,
   bulkErrorIndex,
@@ -202,26 +204,26 @@ const formatItems = computed(() =>
 );
 const formatUi = { fieldset: "flex-wrap gap-2" };
 
-const members = ref<MemberDto[]>([]);
-const membersLoading = ref(false);
-const membersFailed = ref(false);
+// The active members, under the list's shared key (ARQ-23), read on open.
+const activeMembers = useMembers("active", { immediate: false });
+// Never the generic "CEA": it is not a member anyone presents for. The
+// account's own kind goes first, then the general order.
+const members = computed<MemberDto[]>(() =>
+  orderMembers(
+    addableMembers(activeMembers.data.value ?? []),
+    myMember.value?.kind ?? null,
+  ),
+);
+const membersLoading = computed(() => activeMembers.status.value === "pending");
+const membersFailed = computed(() => activeMembers.status.value === "error");
 
 async function loadMembers(): Promise<void> {
-  if (members.value.length > 0 || membersLoading.value) return;
-  membersLoading.value = true;
-  membersFailed.value = false;
-  try {
-    // Never the generic "CEA": it is not a member anyone presents for. The
-    // account's own kind goes first, then the general order.
-    members.value = orderMembers(
-      addableMembers(await api.get<MemberDto[]>("/api/members")),
-      myMember.value?.kind ?? null,
+  await activeMembers.load();
+  if (membersFailed.value) {
+    api.notifyError(
+      activeMembers.error.value,
+      "agenda.newDocument.membersError",
     );
-  } catch (error) {
-    membersFailed.value = true;
-    api.notifyError(error, "agenda.newDocument.membersError");
-  } finally {
-    membersLoading.value = false;
   }
 }
 
@@ -350,6 +352,19 @@ watch(
   { immediate: true },
 );
 
+const form = useTemplateRef<HTMLFormElement>("form");
+/**
+ * Takes the reader to the first field in error of a row, once its errors
+ * are drawn (ACC-8): the one validation stops at, or the one the server
+ * refused.
+ */
+function focusRow(key: number): void {
+  const index = rows.value.findIndex((row) => row.key === key);
+  void focusFirstInvalidField(
+    form.value?.querySelector(`[data-bulk-row="${index}"]`),
+  );
+}
+
 async function submit(): Promise<void> {
   if (busy.value) return;
   attempted.value = true;
@@ -360,7 +375,7 @@ async function submit(): Promise<void> {
   );
   if (invalid || sending.length === 0) {
     announcement.value = t("agenda.bulk.fixRows");
-    if (invalid) document.getElementById(titleInputId(invalid.key))?.focus();
+    if (invalid) focusRow(invalid.key);
     return;
   }
 
@@ -394,6 +409,7 @@ async function submit(): Promise<void> {
     if (refused) {
       refusedKey.value = refused.key;
       announcement.value = t("agenda.bulk.fixRows");
+      focusRow(refused.key);
     }
     api.notifyError(error, "agenda.bulk.error");
     return;
@@ -437,7 +453,7 @@ async function runUploads(
         const body = new FormData();
         body.append("file", upload.file, upload.file.name);
         await api.send<DocumentDto>(
-          `${props.apiBase}/documents/${encodeURIComponent(upload.document.id)}/file`,
+          `${documentApi(props.apiBase, upload.document.id)}/file`,
           { body },
         );
       } catch (error) {
@@ -483,7 +499,7 @@ async function retryUploads(): Promise<void> {
 }
 
 function editorPath(document: BulkCreatedDocumentDto): string {
-  return `${props.basePath}/documentos/${encodeURIComponent(document.slug)}/editar`;
+  return documentPagePath(props.basePath, document.slug, "editar");
 }
 </script>
 
@@ -554,6 +570,7 @@ function editorPath(document: BulkCreatedDocumentDto): string {
       <form
         v-else
         id="agenda-bulk-documents-form"
+        ref="form"
         class="space-y-4"
         novalidate
         @submit.prevent="submit"

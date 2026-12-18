@@ -27,7 +27,7 @@ import {
 import { NameRegistry, safeName } from "./names";
 import { PACKAGE_LAYOUT_VERSION } from "./storage";
 import { driveAssemblyFolderName } from "../../../../shared/utils/driveFolderName";
-import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
+import { formatAssemblyOrdinal } from "../../../../shared/utils/assemblyName";
 
 /**
  * What goes into the documentation package of an assembly, and under which
@@ -72,8 +72,14 @@ import { formatAssemblyOrdinal } from "../../../../shared/utils/slug";
 // 15: ⇒ and the other arrows Liberation Sans lacks print in MathJax_Main;
 // the annotated PDF dates its legend and marks an annex that names
 // executive offices as for internal use (I18N-6, I18N-9, SEG-5,
-// 2026-12-12).
-export const PACKAGE_RENDERER_VERSION = 15;
+// 2026-12-12). 16: the annotated PDF leaves unmarked a change of format
+// the screen does not show (a blank one) and says what changes of format
+// in a note below the block, as the screen; a run with overlapping links
+// links to its first safe one in every renderer; the Word file draws a
+// formula as the screen does (an unknown command as text, never in red),
+// and opens a passage pending conciliation with the PDF's note, small,
+// bold and burgundy (ARQ-14, ARQ-33, owner's decisions of 2026-12-16).
+export const PACKAGE_RENDERER_VERSION = 16;
 
 // PACKAGE_LAYOUT_VERSION lives with the states that record it (storage.ts).
 export { PACKAGE_LAYOUT_VERSION };

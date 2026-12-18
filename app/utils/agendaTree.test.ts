@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_AGENDA_FOLD,
   agendaAncestorIds,
+  agendaItemPlace,
+  agendaMoveParents,
+  agendaMoveSiblings,
+  applyAgendaReorder,
+  planAgendaMoveTo,
   agendaFoldableIds,
   agendaNeighbours,
   agendaNodePath,
@@ -411,5 +416,103 @@ describe("moves and the final agenda", () => {
     );
     expect(isAgendaFinalConflict(null)).toBe(false);
     expect(isAgendaFinalConflict(new Error("network"))).toBe(false);
+  });
+});
+
+describe("«Mover a…» (UXS-13)", () => {
+  it("offers every item but the moved one and its sub-items", () => {
+    expect(agendaMoveParents(items, "a1").map((node) => node.item.id)).toEqual([
+      "a",
+      "a2",
+      "b",
+      "b1",
+      "c",
+    ]);
+    expect(agendaMoveParents(items, "c").map((node) => node.item.id)).toEqual([
+      "a",
+      "a1",
+      "a1x",
+      "a1xy",
+      "a2",
+      "b",
+      "b1",
+    ]);
+  });
+
+  it("lists the siblings it would have, itself left out", () => {
+    expect(agendaMoveSiblings(items, "b", null).map((item) => item.id)).toEqual(
+      ["a", "c"],
+    );
+    expect(agendaMoveSiblings(items, "b", "a").map((item) => item.id)).toEqual([
+      "a1",
+      "a2",
+    ]);
+    expect(agendaMoveSiblings(items, "b", "c")).toEqual([]);
+  });
+
+  it("says where an item is", () => {
+    expect(agendaItemPlace(items, "a2")).toEqual({ parentId: "a", index: 1 });
+    expect(agendaItemPlace(items, "c")).toEqual({ parentId: null, index: 2 });
+    expect(agendaItemPlace(items, "missing")).toBeNull();
+  });
+
+  it("moves a root item eight places in one request", () => {
+    const roots = Array.from({ length: 10 }, (_, order) => ({
+      id: `r${order}`,
+      parentId: null,
+      order,
+    }));
+    const plan = planAgendaMoveTo(roots, "r0", null, 8);
+    expect(plan).not.toBeNull();
+    const after = applyAgendaReorder(roots, plan!);
+    expect(buildAgendaTree(after).map((node) => node.item.id)).toEqual([
+      "r1",
+      "r2",
+      "r3",
+      "r4",
+      "r5",
+      "r6",
+      "r7",
+      "r8",
+      "r0",
+      "r9",
+    ]);
+    expect(reorderChangesRoots(roots, plan!)).toBe(true);
+  });
+
+  it("moves an item under another parent, renumbering both groups", () => {
+    const plan = planAgendaMoveTo(items, "a1", "b", 0);
+    expect(plan).toEqual(
+      expect.arrayContaining([
+        { id: "a2", parentId: "a", order: 0 },
+        { id: "a1", parentId: "b", order: 0 },
+        { id: "b1", parentId: "b", order: 1 },
+      ]),
+    );
+    expect(plan).toHaveLength(3);
+    // The sub-items go with it: their own parent does not change.
+    const tree = buildAgendaTree(applyAgendaReorder(items, plan!));
+    expect(findAgendaNode(tree, "a1x")?.number).toBe("2.1.1");
+  });
+
+  it("puts it last for an index past the end, and under a root as a sub-item", () => {
+    const plan = planAgendaMoveTo(items, "c", "a", 99);
+    expect(plan).toEqual([{ id: "c", parentId: "a", order: 2 }]);
+    expect(planAgendaMoveTo(items, "a2", null, 0)).toEqual(
+      expect.arrayContaining([
+        { id: "a2", parentId: null, order: 0 },
+        { id: "a", parentId: null, order: 1 },
+        { id: "b", parentId: null, order: 2 },
+        { id: "c", parentId: null, order: 3 },
+      ]),
+    );
+  });
+
+  it("refuses a move into itself or its sub-items, and one that changes nothing", () => {
+    expect(planAgendaMoveTo(items, "a", "a1x", 0)).toBeNull();
+    expect(planAgendaMoveTo(items, "a", "a", 0)).toBeNull();
+    expect(planAgendaMoveTo(items, "b", null, 1)).toBeNull();
+    expect(planAgendaMoveTo(items, "b", "missing", 0)).toBeNull();
+    expect(planAgendaMoveTo(items, "missing", null, 0)).toBeNull();
   });
 });

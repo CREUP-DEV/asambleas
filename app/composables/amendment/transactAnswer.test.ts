@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { amendmentDto } from "~~/shared/testing/dtos";
 import type { AcceptanceDto, AmendmentDto } from "~~/shared/types/api";
 import type { AmendmentOp } from "~~/shared/types/content";
 import {
@@ -28,51 +29,12 @@ function amendment(
   id: string,
   extra: Partial<AmendmentDto> = {},
 ): AmendmentDto {
-  return {
-    id,
-    documentId: "doc",
-    number: null,
-    code: null,
-    kind: "partial",
-    status: "submitted",
-    admission: "admitted",
-    late: false,
-    ops: [OP],
-    globalReplace: null,
-    justification: "",
-    positionKey: 0,
-    changeKinds: [],
-    authors: [],
-    mainAuthorId: null,
-    submittedAt: null,
+  return amendmentDto(id, [OP], {
     validatedAt: "2026-11-01T10:00:00.000Z",
     publishedAt: "2026-11-01T10:00:00.000Z",
-    reviewState: "published",
-    correctionNote: null,
-    decidedAt: null,
-    approvalMethod: null,
-    outcomeNote: null,
-    outcomeVote: null,
-    position: null,
-    sourceIds: [],
-    transactionalIds: [],
-    acceptances: [],
-    updatedAt: "2026-11-01T10:00:00.000Z",
-    can: {
-      edit: false,
-      submit: false,
-      withdraw: false,
-      accept: false,
-      position: true,
-      moderate: false,
-      review: false,
-      validate: false,
-      publish: false,
-      unvalidate: false,
-      revise: false,
-    },
+    can: { ...amendmentDto(id, []).can, position: true },
     ...extra,
-  } as AmendmentDto;
+  });
 }
 
 const OPEN: TransactOfferContext = {

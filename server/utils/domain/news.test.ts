@@ -9,7 +9,7 @@ vi.mock("./amendments", () => ({
 }));
 vi.mock("./presenters", () => ({
   coPresentedBy: vi.fn(),
-  withCoProponentIds: vi.fn(),
+  withCoPresenterIds: vi.fn(),
 }));
 vi.mock("./visibility", () => ({
   canSeeDocument: vi.fn(),
@@ -1988,6 +1988,21 @@ describe("the Mesa's scope", () => {
         },
       ).map((row) => row.id),
     ).toEqual(["own"]);
+  });
+
+  it("never lets the others cut a task still pending", () => {
+    const at = (iso: string) => new Date(iso);
+    const answer = [{ id: "answer", createdAt: at("2026-10-30T09:00:00Z") }];
+    const mesaOld = [{ id: "mesa", createdAt: at("2026-10-30T09:00:00Z") }];
+    // A full member query, all newer than the pending answer.
+    const member = [{ id: "own", createdAt: at("2026-11-01T09:00:00Z") }];
+    expect(
+      mergeNewsRows(
+        { rows: member, limit: 1 },
+        { rows: mesaOld, limit: 30, cutsOthers: false },
+        { rows: answer, limit: 30, cutsOthers: false, pending: true },
+      ).map((row) => row.id),
+    ).toEqual(["own", "answer"]);
   });
 
   it("keeps each amendment's latest row of each kind", () => {

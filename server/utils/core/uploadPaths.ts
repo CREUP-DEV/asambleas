@@ -1,4 +1,5 @@
 import { join, resolve } from "node:path";
+import { uploadStorageDir } from "./env";
 
 /**
  * The root of everything uploaded or fetched for the platform,
@@ -20,8 +21,7 @@ import { join, resolve } from "node:path";
  */
 export function getUploadDir(): string {
   return resolve(
-    process.env.UPLOAD_STORAGE_DIR ||
-      join(process.cwd(), "private/uploads/documents"),
+    uploadStorageDir() ?? join(process.cwd(), "private/uploads/documents"),
   );
 }
 

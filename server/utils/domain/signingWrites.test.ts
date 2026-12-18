@@ -64,16 +64,32 @@ describe("taking a signature away", () => {
     // caller removes them after its commit, as it removes the other PDFs.
     const deleting = callersOf("removeDocument(");
     expect(deleting).toEqual(
-      [
-        "api/assemblies/[assembly]/agenda/[item].delete.ts",
-        "utils/domain/documents.ts",
-      ].sort(),
+      ["utils/domain/agendaItems.ts", "utils/domain/documents.ts"].sort(),
     );
-    for (const path of deleting) {
+    // The agenda delete hands the files back (deleteAgendaItem) and its
+    // route removes them after the commit (removeDeletedAgendaFiles).
+    const agenda = readFileSync(
+      join(serverDir, "utils/domain/agendaItems.ts"),
+      "utf8",
+    );
+    const helper = agenda.slice(
+      agenda.indexOf("export async function removeDeletedAgendaFiles("),
+    );
+    expect(helper).toMatch(/removeAllSigningFiles\(\[\w+\.signing\]\)/);
+    const route = readFileSync(
+      join(serverDir, "api/assemblies/[assembly]/agenda/[item].delete.ts"),
+      "utf8",
+    );
+    expect(route.indexOf("removeDeletedAgendaFiles(")).toBeGreaterThan(
+      route.indexOf("deleteAgendaItem("),
+    );
+    for (const path of deleting.filter(
+      (path) => !path.endsWith("agendaItems.ts"),
+    )) {
       const source = readFileSync(join(serverDir, path), "utf8");
       // Each call site, not the file: documents.ts removes other signings'
       // PDFs (`[voided]`) elsewhere. What follows the call up to the next
-      // export (deleteDocument's body; the agenda delete's handler) must
+      // export (deleteDocument's body) must
       // remove the `signing` that removeDocument handed back.
       const calls = [...source.matchAll(/(?<!function )removeDocument\(/g)];
       expect(calls.length, `${path} calls removeDocument`).toBeGreaterThan(0);
@@ -94,13 +110,10 @@ describe("taking a signature away", () => {
     // signing PDFs included, and the deletion removes it after its commit
     // (DAT-3).
     expect(callersOf("assemblyDocumentFiles(")).toEqual(
-      [
-        "api/assemblies/[assembly]/index.delete.ts",
-        "utils/domain/documents.ts",
-      ].sort(),
+      ["utils/domain/assemblyWrites.ts", "utils/domain/documents.ts"].sort(),
     );
     const source = readFileSync(
-      join(serverDir, "api/assemblies/[assembly]/index.delete.ts"),
+      join(serverDir, "utils/domain/assemblyWrites.ts"),
       "utf8",
     );
     expect(source).toContain("removeAllSigningFiles(");

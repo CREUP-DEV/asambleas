@@ -4,7 +4,7 @@ import {
   DOUBLE_U_LIMITS,
   doubleUCapacity,
 } from "~~/shared/utils/seating/templates";
-import { DOUBLE_U_FIELDS, doubleUProblem } from "./-model";
+import { DOUBLE_U_FIELDS, doubleUProblem } from "~/composables/seating/-model";
 
 /**
  * The Doble U's few numbers (docs/seating-plan.md, section 4): tables on

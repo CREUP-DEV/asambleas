@@ -29,7 +29,7 @@ export interface StoredNotificationSettings {
 
 /** The settings in force: the stored row over the defaults. */
 export async function loadNotificationSettings(
-  executor: Executor = db,
+  executor: Executor,
 ): Promise<StoredNotificationSettings> {
   const [row] = await executor
     .select()

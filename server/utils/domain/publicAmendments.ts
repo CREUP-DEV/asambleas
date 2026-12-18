@@ -28,7 +28,8 @@ export function isPublicAmendment(amendment: {
 
 /**
  * isPublicAmendment as a condition on `amendments`, for the queries that
- * list what everyone reads (the read marks). Never write the rule again in
+ * list what everyone reads (the read marks, the documents' amendment
+ * counts in countVisibleAmendments). Never write the rule again in
  * SQL: change it here and in isPublicAmendment together
  * (publicAmendments.test.ts checks they agree).
  */

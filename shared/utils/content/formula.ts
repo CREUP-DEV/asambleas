@@ -342,11 +342,43 @@ const cache = new Map<string, string>();
 const CACHE_MAX = 500;
 
 /**
+ * A formula's LaTeX source as MathML, the one way every renderer reads it
+ * (ARQ-33): Temml with TEMML_OPTIONS (untrusted, bounded), no longer than
+ * FORMULA_MAX_LENGTH, and checked against the allowlist (isSafeMathMl).
+ * Null when it cannot be drawn: an empty or too long source, one that does
+ * not parse, an unknown command (an untrusted \href), which Temml marks in
+ * its error colour, or unsafe output; then the screen shows the source and
+ * Word writes it as text. Null too before Temml has loaded
+ * (loadFormulaEngine): renderFormula checks isFormulaEngineLoaded first,
+ * and the Word export loads it before it writes (buildDocumentDocx).
+ */
+export function temmlMarkup(source: string, display: boolean): string | null {
+  if (!source.trim() || source.length > FORMULA_MAX_LENGTH || !temmlRender) {
+    return null;
+  }
+  let markup: string;
+  try {
+    markup = temmlRender(source, { ...TEMML_OPTIONS, displayMode: display });
+  } catch {
+    return null;
+  }
+  if (
+    !markup ||
+    markup.includes("temml-error") ||
+    markup.includes(TEMML_ERROR_COLOUR) ||
+    !isSafeMathMl(markup)
+  ) {
+    return null;
+  }
+  return markup;
+}
+
+/**
  * A formula's LaTeX source as safe HTML: MathML in a `.cx-formula` box when
  * displayed (a formula block), inline otherwise (a formula mark); its escaped
- * source when it does not parse, is too long or comes out unsafe. Before
- * Temml has loaded, a formula to draw shows as its source marked
- * `cx-formula-pending` and starts the load (loadFormulaEngine).
+ * source when temmlMarkup cannot draw it. Before Temml has loaded, a formula
+ * to draw shows as its source marked `cx-formula-pending` and starts the load
+ * (loadFormulaEngine).
  */
 export function renderFormula(source: string, display: boolean): string {
   const key = `${display ? "d" : "i"}${source}`;
@@ -362,23 +394,8 @@ export function renderFormula(source: string, display: boolean): string {
     loadFormulaEngine().catch(() => {});
     return pendingHtml(source, display);
   } else {
-    let markup: string;
-    try {
-      markup = temmlRender(source, {
-        ...TEMML_OPTIONS,
-        displayMode: display,
-      });
-    } catch {
-      markup = "";
-    }
-    // Temml marks an unknown command (an untrusted \href) in its error
-    // colour: shown as source too.
-    if (
-      !markup ||
-      markup.includes("temml-error") ||
-      markup.includes(TEMML_ERROR_COLOUR) ||
-      !isSafeMathMl(markup)
-    ) {
+    const markup = temmlMarkup(source, display);
+    if (markup === null) {
       html = sourceHtml(source, display);
     } else {
       html = display ? `<div class="cx-formula">${markup}</div>` : markup;

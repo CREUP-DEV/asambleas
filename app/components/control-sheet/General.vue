@@ -4,7 +4,7 @@ import {
   DEFAULT_GENERAL_SORT,
   type GeneralSortKey,
   type SheetSort,
-} from "./-filters";
+} from "~/composables/control-sheet/-filters";
 import {
   itemTreatedControl,
   itemVoteNeedsLabel,
@@ -12,8 +12,11 @@ import {
   type GeneralSheetRow,
   type SheetRowDocument,
   type TreatedBox,
-} from "./-model";
-import { generalOwnNotes, type OwnSheetNotes } from "./-readers";
+} from "~/composables/control-sheet/-model";
+import {
+  generalOwnNotes,
+  type OwnSheetNotes,
+} from "~/composables/control-sheet/-readers";
 import { rowClickOpens } from "./-rowClick";
 
 /**

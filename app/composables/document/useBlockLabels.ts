@@ -6,7 +6,7 @@ import {
   blockLabels,
   blockLabelsByKind,
   blockLabelText,
-} from "~~/shared/utils/content/render";
+} from "~~/shared/utils/content/locations";
 import { useCurrentAssembly } from "../assembly/useCurrentAssembly";
 
 /**

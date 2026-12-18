@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The daily intranet jobs with pg-boss, the intranet configuration, the
 // roster sync and the access re-check stubbed.
@@ -52,7 +52,6 @@ const {
   handleAccessRecheckJobs,
   handleRosterSyncJobs,
   isRosterSyncScheduleEnabled,
-  isRosterSyncSwitchOn,
   runScheduledAccessRecheck,
   runScheduledRosterSync,
   setupAccessRecheckSchedule,
@@ -70,24 +69,6 @@ beforeEach(() => {
   logWarn.mockClear();
   logError.mockClear();
   instances.length = 0;
-});
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-describe("isRosterSyncSwitchOn", () => {
-  it.each([
-    [undefined, true],
-    ["", true],
-    ["true", true],
-    ["0", true],
-    ["no", true],
-    ["false", false],
-    [" FALSE ", false],
-  ])("%p is %s", (value, on) => {
-    expect(isRosterSyncSwitchOn(value)).toBe(on);
-  });
 });
 
 describe("isRosterSyncScheduleEnabled", () => {
@@ -274,7 +255,7 @@ describe("runScheduledAccessRecheck", () => {
 });
 
 describe("startIntranetSchedules", () => {
-  // A starter of the app's one pg-boss instance (onExportQueueStart): it
+  // A starter of the app's one pg-boss instance (onAppJobsStart): it
   // never creates, starts or stops an instance of its own.
   it("sets both jobs up on the instance it is given", async () => {
     const boss = new FakeBoss({});

@@ -4,11 +4,7 @@ import type {
   SeatingSourceResultDto,
   SeatingSyncResultDto,
 } from "~~/shared/types/api";
-import {
-  affectsSeating,
-  keepSeatingLayout,
-  syncDue,
-} from "~/components/seating/-model";
+import { affectsSeating, keepSeatingLayout, syncDue } from "./-model";
 import { keepLastGoodData, useStaleDataNotice } from "../fetch/lastGoodData";
 import { useCurrentAssembly } from "../assembly/useCurrentAssembly";
 

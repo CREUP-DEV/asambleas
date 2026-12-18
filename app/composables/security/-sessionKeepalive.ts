@@ -20,7 +20,7 @@
  *
  * Revocation is unaffected (users.access_revoked_at is read on every
  * request); signing out on another device takes up to the cache's 5 minutes
- * to be noticed, as AGENTS.md accepts.
+ * to be noticed, as docs/auth-and-roles.md accepts.
  */
 
 /** better-auth's cookie cache lifetime (server/utils/auth/auth.ts, cookieCache.maxAge). */

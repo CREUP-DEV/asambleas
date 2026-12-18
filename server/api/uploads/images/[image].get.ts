@@ -13,7 +13,7 @@ import {
   getImageDir,
   imageFileName,
 } from "../../../utils/domain/documentImages";
-import { withCoProponentIds } from "../../../utils/domain/presenters";
+import { withCoPresenterIds } from "../../../utils/domain/presenters";
 import {
   canSeeAssembly,
   canSeeDocument,
@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
     !row ||
     !canSeeAssembly(actor, { status: row.assemblyStatus }) ||
     // Co-presenters see a draft like its main presenter.
-    !canSeeDocument(actor, (await withCoProponentIds([row]))[0]!)
+    !canSeeDocument(actor, (await withCoPresenterIds(db, [row]))[0]!)
   ) {
     notFound(NOT_FOUND_MESSAGE);
   }

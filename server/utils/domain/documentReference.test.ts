@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   nextReference,
+  reclaimedReference,
   referenceOnKindChange,
   referenceYear,
 } from "./documentReference";
@@ -33,6 +34,59 @@ describe("nextReference", () => {
 
   it("reads a prefix literally", () => {
     expect(nextReference("M.I", "2026", ["MXI 004/2026"])).toBe("M.I 001/2026");
+  });
+});
+
+describe("reclaimedReference", () => {
+  it("gives back the number the document held under the prefix that year", () => {
+    // RES 004 → MOC 002 → back to RES.
+    const past = ["RES 004/2026", "MOC 002/2026"];
+    expect(reclaimedReference("RES", "2026", past, new Set())).toBe(
+      "RES 004/2026",
+    );
+  });
+
+  it("takes the last one it held, of that year only", () => {
+    const past = [
+      "RES 004/2025",
+      "MOC 002/2025",
+      "RES 009/2026",
+      "MOC 003/2026",
+      "RES 011/2026",
+      null,
+      "POS 001/2026",
+    ];
+    expect(reclaimedReference("RES", "2026", past, new Set())).toBe(
+      "RES 011/2026",
+    );
+    expect(reclaimedReference("RES", "2025", past, new Set())).toBe(
+      "RES 004/2025",
+    );
+    expect(reclaimedReference("RES", "2024", past, new Set())).toBeNull();
+  });
+
+  it("numbers it anew when another document holds it now", () => {
+    expect(
+      reclaimedReference(
+        "RES",
+        "2026",
+        ["RES 004/2026", "MOC 002/2026"],
+        new Set(["RES 004/2026"]),
+      ),
+    ).toBeNull();
+  });
+
+  it("never had that prefix: nothing to give back", () => {
+    expect(
+      reclaimedReference("RES", "2026", ["MOC 002/2026"], new Set()),
+    ).toBeNull();
+    expect(reclaimedReference("RES", "2026", [], new Set())).toBeNull();
+  });
+
+  it("reads a prefix literally", () => {
+    expect(
+      reclaimedReference("M.I", "2026", ["MXI 004/2026"], new Set()),
+    ).toBeNull();
   });
 });
 

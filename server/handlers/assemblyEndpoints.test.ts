@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Like the admin section, the assemblies section's gate
- * (`protected.ts`) checks no permission key, so every handler under
+ * (`protectedSection.ts`) checks no permission key, so every handler under
  * server/api/assemblies opens with the request's actor before anything
  * else: its first `await` inside `defineEventHandler` is requireActor,
  * requireViewer or a loader that calls one of them first

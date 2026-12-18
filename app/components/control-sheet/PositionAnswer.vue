@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { amendmentsApi } from "~/composables/document/-apiPaths";
 import {
   PROPONENT_POSITIONS,
   type ProponentPosition,
@@ -26,8 +27,9 @@ import {
 } from "~/composables/amendment/transactAnswer";
 import { useTransactAnswer } from "~/composables/amendment/useTransactAnswer";
 import { incorporatedClashIds } from "~/components/proponent-review/-review";
-import type { AmendmentSheetRow } from "./-model";
+import type { AmendmentSheetRow } from "~/composables/control-sheet/-model";
 import { answerDraftAfter } from "./-drafts";
+import { documentPagePath } from "~/composables/document/documentLinks";
 
 /**
  * «Respuesta del proponente» in a row's side panel: who answered and what,
@@ -63,7 +65,6 @@ import { answerDraftAfter } from "./-drafts";
 const props = defineProps<{
   row: AmendmentSheetRow;
   document: DocumentSummaryDto | null;
-  apiBase: string;
   /**
    * The document's amendments as loaded: the transactionals already on
    * their way over this one, and what the composer would take.
@@ -78,7 +79,7 @@ const { t } = useI18n();
 const api = useApi();
 const toast = useToast();
 const { member } = useMe();
-const { assembly, sectionPath } = useCurrentAssembly();
+const { assembly, apiBase, sectionPath } = useCurrentAssembly();
 const transactQuestion = useTransactAnswer();
 
 const amendment = computed(() => props.row.amendment);
@@ -114,7 +115,7 @@ const answerText = computed(() => {
     return t("amendment.position.answerAuto");
   }
   return answer.recordedBy === "mesa"
-    ? t(`amendment.position.answersBy${positionRecorderKey(answer)}.${value}`, {
+    ? t(`${positionRecorderKey(answer, ANSWERS_BY_RECORDER_KEYS)}.${value}`, {
         member: presenter.value,
       })
     : t(`amendment.position.answers.${value}`, { member: answerer.value });
@@ -193,9 +194,7 @@ const byId = computed(
 );
 /** The document in the workspace, where the composer is. */
 const documentPath = computed(() =>
-  props.document
-    ? sectionPath(`documentos/${encodeURIComponent(props.document.slug)}`)
-    : null,
+  props.document ? documentPagePath(sectionPath(), props.document.slug) : null,
 );
 /**
  * «Propone una transaccional» leads to writing it for this viewer: the
@@ -291,7 +290,7 @@ async function save(): Promise<boolean> {
   };
   try {
     const updated = await api.send<AmendmentDto>(
-      `${props.apiBase}/documents/${encodeURIComponent(document.id)}/amendments/${encodeURIComponent(amendment.value.id)}/position`,
+      `${amendmentsApi(apiBase.value, document.id, amendment.value.id)}/position`,
       { method: "PUT", body },
     );
     toast.add({

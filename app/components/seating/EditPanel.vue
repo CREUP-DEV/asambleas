@@ -2,6 +2,7 @@
 import type { SeatingLayoutStaleData } from "~~/shared/types/api";
 import type {
   DoubleUParams,
+  GeneratedSeatingTemplateKind,
   SeatingLayout,
   SeatingTemplate,
 } from "~~/shared/utils/seating/layout";
@@ -44,7 +45,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const { seatName } = useSeatingWords();
 
-type Kind = "double_u" | "empty";
+type Kind = GeneratedSeatingTemplateKind;
 const kind = computed<Kind | null>(() => {
   const value = props.draft.template.kind;
   return value === "double_u" || value === "empty" ? value : null;

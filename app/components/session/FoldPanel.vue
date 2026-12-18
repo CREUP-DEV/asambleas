@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { FOLD_OPEN } from "./-sectionShown";
+
 /**
  * A side section of the console that folds away: a heading button with an
  * optional short summary (shown folded or not, up to two lines, so an
  * agenda item's title is not cut where it differs), and its content. Each
  * Mesa member's device remembers which sections they keep open. Folded
- * content stays mounted, so a half-written turn or an open list survives.
+ * content stays mounted, so a half-written turn or an open list survives;
+ * content that only costs while mounted asks whether it shows
+ * (useSectionShown, MES-5).
  */
 const props = withDefaults(
   defineProps<{
@@ -31,6 +35,8 @@ const open = computed({
     stored.value = value;
   },
 });
+
+provide(FOLD_OPEN, open);
 
 const titleId = computed(() => `session-fold-${props.id}-title`);
 const contentId = computed(() => `session-fold-${props.id}-content`);

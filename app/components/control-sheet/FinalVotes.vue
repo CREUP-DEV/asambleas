@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { documentApi } from "~/composables/document/-apiPaths";
 import type {
   DocumentDto,
-  FinalVoteAnnulBody,
+  FinalVoteVoidBody,
   FinalVoteBody,
   FinalVoteResultDto,
   VoteInput,
@@ -13,7 +14,10 @@ import {
   sessionFinalVoteBlocking,
 } from "~/composables/session/sessionModel";
 import { focusOnClose } from "~/composables/accessibility/menuDialogFocus";
-import type { ItemVoteContext, SheetRowDocument } from "./-model";
+import type {
+  ItemVoteContext,
+  SheetRowDocument,
+} from "~/composables/control-sheet/-model";
 
 /**
  * The final votes of an item's documents, recorded from the control sheet
@@ -57,8 +61,7 @@ const inSession = computed(() => props.context.status === "in_session");
 const canAnnul = computed(() => props.context.status !== "closed");
 
 const busy = ref<string | null>(null);
-const documentUrl = (id: string) =>
-  `${props.apiBase}/documents/${encodeURIComponent(id)}`;
+const documentUrl = (id: string) => documentApi(props.apiBase, id);
 
 // Recording -------------------------------------------------------------------
 
@@ -269,7 +272,7 @@ async function annul(): Promise<void> {
   const target = annulling.value;
   if (!target || busy.value) return;
   busy.value = target.id;
-  const body: FinalVoteAnnulBody = { updatedAt: target.updatedAt, note: null };
+  const body: FinalVoteVoidBody = { updatedAt: target.updatedAt, note: null };
   try {
     await api.send<DocumentDto>(`${documentUrl(target.id)}/final-vote`, {
       method: "DELETE",

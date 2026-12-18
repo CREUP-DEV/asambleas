@@ -12,7 +12,8 @@ import type { PackageOptionsDto } from "~~/shared/types/api";
 import { MEMBER_KIND_ORDER } from "~~/shared/utils/memberOrder";
 import type { PackageSelection } from "~~/shared/utils/schemas/export";
 
-export type AmendmentMode = "all" | "none" | "authors" | "selected";
+/** Which amendments go: the `amendments` of packageSelectionSchema (ARQ-48). */
+export type AmendmentMode = NonNullable<PackageSelection["amendments"]>;
 
 export interface PackageFilterState {
   /** None chosen reads as every document. */

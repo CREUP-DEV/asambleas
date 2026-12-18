@@ -7,7 +7,7 @@ const documents = [
   { id: "doc-2", agendaItemId: "item-2" },
 ];
 const vote = (documentId?: string) => ({
-  type: "vote_recorded",
+  type: "vote_recorded" as const,
   ...(documentId ? { documentId } : {}),
 });
 
@@ -41,7 +41,7 @@ describe("historyMayChange", () => {
       "live_changed",
       "headcount_recorded",
       "amendment_updated",
-    ]) {
+    ] as const) {
       expect(historyMayChange([{ type }], { groups: [] }, documents, NOW)).toBe(
         false,
       );

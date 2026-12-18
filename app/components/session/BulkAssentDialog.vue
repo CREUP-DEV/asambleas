@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SessionAssentSkipReason } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * Approves by assent (a vote nobody opposes), in one go, the amendments it
@@ -15,7 +15,7 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
  * with an earlier one of the batch, are left for the Mesa and listed with
  * the reason (sessionAssentPlan).
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const open = computed({

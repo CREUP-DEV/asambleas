@@ -4,7 +4,7 @@ import {
   ownSheetDocument,
   type GeneralSheetRow,
   type SheetRowDocument,
-} from "./-model";
+} from "~/composables/control-sheet/-model";
 
 /**
  * The title cell of an item in the control sheet's «General», for the table

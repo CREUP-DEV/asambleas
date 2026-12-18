@@ -4,6 +4,7 @@ import {
   LOCALE_DEFINITIONS,
   type LocaleCode,
 } from "~~/shared/constants/locales";
+import { rememberAccountLocale } from "~/composables/locale/accountLocale";
 
 export type LocaleItem = {
   value: LocaleCode;

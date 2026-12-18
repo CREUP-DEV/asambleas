@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { MemberDto, MemberRef } from "~~/shared/types/api";
-import type { SheetRowDocument } from "./-model";
+import type { SheetRowDocument } from "~/composables/control-sheet/-model";
 
 /**
  * Who presents the documents of a row of «General»: each main presenter

@@ -8,7 +8,7 @@ import {
   throwAssemblyMutationError,
   updateLiveState,
 } from "../../../utils/domain/assemblies";
-import { controlsProjection } from "../../../utils/domain/projectionControl";
+import { controlsProjection } from "../../../utils/domain/projectionRequests";
 import { liveStateFor } from "../../../utils/live/liveState";
 import { resolveAssemblyRoute } from "../../../utils/domain/assemblyRoute";
 

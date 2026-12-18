@@ -1,4 +1,5 @@
 import { z } from "zod/v4";
+import type { BodyMatches, SchemaChecks } from "./checks";
 import {
   ASSEMBLY_LOCATION_MAX_LENGTH,
   CONVOCATION_INTRO_MAX_LENGTH,
@@ -26,6 +27,7 @@ import {
   VOTE_SUBJECTS,
 } from "../../constants/domain";
 import type {
+  AgendaCopyBody,
   AgendaItemBody,
   AgendaReorderBody,
   AssemblyCreateBody,
@@ -234,6 +236,12 @@ export const agendaReorderBodySchema = z.object({
   confirmFinal: z.boolean().optional(),
 });
 
+/** POST .../agenda/copy (UXS-16): whose agenda is copied. */
+export const agendaCopyBodySchema = z.object({
+  sourceAssemblyId: entityIdSchema,
+  confirmFinal: z.boolean().optional(),
+});
+
 // Live session -----------------------------------------------------------
 
 export const liveStateBodySchema = z.object({
@@ -419,22 +427,29 @@ export const liveTallyBodySchema = z.object({
     .nullable(),
 });
 
-// Compile-time checks: every parsed body is assignable to its API type.
-type Assignable<T, U extends T> = U;
-export type _AssemblySchemaChecks = [
-  Assignable<AssemblyCreateBody, z.output<typeof assemblyCreateBodySchema>>,
-  Assignable<AssemblyUpdateBody, z.output<typeof assemblyUpdateBodySchema>>,
-  Assignable<AssemblyStatusBody, z.output<typeof assemblyStatusBodySchema>>,
-  Assignable<CalendarBody, z.output<typeof calendarBodySchema>>,
-  Assignable<AgendaItemBody, z.output<typeof agendaItemBodySchema>>,
-  Assignable<AgendaItemBody, z.output<typeof agendaItemUpdateBodySchema>>,
-  Assignable<AgendaReorderBody, z.output<typeof agendaReorderBodySchema>>,
-  Assignable<LiveStateBody, z.output<typeof liveStateBodySchema>>,
-  Assignable<LiveScrollBody, z.output<typeof liveScrollBodySchema>>,
-  Assignable<LivePointerBody, z.output<typeof livePointerBodySchema>>,
-  Assignable<LiveTallyBody, z.output<typeof liveTallyBodySchema>>,
-  Assignable<
-    ProjectionControlBody,
-    z.output<typeof projectionControlBodySchema>
-  >,
-];
+// Compile-time checks (./checks.ts): each parsed body is assignable to its
+// API type and keeps every key of it.
+export type _AssemblySchemaChecks = SchemaChecks<
+  [
+    BodyMatches<AssemblyCreateBody, z.output<typeof assemblyCreateBodySchema>>,
+    BodyMatches<AssemblyUpdateBody, z.output<typeof assemblyUpdateBodySchema>>,
+    BodyMatches<AssemblyStatusBody, z.output<typeof assemblyStatusBodySchema>>,
+    BodyMatches<CalendarBody, z.output<typeof calendarBodySchema>>,
+    // A create drops the lock token (AgendaItemBody.updatedAt).
+    BodyMatches<
+      Omit<AgendaItemBody, "updatedAt">,
+      z.output<typeof agendaItemBodySchema>
+    >,
+    BodyMatches<AgendaItemBody, z.output<typeof agendaItemUpdateBodySchema>>,
+    BodyMatches<AgendaReorderBody, z.output<typeof agendaReorderBodySchema>>,
+    BodyMatches<AgendaCopyBody, z.output<typeof agendaCopyBodySchema>>,
+    BodyMatches<LiveStateBody, z.output<typeof liveStateBodySchema>>,
+    BodyMatches<LiveScrollBody, z.output<typeof liveScrollBodySchema>>,
+    BodyMatches<LivePointerBody, z.output<typeof livePointerBodySchema>>,
+    BodyMatches<LiveTallyBody, z.output<typeof liveTallyBodySchema>>,
+    BodyMatches<
+      ProjectionControlBody,
+      z.output<typeof projectionControlBodySchema>
+    >,
+  ]
+>;

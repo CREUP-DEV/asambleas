@@ -1,4 +1,4 @@
-import { toIntlLocale } from "~~/shared/utils/dates";
+import { joinCodes } from "~~/shared/utils/content/joinCodes";
 import type {
   AmendmentDto,
   PendingPassageDto,
@@ -19,21 +19,6 @@ export interface PendingPassageMark {
   key: string;
   blockIds: string[];
   label: string;
-}
-
-/** «E3 y E5», as the locale joins a list (", " without Intl.ListFormat). */
-export function joinCodes(codes: readonly string[], locale: string): string {
-  if (typeof Intl === "undefined" || !("ListFormat" in Intl)) {
-    return codes.join(", ");
-  }
-  try {
-    return new Intl.ListFormat(toIntlLocale(locale), {
-      type: "conjunction",
-      style: "long",
-    }).format(codes);
-  } catch {
-    return codes.join(", ");
-  }
 }
 
 /**

@@ -11,6 +11,7 @@ import {
   CSRF_COOKIE_NAME,
   CSRF_HEADER_NAME,
 } from "~~/shared/constants/security";
+import { isProduction } from "../core/env";
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -27,7 +28,7 @@ function getCsrfCookieAttributes() {
     httpOnly: false,
     path: "/",
     sameSite: "strict" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: isProduction(),
   };
 }
 

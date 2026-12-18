@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { numberedAgendaTitle } from "~/utils/agendaTree";
 import { scrollParentOf } from "~/utils/scrollAnchor";
 
@@ -19,7 +19,7 @@ import { scrollParentOf } from "~/utils/scrollAnchor";
  */
 const props = defineProps<{ target: HTMLElement | null }>();
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t } = useI18n();
 
 const folded = ref(false);

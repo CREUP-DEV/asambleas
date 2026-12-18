@@ -16,19 +16,14 @@ import type {
   FormatChange,
   ListMarker,
   Mark,
+  Segment,
 } from "../../../shared/types/content";
-import {
-  clampHeadingLevel,
-  clampListLevel,
-} from "../../../shared/types/content";
+import { clampHeadingLevel } from "../../../shared/types/content";
 import type { FragmentBlock } from "../../../shared/utils/content/consolidate";
-import {
-  CELL_FILLS,
-  cellFillOf,
-  cellFillTextColour,
-} from "../../../shared/constants/cellFills";
+import { CELL_FILLS } from "../../../shared/constants/cellFills";
 import {
   formatListNumber,
+  listPlan,
   markerOf,
 } from "../../../shared/utils/content/lists";
 import {
@@ -45,9 +40,17 @@ import {
   CONTENT_WIDTH,
   LINK_BLUE,
   MUTED_GREY,
-  QUOTE_GREY,
+  TEMPLATE_TYPE as TYPE,
+  templateCellLook,
 } from "./brand";
 import { isSafeHref } from "../../../shared/utils/content/safeHref";
+import { inlineRuns, runHref } from "../../../shared/utils/content/inline";
+import {
+  formatChangeWords,
+  formatNoteQuote,
+  isShownFormatSegment,
+  type FormatQuoteWords,
+} from "../../../shared/utils/content/formatNotes";
 import {
   FORMULA_MAX_LENGTH,
   formulaRuns,
@@ -70,61 +73,74 @@ export { LINK_BLUE, MUTED_GREY };
 
 /**
  * Styles referenced by the nodes this module produces, after CREUP's
- * document template: Raleway 11 pt at 1.15 lines, 12 pt after every block,
- * and four heading levels in burgundy: level 1 is white on a burgundy bar
- * and level 3 sits in a burgundy box (see headingNode). The space before
- * them is the template's, less the 12 pt the block above already leaves.
+ * document template (TEMPLATE_TYPE in brand.ts, which the Word file reads
+ * too): Raleway 11 pt at 1.15 lines, 12 pt after every block, and four
+ * heading levels in burgundy: level 1 is white on a burgundy bar and level 3
+ * sits in a burgundy box (see headingNode). The space before them is the
+ * template's, less the 12 pt the block above already leaves.
  */
 export const CONTENT_STYLES: Record<string, Style> = {
   // Level 1 in white on the bar, level 3 inside the box.
   barHeading: {
-    fontSize: 15,
-    bold: true,
-    color: "#ffffff",
+    fontSize: TYPE.heading1.size,
+    bold: TYPE.heading1.bold,
+    color: TYPE.heading1.color,
     lineHeight: 1,
   },
   boxHeading: {
-    fontSize: 12,
-    color: BRAND_RED,
+    fontSize: TYPE.heading3.size,
+    color: TYPE.heading3.color,
     lineHeight: 1,
   },
   // An annex's heading: centred in burgundy, no bar nor box.
   annexHeading: {
-    fontSize: 14,
-    bold: true,
-    color: BRAND_RED,
-    lineHeight: 1.15,
+    fontSize: TYPE.annex.size,
+    bold: TYPE.annex.bold,
+    color: TYPE.annex.color,
+    lineHeight: TYPE.body.lineHeight,
     alignment: "center",
-    margin: [0, 0, 0, 12],
+    margin: [0, 0, 0, TYPE.annex.after],
   },
   heading2: {
-    fontSize: 14,
-    bold: true,
-    color: BRAND_RED,
+    fontSize: TYPE.heading2.size,
+    bold: TYPE.heading2.bold,
+    color: TYPE.heading2.color,
     lineHeight: 1,
-    margin: [0, 0, 0, 12],
+    margin: [0, 0, 0, TYPE.heading2.after],
   },
   heading4: {
-    fontSize: 12,
-    bold: true,
-    color: BRAND_RED,
-    lineHeight: 1.15,
-    margin: [0, 0, 0, 12],
+    fontSize: TYPE.heading4.size,
+    bold: TYPE.heading4.bold,
+    color: TYPE.heading4.color,
+    lineHeight: TYPE.body.lineHeight,
+    margin: [0, 0, 0, TYPE.heading4.after],
   },
-  paragraph: { fontSize: 11, lineHeight: 1.15, margin: [0, 0, 0, 12] },
+  paragraph: {
+    fontSize: TYPE.body.size,
+    lineHeight: TYPE.body.lineHeight,
+    margin: [0, 0, 0, TYPE.body.after],
+  },
   quote: {
-    fontSize: 11,
-    lineHeight: 1.15,
-    italics: true,
-    color: QUOTE_GREY,
-    margin: [18, 0, 18, 12],
+    fontSize: TYPE.quote.size,
+    lineHeight: TYPE.body.lineHeight,
+    italics: TYPE.quote.italics,
+    color: TYPE.quote.color,
+    margin: [TYPE.quote.indent, 0, TYPE.quote.indent, TYPE.body.after],
   },
   // Lists stand in from the margin and leave room between their items, as
   // CREUP's Word documents do (user's report of 2026-11-26).
-  listItem: { fontSize: 11, lineHeight: 1.15, margin: [0, 0, 0, 5] },
+  listItem: {
+    fontSize: TYPE.listItem.size,
+    lineHeight: TYPE.body.lineHeight,
+    margin: [0, 0, 0, TYPE.listItem.after],
+  },
   amendmentRef: { color: BRAND_RED, bold: true },
   // What a formatting change does, in words next to the text it changes.
-  formatNote: { fontSize: 8, bold: false, italics: true },
+  formatNote: {
+    fontSize: TYPE.note.size,
+    bold: false,
+    italics: TYPE.note.italics,
+  },
 };
 
 /** The template's tables: burgundy rules around every cell. */
@@ -270,6 +286,12 @@ export interface AnnotatedContext extends PdfContentContext {
   codeOf?: (amendmentId: string) => string;
   /** What a formatting change does, in words ("becomes bold"). */
   formatLabel?: (change: FormatChange) => string;
+  /**
+   * The rest of the words of a block's format note, as the screen's
+   * (`diffLabels`): its opening («Cambia el formato:») and how it quotes
+   * the text it changes.
+   */
+  formatWords?: FormatQuoteWords & { formatted?: string };
 }
 
 type Inline = ContentText & { text: string };
@@ -328,7 +350,8 @@ function formulaInlines(
 
 /**
  * Pieces of `text` with the marks that apply to them; `offset` shifts the
- * marks. Formulas print as text (formulaInlines).
+ * marks. Formulas print as text (formulaInlines). The runs come from
+ * inlineRuns, as the screen's and Word's do (ARQ-14).
  */
 function markedInlines(
   text: string,
@@ -337,99 +360,26 @@ function markedInlines(
   ctx: PdfContentContext,
   extra?: SegmentStyle,
 ): Inline[] {
-  const formulas = marks
-    .filter((mark) => mark.type === "formula")
-    .map((mark) => ({
-      from: Math.max(0, mark.from - offset),
-      to: Math.min(text.length, mark.to - offset),
-      whole: mark.from - offset >= 0 && mark.to - offset <= text.length,
-    }))
-    .filter((mark) => mark.from < mark.to)
-    .sort((a, b) => a.from - b.from);
-  if (formulas.length === 0) {
-    return plainMarkedInlines(text, marks, offset, ctx, extra);
-  }
   const inlines: Inline[] = [];
-  let at = 0;
-  for (const formula of formulas) {
-    if (formula.from < at) continue;
-    if (formula.from > at) {
-      inlines.push(
-        ...plainMarkedInlines(
-          text.slice(at, formula.from),
-          marks,
-          offset + at,
-          ctx,
-          extra,
-        ),
-      );
+  for (const run of inlineRuns(text, marks, offset)) {
+    if (run.formula) {
+      inlines.push(...formulaInlines(run.text, run.formula.whole, extra));
+      continue;
     }
-    inlines.push(
-      ...formulaInlines(
-        text.slice(formula.from, formula.to),
-        formula.whole,
-        extra,
-      ),
-    );
-    at = formula.to;
-  }
-  if (at < text.length) {
-    inlines.push(
-      ...plainMarkedInlines(text.slice(at), marks, offset + at, ctx, extra),
-    );
-  }
-  return inlines;
-}
-
-/** `text` with its marks other than formulas. */
-function plainMarkedInlines(
-  text: string,
-  marks: Mark[],
-  offset: number,
-  ctx: PdfContentContext,
-  extra?: SegmentStyle,
-): Inline[] {
-  const local = marks
-    .filter((mark) => mark.type !== "formula")
-    .map((mark) => ({
-      mark,
-      from: Math.max(0, mark.from - offset),
-      to: Math.min(text.length, mark.to - offset),
-    }))
-    .filter((entry) => entry.from < entry.to);
-
-  const cuts = new Set<number>([0, text.length]);
-  local.forEach((entry) => {
-    cuts.add(entry.from);
-    cuts.add(entry.to);
-  });
-  const points = [...cuts].sort((a, b) => a - b);
-
-  const inlines: Inline[] = [];
-  for (let k = 0; k < points.length - 1; k += 1) {
-    const from = points[k]!;
-    const to = points[k + 1]!;
-    const active = local.filter(
-      (entry) => entry.from <= from && entry.to >= to,
-    );
-    const types = new Set(active.map((entry) => entry.mark.type));
-
-    let piece: Inline = { text: text.slice(from, to) };
-    if (types.has("bold")) piece.bold = true;
-    if (types.has("italic")) piece.italics = true;
+    let piece: Inline = { text: run.text };
+    if (run.bold) piece.bold = true;
+    if (run.italic) piece.italics = true;
     const decorations: Decoration[] = [];
-    if (types.has("underline")) decorations.push("underline");
+    if (run.underline) decorations.push("underline");
     // Links read as links, and work on screen; the [n] after them lists
     // the address for print.
-    const link = active.find(
-      (entry) => entry.mark.type === "link" && isSafeHref(entry.mark.href),
-    );
-    if (link) {
+    const href = runHref(run);
+    if (href) {
       piece.color = LINK_BLUE;
-      piece.link = link.mark.href!.trim();
+      piece.link = href;
       decorations.push("underline");
     }
-    if (types.has("strike")) decorations.push("lineThrough");
+    if (run.strike) decorations.push("lineThrough");
     if (extra) {
       decorations.push(extra.decoration);
       piece.decorationColor = extra.decorationColor;
@@ -440,13 +390,9 @@ function plainMarkedInlines(
     inlines.push(piece);
 
     // The reference goes where the link really ends, not where a segment cuts it.
-    for (const entry of active) {
-      if (
-        entry.mark.type === "link" &&
-        entry.mark.to - offset === to &&
-        isSafeHref(entry.mark.href)
-      ) {
-        const n = ctx.links.register(entry.mark.href.trim());
+    for (const mark of run.links) {
+      if (mark.to - offset === run.to && isSafeHref(mark.href)) {
+        const n = ctx.links.register(mark.href.trim());
         inlines.push({ text: `[${n}]`, sup: true, color: BRAND_RED });
       }
     }
@@ -498,7 +444,6 @@ interface ListFrame {
   level: number;
   /** Ordered lists: how they number their items. */
   marker: ListMarker;
-  counter: number;
 }
 
 /**
@@ -1009,27 +954,21 @@ function headingOnFill(node: Content, color: string): Content {
   return node;
 }
 
-/**
- * A cell's fill and text colour: its fill from the palette (CELL_FILLS) with
- * the text colour that reads on it; a header cell is bold, and burgundy
- * with white text when it has no fill of its own.
- */
+/** A cell's look (templateCellLook, which Word reads too) as pdfmake's. */
 function cellLook(cell: BlockCell): {
   fillColor?: string;
   color?: string;
   bold?: boolean;
 } {
-  const fill = cellFillOf(cell);
-  const look = fill
-    ? { fillColor: CELL_FILLS[fill].hex, color: cellFillTextColour(fill) }
-    : cell.header
-      ? { fillColor: BRAND_RED, color: "#ffffff" }
-      : {};
-  return cell.header ? { ...look, bold: true } : look;
+  const look = templateCellLook(cell);
+  return {
+    ...(look.fill ? { fillColor: look.fill, color: look.text } : {}),
+    ...(look.bold ? { bold: true } : {}),
+  };
 }
 
 /** The body text's size, which tables keep up to five columns. */
-const BODY_FONT_SIZE = 11;
+const BODY_FONT_SIZE = TYPE.body.size;
 
 function tableFontSize(columns: number): number {
   if (columns <= 5) return BODY_FONT_SIZE;
@@ -1054,8 +993,8 @@ const BOLD_CHAR_WIDTH = 6.8;
  */
 function columnWidths(
   grid: TableGrid<Item>,
-  fontSize = BODY_FONT_SIZE,
-  tableWidth = TABLE_WIDTH,
+  fontSize: number = BODY_FONT_SIZE,
+  tableWidth: number = TABLE_WIDTH,
   rules = (grid.columns + 1) * TABLE_RULE,
 ): number[] {
   const scale = fontSize / BODY_FONT_SIZE;
@@ -1127,8 +1066,16 @@ function assembleFlow(
     lastItem = null;
   };
 
-  for (const item of items) {
-    if (item.shape.type !== "list_item") {
+  // Which item opens a list and the number it shows (listPlan, as the
+  // screen's).
+  const plan = listPlan(
+    items.map((item) => ({ id: item.blockId ?? "", ...item.shape })),
+    { counted: (_block, index) => items[index]!.countable },
+  );
+
+  for (const [index, item] of items.entries()) {
+    const place = plan[index];
+    if (item.shape.type !== "list_item" || !place) {
       stack.length = 0;
       closeList();
       const node = tagNode(blockNode(item, ctx), item, ctx);
@@ -1149,34 +1096,22 @@ function assembleFlow(
       continue;
     }
 
-    const level = clampListLevel(item.shape.level);
+    const level = place.level;
     const kind: ListKind = item.shape.list === "ordered" ? "ol" : "ul";
     const marker = markerOf(item.shape);
-    // A struck item takes no number, but one with `start` still starts the
-    // list again: the next counted item shows that number.
-    const start = kind === "ol" ? item.shape.start : undefined;
     while (stack.length > 0 && stack[stack.length - 1]!.level > level) {
       stack.pop();
     }
     let top = stack[stack.length - 1];
     // A list ends where its level changes kind or marker, or starts again
-    // (as orderedListNumbers groups items).
-    if (
-      top &&
-      top.level === level &&
-      (top.kind !== kind ||
-        (kind === "ol" && (top.marker !== marker || start !== undefined)))
-    ) {
+    // (listPlan). A struck item takes no number, but one with `start` still
+    // starts the list again: the next counted item shows that number.
+    if (top && top.level === level && place.opens) {
       stack.pop();
       top = stack[stack.length - 1];
     }
     if (!top || top.level < level) {
-      const frame: ListFrame = {
-        kind,
-        level,
-        marker,
-        counter: start !== undefined ? start - 1 : 0,
-      };
+      const frame: ListFrame = { kind, level, marker };
       stack.push(frame);
       top = frame;
     }
@@ -1185,10 +1120,9 @@ function assembleFlow(
     let label: Inline | null = null;
     let counter: number | undefined;
     if (top.kind === "ol") {
-      if (item.countable) {
-        top.counter += 1;
-        counter = top.counter;
-        label = { text: `${formatListNumber(top.counter, top.marker)} ` };
+      if (item.countable && place.number !== undefined) {
+        counter = place.number;
+        label = { text: `${formatListNumber(counter, top.marker)} ` };
       }
     } else if (item.countable) {
       label = {
@@ -1257,20 +1191,56 @@ export function blocksToPdf(
   );
 }
 
-/** The note of a formatting change: what changes, in words; null without. */
-function formatNote(
-  changes: FormatChange[],
+/**
+ * The note at the end of a block whose format an amendment changes, as the
+ * screen's (renderAnnotated, `cx-fmt-label`): on a line of its own below
+ * the text, its opening, then what the block's own format becomes (with its
+ * amendment's code) and, for each changed stretch, the text quoted and what
+ * changes, joined by «; ». None without words for the changes.
+ */
+function formatNoteInlines(
+  block: FragmentBlock,
   ctx: AnnotatedContext,
-  wrap: (label: string) => string,
-): Inline | null {
-  const describe = ctx.formatLabel;
-  if (!describe) return null;
-  const label = changes
-    .map((change) => describe(change))
-    .filter(Boolean)
-    .join(", ");
-  if (!label) return null;
-  return { text: wrap(label), style: "formatNote", color: MUTED_GREY };
+): Inline[] {
+  const note = (text: string): Inline => ({
+    text,
+    style: "formatNote",
+    color: MUTED_GREY,
+  });
+  const parts: Inline[][] = [];
+  if (block.format && block.status === "kept") {
+    const words = formatChangeWords(block.format.changes, ctx.formatLabel);
+    if (words) {
+      parts.push([
+        note(words),
+        ...(ctx.codeOf
+          ? [
+              {
+                text: ctx.codeOf(block.format.source),
+                sup: true,
+                style: "amendmentRef",
+              } satisfies Inline,
+            ]
+          : []),
+      ]);
+    }
+  }
+  for (const segment of block.segments) {
+    if (!segment.format || !isShownFormatSegment(block, segment)) continue;
+    const words = formatChangeWords(segment.format, ctx.formatLabel);
+    if (!words) continue;
+    parts.push([
+      note(`${formatNoteQuote(segment.text, ctx.formatWords)} ${words}`),
+    ]);
+  }
+  if (parts.length === 0) return [];
+  const opening = ctx.formatWords?.formatted;
+  return [
+    note(`\n${opening ? `${opening} ` : ""}`),
+    ...parts.flatMap((part, index) =>
+      index === 0 ? part : [note("; "), ...part],
+    ),
+  ];
 }
 
 /**
@@ -1278,8 +1248,9 @@ function formatNote(
  * removed text struck through in grey, and the amendment code in
  * superscript at the end of every run of text it produced or removed.
  * Text whose formatting an amendment changes shows its new format over a
- * dotted line, followed by what changes in words; a block whose own format
- * changes (to a heading, a list...) starts with those words.
+ * dotted line, and a note below the block says in words what changes, as
+ * on screen (formatNoteInlines); a change of format on blank text alone is
+ * shown only when it is the block's one change (isShownFormatSegment).
  * A fragment (previewAmendment) prints «[…]», in grey, on a line of its
  * own where it leaves text out (`gapBefore`), as renderAnnotated does.
  */
@@ -1299,26 +1270,15 @@ export function annotatedToPdf(
           ]
         : [];
     const inlines: Inline[] = [];
-    if (block.format && block.status === "kept") {
-      const note = formatNote(
-        block.format.changes,
-        ctx,
-        (label) => `[${label}]`,
-      );
-      if (note) {
-        inlines.push(note);
-        if (ctx.codeOf) {
-          inlines.push({
-            text: ctx.codeOf(block.format.source),
-            sup: true,
-            style: "amendmentRef",
-          });
-        }
-        inlines.push({ text: " " });
-      }
-    }
+    // A segment's amendment as the text shows it: none for a change of
+    // format left unmarked, which goes with the text around it.
+    const shownSource = (segment: Segment | undefined) =>
+      segment?.format && !isShownFormatSegment(block, segment)
+        ? undefined
+        : segment?.source;
     let offset = 0;
     block.segments.forEach((segment, index) => {
+      const source = shownSource(segment);
       if (segment.removed) {
         inlines.push(
           withDecorations(
@@ -1337,29 +1297,25 @@ export function annotatedToPdf(
             block.marks,
             offset,
             ctx,
-            segment.format ? FORMATTED : segment.source ? INSERTED : undefined,
+            !source ? undefined : segment.format ? FORMATTED : INSERTED,
           ),
         );
-        if (segment.format) {
-          const note = formatNote(
-            segment.format,
-            ctx,
-            (label) => ` (${label})`,
-          );
-          if (note) inlines.push(note);
-        }
         // Removed text is not part of the clean text the marks refer to.
         offset += segment.text.length;
       }
-      const next = block.segments[index + 1];
-      if (ctx.codeOf && segment.source && next?.source !== segment.source) {
+      if (
+        ctx.codeOf &&
+        source &&
+        shownSource(block.segments[index + 1]) !== source
+      ) {
         inlines.push({
-          text: ctx.codeOf(segment.source),
+          text: ctx.codeOf(source),
           sup: true,
           style: "amendmentRef",
         });
       }
     });
+    inlines.push(...formatNoteInlines(block, ctx));
     return [
       ...gap,
       {

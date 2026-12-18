@@ -190,6 +190,20 @@ export const ASSEMBLY_TYPE_LOCKED_REASON = "assembly_type_locked";
  */
 export const AGENDA_FINAL_CONFLICT_REASON = "agenda_final";
 
+/**
+ * The 409 of copying the agenda of another assembly (`POST .../agenda/copy`,
+ * UXS-16) into one that already has items: the copy only fills an empty
+ * agenda, so a second click never doubles it.
+ */
+export const AGENDA_NOT_EMPTY_REASON = "agenda_not_empty";
+
+/**
+ * The 422 of copying the agenda of an assembly that has nothing to copy: no
+ * item written by hand (automatic sub-items and items that carry a
+ * document's title are never copied).
+ */
+export const AGENDA_COPY_SOURCE_EMPTY_REASON = "agenda_copy_source_empty";
+
 // Documents ----------------------------------------------------------------------
 
 /** The 422 of a PDF for a type that takes amendments (documentFormat.ts). */
@@ -365,6 +379,39 @@ export const DOCUMENT_NOT_PUBLISHED_REASON = "document_not_published";
 export const DOCUMENT_WITHDRAWN_REASON = "document_withdrawn";
 
 /**
+ * The 409 of POST .../late-decision on a document that did not come in late,
+ * or that is a report, which never needs the assembly to treat it
+ * (lateNeedsAssembly; owner's decision of 2026-12-16).
+ */
+export const DOCUMENT_NOT_LATE_REASON = "document_not_late";
+
+/**
+ * The 409 of POST .../late-decision that asks for what is already decided
+ * (another console recorded it meanwhile): only the opposite corrects it.
+ */
+export const DOCUMENT_LATE_DECIDED_REASON = "document_late_decided";
+
+/**
+ * The 409 of the final vote on a late document the assembly decided not to
+ * treat («No tratarlo», owner's decision of 2026-12-16): a new decision to
+ * treat it comes first.
+ */
+export const DOCUMENT_NOT_TREATED_REASON = "document_not_treated";
+
+/**
+ * The 409 of the final vote on a late document the assembly has not decided
+ * to treat yet (owner's decision of 2026-12-16): «Tratarlo» comes first.
+ */
+export const DOCUMENT_LATE_UNDECIDED_REASON = "document_late_undecided";
+
+/**
+ * The 409 of a decision on treating a late document that is not put to a
+ * final vote (a candidacy, a venue, «other»; owner's decision of
+ * 2026-12-17): the decision would hold nothing back.
+ */
+export const DOCUMENT_LATE_NOT_VOTED_REASON = "document_late_not_voted";
+
+/**
  * The 422 of a roll call whose ballots do not match the latest headcount (a
  * delegation that is not a voter, one that votes twice, or a choice the
  * vote does not take): the form only offers the headcount's voters, so it
@@ -507,6 +554,8 @@ export const ERROR_REASONS = {
   [AGENDA_DELETE_AGREEMENTS_REASON]: "common.errors.agendaDeleteAgreements",
   [ASSEMBLY_TYPE_LOCKED_REASON]: "common.errors.assemblyTypeLocked",
   [AGENDA_FINAL_CONFLICT_REASON]: null,
+  [AGENDA_NOT_EMPTY_REASON]: "common.errors.agendaNotEmpty",
+  [AGENDA_COPY_SOURCE_EMPTY_REASON]: "common.errors.agendaCopySourceEmpty",
   [FILE_FORMAT_REFUSED_REASON]: "common.errors.fileKind",
   [DOCX_EMPTY_REASON]: null,
   [FORM_CORRECTION_STALE_REASON]: "common.errors.formCorrectionStale",
@@ -542,6 +591,11 @@ export const ERROR_REASONS = {
   [PROJECTION_CONTROL_REASON]: null,
   [DOCUMENT_NOT_PUBLISHED_REASON]: "common.errors.documentNotPublished",
   [DOCUMENT_WITHDRAWN_REASON]: "common.errors.documentWithdrawn",
+  [DOCUMENT_NOT_LATE_REASON]: "common.errors.documentNotLate",
+  [DOCUMENT_LATE_DECIDED_REASON]: "common.errors.documentLateDecided",
+  [DOCUMENT_NOT_TREATED_REASON]: "common.errors.documentNotTreated",
+  [DOCUMENT_LATE_UNDECIDED_REASON]: "common.errors.documentLateUndecided",
+  [DOCUMENT_LATE_NOT_VOTED_REASON]: "common.errors.documentLateNotVoted",
   [ROLL_CALL_MISMATCH_REASON]: "common.errors.rollCallMismatch",
   [ROLL_CALL_HEADCOUNT_CHANGED_REASON]:
     "session.rollCall.errors.headcountChanged",

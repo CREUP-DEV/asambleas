@@ -12,7 +12,7 @@ import {
 } from "~~/shared/utils/content/passageClashes";
 import { passageFragment } from "~~/shared/utils/content/passages";
 import { sessionWordingSeed } from "~/composables/session/sessionModel";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import type { WordingDialogContext } from "~/composables/document/wordingDialog";
 import { sessionWordingEdited } from "~/composables/session/dirtyDialog";
 import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
@@ -40,7 +40,7 @@ import { useDirtyDialog } from "~/composables/session/useDirtyDialog";
  */
 const props = defineProps<{ context?: WordingDialogContext }>();
 /** The console's own context, for its confirmation; none outside it. */
-const consoleSession = props.context ? null : useSessionConsoleContext();
+const consoleSession = props.context ? null : useSessionConsole();
 const session: WordingDialogContext = props.context ?? consoleSession!;
 const purpose = computed(() => session.purpose ?? "mesa");
 const { t } = useI18n();

@@ -9,7 +9,7 @@ import { errorSummary } from "../errors";
 import {
   NOTIFIED_WORK_OPTIONS,
   createNotifiedQueue,
-  getExportQueue,
+  getAppJobs,
 } from "../export/queue";
 import { PREBUILD_DELAY_MS } from "../export/package/prebuild";
 import { readDriveConfig } from "./config";
@@ -98,7 +98,7 @@ export async function enqueueDriveSync(
 ): Promise<void> {
   if (!readDriveConfig()) return;
   try {
-    const boss = options.boss ?? (await getExportQueue());
+    const boss = options.boss ?? (await getAppJobs());
     const data = {
       assemblyId,
       waits: options.waits ?? 0,
@@ -135,7 +135,7 @@ export async function requestDriveSyncNow(
 ): Promise<boolean> {
   if (!readDriveConfig()) return false;
   try {
-    const boss = options.boss ?? (await getExportQueue());
+    const boss = options.boss ?? (await getAppJobs());
     const result = await boss.upsert(
       DRIVE_SYNC_QUEUE,
       { assemblyId, waits: 0 } satisfies DriveSyncJobData,

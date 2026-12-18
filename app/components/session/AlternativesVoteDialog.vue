@@ -21,7 +21,7 @@ import {
   rollCallVoters,
   type VoteBallotInput,
 } from "~~/shared/utils/rollCall";
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 import { sessionTallyRepeatDue } from "~/composables/session/liveTally";
 import {
   sessionAlternativesBase,
@@ -46,7 +46,7 @@ import { liveBallotStep, type LiveBallotAction } from "./-voteControls";
  * amendments are approved and the others rejected. When none wins, the
  * Mesa chooses: reject them all, repeat the vote, or leave them undecided.
  */
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const { t, locale } = useI18n();
 const toast = useToast();
 const alternativesText = useAlternativesVoteText();

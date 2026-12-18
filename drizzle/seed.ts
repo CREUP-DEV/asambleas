@@ -82,7 +82,7 @@ import {
   validateOps,
 } from "../shared/utils/content/ops";
 import { findOverlaps } from "../shared/utils/content/overlaps";
-import { hashContent } from "../shared/utils/diff";
+import { hashContent } from "../shared/utils/hash";
 import { blocksSchema } from "../shared/utils/schemas/content";
 import { slugify } from "../shared/utils/slug";
 

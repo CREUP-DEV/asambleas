@@ -11,13 +11,19 @@ vi.mock("h3", () => ({
   readBody: vi.fn(),
 }));
 vi.mock("../../db", () => ({ db: {} }));
-vi.mock("./actor", () => ({
+// visibility.ts takes the predicates from ./actorRules, which actor.ts
+// re-exports: one set of mocks serves both.
+const actorRules = vi.hoisted(() => ({
   actsFor: vi.fn(),
   canManageAssemblies: vi.fn(),
   canManageDocuments: vi.fn(),
   canModerate: vi.fn(),
   canRecordResults: vi.fn(),
   canReviewAmendments: vi.fn(),
+}));
+vi.mock("./actorRules", () => actorRules);
+vi.mock("./actor", () => ({
+  ...actorRules,
   requireActor: vi.fn(),
   UNLINKED_ACCOUNT_MESSAGE: "Tu cuenta no está vinculada a ningún miembro",
 }));

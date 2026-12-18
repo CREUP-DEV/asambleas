@@ -213,7 +213,7 @@ export function isAdmin(roleName: string | null | undefined): boolean {
 
 /**
  * The request's auth context for every section handler
- * (server/handlers/auth.ts and protected.ts): the session (401 without one)
+ * (server/handlers/adminSection.ts and protectedSection.ts): the session (401 without one)
  * and the effective user, which also refuses an account that lost access
  * (401) and resolves the impersonation the request runs under. It checks no
  * permission: each endpoint checks its own.

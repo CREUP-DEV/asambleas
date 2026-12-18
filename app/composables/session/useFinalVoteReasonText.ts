@@ -13,6 +13,10 @@ export function useFinalVoteReasonText() {
         return t("session.preview.notVoted");
       case "notPublished":
         return t("session.preview.notPublished");
+      case "notTreated":
+        return t("session.preview.notTreated");
+      case "lateUndecided":
+        return t("session.preview.lateUndecided");
       case "amendmentsLoading":
         return t("session.preview.amendmentsLoading");
       case "undecided":

@@ -28,9 +28,14 @@ import type {
   MeWorkReviewDto,
 } from "~~/shared/types/api";
 import { isPastDeadline } from "~~/shared/utils/calendar";
+import type { BlockLabel } from "~~/shared/utils/content/locations";
 import { dedupeNews } from "~~/shared/utils/notices";
 import { compareAmendmentCodes } from "~/composables/amendment/workspace";
 import { assemblyPath } from "~/composables/assembly/-sections";
+import {
+  documentPagePath,
+  openAmendmentPath,
+} from "~/composables/document/documentLinks";
 
 /** Something the user has to do, in the order it is most urgent. */
 export type HomeWorkTaskKind =
@@ -132,6 +137,13 @@ export interface HomeWorkTask {
    * neutral line, never `overdue` (UXM-11). Absent otherwise.
    */
   amendmentsClose?: { at: string; past: boolean };
+  /**
+   * Only for an amendment draft (or its correction): where it acts, the
+   * label of the first block it changes (MeWorkAmendmentDto.where), which
+   * the row writes with useBlockLabels, as «Mías» (UXM-11). Absent
+   * otherwise.
+   */
+  where?: BlockLabel;
   /**
    * Where it is done: the document editor, the document workspace (with
    * the amendment open), the presenter's review of the amendments, or the
@@ -341,6 +353,7 @@ export function homeWorkTasks(work: MeWorkDto, now: number): HomeWorkTask[] {
       dueAt: null,
       overdue: false,
       ...draftWindowClose(kind, entry, now),
+      ...(entry.amendment.where ? { where: { ...entry.amendment.where } } : {}),
       target: "document",
     });
   }
@@ -576,16 +589,56 @@ const NEWS_OFFICE_SENTENCES: ReadonlySet<string> = new Set([
  * Sentences whose subject is the office that took the step («La Secretaría
  * te pide…»). They read «La Secretaría» unless the event says the
  * Presidencia or the Mesa did it (MeWorkNewsDto.byOffice, SEG-6): then the
- * sibling key with that subject (`correctionPresidencia`). An Admin counts
- * as the Secretaría (officeOfRole), and an event with no office keeps it.
+ * sibling key with that subject (`correctionPresidencia`), written whole
+ * (ARQ-37). An Admin counts as the Secretaría (officeOfRole), and an event
+ * with no office keeps it.
  */
-const OFFICE_SUBJECT_SENTENCES: ReadonlySet<string> = new Set([
-  "home.news.amendment.correction",
-  "home.news.amendment.reclassifiedFormal",
-  "home.news.amendment.reclassifiedContent",
-  "home.news.amendment.authorsChanged",
-  "home.news.amendment.inadmissibleReview",
-  "home.news.amendment.validationUndone",
+const OFFICE_SUBJECT_SENTENCES: ReadonlyMap<
+  string,
+  { presidencia: string; mesa: string }
+> = new Map([
+  [
+    "home.news.amendment.correction",
+    {
+      presidencia: "home.news.amendment.correctionPresidencia",
+      mesa: "home.news.amendment.correctionMesa",
+    },
+  ],
+  [
+    "home.news.amendment.reclassifiedFormal",
+    {
+      presidencia: "home.news.amendment.reclassifiedFormalPresidencia",
+      mesa: "home.news.amendment.reclassifiedFormalMesa",
+    },
+  ],
+  [
+    "home.news.amendment.reclassifiedContent",
+    {
+      presidencia: "home.news.amendment.reclassifiedContentPresidencia",
+      mesa: "home.news.amendment.reclassifiedContentMesa",
+    },
+  ],
+  [
+    "home.news.amendment.authorsChanged",
+    {
+      presidencia: "home.news.amendment.authorsChangedPresidencia",
+      mesa: "home.news.amendment.authorsChangedMesa",
+    },
+  ],
+  [
+    "home.news.amendment.inadmissibleReview",
+    {
+      presidencia: "home.news.amendment.inadmissibleReviewPresidencia",
+      mesa: "home.news.amendment.inadmissibleReviewMesa",
+    },
+  ],
+  [
+    "home.news.amendment.validationUndone",
+    {
+      presidencia: "home.news.amendment.validationUndonePresidencia",
+      mesa: "home.news.amendment.validationUndoneMesa",
+    },
+  ],
 ]);
 
 /** The key of a sentence said by its office (OFFICE_SUBJECT_SENTENCES). */
@@ -593,9 +646,10 @@ export function officeSubjectKey(
   key: string,
   office: ActorOffice | null,
 ): string {
-  if (!OFFICE_SUBJECT_SENTENCES.has(key)) return key;
-  if (office === "presidencia") return `${key}Presidencia`;
-  if (office === "mesa") return `${key}Mesa`;
+  const sentence = OFFICE_SUBJECT_SENTENCES.get(key);
+  if (!sentence) return key;
+  if (office === "presidencia") return sentence.presidencia;
+  if (office === "mesa") return sentence.mesa;
   return key;
 }
 
@@ -698,6 +752,17 @@ export function homeWorkNewsItem(news: MeWorkNewsDto): HomeWorkNews {
     office:
       news.byOffice && NEWS_OFFICE_SENTENCES.has(key) ? news.byOffice : null,
   });
+
+  // A transactional over the member's amendment still waiting for its
+  // answer (UXM-8): where the «Responder» task leads, while it is due.
+  if (news.asParty) {
+    return make(
+      "home.news.acceptance.yourTurn",
+      "neutral",
+      null,
+      amendmentPhrase(amendment, false, true),
+    );
+  }
 
   if (news.asMesa) {
     const mesa = homeWorkMesaSentence(news);
@@ -1184,7 +1249,7 @@ export function homeWorkForAssembly(
 export function homeWorkAmendmentQuery(
   amendment: { id: string } | null,
 ): string {
-  return amendment ? `?enmienda=${encodeURIComponent(amendment.id)}` : "";
+  return amendment ? openAmendmentPath("", amendment.id) : "";
 }
 
 /**
@@ -1218,7 +1283,30 @@ export function homeWorkNewsPath(
   if (item.target === "drive" || !item.document) {
     return `${assemblyPath(item.assembly.slug, "settings")}#${DRIVE_SETTINGS_ANCHOR}`;
   }
-  return `${assemblyPath(item.assembly.slug, "documents")}/${encodeURIComponent(item.document.slug)}${homeWorkNewsLink(item)}`;
+  return `${documentPagePath(assemblyPath(item.assembly.slug), item.document.slug)}${homeWorkNewsLink(item)}`;
+}
+
+/**
+ * Unlocalized path where a task is done: the document editor, the
+ * presenter's review of the document's amendments, the document with the
+ * amendment (or the transactional to answer) open, or the acta de acuerdos'
+ * page, where that one is signed.
+ */
+export function homeTaskPath(task: HomeWorkTask): string {
+  if (task.target === "agreements") {
+    return assemblyPath(task.assembly.slug, "agreements");
+  }
+  const base = assemblyPath(task.assembly.slug);
+  switch (task.target) {
+    case "edit":
+      return documentPagePath(base, task.document.slug, "editar");
+    case "review":
+      return documentPagePath(base, task.document.slug, "revisar");
+    case "consolidated":
+      return documentPagePath(base, task.document.slug, "consolidado");
+    default:
+      return `${documentPagePath(base, task.document.slug)}${homeWorkAmendmentQuery(task.amendment)}`;
+  }
 }
 
 // Calendar -----------------------------------------------------------------------

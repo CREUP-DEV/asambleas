@@ -11,7 +11,7 @@ import {
   driveHostAcronym,
   driveHostOptions,
 } from "../../../../shared/utils/driveFolderName";
-import { formatAssemblyLabel } from "../../../../shared/utils/slug";
+import { formatAssemblyLabel } from "../../../../shared/utils/assemblyName";
 import { agendaChildGroups } from "../../../../shared/utils/agendaNumbering";
 import {
   assemblySettings,
@@ -114,7 +114,7 @@ export async function loadPackageSource(
   const [finalVotes, visibleAmendments, pendingConciliation, amended] =
     await Promise.all([
       loadVotes(documentRows.map((document) => document.finalVoteId)),
-      loadVisibleAmendmentIds(reader, structuredIds),
+      loadVisibleAmendmentIds(db, reader, structuredIds),
       loadPendingConciliation(
         documentRows.map((document) =>
           document.format === "structured"
@@ -131,7 +131,7 @@ export async function loadPackageSource(
   const signedRecords = new Map<string, string>();
   for (const document of documentRows) {
     if (!hasSigning(document)) continue;
-    const signed = await loadSignedRecordFile(document);
+    const signed = await loadSignedRecordFile(db, document);
     if (signed) signedRecords.set(document.id, signed.url);
   }
 

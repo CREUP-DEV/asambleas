@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useSessionConsoleContext } from "~/composables/session/useSessionConsole";
+import { useSessionConsole } from "~/composables/session/useSessionConsole";
 
 /**
  * On a text document, what the Mesa's pointer does with a drag: draw a
@@ -9,7 +9,7 @@ import { useSessionConsoleContext } from "~/composables/session/useSessionConsol
  */
 withDefaults(defineProps<{ size?: "xs" | "sm" }>(), { size: "sm" });
 
-const session = useSessionConsoleContext();
+const session = useSessionConsole();
 const tools = session.pointerTools;
 const { t } = useI18n();
 </script>

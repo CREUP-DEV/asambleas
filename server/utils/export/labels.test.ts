@@ -61,6 +61,9 @@ describe("exportLabelsFingerprint", () => {
               "convocation",
               "calendar.milestones",
               "common.content.format",
+              "common.content.formatted",
+              "common.content.formatQuote",
+              "common.content.formatSpace",
             ].map((path) => [
               subtree(own, path) ?? null,
               subtree(es, path) ?? null,

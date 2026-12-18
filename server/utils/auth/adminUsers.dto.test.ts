@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { AdminUserBase } from "./adminUsers";
 
 // The rows of GET /api/admin/users as the client reads them, with no
 // per-user grants in the stubbed database.
@@ -16,11 +17,23 @@ const { ADMIN_USER_COLUMNS, ADMIN_USER_RELATIONS, withExtraPermissions } =
 
 const FILE = "AbCdEfGhIjKlMnOpQrStUvWxYz012345-0123456789abcdef.webp";
 
-function row(avatar: { file: string | null } | null) {
+function row(avatar: { file: string | null } | null): AdminUserBase {
   return {
     id: "AbCdEfGhIjKlMnOpQrStUvWxYz012345",
     name: "Consejo",
+    email: "consejo@example.com",
+    roleId: null,
+    memberId: null,
+    externalRole: null,
+    externalName: null,
+    externalInitials: null,
+    university: null,
     universityAcronym: "UGR",
+    lastRoleSyncAt: null,
+    accessRevokedAt: null,
+    accessRevokedReason: null,
+    createdAt: new Date("2026-01-01T00:00:00.000Z"),
+    role: null,
     member: null,
     avatar,
   };

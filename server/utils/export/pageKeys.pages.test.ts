@@ -48,7 +48,7 @@ vi.mock("./buildData", () => ({
 }));
 vi.mock("./queue", () => ({
   DOCUMENT_PAGES_QUEUE_NAME: "document-pages",
-  getExportQueue: async () => ({ send: async () => "job" }),
+  getAppJobs: async () => ({ send: async () => "job" }),
 }));
 
 type Rows = Parameters<typeof loadDocumentPages>;

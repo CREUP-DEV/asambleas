@@ -1,5 +1,5 @@
 /**
- * Guard of the closing rule for amendments (AGENTS.md, "replaceSources" and
+ * Guard of the closing rule for amendments (docs/amendments.md, "replaceSources" and
  * "closeTransactionalsOver"): every exported server function that writes a
  * closed status to `amendments` (anything but draft or submitted, through
  * `.update(amendments).set({ status })`) also calls closeDependents,
@@ -12,6 +12,13 @@
  * database): a static call graph inside each module, so a closer reached only
  * through another module does not count. MAN-3, first step; the SQL itself
  * still needs tests with a database.
+ *
+ * amendments.ts is a barrel over amendment*.ts modules (MAN-11): those it
+ * re-exports from, and the amendment*.ts modules they import that import
+ * one of them back (the locks and the closers, which export nothing public).
+ * They are read as one module named "amendments.ts", whose exported
+ * functions are those the barrel exports, so the graph still follows a
+ * writer into the closers and helpers it calls in a sibling.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -77,7 +84,10 @@ function setsClosedStatus(set: ts.CallExpression): boolean {
   });
 }
 
-function functionFacts(source: string): Map<string, FunctionFacts> {
+function functionFacts(
+  source: string,
+  exportedNames?: ReadonlySet<string>,
+): Map<string, FunctionFacts> {
   const file = ts.createSourceFile(
     "module.ts",
     source,
@@ -85,8 +95,12 @@ function functionFacts(source: string): Map<string, FunctionFacts> {
     true,
   );
   const facts = new Map<string, FunctionFacts>();
-  const isExported = (node: ts.Declaration) =>
-    (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
+  const isExported = (node: ts.Declaration & { name?: ts.Node }) =>
+    exportedNames
+      ? node.name !== undefined &&
+        ts.isIdentifier(node.name) &&
+        exportedNames.has(node.name.text)
+      : (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) !== 0;
   const add = (name: string, exported: boolean, body: ts.Node) => {
     const fact: FunctionFacts = { exported, writes: false, calls: new Set() };
     const visit = (node: ts.Node): void => {
@@ -132,11 +146,14 @@ function functionFacts(source: string): Map<string, FunctionFacts> {
 }
 
 /** The module's exported closing writers, and those that reach no closer. */
-function closingWriters(source: string): {
+function closingWriters(
+  source: string,
+  exportedNames?: ReadonlySet<string>,
+): {
   writers: string[];
   unclosed: string[];
 } {
-  const facts = functionFacts(source);
+  const facts = functionFacts(source, exportedNames);
   const reaches = (start: string, test: (name: string) => boolean) => {
     const seen = new Set<string>();
     const walk = (name: string): boolean => {
@@ -162,22 +179,96 @@ function closingWriters(source: string): {
   return { writers, unclosed };
 }
 
+/** The sibling modules a module imports or re-exports from, as `x.ts`. */
+function siblingImports(source: string): Set<string> {
+  return new Set(
+    [...source.matchAll(/from "\.\/([\w.]+)"/g)].map(
+      ([, name]) => `${name}.ts`,
+    ),
+  );
+}
+
+/**
+ * What the barrel amendments.ts re-exports: the sibling modules it re-exports
+ * from (`./x` as `x.ts`) and the names it exports.
+ */
+function barrelExports(source: string): {
+  modules: Set<string>;
+  names: Set<string>;
+} {
+  const file = ts.createSourceFile(
+    "amendments.ts",
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const modules = new Set<string>();
+  const names = new Set<string>();
+  for (const statement of file.statements) {
+    if (!ts.isExportDeclaration(statement)) continue;
+    const from = statement.moduleSpecifier;
+    if (from && ts.isStringLiteral(from) && from.text.startsWith("./")) {
+      modules.add(`${from.text.slice(2)}.ts`);
+    }
+    const clause = statement.exportClause;
+    if (clause && ts.isNamedExports(clause)) {
+      for (const element of clause.elements) names.add(element.name.text);
+    }
+  }
+  return { modules, names };
+}
+
+interface WriterModule {
+  name: string;
+  source: string;
+  /** For the barrel: the names it exports, over its modules' sources. */
+  exportedNames?: Set<string>;
+}
+
 /** The domain modules that update `amendments`, tests left out. */
-function writerModules(): { name: string; source: string }[] {
-  return readdirSync(domainDir)
-    .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-    .map((name) => ({
-      name,
-      source: readFileSync(join(domainDir, name), "utf8"),
-    }))
-    .filter(({ source }) => /\.update\(\s*amendments\s*\)/.test(source));
+function writerModules(): WriterModule[] {
+  const sources = new Map(
+    readdirSync(domainDir)
+      .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+      .map((name) => [name, readFileSync(join(domainDir, name), "utf8")]),
+  );
+  const barrel = barrelExports(sources.get("amendments.ts") ?? "");
+  const isPart = (name: string) =>
+    /^amendment[A-Z]\w*\.ts$/.test(name) && sources.has(name);
+  const family = new Set([...barrel.modules].filter(isPart));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const name of [...family]) {
+      for (const dep of siblingImports(sources.get(name) ?? "")) {
+        if (family.has(dep) || !isPart(dep)) continue;
+        const back = siblingImports(sources.get(dep) ?? "");
+        if (![...back].some((item) => family.has(item))) continue;
+        family.add(dep);
+        grew = true;
+      }
+    }
+  }
+  const modules: WriterModule[] = [
+    {
+      name: "amendments.ts",
+      source: [...family].map((name) => sources.get(name) ?? "").join("\n"),
+      exportedNames: barrel.names,
+    },
+  ];
+  for (const [name, source] of sources) {
+    if (name === "amendments.ts" || family.has(name)) continue;
+    modules.push({ name, source });
+  }
+  return modules.filter(({ source }) =>
+    /\.update\(\s*amendments\s*\)/.test(source),
+  );
 }
 
 describe("closing an amendment", () => {
   const modules = writerModules();
-  const scanned = modules.map(({ name, source }) => ({
+  const scanned = modules.map(({ name, source, exportedNames }) => ({
     name,
-    ...closingWriters(source),
+    ...closingWriters(source, exportedNames),
   }));
 
   it("finds the writers", () => {

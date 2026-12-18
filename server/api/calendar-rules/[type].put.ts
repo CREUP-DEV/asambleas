@@ -9,7 +9,7 @@ import { CALENDAR_RULES_PERMISSION } from "~~/shared/constants/calendarRules";
 import type { CalendarRulesDto } from "~~/shared/types/api";
 import { calendarRulesBodySchema } from "~~/shared/utils/schemas/calendarRules";
 import { requireActor, requireCan } from "../../utils/domain/actor";
-import { updateCalendarRules } from "../../utils/domain/calendarRules";
+import { updateCalendarRules } from "../../utils/domain/calendarRulesStore";
 
 const typeSchema = z.enum(
   ALL_ASSEMBLY_TYPES as [AssemblyType, ...AssemblyType[]],

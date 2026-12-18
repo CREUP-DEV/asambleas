@@ -7,6 +7,7 @@ import {
 import type { AssemblyDto } from "~~/shared/types/api";
 import { defaultAdjournChoice } from "~/utils/adjourn";
 import { ASSEMBLY_SECTION_SEGMENTS } from "~/composables/assembly/-sections";
+import { documentPagePath } from "~/composables/document/documentLinks";
 
 /**
  * The assembly's status changes (assembly:manage), each asked before it is
@@ -60,7 +61,7 @@ const closeBlockLink = computed(() => {
   const block = closeBlock.value;
   if (!block) return null;
   return block.documentSlug
-    ? sectionPath(`documentos/${encodeURIComponent(block.documentSlug)}`)
+    ? documentPagePath(sectionPath(), block.documentSlug)
     : sectionPath(ASSEMBLY_SECTION_SEGMENTS.agreements);
 });
 

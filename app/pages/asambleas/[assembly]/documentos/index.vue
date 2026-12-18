@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { documentPagePath } from "~/composables/document/documentLinks";
 import { DOCUMENT_KINDS } from "~~/shared/constants/domain";
 import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { DocumentSummaryDto } from "~~/shared/types/api";
@@ -295,8 +296,14 @@ function resetFilters() {
   writeFilters(NO_DOCUMENT_LIST_FILTERS);
 }
 
-/** Whoever manages documents edits their record from the list. */
-const canEditRecords = computed(() => me.can(PERMISSION_KEYS.DOCUMENT_MANAGE));
+/**
+ * Whoever manages documents edits their record from the list, while the
+ * assembly takes changes (a closed one only from an Admin).
+ */
+const writable = useAssemblyWritable();
+const canEditRecords = computed(
+  () => me.can(PERMISSION_KEYS.DOCUMENT_MANAGE) && writable.value,
+);
 const recordOpen = ref(false);
 const recordDocument = ref<DocumentSummaryDto | null>(null);
 function openRecord(document: DocumentSummaryDto): void {
@@ -305,7 +312,7 @@ function openRecord(document: DocumentSummaryDto): void {
 }
 
 function documentPath(document: DocumentSummaryDto): string {
-  return sectionPath(`documentos/${encodeURIComponent(document.slug)}`);
+  return documentPagePath(sectionPath(), document.slug);
 }
 
 /**
@@ -314,13 +321,14 @@ function documentPath(document: DocumentSummaryDto): string {
  */
 function documentEditPath(document: DocumentSummaryDto): string | null {
   if (
+    !writable.value ||
     document.status !== "draft" ||
     !isMine(document) ||
     me.can(PERMISSION_KEYS.DOCUMENT_MANAGE)
   ) {
     return null;
   }
-  return `${documentPath(document)}/editar`;
+  return documentPagePath(sectionPath(), document.slug, "editar");
 }
 </script>
 

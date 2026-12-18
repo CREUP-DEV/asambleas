@@ -5,19 +5,6 @@ import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import type { AssemblyDto } from "~~/shared/types/api";
 import { CURRENT_ASSEMBLY_STATE_KEY } from "~/composables/assembly/-stateKeys";
 import { namedWhenCollapsed } from "./-navigation";
-
-/**
- * Transitional (ARQ-24): the routes of the assembly sections live in
- * `~/composables/assembly/-sections`, where every module imports them from.
- * This re-export stays only for branches written before the move; import
- * from `-sections` and never from here.
- */
-export {
-  ASSEMBLY_SECTION_SEGMENTS,
-  assemblyPath,
-  projectionPath,
-  type AssemblySection,
-} from "~/composables/assembly/-sections";
 </script>
 
 <script setup lang="ts">

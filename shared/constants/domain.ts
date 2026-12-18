@@ -544,6 +544,54 @@ export const GENERATED_DOCUMENT_KINDS = [AGREEMENTS_RECORD] as const;
 export type GeneratedDocumentKind = (typeof GENERATED_DOCUMENT_KINDS)[number];
 
 /**
+ * How a member takes part in a headcount (pgEnum `attendance_mark`, in this
+ * order); absent ones are not listed. Only an asociado delegates.
+ */
+export const ATTENDANCE_MARKS = ["present", "delegated"] as const;
+export type AttendanceMark = (typeof ATTENDANCE_MARKS)[number];
+
+/**
+ * What the winning option's amendments become in a vote between
+ * alternatives (`votes.winner_outcome`, text; user's decision of
+ * 2026-11-21): approved (`approve`, the default), or left undecided
+ * (`keep`), only the other options' rejected, so the winner is voted next
+ * against the original text, as the 80.ª AGO did.
+ */
+export const ALTERNATIVES_WINNER_OUTCOMES = ["approve", "keep"] as const;
+export type AlternativesWinnerOutcome =
+  (typeof ALTERNATIVES_WINNER_OUTCOMES)[number];
+
+/**
+ * What the Mesa does when no option of a vote between alternatives wins
+ * (`votes.tie_resolution`, text). Repeating records nothing.
+ */
+export const ALTERNATIVES_TIE_RESOLUTIONS = [
+  "reject_all",
+  "no_effect",
+] as const;
+export type AlternativesTieResolution =
+  (typeof ALTERNATIVES_TIE_RESOLUTIONS)[number];
+
+/**
+ * Which accounts GET /api/admin/users lists: every one (`all`, the default),
+ * only those that lost access to the platform (`revoked`), or those with
+ * permissions on top of their role (`extra`).
+ */
+export const ADMIN_USERS_ACCESS_FILTERS = ["all", "revoked", "extra"] as const;
+export type AdminUsersAccessFilter =
+  (typeof ADMIN_USERS_ACCESS_FILTERS)[number];
+/** Default page of GET /api/admin/users (`limit`). */
+export const ADMIN_USERS_PAGE_DEFAULT_LIMIT = 50;
+/** Largest page of GET /api/admin/users. */
+export const ADMIN_USERS_MAX_LIMIT = 100;
+/** Longest search (`q`) of GET /api/admin/users. */
+export const ADMIN_USERS_SEARCH_MAX_LENGTH = 100;
+/** Longest role id (`role`) of GET /api/admin/users. */
+export const ADMIN_USERS_ROLE_MAX_LENGTH = 64;
+/** Longest `cursor` of GET /api/admin/users: a long name, encoded. */
+export const ADMIN_USERS_CURSOR_MAX_LENGTH = 2048;
+
+/**
  * Where an inclusion in a transactional stands (pgEnum
  * `transactional_revision_status`, in this order): waiting for its parties,
  * then (proposed by a member) for the Secretaría; applied, rejected by a
@@ -591,8 +639,36 @@ export const DECISION_KINDS = [
    * vote, every amendment approved or every one rejected.
    */
   "bloc",
+  /**
+   * The assembly treats a document that came in late («Tratarlo», owner's
+   * decision of 2026-12-16; UXS-5): `subjectIds` holds that one document's
+   * id, never an amendment's. As `admit_late`, a vote on it that does not
+   * pass means the opposite (lateDocumentOutcome).
+   */
+  "admit_late_document",
+  /** The assembly does not treat a late document («No tratarlo»). */
+  "inadmission_document",
 ] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
+
+/**
+ * The decisions on a late document (owner's decision of 2026-12-16), whose
+ * `subjectIds` is one document id. Every other kind names amendments, or
+ * nothing.
+ */
+export const LATE_DOCUMENT_DECISION_KINDS = [
+  "admit_late_document",
+  "inadmission_document",
+] as const satisfies readonly DecisionKind[];
+export type LateDocumentDecisionKind =
+  (typeof LATE_DOCUMENT_DECISION_KINDS)[number];
+
+/**
+ * What the assembly decided on a late document: «Tratarlo» or «No
+ * tratarlo» (DocumentSummaryDto.lateDecision).
+ */
+export const LATE_DOCUMENT_DECISIONS = ["treated", "not_treated"] as const;
+export type LateDocumentDecision = (typeof LATE_DOCUMENT_DECISIONS)[number];
 
 export const DECISION_METHODS = [
   "mesa",

@@ -533,6 +533,20 @@
       "when": 1797085549106,
       "tag": "0075_event_office",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1797465474716,
+      "tag": "0076_amendment_content_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1797466400760,
+      "tag": "0077_late_document_decisions",
+      "breakpoints": true
     }
   ]
 }

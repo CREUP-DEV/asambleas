@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { DocumentDto, DocumentUpdateBody } from "~~/shared/types/api";
+import { DOCUMENT_WITHDRAWABLE_STATUSES } from "~~/shared/utils/documentStateRules";
 
 /**
  * Secretaría actions on a document (`document.can.manage`) at any stage:
@@ -16,7 +17,9 @@ import type { DocumentDto, DocumentUpdateBody } from "~~/shared/types/api";
  * returned DocumentDto (store it); a conflict emits `stale` (refetch).
  * Deleting emits `deleted` once the server confirms: the parent leaves.
  *
- * The availability mirrors the server (assertStatusChange, deleteDocument):
+ * The availability is the server's (`can.withdraw`, `can.postpone`,
+ * `can.restore` from assertStatusChange's rule, shared/utils/
+ * documentStateRules.ts, and `can.delete` from deleteBlocker):
  * - only a presented document (submitted, published, postponed) can be
  *   withdrawn: a draft is still private to its proponent, and an unwanted one
  *   is deleted instead;
@@ -97,27 +100,19 @@ const decided = computed(
 );
 
 /** Statuses a document can be withdrawn from: it was presented. */
-const WITHDRAWABLE = new Set<DocumentDto["status"]>([
-  "submitted",
-  "published",
-  "postponed",
-]);
+const WITHDRAWABLE = new Set(DOCUMENT_WITHDRAWABLE_STATUSES);
 
 const available = computed<ManageAction[]>(() => {
   const current = props.document;
   if (!current.can.manage) return [];
   const list: ManageAction[] = [];
+  // `decided` also counts a text consolidated without a final vote (the
+  // agreements record), which assertStatusChange does not look at.
   if (!decided.value) {
-    if (current.publishedAt !== null && current.status !== "postponed")
-      list.push("postpone");
-    if (WITHDRAWABLE.has(current.status)) list.push("withdraw");
+    if (current.can.postpone) list.push("postpone");
+    if (current.can.withdraw) list.push("withdraw");
   }
-  if (
-    current.status === "withdrawn" &&
-    !everPublished.value &&
-    current.submittedAt !== null
-  )
-    list.push("restore");
+  if (current.can.restore) list.push("restore");
   if (current.can.delete) list.push("delete");
   return list;
 });

@@ -8,6 +8,8 @@ import { PERMISSION_KEYS } from "~~/shared/constants/permissions";
 import { ASSEMBLY_NUMBER_TAKEN_REASON } from "~~/shared/constants/errorReasons";
 import { errorPayload } from "~/composables/api/useApi";
 import type {
+  AgendaCopyBody,
+  AgendaDto,
   AssemblyCreateBody,
   AssemblyDto,
   AssemblyListDto,
@@ -18,6 +20,10 @@ import { isDriveAssemblyFolderName } from "~~/shared/utils/driveFolderName";
 import { ASSEMBLY_LOCATION_MAX_LENGTH } from "~~/shared/constants/assembly";
 import type { DriveFolderMode } from "./DriveFolderChoice.vue";
 import { assemblyPath } from "~/composables/assembly/-sections";
+import {
+  loadCopySources,
+  proposedCopySource,
+} from "~/composables/agenda/-copySource";
 import { intlLocale } from "~/utils/format";
 
 /**
@@ -27,8 +33,14 @@ import { intlLocale } from "~/utils/format";
  * the server's Drive account, and for whoever also manages assemblies, it
  * offers the assembly's folder in the shared drive: made by the platform,
  * a pasted link, or not now; asked for once the assembly exists, so a
- * refusal there leaves the assembly made and says where to finish. On
- * success it emits `created` and, unless `navigate` is false, opens it.
+ * refusal there leaves the assembly made and says where to finish. To the
+ * same managers it offers, off by default, to copy the agenda of another
+ * assembly (UXS-16, owner's decision of 2026-12-16): the source proposed as
+ * the agenda's «Copiar de otra asamblea» does (proposedCopySource), copied
+ * through the same POST .../agenda/copy once the assembly exists; a refusal
+ * there leaves the assembly made, with its agenda empty, and says the copy
+ * can be made from the agenda. On success it emits `created` and, unless
+ * `navigate` is false, opens it.
  */
 const props = withDefaults(defineProps<{ navigate?: boolean }>(), {
   navigate: true,
@@ -88,6 +100,58 @@ async function loadDriveStatus(): Promise<void> {
   }
 }
 
+// The agenda copied from another assembly (UXS-16): offered to whoever may
+// copy it (`assembly:manage`, the copy endpoint's permission).
+const copyOffered = computed(() => can(PERMISSION_KEYS.ASSEMBLY_MANAGE));
+const copyAgenda = ref(false);
+const copySources = ref<AssemblySummaryDto[] | null>(null);
+const copySourcesLoading = ref(false);
+const copySourcesFailed = ref(false);
+const copySource = ref<string | undefined>(undefined);
+/** The user chose the source: the dates and the type no longer move it. */
+const copySourceTouched = ref(false);
+
+async function loadCopySourceList(): Promise<void> {
+  if (copySourcesLoading.value) return;
+  copySourcesLoading.value = true;
+  copySourcesFailed.value = false;
+  try {
+    copySources.value = await loadCopySources((page) =>
+      api.get<AssemblyListDto>("/api/assemblies", { page }),
+    );
+  } catch {
+    copySourcesFailed.value = true;
+  } finally {
+    copySourcesLoading.value = false;
+  }
+}
+
+watch(copyAgenda, (on) => {
+  if (on && !copySources.value) void loadCopySourceList();
+});
+
+// The proposal follows the type and the start until the user picks one.
+watch([copySources, () => state.type, start], ([list]) => {
+  if (!list || copySourceTouched.value) return;
+  copySource.value = proposedCopySource(list, {
+    id: null,
+    type: state.type,
+    startDate: start.value ? toIso(start.value) : null,
+  });
+});
+
+const copySourceOptions = computed(() =>
+  (copySources.value ?? []).map((entry) => ({
+    value: entry.id,
+    label: assemblyLabel(entry),
+  })),
+);
+
+function onCopySourceChosen(value: string | undefined): void {
+  copySourceTouched.value = true;
+  copySource.value = value;
+}
+
 const driveAssembly = computed(() => ({
   type: state.type,
   number: state.number,
@@ -108,6 +172,12 @@ watch([driveName, driveLink, driveMode], () => {
     return;
   }
   void form.validate({ name: DRIVE_FIELDS, silent: true });
+});
+// Nor does the agenda's source (a menu, and the switch above it).
+watch([copySource, copyAgenda], () => {
+  const form = formRef.value;
+  if (!form?.getErrors().some((error) => error.name === "copySource")) return;
+  void form.validate({ name: "copySource", silent: true });
 });
 const saving = ref(false);
 const numberTouched = ref(false);
@@ -134,6 +204,11 @@ function reset(): void {
   start.value = undefined;
   end.value = undefined;
   numberTouched.value = false;
+  copyAgenda.value = false;
+  copySources.value = null;
+  copySourcesFailed.value = false;
+  copySource.value = undefined;
+  copySourceTouched.value = false;
   driveMode.value = "create";
   driveName.value = "";
   driveLink.value = "";
@@ -257,6 +332,12 @@ function validate(value: Partial<FormState>): FormError[] {
       });
     }
   }
+  if (copyOffered.value && copyAgenda.value && !copySource.value) {
+    errors.push({
+      name: "copySource",
+      message: t("assemblies.create.errors.required"),
+    });
+  }
   if (
     driveOffered.value &&
     driveMode.value === "link" &&
@@ -294,6 +375,44 @@ async function setUpDrive(created: AssemblyDto): Promise<void> {
   }
 }
 
+/**
+ * The agenda of the chosen assembly, copied into the new one (UXS-16). A
+ * refusal is toasted (the assembly stays made, its agenda empty) and says
+ * the copy can be made from its agenda.
+ */
+async function copyAgendaInto(created: AssemblyDto): Promise<void> {
+  if (!copyOffered.value || !copyAgenda.value) return;
+  const source = copySources.value?.find(
+    (entry) => entry.id === copySource.value,
+  );
+  if (!source) return;
+  const body: AgendaCopyBody = {
+    sourceAssemblyId: source.id,
+    // Its calendar may already make the agenda final (dates in the past):
+    // the copy was asked for here, so it goes on record.
+    ...(created.agendaFinalizedAt ? { confirmFinal: true } : {}),
+  };
+  try {
+    const agenda = await api.send<AgendaDto>(
+      `/api/assemblies/${encodeURIComponent(created.id)}/agenda/copy`,
+      { method: "POST", body },
+    );
+    const count = agenda.items.length;
+    toast.add({
+      title: t("agenda.copy.doneToast"),
+      description: t(
+        "agenda.copy.done",
+        { count, assembly: assemblyLabel(source) },
+        count,
+      ),
+      color: "success",
+      icon: "i-lucide-check",
+    });
+  } catch (error) {
+    api.notifyError(error, "assemblies.create.copyFailed");
+  }
+}
+
 async function submit(): Promise<void> {
   if (!start.value || !end.value || state.number === null) return;
   const body: AssemblyCreateBody = {
@@ -315,6 +434,7 @@ async function submit(): Promise<void> {
       color: "success",
       icon: "i-lucide-check",
     });
+    await copyAgendaInto(created);
     await setUpDrive(created);
     emit("created", created);
     open.value = false;
@@ -448,6 +568,69 @@ async function submit(): Promise<void> {
             :description="t('assemblies.create.defaultCalendarHelp')"
           />
         </UFormField>
+
+        <template v-if="copyOffered">
+          <UFormField name="copyAgenda">
+            <USwitch
+              v-model="copyAgenda"
+              :label="t('assemblies.create.copyAgenda')"
+              :description="t('assemblies.create.copyAgendaHelp')"
+              :disabled="saving"
+              data-testid="assembly-create-copy"
+            />
+          </UFormField>
+          <UFormField
+            v-if="copyAgenda"
+            :label="t('agenda.copy.source')"
+            name="copySource"
+            required
+          >
+            <div v-if="copySourcesLoading" role="status">
+              <span class="sr-only">{{ t("agenda.copy.loading") }}</span>
+              <USkeleton aria-hidden="true" class="h-9 w-full" />
+            </div>
+            <UAlert
+              v-else-if="copySourcesFailed"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :title="t('agenda.copy.loadError')"
+              :actions="[
+                {
+                  label: t('agenda.retry'),
+                  color: 'error',
+                  variant: 'outline',
+                  onClick: () => {
+                    void loadCopySourceList();
+                  },
+                },
+              ]"
+            />
+            <USelectMenu
+              v-else
+              :model-value="copySource"
+              :items="copySourceOptions"
+              value-key="value"
+              :placeholder="t('agenda.copy.placeholder')"
+              :search-input="
+                copySourceOptions.length > 8
+                  ? labelledSearch(t('agenda.copy.search'))
+                  : false
+              "
+              :aria-label="
+                selectMenuLabel(
+                  t('agenda.copy.source'),
+                  copySourceOptions,
+                  copySource,
+                  t('agenda.copy.placeholder'),
+                )
+              "
+              :disabled="saving"
+              class="w-full"
+              @update:model-value="onCopySourceChosen"
+            />
+          </UFormField>
+        </template>
 
         <section
           v-if="driveOffered"

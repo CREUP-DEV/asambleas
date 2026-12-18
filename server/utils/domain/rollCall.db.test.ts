@@ -1,42 +1,61 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
+import { describeDb, useScratchData } from "../../testing/db";
+import type { Actor } from "./actor";
+import type { AssemblyRow } from "./assemblies";
 
 /**
- * Opt-in check of a registered vote's ballots against a real database
+ * Check of a registered vote's ballots against a real database
  * (resolveRollCallBallots: the latest headcount's voters, their delegates,
- * the roll call's order and the counts):
- *
- *   ROLLCALL_DB_TEST=1 pnpm exec vitest run server/utils/domain/rollCall.db.test.ts
- *
- * It only reads. It needs an assembly with a headcount; skipped otherwise,
- * and nothing touching the database is imported then.
+ * the roll call's order and the counts), in `pnpm test:db` (DB_TEST,
+ * server/testing/db.ts). It seeds an AGO in session with three asociados and
+ * takes a count there (one present, one delegating to it, one away); it
+ * deletes them at the end.
  */
-const enabled = Boolean(process.env.ROLLCALL_DB_TEST);
+describeDb("registered vote ballots on the database", () => {
+  const data = useScratchData();
+  let assembly: AssemblyRow;
 
-describe.skipIf(!enabled)("registered vote ballots on the database", () => {
-  afterAll(async () => {
-    if (!enabled) return;
-    const { db } = await import("../../db");
-    await db.$client.end();
+  beforeAll(async () => {
+    const { recordHeadcount } = await import("./headcounts");
+    assembly = await data.assembly({ status: "in_session" });
+    // The third is not in the room.
+    const [a1, a2] = await data.members([
+      { kind: "asociado" },
+      { kind: "asociado" },
+      { kind: "asociado" },
+    ]);
+    const user = await data.user();
+    const actor = {
+      user: { id: user.id, name: user.name, role: null },
+      memberId: null,
+      memberKind: null,
+      isAdmin: true,
+      impersonation: null,
+      permissions: [],
+      can: () => true,
+    } as unknown as Actor;
+    await recordHeadcount(actor, assembly, {
+      entries: [
+        { memberId: a1!, mark: "present" },
+        { memberId: a2!, mark: "delegated", delegateId: a1! },
+      ],
+      guests: [],
+      note: null,
+    });
   });
 
   it("calls the latest headcount's voters and counts their ballots", async () => {
     const { db } = await import("../../db");
-    const { headcounts } = await import("../../db/schema");
-    const { desc } = await import("drizzle-orm");
     const { resolveRollCallBallots } = await import("./headcounts");
-    const [latest] = await db
-      .select({ assemblyId: headcounts.assemblyId })
-      .from(headcounts)
-      .orderBy(desc(headcounts.takenAt))
-      .limit(1);
-    expect(latest).toBeDefined();
-    const empty = await resolveRollCallBallots(latest!.assemblyId, []);
+    const latest = { assemblyId: assembly.id };
+    const empty = await resolveRollCallBallots(db, latest!.assemblyId, []);
     // Every voter called, none marked: nobody votes.
-    expect(empty.ballots.length).toBeGreaterThan(0);
+    // The two voters of the count, the delegated one included.
+    expect(empty.ballots).toHaveLength(2);
     expect(empty.counts.notCast).toBe(empty.ballots.length);
     expect(empty.counts.present).toBe(empty.ballots.length);
     const [first, second] = empty.ballots;
-    const resolved = await resolveRollCallBallots(latest!.assemblyId, [
+    const resolved = await resolveRollCallBallots(db, latest!.assemblyId, [
       { memberId: first!.memberId, choice: "in_favor" },
       ...(second
         ? [{ memberId: second.memberId, choice: "against" as const }]
@@ -51,22 +70,23 @@ describe.skipIf(!enabled)("registered vote ballots on the database", () => {
     for (const ballot of resolved.ballots) {
       if (ballot.delegate) expect(ballot.delegate.acronym).not.toBe("");
     }
+    expect(resolved.ballots.some((ballot) => ballot.delegate)).toBe(true);
     await expect(
-      resolveRollCallBallots(latest!.assemblyId, [
+      resolveRollCallBallots(db, latest!.assemblyId, [
         { memberId: "not-a-member", choice: "in_favor" },
       ]),
     ).rejects.toMatchObject({ statusCode: 422 });
     // Called from another headcount than the latest: 409.
     await expect(
-      resolveRollCallBallots(latest!.assemblyId, [], 0, db, "an-older-count"),
+      resolveRollCallBallots(db, latest!.assemblyId, [], 0, "an-older-count"),
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(
       (
         await resolveRollCallBallots(
+          db,
           latest!.assemblyId,
           [],
           0,
-          db,
           empty.headcountId,
         )
       ).headcountId,

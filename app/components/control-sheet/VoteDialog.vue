@@ -12,7 +12,7 @@ import {
   sessionVoteOutcome,
 } from "~/composables/session/sessionModel";
 import { focusOnClose as giveFocusOnClose } from "~/composables/accessibility/menuDialogFocus";
-import type { ItemVoteContext } from "./-model";
+import type { ItemVoteContext } from "~/composables/control-sheet/-model";
 
 /**
  * A vote recorded from the control sheet (an amendment's, a document's

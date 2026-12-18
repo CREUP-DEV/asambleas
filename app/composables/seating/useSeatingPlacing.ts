@@ -13,7 +13,7 @@ import type {
 } from "~~/shared/types/api";
 import type { SeatAssignment } from "~~/shared/utils/seating/groups";
 import { assignmentOps } from "~~/shared/utils/seating/proposal";
-import { seatingRefusal } from "~/components/seating/-model";
+import { seatingRefusal } from "./-model";
 import {
   SEATING_NOT_FOUND_REASON,
   SEATING_STALE_REASON,

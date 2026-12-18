@@ -4,7 +4,7 @@ import {
   dropSignatureSpacers,
   type AgreementsRecord,
 } from "./agreementsRecord";
-import { hashContent } from "./diff";
+import { hashContent } from "./hash";
 import { blocksSchema } from "./schemas/content";
 
 const record = {
