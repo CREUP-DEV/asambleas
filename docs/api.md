@@ -717,8 +717,8 @@ true` and `generatedForDocumentId`. The sub-item:
   `document:manage`, not a presenter) changes the rest of the item, and
   what it sends as title and description is ignored. The documentation
   package does the same with the items of documents that are not public (a
-  postponed one is public, as in the platform, though it is not printed)
-  and with withheld titles, for everyone; a document's PDF prints no
+  postponed one is public, as in the platform, and printed) and with
+  withheld titles, for everyone; a document's PDF prints no
   agenda item at all.
 - has no number while not everyone receives it. Agenda numbers ("17.1") are
   never stored: they are computed from the items, and everyone reads the
@@ -3333,8 +3333,10 @@ also names the download.
   published amendments, one PDF each on CREUP's amendment template
   (`buildAmendmentPdf`) in `Enmiendas/`, formal ones in `Enmiendas/Forma/`
   and transactional ones in `Enmiendas/Transaccionales/`
-  (`7. 80AGO_Enmienda_RES_12_UGR_1.pdf`). Postponed documents are listed in
-  the convocatoria, not included.
+  (`7. 80AGO_Enmienda_RES_12_UGR_1.pdf`). A postponed document goes like a
+  published one, frozen as it was: its text as presented (or the
+  consolidated one, if it has one) and its published amendments, whatever
+  their outcome (user's decision of 2026-12-18).
 
 The amendment template lists the document, where it changes ("título,
 sección o líneas": the headings above each change, `amendmentLocations`),

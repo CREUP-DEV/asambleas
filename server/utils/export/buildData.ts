@@ -567,8 +567,10 @@ export async function buildDocumentExportData(
 /**
  * The agenda as everyone reads it, with the documents it publishes: the
  * published ones (`documents`, agenda order in `agenda.documentOrder`) and
- * the postponed ones (`postponed`), which everyone reads in the platform but
- * no export prints. An item that carries the title of a document that is
+ * the postponed ones (`postponed`), which everyone still reads in the
+ * platform, frozen as they were with their published amendments: the
+ * documentation package prints them too (loadPackageSource), the acta de
+ * acuerdos does not. An item that carries the title of a document that is
  * not public (its automatic sub-item, or one kept after it moved away or
  * was deleted) is left out, or kept without that title (`titleHidden`) when
  * it holds something published. The item of a document withdrawn after it
@@ -593,12 +595,6 @@ export async function loadPublishedAgenda(assemblyId: string) {
           eq(documents.assemblyId, assemblyId),
           eq(documents.status, "postponed"),
         ),
-        columns: {
-          id: true,
-          agendaItemId: true,
-          title: true,
-          reference: true,
-        },
         orderBy: [asc(documents.createdAt), asc(documents.id)],
       }),
       loadNumberedDocuments(db, assemblyId),

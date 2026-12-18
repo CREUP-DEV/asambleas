@@ -38,7 +38,7 @@ import {
   loadPublishedAgenda,
   loadVotes,
 } from "../buildData";
-import { amendmentCode } from "../mapping";
+import { amendmentCode, buildAgendaTree } from "../mapping";
 import type {
   PackageAmendment,
   PackageAuthor,
@@ -50,9 +50,11 @@ import type {
 /**
  * Reads what the documentation package shows, as a reader who sees only
  * what is public reads it (publicExportActor): one package for everyone, so
- * nothing in it may depend on who asks. Published documents only (a
- * postponed one is listed in the convocatoria, not printed), their
- * published amendments, the executive offices as the generic "CEA".
+ * nothing in it may depend on who asks. The published documents and the
+ * postponed ones, which stay public frozen as they were (their text as
+ * presented, or the consolidated one if there is one, user's decision of
+ * 2026-12-18), with their published amendments; the executive offices as
+ * the generic "CEA".
  * Answers null for an assembly the public does not see (a draft).
  */
 export async function loadPackageSource(
@@ -77,11 +79,14 @@ export async function loadPackageSource(
     loadPublishedAgenda(assembly.id),
     loadHostAcronym(assembly),
   ]);
-  const { agendaRows, documentRows, postponed, agenda } = published;
+  const { agendaRows, postponed, agenda } = published;
+  // A postponed document goes like a published one, in agenda order.
+  const documentRows = [...published.documentRows, ...postponed];
+  const { documentOrder } = buildAgendaTree(agendaRows, documentRows);
 
   // Numbered items, depth first, with the public documents under each.
   const listed = new Map<string, PackageItem["documents"]>();
-  for (const document of [...documentRows, ...postponed]) {
+  for (const document of documentRows) {
     const list = listed.get(document.agendaItemId) ?? [];
     list.push({ title: document.title, reference: document.reference });
     listed.set(document.agendaItemId, list);
@@ -136,7 +141,7 @@ export async function loadPackageSource(
   }
 
   const byId = new Map(documentRows.map((document) => [document.id, document]));
-  const documents: PackageDocument[] = agenda.documentOrder.map((id) => {
+  const documents: PackageDocument[] = documentOrder.map((id) => {
     const document = byId.get(id)!;
     const meta = documentMeta(
       document,
