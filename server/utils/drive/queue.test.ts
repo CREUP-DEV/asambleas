@@ -18,6 +18,7 @@ const config = vi.hoisted(() => ({ value: {} as object | null }));
 
 vi.mock("../../db", () => ({ db: { execute } }));
 vi.mock("../export/queue", () => ({
+  JOB_HEARTBEAT_SECONDS: 60,
   NOTIFIED_WORK_OPTIONS: { notifyPollingIntervalSeconds: 2 },
   createNotifiedQueue,
   getAppJobs,

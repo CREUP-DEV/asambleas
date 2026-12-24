@@ -151,6 +151,17 @@ export class DriveSyncAborted extends Error {
   }
 }
 
+/**
+ * The server is shutting down: the sync stopped before a write, so nothing
+ * was asked of Drive without an answer, and its job runs again.
+ */
+export class DriveSyncInterrupted extends Error {
+  constructor() {
+    super("Drive sync interrupted: the server is shutting down");
+    this.name = "DriveSyncInterrupted";
+  }
+}
+
 const PENDING = "pending:";
 /**
  * A drive_items row written before something is made, under this key and

@@ -7,7 +7,7 @@ import {
 } from "h3";
 import { sql } from "drizzle-orm";
 import { db, getDatabasePoolStats } from "../db";
-import { exportQueueHealth } from "../utils/export/queue";
+import { appJobsHealth } from "../utils/export/queue";
 import { databaseUrl } from "../utils/core/env";
 
 const DATABASE_PROBE_TIMEOUT_MS = 5000;
@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, "Cache-Control", "no-store");
 
   const checks: Record<string, string> = {};
+  let stalledQueues: string[] = [];
   let overallStatus: "ok" | "degraded" | "error" = "ok";
 
   // Database check — failure makes the app non-functional
@@ -49,14 +50,18 @@ export default defineEventHandler(async (event) => {
     overallStatus = "error";
   }
 
-  // Queue check — failure degrades (exports fail but core app still serves data)
+  // Queue check — failure degrades (exports fail but core app still serves
+  // data) and never answers 503: a restart would not mend it. One that lasts
+  // is logged (appJobsHealth).
   if (!databaseUrl()) {
     checks.queue = "unconfigured";
     if (overallStatus === "ok") overallStatus = "degraded";
   } else {
-    const queue = exportQueueHealth();
-    checks.queue = queue;
-    if (queue !== "ok" && overallStatus === "ok") overallStatus = "degraded";
+    const queue = appJobsHealth();
+    checks.queue = queue.state;
+    stalledQueues = queue.stalledQueues;
+    if (queue.state !== "ok" && overallStatus === "ok")
+      overallStatus = "degraded";
   }
 
   if (overallStatus === "error") {
@@ -67,6 +72,7 @@ export default defineEventHandler(async (event) => {
     status: overallStatus,
     timestamp: new Date().toISOString(),
     checks,
+    stalledQueues,
     metrics: {
       db: getDatabasePoolStats(),
     },

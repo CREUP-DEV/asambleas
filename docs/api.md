@@ -109,9 +109,12 @@ that came through the proxy) answers 404, and the proxy blocks it from
 outside too (DEPLOYMENT.md). It answers `{ status, timestamp, checks,
 metrics }` with `Cache-Control: no-store`: `checks.database` (a `SELECT 1`
 within 5 s; `error` makes `status` `error` and the answer 503) and
-`checks.queue` (`exportQueueHealth()`: `ok`, `stalled`, `unavailable`, or
+`checks.queue` (`appJobsHealth()`: `ok`, `stalled`, `unavailable`, or
 `unconfigured` without `DATABASE_URL`; anything but `ok` makes it
-`degraded`, never 503), and `metrics.db`, the pool's counts.
+`degraded`, never 503, as a restart would not mend the queue),
+`stalledQueues`, the queues that made it `stalled`, and `metrics.db`, the
+pool's counts. A degradation of over two minutes is logged as
+`app-jobs.degraded`, once an hour while it lasts, then `app-jobs.recovered`.
 
 ## Members and me
 

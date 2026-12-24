@@ -86,6 +86,7 @@ import {
   assertBoundFolders,
   driveSummaryChanged,
   DriveSyncAborted,
+  DriveSyncInterrupted,
   DRIVE_INTENT_PREFIX,
   intentKey,
   PROPERTY_ASSEMBLY,
@@ -434,11 +435,13 @@ export function driveFailureAfterSync(
  * sync ran for before (back in draft) is synced with an empty plan, so
  * what the copy put in Drive goes to «Retirados» until it is convened
  * again (syncBound). A sync that fails records it against the binding it
- * ran for (recordDriveFailure), never against one made since.
+ * ran for (recordDriveFailure), never against one made since. Once `signal`
+ * aborts (the server shutting down) it stops before its next write with
+ * DriveSyncInterrupted, which is no failure of the copy.
  */
 export async function runDriveSync(
   assemblyId: string,
-  options: { dryRun?: boolean } = {},
+  options: { dryRun?: boolean; signal?: AbortSignal } = {},
 ): Promise<DriveSyncOutcome> {
   const dryRun = options.dryRun ?? false;
   const config = readDriveConfig();
@@ -446,8 +449,9 @@ export async function runDriveSync(
   const binding = await loadBinding(assemblyId);
   if (!binding) return { status: "unbound" };
   try {
-    return await syncBound(assemblyId, binding, config, dryRun);
+    return await syncBound(assemblyId, binding, config, dryRun, options.signal);
   } catch (error) {
+    if (error instanceof DriveSyncInterrupted) throw error;
     // Unbound, or bound elsewhere, while it ran: its failure is not the new
     // binding's.
     if (!(error instanceof DriveSyncAborted) && !dryRun) {
@@ -502,6 +506,7 @@ async function syncBound(
   binding: NonNullable<Awaited<ReturnType<typeof loadBinding>>>,
   config: DriveConfig,
   dryRun: boolean,
+  signal?: AbortSignal,
 ): Promise<DriveSyncOutcome> {
   // When the state copied was read: the hourly check compares the agenda's
   // «final» milestone with it, not with when the upload ended.
@@ -552,7 +557,9 @@ async function syncBound(
       : EMPTY_DRIVE_PLAN,
     api,
     store: syncStore(assemblyId, binding.rootFolderId),
-    guard: dryRun ? undefined : bindingGuard(assemblyId, binding.rootFolderId),
+    guard: dryRun
+      ? undefined
+      : bindingGuard(assemblyId, binding.rootFolderId, signal),
     readPiece: async (spec) => {
       try {
         return await readFile(sourcePath(assemblyId, spec.entry));
@@ -645,17 +652,19 @@ async function syncBound(
 
 /**
  * Throws DriveSyncAborted before a write once the assembly is no longer
- * bound to `rootFolderId` (unbound, or bound to another folder). Read at
- * most every few seconds.
+ * bound to `rootFolderId` (unbound, or bound to another folder), read at
+ * most every few seconds, and DriveSyncInterrupted once `signal` aborts.
  */
 const GUARD_INTERVAL_MS = 3000;
 
 function bindingGuard(
   assemblyId: string,
   rootFolderId: string,
+  signal?: AbortSignal,
 ): () => Promise<void> {
   let checkedAt = 0;
   return async () => {
+    if (signal?.aborted) throw new DriveSyncInterrupted();
     if (Date.now() - checkedAt < GUARD_INTERVAL_MS) return;
     const [row] = await db
       .select({ root: driveAssemblies.rootFolderId })

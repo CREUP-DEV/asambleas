@@ -25,6 +25,7 @@ import {
 } from "./package/service";
 import { ExportRejectedError } from "./rules";
 import {
+  assertExportFileExists,
   getExportMetadataDir,
   patchExportMetadata,
   readExportMetadata,
@@ -114,6 +115,18 @@ function parseJobData<S extends z.ZodType>(
 async function processDocumentExport(job: Job<unknown>) {
   const data = parseJobData(documentExportJobSchema, job.data);
   const metadata = await readExportMetadataWithRetry(job.id);
+  // Written by an attempt pg-boss could not mark completed (a shutdown): it
+  // may be downloading already, so it is not rendered over.
+  if (
+    job.retryCount > 0 &&
+    metadata.status === "done" &&
+    (await assertExportFileExists(metadata).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    return;
+  }
   await patchExportMetadata(job.id, { status: "processing", error: undefined });
   await writePdf(job, metadata.filePath, async () => {
     const [{ buildDocumentPdf }, { loadBrand }] = await Promise.all([

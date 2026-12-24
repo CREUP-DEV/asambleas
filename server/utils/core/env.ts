@@ -61,6 +61,15 @@ export function nitroShutdownDisabled(env: Env = process.env): boolean {
 }
 
 /**
+ * NITRO_SHUTDOWN_TIMEOUT in milliseconds, read as Nitro reads it (30 s when
+ * unset, blank, 0 or not a number): how long it waits for the open
+ * connections and, as long again, for the `close` hooks before it exits.
+ */
+export function nitroShutdownTimeoutMs(env: Env = process.env): number {
+  return Number.parseInt(env.NITRO_SHUTDOWN_TIMEOUT || "", 10) || 30_000;
+}
+
+/**
  * The time zone of the database session and of the log timestamps: TZ
  * trimmed, `Europe/Madrid` when unset or blank.
  */

@@ -7,6 +7,7 @@ import type { LiveMessage } from "../domain/events";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { errorSummary } from "../errors";
 import {
+  JOB_HEARTBEAT_SECONDS,
   NOTIFIED_WORK_OPTIONS,
   createNotifiedQueue,
   getAppJobs,
@@ -14,7 +15,7 @@ import {
 import { PREBUILD_DELAY_MS } from "../export/package/prebuild";
 import { readDriveConfig } from "./config";
 import { DriveError } from "./client";
-import { DriveSyncAborted } from "./sync";
+import { DriveSyncAborted, DriveSyncInterrupted } from "./sync";
 import {
   DRIVE_COPY_WRITTEN,
   DRIVE_IGNORED_ENTITIES,
@@ -182,7 +183,12 @@ async function kick(assemblyId: string): Promise<void> {
   await enqueueDriveSync(assemblyId);
 }
 
+/** Aborts at shutdown: a sync running stops before its next write. */
+let stopping = new AbortController();
+
+/** At shutdown: no more syncs are queued, and the one running stops. */
 export function stopDriveKicks(): void {
+  stopping.abort();
   for (const timer of pending.values()) clearTimeout(timer);
   pending.clear();
 }
@@ -246,13 +252,18 @@ export async function processDriveSyncJob(
 ): Promise<void> {
   let outcome;
   try {
-    outcome = await runDriveSync(data.assemblyId);
+    outcome = await runDriveSync(data.assemblyId, { signal: stopping.signal });
   } catch (error) {
     if (error instanceof DriveSyncAborted) {
       // Unbound, or bound elsewhere, while it ran: the new binding queues
       // its own sync.
       logInfo("drive.sync", { assemblyId: data.assemblyId, aborted: true });
       return;
+    }
+    if (error instanceof DriveSyncInterrupted) {
+      // Thrown, so pg-boss retries it in the next process.
+      logInfo("drive.sync", { assemblyId: data.assemblyId, interrupted: true });
+      throw error;
     }
     // runDriveSync recorded the failure on the binding it ran for.
     if (error instanceof DriveError) {
@@ -316,6 +327,7 @@ export async function processDriveSyncJob(
  * schedule left from before is taken away.
  */
 export async function startDriveSync(boss: PgBoss): Promise<void> {
+  stopping = new AbortController();
   // Notified: a sync asked for starts at once; one queued for later (a
   // wait for the package, a retry) within 2 s of its time
   // (NOTIFIED_WORK_OPTIONS).
@@ -326,6 +338,7 @@ export async function startDriveSync(boss: PgBoss): Promise<void> {
     retryBackoff: true,
     // The first copy of a large assembly uploads hundreds of files.
     expireInSeconds: 3600,
+    heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
     deleteAfterSeconds: 7 * 24 * 3600,
   });
   await boss.createQueue(DRIVE_RECONCILE_QUEUE, {

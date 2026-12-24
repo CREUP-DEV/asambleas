@@ -12,8 +12,8 @@ import { startUserAvatars } from "../utils/auth/avatars";
 import {
   APP_JOBS_BOOT_ATTEMPTS,
   getAppJobs,
-  getAppJobsInstance,
   onAppJobsStart,
+  stopAppJobs,
 } from "../utils/export/queue";
 import { registerExportJobs } from "../utils/export/worker";
 import { subscribeToAll } from "../utils/live/hub";
@@ -40,8 +40,10 @@ import { setupSeatingPhotoRetentionSchedule } from "../utils/seating/retention";
  * and keeps their order: Nitro ran them by file name, so the starters run
  * and the `close` hooks fire in that same order. Do not reorder.
  *
- * At shutdown (`close`, in order): the Drive kicks stop, the instance stops
- * (boss.stop(), which waits for the jobs running), the email sender and the
+ * At shutdown (`close`, in order): the Drive kicks stop and a copy running is
+ * told to stop before its next write, the instance stops (stopAppJobs, which
+ * waits for the jobs running within Nitro's time for these hooks and hands
+ * back the ones that do not end), the email sender and the
  * summaries' worker stop (stopNotifications), then the seating images'
  * timers. The email sender itself starts in server/plugins/notifications.ts,
  * after the live hub, as it always did.
@@ -78,8 +80,7 @@ export default defineNitroPlugin((nitroApp) => {
   // (export/worker.ts).
   onAppJobsStart("export-worker", registerExportJobs);
   nitroApp.hooks.hook("close", async () => {
-    logInfo("export-worker.shutdown", {});
-    await getAppJobsInstance()?.stop();
+    await stopAppJobs();
   });
   // The boot start, not awaited (Nitro does not await plugins). After a host
   // reboot the database may come up later: APP_JOBS_BOOT_ATTEMPTS.

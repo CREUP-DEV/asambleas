@@ -160,7 +160,7 @@ vi.mock("./sync", async (importOriginal) => ({
   syncDrive,
 }));
 
-const { emptyDriveSummary } = await import("./sync");
+const { DriveSyncInterrupted, emptyDriveSummary } = await import("./sync");
 const {
   DRIVE_PACKAGE_RETRY_MS,
   askForPackagePieces,
@@ -370,6 +370,21 @@ describe("runDriveSync with a piece the package failed to render", () => {
     for (const column of ["lastError", "failures", "failingSince"]) {
       expect(text(row[column])).toContain("case when");
     }
+  });
+
+  it("stops before the next write at shutdown, without recording a failure", async () => {
+    sources.availablePackageEntries.mockResolvedValue({ entries: [] });
+    const stopping = new AbortController();
+    syncDrive.mockImplementation(async (input: DriveSyncInput) => {
+      await input.guard!();
+      // Checked at every write, the binding only every few seconds.
+      stopping.abort();
+      await input.guard!();
+    });
+    await expect(
+      runDriveSync(nextAssembly(), { signal: stopping.signal }),
+    ).rejects.toThrow(DriveSyncInterrupted);
+    expect(written).toEqual([]);
   });
 
   it("does not ask for the package while a build ahead is scheduled, nor come back by itself", async () => {

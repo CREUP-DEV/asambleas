@@ -6,6 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 const calls: string[] = [];
 const listeners = new Map<string, (error: unknown) => void>();
 const logError = vi.fn();
+const logInfo = vi.fn();
+const logWarn = vi.fn();
+/** What the workers are doing (getWipData). */
+let wip: object[] = [];
 const constructed: Record<string, unknown>[] = [];
 const queueCalls: [string, string, Record<string, unknown>][] = [];
 const stops: unknown[] = [];
@@ -14,7 +18,7 @@ const failNext = {
   deleteQueue: null as Error | null,
 };
 
-vi.mock("../core/logger", () => ({ logError }));
+vi.mock("../core/logger", () => ({ logError, logInfo, logWarn }));
 vi.mock("pg-boss", () => ({
   PgBoss: class {
     constructor(options: Record<string, unknown>) {
@@ -47,24 +51,29 @@ vi.mock("pg-boss", () => ({
       stops.push(options);
     }
     getWipData() {
-      return [];
+      return wip;
     }
   },
 }));
 
 const {
+  APP_JOBS_ALERT_MS,
+  APP_JOBS_ALERT_REPEAT_MS,
   DOCUMENT_PAGES_QUEUE_NAME,
   EXPORT_QUEUE_NAMES,
   EXPORT_WORKER_STALL_MS,
+  JOB_HEARTBEAT_SECONDS,
   NOTIFIED_WORK_OPTIONS,
   PACKAGE_QUEUE_NAME,
   RETIRED_QUEUE_NAMES,
-  exportQueueHealth,
-  exportWorkersStalled,
+  appJobsHealth,
+  appJobsStopTimeoutMs,
   getAppJobs,
-  getAppJobsInstance,
+  getAppJobsInstanceForTests,
   onAppJobsStart,
   resetExportQueueForTests,
+  stalledWorkerQueues,
+  stopAppJobs,
 } = await import("./queue");
 
 describe("getAppJobs", () => {
@@ -92,10 +101,17 @@ describe("getAppJobs", () => {
       expect(queueCalls).toContainEqual([
         "create",
         name,
-        expect.objectContaining({ notify: true }),
+        expect.objectContaining({
+          notify: true,
+          heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
+        }),
       ]);
       // createQueue leaves an existing queue as it was.
-      expect(queueCalls).toContainEqual(["update", name, { notify: true }]);
+      expect(queueCalls).toContainEqual([
+        "update",
+        name,
+        { notify: true, heartbeatSeconds: JOB_HEARTBEAT_SECONDS },
+      ]);
     }
   });
 
@@ -118,15 +134,47 @@ describe("getAppJobs", () => {
     const error = new Error("lock not available");
     failNext.deleteQueue = error;
     const instance = await getAppJobs();
-    expect(getAppJobsInstance()).toBe(instance);
+    expect(getAppJobsInstanceForTests()).toBe(instance);
     expect(logError).toHaveBeenCalledWith("export.queue", error, {
       action: "retire",
       queue: "assembly-export",
     });
   });
 
-  it("calls a started instance without workers stalled", () => {
-    expect(exportQueueHealth()).toBe("stalled");
+  it("calls a started instance without workers stalled, and logs it only if it lasts", () => {
+    const from = 1_000_000;
+    expect(appJobsHealth(from).state).toBe("stalled");
+    expect(logWarn).not.toHaveBeenCalled();
+    const { stalledQueues } = appJobsHealth(from + APP_JOBS_ALERT_MS);
+    expect(stalledQueues).toContain(PACKAGE_QUEUE_NAME);
+    // The health check asks every 30 s: once, then once an hour.
+    appJobsHealth(from + APP_JOBS_ALERT_MS + 30_000);
+    expect(logWarn).toHaveBeenCalledTimes(1);
+    expect(logWarn).toHaveBeenCalledWith(
+      "app-jobs.degraded",
+      expect.objectContaining({ state: "stalled", queues: stalledQueues }),
+    );
+    appJobsHealth(from + APP_JOBS_ALERT_MS + APP_JOBS_ALERT_REPEAT_MS);
+    expect(logWarn).toHaveBeenCalledTimes(2);
+  });
+
+  // pg-boss waits 30 s by default: Nitro exited first and the jobs running
+  // stayed active for up to an hour.
+  it("stops within Nitro's time for the close hooks, whatever it is", async () => {
+    expect(appJobsStopTimeoutMs(4000)).toBe(2500);
+    expect(appJobsStopTimeoutMs(500)).toBe(1000);
+    expect(appJobsStopTimeoutMs(30_000)).toBe(6000);
+
+    vi.stubEnv("NITRO_SHUTDOWN_TIMEOUT", "4000");
+    wip = [{ name: PACKAGE_QUEUE_NAME, count: 1 }];
+    stops.length = 0;
+    await stopAppJobs();
+    wip = [];
+    expect(stops).toEqual([{ timeout: 2500 }]);
+    expect(logInfo).toHaveBeenCalledWith("export-worker.shutdown", {
+      running: [PACKAGE_QUEUE_NAME],
+      timeoutMs: 2500,
+    });
   });
 });
 
@@ -136,7 +184,7 @@ describe("onAppJobsStart", () => {
     const seen: unknown[] = [];
     onAppJobsStart("worker", async (instance) => {
       // Not handed out yet: no request can queue before the workers exist.
-      seen.push(getAppJobsInstance(), instance);
+      seen.push(getAppJobsInstanceForTests(), instance);
     });
     // A request after the boot start gave up starts it with one attempt.
     const instance = await getAppJobs();
@@ -176,12 +224,12 @@ describe("onAppJobsStart", () => {
 
     await expect(getAppJobs()).rejects.toBe(dropped);
     expect(stops).toEqual([{ graceful: false }]);
-    expect(getAppJobsInstance()).toBeNull();
+    expect(getAppJobsInstanceForTests()).toBeNull();
     expect(starter).not.toHaveBeenCalled();
 
     const instance = await getAppJobs();
     expect(constructed).toHaveLength(before + 2);
-    expect(getAppJobsInstance()).toBe(instance);
+    expect(getAppJobsInstanceForTests()).toBe(instance);
     expect(starter).toHaveBeenCalledTimes(1);
     expect(stops).toHaveLength(1);
   });
@@ -221,7 +269,7 @@ describe("NOTIFIED_WORK_OPTIONS", () => {
   });
 });
 
-describe("exportWorkersStalled", () => {
+describe("stalledWorkerQueues", () => {
   const now = 10 * EXPORT_WORKER_STALL_MS;
   const worker = (name: string, lastFetchedOn: number | null, count = 0) => ({
     name,
@@ -240,45 +288,55 @@ describe("exportWorkersStalled", () => {
   ];
 
   it("is fine while every worker fetches", () => {
-    expect(exportWorkersStalled(fresh, now)).toBe(false);
+    expect(stalledWorkerQueues(fresh, now)).toEqual([]);
   });
 
   it("notices a required queue without a worker", () => {
-    expect(exportWorkersStalled([], now)).toBe(true);
+    expect(stalledWorkerQueues([], now)).toHaveLength(fresh.length);
     // Each one missing: the export, the package, the room's images, the
     // accounts' photos, the images' clean-up, the room's photo retention
     // and the retention of personal data.
     for (const missing of fresh) {
       expect(
-        exportWorkersStalled(
+        stalledWorkerQueues(
           fresh.filter((entry) => entry !== missing),
           now,
         ),
-      ).toBe(true);
+      ).toEqual([missing.name]);
     }
+    // The Drive copy's workers count only where it is configured.
+    for (const name of ["CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"]) {
+      vi.stubEnv(`NUXT_DRIVE_${name}`, "test");
+    }
+    vi.stubEnv("NUXT_DRIVE_SHARED_DRIVE_ID", "test");
+    vi.stubEnv("NUXT_DRIVE_SYNC", "true");
+    expect(stalledWorkerQueues(fresh, now)).toEqual([
+      "drive-sync",
+      "drive-sync-reconcile",
+    ]);
   });
 
   it("notices an idle worker that has not fetched for a while", () => {
     const stale = now - EXPORT_WORKER_STALL_MS - 1;
     expect(
-      exportWorkersStalled([...fresh, worker("user-avatars", stale)], now),
-    ).toBe(true);
+      stalledWorkerQueues([...fresh, worker("user-avatars", stale)], now),
+    ).toEqual(["user-avatars"]);
     // Never fetched since it was created, long ago.
     expect(
-      exportWorkersStalled([...fresh, worker("document-pages", null)], now),
-    ).toBe(true);
+      stalledWorkerQueues([...fresh, worker("document-pages", null)], now),
+    ).toEqual(["document-pages"]);
   });
 
   it("does not judge a worker busy with a long job", () => {
     const stale = now - EXPORT_WORKER_STALL_MS - 1;
     expect(
-      exportWorkersStalled(
+      stalledWorkerQueues(
         [
           ...fresh.filter((entry) => entry.name !== PACKAGE_QUEUE_NAME),
           worker(PACKAGE_QUEUE_NAME, stale, 1),
         ],
         now,
       ),
-    ).toBe(false);
+    ).toEqual([]);
   });
 });

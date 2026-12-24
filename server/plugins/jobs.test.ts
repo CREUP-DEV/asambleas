@@ -33,9 +33,7 @@ vi.mock("../utils/export/queue", () => ({
     events.push(`boot start (${String(options.attempts)} attempts)`);
     return Promise.resolve({});
   }),
-  getAppJobsInstance: () => ({
-    stop: async () => events.push("close: boss.stop"),
-  }),
+  stopAppJobs: async () => events.push("close: app jobs"),
   onAppJobsStart: (name: string) => events.push(`starter: ${name}`),
 }));
 vi.mock("../utils/export/worker", () => ({ registerExportJobs: vi.fn() }));
@@ -125,7 +123,7 @@ describe("jobs plugin", () => {
     expect(events).toEqual([
       "unsubscribe: onDriveLiveMessage",
       "close: drive kicks",
-      "close: boss.stop",
+      "close: app jobs",
       "close: notifications",
       "unsubscribe: forgetOnSeatingMessage",
       "close: seating images",

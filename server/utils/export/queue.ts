@@ -1,7 +1,11 @@
 import { PgBoss, type WipData } from "pg-boss";
 import { z } from "zod/v4";
-import { databaseUrl } from "../core/env";
-import { logError } from "../core/logger";
+import {
+  databaseUrl,
+  nitroShutdownTimeoutMs,
+  readDriveConfig,
+} from "../core/env";
+import { logError, logInfo, logWarn } from "../core/logger";
 import {
   EXPORT_LOCALES,
   EXPORT_VARIANTS,
@@ -65,6 +69,59 @@ export const APP_JOBS_BOOT_ATTEMPTS = 20;
  */
 const APP_JOBS_MAX_CONNECTIONS = 3;
 
+/**
+ * How long a running job may go without a sign of life before pg-boss gives
+ * it to a worker again (a retry, within the queue's retryLimit). pg-boss
+ * refreshes it every half of this while the handler runs, so a long render or
+ * copy keeps its job, and one whose process died (SIGKILL, out of memory, a
+ * host reboot) comes back in a minute or two instead of when it expires, up
+ * to an hour later; until then a `stately` queue runs no other job of the
+ * same key. Well above any stall of the event loop. Jobs take it when they
+ * are queued: those from before still wait for their expiry.
+ */
+export const JOB_HEARTBEAT_SECONDS = 60;
+
+/** What the `close` hooks after the jobs' and the jobs' own hand-back keep. */
+const STOP_RESERVE_MS = 1500;
+/**
+ * The most the jobs running are waited for at shutdown, whatever
+ * NITRO_SHUTDOWN_TIMEOUT allows (30 s when nobody set it, past Docker's own
+ * default of 10 s).
+ */
+const STOP_MAX_MS = 6000;
+/** pg-boss takes no less. */
+const STOP_MIN_MS = 1000;
+
+/**
+ * How long stopAppJobs waits for the jobs running: inside Nitro's time for
+ * the `close` hooks. pg-boss's default (30 s) outlasted it, so Nitro exited
+ * first and the jobs stayed `active` until they expired.
+ */
+export function appJobsStopTimeoutMs(
+  nitroTimeoutMs: number = nitroShutdownTimeoutMs(),
+): number {
+  return Math.max(
+    STOP_MIN_MS,
+    Math.min(nitroTimeoutMs - STOP_RESERVE_MS, STOP_MAX_MS),
+  );
+}
+
+/**
+ * Stops the app jobs instance, if it is started: its workers take nothing
+ * more, the jobs running get appJobsStopTimeoutMs to end, and pg-boss fails
+ * those still running, which queues their retry for the next process.
+ */
+export async function stopAppJobs(): Promise<void> {
+  if (!boss) return;
+  const timeout = appJobsStopTimeoutMs();
+  const running = boss
+    .getWipData()
+    .filter((worker) => worker.count > 0)
+    .map((worker) => worker.name);
+  logInfo("export-worker.shutdown", { running, timeoutMs: timeout });
+  await boss.stop({ timeout });
+}
+
 type QueueOptions = NonNullable<Parameters<PgBoss["createQueue"]>[1]>;
 
 /**
@@ -72,7 +129,8 @@ type QueueOptions = NonNullable<Parameters<PgBoss["createQueue"]>[1]>;
  * room's images, a Drive sync): its `send`, `update` and `upsert` NOTIFY the
  * instance (useListenNotify), whose workers fetch at once instead of at
  * their next poll. Their `work()` takes NOTIFIED_WORK_OPTIONS. createQueue
- * leaves a queue that exists as it was, so `notify` is set on it too. The
+ * leaves a queue that exists as it was, so `notify` is set on it too, and
+ * `heartbeatSeconds` (JOB_HEARTBEAT_SECONDS) when the queue takes one. The
  * daily queues stay without `notify`, polled every 60 s.
  */
 export async function createNotifiedQueue(
@@ -81,7 +139,11 @@ export async function createNotifiedQueue(
   options: QueueOptions,
 ): Promise<void> {
   await instance.createQueue(name, { ...options, notify: true });
-  await instance.updateQueue(name, { notify: true });
+  const { heartbeatSeconds } = options;
+  await instance.updateQueue(name, {
+    notify: true,
+    ...(heartbeatSeconds === undefined ? {} : { heartbeatSeconds }),
+  });
 }
 
 /**
@@ -161,6 +223,7 @@ async function createExportQueues(instance: PgBoss): Promise<void> {
       retryLimit: EXPORT_RETRY_LIMIT,
       retryDelay: 5,
       expireInSeconds: 3600,
+      heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
       deleteAfterSeconds: 7 * 24 * 3600,
     });
   }
@@ -172,6 +235,7 @@ async function createExportQueues(instance: PgBoss): Promise<void> {
     retryLimit: 1,
     retryDelay: 30,
     expireInSeconds: 3600,
+    heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
     deleteAfterSeconds: 24 * 3600,
   });
 
@@ -182,6 +246,7 @@ async function createExportQueues(instance: PgBoss): Promise<void> {
     policy: "stately",
     retryLimit: 0,
     expireInSeconds: 900,
+    heartbeatSeconds: JOB_HEARTBEAT_SECONDS,
     deleteAfterSeconds: 24 * 3600,
   });
 
@@ -197,7 +262,7 @@ async function createExportQueues(instance: PgBoss): Promise<void> {
 }
 
 /** The app jobs instance if it is started, without starting it. */
-export function getAppJobsInstance(): PgBoss | null {
+export function getAppJobsInstanceForTests(): PgBoss | null {
   return boss;
 }
 
@@ -206,6 +271,7 @@ export function resetExportQueueForTests(): void {
   boss = null;
   starting = null;
   starters.length = 0;
+  degraded = null;
 }
 
 /**
@@ -216,38 +282,81 @@ export function resetExportQueueForTests(): void {
 export const EXPORT_WORKER_STALL_MS = 5 * 60_000;
 
 /**
- * Whether the app jobs instance's workers have stopped working: a required
- * queue has no worker (REQUIRED_WORKER_QUEUES: its starter failed, see
- * onAppJobsStart), or an idle worker has not fetched for `stallMs` (a
- * database that stays unreachable). A worker busy with a job is not judged:
- * a package build takes minutes.
+ * The queues whose worker has stopped working: a required one has no worker
+ * (requiredWorkerQueues: its starter failed, see onAppJobsStart), or an idle
+ * worker has not fetched for `stallMs` (a database that stays unreachable).
+ * A worker busy with a job is not judged: a package build takes minutes.
  */
-export function exportWorkersStalled(
+export function stalledWorkerQueues(
   workers: readonly Pick<
     WipData,
     "name" | "count" | "createdOn" | "lastFetchedOn"
   >[],
   now: number,
   stallMs: number = EXPORT_WORKER_STALL_MS,
-): boolean {
-  if (
-    REQUIRED_WORKER_QUEUES.some((name) => !workers.some((w) => w.name === name))
-  ) {
-    return true;
-  }
-  return workers.some(
-    (worker) =>
-      worker.count === 0 &&
-      now - (worker.lastFetchedOn ?? worker.createdOn) > stallMs,
+): string[] {
+  const missing = requiredWorkerQueues().filter(
+    (name) => !workers.some((worker) => worker.name === name),
   );
+  const idle = workers
+    .filter(
+      (worker) =>
+        worker.count === 0 &&
+        now - (worker.lastFetchedOn ?? worker.createdOn) > stallMs,
+    )
+    .map((worker) => worker.name);
+  return [...new Set([...missing, ...idle])];
 }
 
-/** The app jobs instance's state, for /api/health to report as `checks.queue`. */
-export function exportQueueHealth(
-  now: number = Date.now(),
-): "unavailable" | "stalled" | "ok" {
-  if (!boss) return "unavailable";
-  return exportWorkersStalled(boss.getWipData(), now) ? "stalled" : "ok";
+export interface AppJobsHealth {
+  state: "unavailable" | "stalled" | "ok";
+  /** The queues that made it `stalled`. */
+  stalledQueues: string[];
+}
+
+/** How long the jobs may be degraded before a log says so: not at each boot. */
+export const APP_JOBS_ALERT_MS = 2 * 60_000;
+/** How often it says so again while it lasts. */
+export const APP_JOBS_ALERT_REPEAT_MS = 60 * 60_000;
+
+let degraded: { since: number; loggedAt: number | null } | null = null;
+
+/**
+ * The app jobs instance's state, for /api/health to report as
+ * `checks.queue`. The container's health check asks every 30 s, so this is
+ * also where a degradation that lasts reaches the logs
+ * (`app-jobs.degraded`, once an hour while it lasts, then
+ * `app-jobs.recovered`): the answer stays 200, as restarting the app would
+ * cut the room off without mending the queue.
+ */
+export function appJobsHealth(now: number = Date.now()): AppJobsHealth {
+  const stalledQueues = boss ? stalledWorkerQueues(boss.getWipData(), now) : [];
+  const state = !boss
+    ? "unavailable"
+    : stalledQueues.length > 0
+      ? "stalled"
+      : "ok";
+  if (state === "ok") {
+    if (degraded?.loggedAt) {
+      logInfo("app-jobs.recovered", { afterMs: now - degraded.since });
+    }
+    degraded = null;
+    return { state, stalledQueues };
+  }
+  degraded ??= { since: now, loggedAt: null };
+  const due =
+    degraded.loggedAt === null
+      ? now - degraded.since >= APP_JOBS_ALERT_MS
+      : now - degraded.loggedAt >= APP_JOBS_ALERT_REPEAT_MS;
+  if (due) {
+    degraded.loggedAt = now;
+    logWarn("app-jobs.degraded", {
+      state,
+      queues: stalledQueues,
+      forMs: now - degraded.since,
+    });
+  }
+  return { state, stalledQueues };
 }
 
 export const EXPORT_QUEUE_NAMES = {
@@ -273,7 +382,7 @@ export const PACKAGE_QUEUE_NAME = "assembly-package";
  * images' clean-up (domain/imageCleanup.ts), the retention of the room's
  * photos (seating/retention.ts) and the daily retention of personal data
  * (domain/dataRetention.ts). Written out, not imported:
- * seating/images.ts and auth/avatars.ts import this module.
+ * seating/images.ts, auth/avatars.ts and drive/queue.ts import this module.
  */
 const REQUIRED_WORKER_QUEUES = [
   EXPORT_QUEUE_NAMES.DOCUMENT_EXPORT,
@@ -284,6 +393,16 @@ const REQUIRED_WORKER_QUEUES = [
   "seating-photo-retention",
   "data-retention",
 ] as const;
+
+/** The Drive copy's (drive/queue.ts), whose workers only start configured. */
+const DRIVE_WORKER_QUEUES = ["drive-sync", "drive-sync-reconcile"] as const;
+
+function requiredWorkerQueues(): string[] {
+  return [
+    ...REQUIRED_WORKER_QUEUES,
+    ...(readDriveConfig() ? DRIVE_WORKER_QUEUES : []),
+  ];
+}
 
 export type ExportQueueName =
   (typeof EXPORT_QUEUE_NAMES)[keyof typeof EXPORT_QUEUE_NAMES];

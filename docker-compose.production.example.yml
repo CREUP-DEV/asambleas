@@ -8,6 +8,9 @@ services:
     image: ${ASAMBLEAS_IMAGE:-ghcr.io/creup-dev/asambleas:latest}
     container_name: asambleas-app
     restart: unless-stopped
+    # SIGKILL after this (Docker's default is 10 s): NITRO_SHUTDOWN_TIMEOUT
+    # twice and some room. With nothing running the app stops at once.
+    stop_grace_period: 20s
     env_file:
       - .env
     environment:
@@ -18,9 +21,10 @@ services:
       NITRO_PORT: 3000
       # Graceful shutdown (OPS-5): Nitro waits up to this long for the
       # connections to end and as long again for its close hooks (the live
-      # hub, pg-boss). The SSE streams close on SIGTERM, so both fit in
-      # Docker's 10 s before SIGKILL; Nitro's default is 30 s.
-      NITRO_SHUTDOWN_TIMEOUT: "4000"
+      # hub, pg-boss, which gives the jobs running up to 6 s of it and hands
+      # back the rest). Twice this must stay under stop_grace_period above;
+      # Nitro's default is 30 s.
+      NITRO_SHUTDOWN_TIMEOUT: "8000"
       EXPORT_STORAGE_DIR: /app/storage/exports
       UPLOAD_STORAGE_DIR: /app/storage/uploads
     expose:
