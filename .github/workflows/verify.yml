@@ -1,5 +1,6 @@
 # `pnpm verify` (AGENTS.md, "Verification Checklist") on every pull request and
-# every push to main. scripts/deploy.sh runs it too, before anything reaches
+# every push to main (and, on a pull request, `image-check`: its image built
+# and started, never pushed). scripts/deploy.sh runs it too, before anything reaches
 # the VPS; this is the check for a tree that was never deployed from here.
 # On a push to main, once verify passes, the `image` job builds the production
 # image of the push's last commit (github.sha) and pushes it to GHCR, for
@@ -139,6 +140,98 @@ jobs:
       - run: pnpm test:db
         env:
           TEST_DATABASE_URL: postgresql://creup_asambleas:creup_dev_password@localhost:5432/creup_asambleas_test
+
+  # A pull request's image, built and started but never pushed: `pnpm verify`
+  # does not run `nuxt build`, so a broken build, a package missing from the
+  # image or a boot failure only showed on main. Runs alongside verify, only
+  # when something the image holds changed, reading main's layer cache without
+  # writing one of its own (it would push main's out of the 10 GB quota). Some
+  # 2-3 minutes (the build alone took 81 s on 2026-12-18). No secrets: a
+  # fork's pull request runs it too.
+  image-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: creup_asambleas
+          POSTGRES_PASSWORD: creup_dev_password
+          POSTGRES_DB: creup_asambleas
+          POSTGRES_INITDB_ARGS: --locale-provider=icu --icu-locale=es-ES
+          TZ: Europe/Madrid
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      # The merge commit and its parents: the first is the base branch.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Skip a change the image does not hold
+        id: changes
+        run: |
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          if grep -qvE '^docs/|\.md$|\.test\.ts$' <<<"$files"; then
+            echo "image=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::Only documentation or tests changed; no image built"
+            echo "image=false" >>"$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.image == 'true'
+
+      - uses: docker/build-push-action@v6
+        if: steps.changes.outputs.image == 'true'
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: asambleas:pr
+          build-args: |
+            NUXT_SITE_URL=https://asambleas.creup.es
+          cache-from: type=gha
+
+      # Migrated, started and stopped as on the VPS, with placeholders for
+      # the settings it refuses to start without. `ok` also says every
+      # required queue has its worker; a stop that is not orderly exits 137.
+      - name: Start the image and stop it
+        if: steps.changes.outputs.image == 'true'
+        env:
+          DATABASE_URL: postgresql://creup_asambleas:creup_dev_password@localhost:5432/creup_asambleas
+        run: |
+          docker run --rm --network host -e DATABASE_URL asambleas:pr /app/ops/migrate.mjs
+          docker run -d --name app --network host -e DATABASE_URL \
+            -e NUXT_SITE_URL=https://asambleas.example.org \
+            -e APP_SECRET=ci-placeholder-not-a-secret-0123456789 \
+            -e GOOGLE_CLIENT_ID=ci -e GOOGLE_CLIENT_SECRET=ci \
+            -e NITRO_SHUTDOWN_TIMEOUT=8000 asambleas:pr
+          health=""
+          for _ in $(seq 60); do
+            health="$(curl -fsS --max-time 5 http://127.0.0.1:3000/api/health 2>/dev/null || true)"
+            if [ "$(jq -r '.status' <<<"$health" 2>/dev/null)" = ok ]; then break; fi
+            sleep 1
+          done
+          echo "$health"
+          if [ "$(jq -r '.status' <<<"$health" 2>/dev/null)" != ok ]; then
+            docker logs app
+            exit 1
+          fi
+          docker stop -t 20 app
+          code="$(docker inspect --format '{{.State.ExitCode}}' app)"
+          if [ "$code" != 0 ]; then
+            echo "::error::The app did not stop in order (exit $code)"
+            docker logs app
+            exit 1
+          fi
 
   # The production image of the last commit of every push to main that passed
   # verify (a push of several commits builds only its head; the others are
