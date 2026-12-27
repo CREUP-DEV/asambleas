@@ -158,6 +158,49 @@ export const AUDIT_ACTIONS = {
    */
   USER_INTRANET_MISSING: "user.intranet_missing",
   /**
+   * A sign-in was refused because the address belongs here to this user,
+   * who signs in with another Google account
+   * (server/utils/auth/googleIdentity.ts). Once per Google account that
+   * tries. Target user (the one that holds the address); source auth; actor
+   * null; no payload.
+   */
+  USER_IDENTITY_CONFLICT: "user.identity_conflict",
+  /**
+   * The user signs in with another Google account from now on: its account
+   * was deleted and created again in Google. By POST
+   * /api/admin/identity-conflicts/[id]/resolve (source user), or by itself
+   * for INITIAL_ADMIN_EMAIL (source auth, actor null). Target user; after
+   * {sessionsEnded, impersonationsEnded}.
+   */
+  USER_IDENTITY_RELINKED: "user.identity_relinked",
+  /**
+   * The address passed to somebody else: the user gives it up with its role,
+   * member, own permissions and sessions, and keeps its history. By POST
+   * /api/admin/identity-conflicts/[id]/resolve. Target user; before
+   * {roleName, memberId, permissions}; after {roleName: null, memberId:
+   * null, permissions: [], sessionsEnded, impersonationsEnded}.
+   */
+  USER_IDENTITY_RETIRED: "user.identity_retired",
+  /**
+   * The address is another account's now: the user gives up only that and its
+   * sessions, and takes its new one at its next sign-in. By POST
+   * /api/admin/identity-conflicts/[id]/resolve. Target user; after
+   * {sessionsEnded, impersonationsEnded}.
+   */
+  USER_IDENTITY_RELEASED: "user.identity_released",
+  /**
+   * A conflict was dismissed: nothing else changed. By POST
+   * /api/admin/identity-conflicts/[id]/resolve. Target user; no payload.
+   */
+  USER_IDENTITY_DISMISSED: "user.identity_dismissed",
+  /**
+   * The Intranet closed every session of the account (POST
+   * /api/internal/sessions/revoke). Each session also writes its own
+   * `auth.session_ended`. Target user; source intranet; actor null; no
+   * payload.
+   */
+  USER_SESSIONS_REVOKED: "user.sessions_revoked",
+  /**
    * The daily access re-check (server/utils/auth/accessRecheck.ts) found
    * that the Intranet no longer has too many of the accounts it answered
    * for, more than max(3, 30%), and revoked none: an Intranet pointed at an
@@ -176,8 +219,8 @@ export const AUDIT_ACTIONS = {
   USER_ONBOARDING_SEEN: "user.onboarding_seen",
   /**
    * A sign-in (better-auth session.create.after). Target user; source auth;
-   * after {sessionId, roleSync: "ok" | "failed" | "unconfigured"}; the row's
-   * ip_address and user_agent hold the access.
+   * after {sessionId, roleSync: "ok" | "not_found" | "conflict" | "failed" |
+   * "unconfigured"}; the row's ip_address and user_agent hold the access.
    */
   AUTH_SIGN_IN: "auth.sign_in",
   /** The user signed out (session.delete.after with a request). Target user; source auth; after {sessionId}. */
@@ -710,6 +753,12 @@ const AUDIT_CATEGORIES: Record<AuditAction, ActivityCategory> = {
   "user.access_revoked": "access",
   "user.access_restored": "access",
   "user.intranet_missing": "account",
+  "user.identity_conflict": "access",
+  "user.identity_relinked": "access",
+  "user.identity_retired": "account",
+  "user.identity_released": "access",
+  "user.identity_dismissed": "access",
+  "user.sessions_revoked": "access",
   "users.access_recheck_blocked": "access",
   "user.onboarding_seen": "account",
   "auth.sign_in": "access",

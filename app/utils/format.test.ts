@@ -231,8 +231,8 @@ describe("app wall time", () => {
 
 describe("member labels", () => {
   it("joins the acronym and the full name", () => {
-    expect(memberLabel({ acronym: "PRES", name: "Presidencia" })).toBe(
-      "PRES · Presidencia",
+    expect(memberLabel({ acronym: "P", name: "Presidencia" })).toBe(
+      "P · Presidencia",
     );
   });
 
@@ -307,7 +307,7 @@ describe("memberHighlight", () => {
     // An office never reads as a university, and an acronym alone is none.
     expect(
       memberHighlight(
-        { acronym: "PRES", name: "Presidencia", kind: "executive" },
+        { acronym: "P", name: "Presidencia", kind: "executive" },
         "Universidad de Granada",
       ),
     ).toBe("Presidencia");

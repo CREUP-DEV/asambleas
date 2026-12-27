@@ -9,6 +9,7 @@ import { SYSTEM_ROLES } from "~~/shared/constants/roles";
 interface Account {
   id: string;
   email: string;
+  accounts: { accountId: string }[];
   roleId: string | null;
   role: { name: string } | null;
   memberId: string | null;
@@ -108,6 +109,7 @@ const {
 } = await import("./roleSync");
 
 const EMAIL = "cdeub@ue.example";
+const GOOGLE_SUB = "109876543210987654321";
 const ROLE_URL = "https://intranet.test/api/asambleas/v1/user/role";
 const NOT_FOUND = { error: "not_found" };
 const ASOCIADO_ANSWER = {
@@ -122,6 +124,7 @@ function account(overrides: Partial<Account> = {}): Account {
   return {
     id: "u1",
     email: EMAIL,
+    accounts: [{ accountId: GOOGLE_SUB }],
     roleId: "role-asociado",
     role: { name: SYSTEM_ROLES.ASOCIADO },
     memberId: "m-cdeub",
@@ -410,6 +413,37 @@ describe("a not_found answer that revokes nothing", () => {
       "roleSync.access",
       expect.objectContaining({ roleName: SYSTEM_ROLES.SECRETARIA }),
     );
+  });
+});
+
+describe("an address the intranet gives to another Google account", () => {
+  it("revokes nothing, lets the account in and syncs nothing", async () => {
+    const fetchMock = answer({ error: "identity_conflict" }, 409);
+
+    const access = await checkSignInAccess("u1");
+    expect(access).toEqual({ allowed: true, lookup: { outcome: "conflict" } });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]!.body))).toEqual({
+      email: EMAIL,
+      google_id: GOOGLE_SUB,
+    });
+    expect(await syncUserRole("u1")).toBe("conflict");
+    expect(state.updates).toEqual([]);
+    expect(state.sessions).toEqual(["s1", "s2"]);
+    // The only row asked for changes nothing, so recordAudit writes none.
+    expect(audits()).toHaveLength(1);
+    expect(audits()[0]!.after).toEqual(audits()[0]!.before);
+    expect(loggedText()).not.toContain(EMAIL);
+    expect(loggedText()).not.toContain(GOOGLE_SUB);
+  });
+
+  it("does not give back a revoked access", async () => {
+    answer({ error: "identity_conflict" }, 409);
+    state.account = account({
+      accessRevokedAt: new Date(),
+      accessRevokedReason: "intranet_deleted",
+    }) as unknown as Record<string, unknown>;
+    expect(await checkSignInAccess("u1")).toMatchObject({ allowed: false });
+    expect(state.updates).toEqual([]);
   });
 });
 

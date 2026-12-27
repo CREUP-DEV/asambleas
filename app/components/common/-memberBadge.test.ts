@@ -26,7 +26,7 @@ describe("memberSpokenName", () => {
   it("never gives an office of the CEA a university", () => {
     expect(
       memberSpokenName(
-        { acronym: "PRES", name: "Presidencia", kind: "executive" },
+        { acronym: "P", name: "Presidencia", kind: "executive" },
         "Universidad de Granada",
       ),
     ).toBe("Presidencia");

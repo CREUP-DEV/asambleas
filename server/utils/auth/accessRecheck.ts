@@ -10,9 +10,10 @@ import {
   or,
 } from "drizzle-orm";
 import { db } from "../../db";
-import { roles, sessions, users } from "../../db/schema";
+import { accounts, roles, sessions, users } from "../../db/schema";
 import { AUDIT_ACTIONS } from "~~/shared/constants/activity";
 import { PROTECTED_ROLES } from "~~/shared/constants/roles";
+import { GOOGLE_PROVIDER_ID } from "~~/shared/constants/security";
 import { logError, logInfo, logWarn } from "../core/logger";
 import { recordAudit } from "../domain/audit";
 import {
@@ -20,6 +21,7 @@ import {
   getRoleApiUrl,
   isRoleLookupAuthenticated,
   lookupIntranetRole,
+  type IntranetIdentity,
   type IntranetRoleLookup,
 } from "../members/intranet";
 import { applyIntranetNotFound, type IntranetNotFoundResult } from "./roleSync";
@@ -81,6 +83,8 @@ export function isAccessRecheckEnabled(): boolean {
 export interface AccessRecheckCandidate {
   id: string;
   email: string;
+  /** Google's id of the account, so the Intranet finds a renamed one. */
+  googleSub: string | null;
 }
 
 /**
@@ -97,19 +101,33 @@ export async function listAccessRecheckCandidates(
     .select({ id: sessions.id })
     .from(sessions)
     .where(and(eq(sessions.userId, users.id), gt(sessions.expiresAt, now)));
-  return db
-    .select({ id: users.id, email: users.email })
-    .from(users)
-    .leftJoin(roles, eq(roles.id, users.roleId))
-    .where(
-      and(
-        isNull(users.accessRevokedAt),
-        or(isNotNull(users.externalRole), isNotNull(users.intranetId)),
-        or(isNull(roles.name), notInArray(roles.name, [...PROTECTED_ROLES])),
-        exists(liveSession),
-      ),
-    )
-    .orderBy(asc(users.id));
+  return (
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        googleSub: accounts.accountId,
+      })
+      .from(users)
+      // At most one row each (accounts_google_user_unique).
+      .leftJoin(
+        accounts,
+        and(
+          eq(accounts.userId, users.id),
+          eq(accounts.providerId, GOOGLE_PROVIDER_ID),
+        ),
+      )
+      .leftJoin(roles, eq(roles.id, users.roleId))
+      .where(
+        and(
+          isNull(users.accessRevokedAt),
+          or(isNotNull(users.externalRole), isNotNull(users.intranetId)),
+          or(isNull(roles.name), notInArray(roles.name, [...PROTECTED_ROLES])),
+          exists(liveSession),
+        ),
+      )
+      .orderBy(asc(users.id))
+  );
 }
 
 /**
@@ -121,7 +139,7 @@ export async function listAccessRecheckCandidates(
  * - `applied`: every account the Intranet no longer has went through
  *   applyIntranetNotFound.
  * `checked` counts the accounts the Intranet answered for (found or not
- * found); `failed` the lookups that said nothing.
+ * found; an identity conflict says neither and is only logged); `failed` the lookups that said nothing.
  */
 export type AccessRecheckOutcome =
   | { status: "skipped" }
@@ -138,7 +156,7 @@ export type AccessRecheckOutcome =
 /** What the re-check uses, replaceable in tests. */
 export interface AccessRecheckDeps {
   candidates: () => Promise<AccessRecheckCandidate[]>;
-  lookup: (email: string) => Promise<IntranetRoleLookup>;
+  lookup: (identity: IntranetIdentity) => Promise<IntranetRoleLookup>;
   revoke: (
     userId: string,
     log: { accountRef: string | null },
@@ -196,12 +214,16 @@ export async function recheckIntranetAccess(
   const candidates = await deps.candidates();
   const missing: { id: string; accountRef: string | null }[] = [];
   let found = 0;
+  let conflicts = 0;
   let failed = 0;
   let failedInARow = 0;
 
   for (const [index, candidate] of candidates.entries()) {
     if (index > 0 && deps.delayMs > 0) await deps.sleep(deps.delayMs);
-    const lookup = await deps.lookup(candidate.email);
+    const lookup = await deps.lookup({
+      email: candidate.email,
+      googleSub: candidate.googleSub,
+    });
     if (lookup.outcome === "ok") {
       found += 1;
       failedInARow = 0;
@@ -210,6 +232,11 @@ export async function recheckIntranetAccess(
         id: candidate.id,
         accountRef: emailFingerprint(candidate.email),
       });
+      failedInARow = 0;
+    } else if (lookup.outcome === "conflict") {
+      // The Intranet answers, but about another Google account: nothing is
+      // known of this one, so it is neither missing nor a failure.
+      conflicts += 1;
       failedInARow = 0;
     } else {
       // `failed` was logged by lookupIntranetRole; `unconfigured` means the
@@ -256,6 +283,7 @@ export async function recheckIntranetAccess(
     candidates: candidates.length,
     checked,
     notFound: missing.length,
+    conflicts,
     failed,
     revoked,
   });

@@ -10,8 +10,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
  * impersonating where it says so) for every other one. A section missing
  * from that list would serve its mutations without those checks, and
  * nothing else would notice. `/api/auth` stays out on purpose (Google's
- * callback is a cross-origin POST), and so does `/api/health`, which the
- * container's probe reads with no session.
+ * callback is a cross-origin POST), and so do `/api/health`, which the
+ * container's probe reads with no session, and `/api/internal`, which the
+ * Intranet calls with a service token: each of its handlers opens with
+ * assertServiceToken.
  *
  * Behind `protectedSection.ts`, which checks no permission key, every handler
  * outside the admin and assemblies sections (each with its own test,
@@ -26,7 +28,7 @@ interface ServerHandler {
   handler: string;
 }
 
-const UNGATED = new Set(["auth", "health"]);
+const UNGATED = new Set(["auth", "health", "internal"]);
 
 const OPENERS = ["requireActor("];
 
@@ -117,7 +119,7 @@ describe("API sections", () => {
     },
   );
 
-  it("leaves only the auth callback and the health probe ungated", () => {
+  it("leaves only the auth callback, the health probe and the service calls ungated", () => {
     for (const name of UNGATED) {
       expect(handlers.some((entry) => entry.route === `/api/${name}`)).toBe(
         false,
@@ -131,6 +133,19 @@ describe("API sections", () => {
       );
     }
   });
+});
+
+describe("internal endpoints", () => {
+  const files = handlerFiles(join(apiDir, "internal"));
+
+  it.each(files.map((file) => [relative(apiDir, file), file]))(
+    "%s opens with the service token",
+    (_name, file) => {
+      expect(readFileSync(file, "utf8")).toMatch(
+        /defineEventHandler\(async \(event\) => \{\s*assertServiceToken\(event\);/,
+      );
+    },
+  );
 });
 
 describe("protected endpoints outside the assemblies", () => {

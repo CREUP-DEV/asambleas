@@ -106,6 +106,31 @@ describe("getAuthUserWithRole", () => {
     expect(findFirst).toHaveBeenCalledTimes(1);
   });
 
+  it("answers 401 to a session older than the account's last sign-out everywhere", async () => {
+    const validFrom = new Date("2026-11-05T12:00:00Z");
+    findFirst.mockResolvedValue({
+      ...row(user("u1", "Asociado")),
+      sessionsValidFrom: validFrom,
+    });
+    resolveImpersonation.mockResolvedValue(null);
+    const signedInAt = (createdAt: Date | string) =>
+      getSession.mockResolvedValue({
+        user: { id: "u1" },
+        session: { id: "s1", createdAt },
+      });
+
+    // As a cookie cache still holds it, the row already deleted.
+    signedInAt("2026-11-05T11:59:59.000Z");
+    await expect(getAuthUserWithRole(fakeEvent())).rejects.toMatchObject({
+      statusCode: 401,
+    });
+
+    signedInAt(new Date("2026-11-05T12:00:01Z"));
+    const loaded = await getAuthUserWithRole(fakeEvent());
+    expect(loaded).toMatchObject({ id: "u1" });
+    expect(loaded).not.toHaveProperty("sessionsValidFrom");
+  });
+
   it("shares one read between requests of one account at once, never after (REC-7)", async () => {
     const me = user("u1", "Asociado");
     getSession.mockResolvedValue({

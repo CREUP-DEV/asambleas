@@ -23,6 +23,7 @@ import { loadActorForUser, type Actor } from "../domain/actor";
 import type { Executor } from "../domain/events";
 import { loadCoProponentIds } from "../domain/presenters";
 import { emailFingerprint } from "../members/intranet";
+import { RETIRED_EMAIL_SUFFIX } from "~~/shared/constants/identity";
 import {
   DEADLINE_REMINDER_DAYS_BEFORE,
   EMAIL_MAX_ATTEMPTS,
@@ -264,7 +265,12 @@ async function loadRecipient(
     })
     .from(users)
     .where(eq(users.id, userId));
-  if (!user || user.accessRevokedAt || !user.email.includes("@")) {
+  if (
+    !user ||
+    user.accessRevokedAt ||
+    !user.email.includes("@") ||
+    user.email.endsWith(RETIRED_EMAIL_SUFFIX)
+  ) {
     return "no_access";
   }
   const actor = await loadActorForUser(userId);

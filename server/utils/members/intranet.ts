@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod/v4";
+import { GOOGLE_SUB_PATTERN } from "~~/shared/constants/security";
 import { intranetIdSchema } from "~~/shared/utils/schemas/member";
 import {
   fingerprintSecret,
@@ -308,6 +309,11 @@ export type IntranetAccount = z.output<typeof intranetRoleResponseSchema>;
 /** The exact body of the private group's 404 for an unknown account. */
 const notFoundBodySchema = z.strictObject({ error: z.literal("not_found") });
 
+/** The exact body of the 409 for an address of another Google account. */
+const conflictBodySchema = z.strictObject({
+  error: z.literal("identity_conflict"),
+});
+
 /** Why a role lookup failed, for logs. */
 export type IntranetLookupFailure =
   | "network"
@@ -322,6 +328,10 @@ export type IntranetLookupFailure =
  * - `notFound`: the intranet has no such account (or it has no type). Only
  *   an authenticated lookup (isRoleLookupAuthenticated) that answered 404 with
  *   exactly `{"error":"not_found"}`, without a redirect, counts;
+ * - `conflict`: the intranet has the address, but for another Google account
+ *   (409 with exactly `{"error":"identity_conflict"}`, under the same
+ *   conditions). It says nothing about this account: nobody gains or loses
+ *   anything, and the Intranet is where it is settled;
  * - `failed`: anything else (network error, timeout, any other status, any
  *   other 404 such as an unauthenticated one or a missing route, including
  *   the removed public `{"error":"Usuario no encontrado"}`, invalid JSON or
@@ -332,6 +342,7 @@ export type IntranetLookupFailure =
 export type IntranetRoleLookup =
   | { outcome: "ok"; account: IntranetAccount }
   | { outcome: "notFound" }
+  | { outcome: "conflict" }
   | {
       outcome: "failed";
       reason: IntranetLookupFailure;
@@ -350,18 +361,29 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** Who a lookup asks for. */
+export interface IntranetIdentity {
+  email: string;
+  /**
+   * Google's id of the account (`sub`), or null when unknown. The intranet
+   * looks by it first, so a renamed account is still found.
+   */
+  googleSub: string | null;
+}
+
 /**
- * Asks the intranet who an email is: `POST` to getRoleApiUrl with
- * `{"email"}`, `Accept` and `Content-Type: application/json` and the token
+ * Asks the intranet who an account is: `POST` to getRoleApiUrl with
+ * `{"email", "google_id"}` (`google_id` only when known), `Accept` and `Content-Type: application/json` and the token
  * when it is for that URL (isRoleLookupAuthenticated), within
  * INTRANET_TIMEOUT_MS. Never throws. A failure is
  * logged here (scope `intranet.role`, with the `accountRef` of the email
- * and never the email itself); `ok`, `notFound` and `unconfigured` are left
- * to the caller to log.
+ * and never the email itself); `ok`, `notFound`, `conflict` and
+ * `unconfigured` are left to the caller to log.
  */
-export async function lookupIntranetRole(
-  email: string,
-): Promise<IntranetRoleLookup> {
+export async function lookupIntranetRole({
+  email,
+  googleSub,
+}: IntranetIdentity): Promise<IntranetRoleLookup> {
   const url = getRoleApiUrl();
   if (!url) return { outcome: "unconfigured" };
 
@@ -385,7 +407,12 @@ export async function lookupIntranetRole(
   try {
     response = await intranetFetch(url, {
       accept: "application/json",
-      json: { email },
+      json: {
+        email,
+        ...(googleSub && GOOGLE_SUB_PATTERN.test(googleSub)
+          ? { google_id: googleSub }
+          : {}),
+      },
       authenticated,
     });
   } catch (error) {
@@ -399,13 +426,19 @@ export async function lookupIntranetRole(
 
   if (!response.ok) {
     const body = await readJson(response);
-    if (
-      response.status === 404 &&
-      authenticated &&
-      !response.redirected &&
-      notFoundBodySchema.safeParse(body).success
-    ) {
-      return { outcome: "notFound" };
+    if (authenticated && !response.redirected) {
+      if (
+        response.status === 404 &&
+        notFoundBodySchema.safeParse(body).success
+      ) {
+        return { outcome: "notFound" };
+      }
+      if (
+        response.status === 409 &&
+        conflictBodySchema.safeParse(body).success
+      ) {
+        return { outcome: "conflict" };
+      }
     }
     return fail("status", response.status);
   }

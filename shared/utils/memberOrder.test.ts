@@ -12,7 +12,7 @@ const list = [
   member("CEUM", "asociado"),
   member("INV", "other"),
   member("CADUS", "asociado"),
-  member("PRES", "executive"),
+  member("P", "executive"),
   member("ZZZ", "asociado", false),
 ];
 
@@ -26,7 +26,7 @@ describe("orderMembers", () => {
       "CEUM",
       "AEAE",
       "INV",
-      "PRES",
+      "P",
       "VDT",
       "ZZZ",
     ]);
@@ -38,12 +38,12 @@ describe("orderMembers", () => {
       "CADUS",
       "CEUM",
       "INV",
-      "PRES",
+      "P",
       "VDT",
       "ZZZ",
     ]);
     expect(acronyms(orderMembers(list, "executive")).slice(0, 2)).toEqual([
-      "PRES",
+      "P",
       "VDT",
     ]);
   });

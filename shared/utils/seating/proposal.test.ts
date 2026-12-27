@@ -98,7 +98,7 @@ const groups: SeatingGroupInput[] = [
   group("se", { kind: "cea", acronym: "SE", intranetType: "CEA", order: 2 }),
   group("pres", {
     kind: "cea",
-    acronym: "PRES",
+    acronym: "P",
     intranetType: "CEA",
     order: 1,
   }),
@@ -188,7 +188,7 @@ describe("proposeSeating", () => {
     expect(proposal.placed).toEqual(proposal.assignments);
   });
 
-  it("seats PRES and SE at the Mesa at an AGE", () => {
+  it("seats P and SE at the Mesa at an AGE", () => {
     const proposal = proposeSeating(input({ assemblyType: "AGE" }));
     const seats = seating(proposal.assignments);
     expect([

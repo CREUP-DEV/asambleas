@@ -27,6 +27,14 @@ vi.mock("../../db", () => ({ db: { transaction } }));
 vi.mock("../domain/audit", () => ({ recordAudit }));
 vi.mock("./impersonation", () => ({ endImpersonations }));
 vi.mock("./roleSync", () => ({ checkSignInAccess, syncUserRole }));
+const validateGoogleIdentity = vi.fn();
+vi.mock("./googleIdentity", () => ({
+  IDENTITY_ERROR_CODES: {
+    conflict: "identity_conflict",
+    unavailable: "sign_in_unavailable",
+  },
+  validateGoogleIdentity,
+}));
 vi.mock("./avatars", () => ({ refreshUserAvatar }));
 vi.mock("../core/logger", () => ({
   logError: vi.fn(),
@@ -65,6 +73,8 @@ const options = (
     options: {
       databaseHooks: Hooks;
       onAPIError?: { errorURL?: string };
+      user?: { validateUserInfo?: unknown };
+      socialProviders?: { google?: { overrideUserInfoOnSignIn?: boolean } };
     };
   }
 ).options;
@@ -85,6 +95,15 @@ beforeEach(() => {
   checkSignInAccess.mockClear();
   refreshUserAvatar.mockClear();
   transaction.mockClear();
+});
+
+describe("the Google identity", () => {
+  it("refreshes the address and the name only behind the identity check", () => {
+    expect(options.user?.validateUserInfo).toBe(validateGoogleIdentity);
+    expect(options.socialProviders?.google?.overrideUserInfoOnSignIn).toBe(
+      true,
+    );
+  });
 });
 
 describe("hookClientInfo", () => {

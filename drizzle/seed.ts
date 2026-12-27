@@ -341,7 +341,7 @@ const DEMO_MEMBERS: DemoMember[] = [
     source: "manual",
   },
   {
-    acronym: "PRES",
+    acronym: "P",
     kind: "executive",
     name: "Presidencia",
     university: null,
@@ -980,7 +980,7 @@ export function buildDemoContent(
     );
   }
 
-  // The regulation incorporates what its presenter (PRES) accepts.
+  // The regulation incorporates what its presenter (P) accepts.
   const notice = amendment({
     document: "regulation",
     kind: "partial",
@@ -1213,7 +1213,7 @@ export function buildDemoContent(
         dueAt: atUtcHour(now, 3, 21),
       },
       {
-        acronym: "PRES",
+        acronym: "P",
         title: "Informe de gestión de la Presidencia",
         summary:
           "Actividad de la Presidencia desde la última Asamblea General.",
@@ -1628,7 +1628,7 @@ async function seedDemo(db: Db, content: DemoContent): Promise<void> {
       title: "Reforma del Reglamento de Régimen Interno",
       summary:
         "Propuesta de la Presidencia para actualizar los plazos de convocatoria, documentación y enmiendas.",
-      proponentMemberId: member("PRES"),
+      proponentMemberId: member("P"),
       blocks: content.regulation,
       submittedAt: new Date(publication.getTime() - 5 * DAY),
       publishedAt: publication,
@@ -1650,7 +1650,7 @@ async function seedDemo(db: Db, content: DemoContent): Promise<void> {
     for (const [inserted, proponent] of [
       [positioning, "VPU"],
       [mentalHealth, "CEUAM"],
-      [regulation, "PRES"],
+      [regulation, "P"],
       [transport, "UPV"],
     ] as const) {
       const row = await tx.query.documents.findFirst({
@@ -1737,7 +1737,7 @@ async function seedDemo(db: Db, content: DemoContent): Promise<void> {
     const proponentOf = {
       positioning: "VPU",
       mentalHealth: "CEUAM",
-      regulation: "PRES",
+      regulation: "P",
     } as const;
 
     const transactionals = [content.transactional, content.memberTransactional];

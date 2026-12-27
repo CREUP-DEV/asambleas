@@ -358,6 +358,65 @@ const TRACKED_CHANGE_PATTERN = /<w:(ins|del|moveFrom|moveTo)[\s>/]/;
 const COMMENT_PATTERN = /<w:comment[\s>]/;
 // Highlighted text, whose colour is lost: `w:val="none"` is no highlight.
 const HIGHLIGHT_PATTERN = /<w:highlight\s+w:val="(?!none")/;
+// The tags lostGraphic reads. No `<` inside one, so that a file of unclosed
+// tags still takes linear time.
+const GRAPHIC_TAG_PATTERN =
+  /<(\/?)[\w.-]+:(AlternateContent|Choice|Fallback|graphicData|blip|imagedata)\b([^<>]*)>/g;
+const GRAPHIC_URI_PATTERN = /\suri="[^"]*\/(?:chart|chartex|diagram)"/;
+
+/**
+ * Whether the text loses a chart (`chartex`: the newer kinds) or a SmartArt
+ * (`diagram`). Word stores it as drawing data, not as a picture, so mammoth
+ * skips it without a word. Of an `mc:AlternateContent` mammoth reads only the
+ * `mc:Fallback`: a graphic in its `mc:Choice` is not lost when the fallback
+ * holds a picture of it.
+ */
+export function losesGraphic(documentXml: string): boolean {
+  interface Alternate {
+    inChoice: boolean;
+    /** A graphic in a choice, lost unless the fallback has a picture. */
+    graphic: boolean;
+    picture: boolean;
+  }
+  const open: Alternate[] = [];
+  /** Tells what is outside about a graphic or a picture mammoth reaches. */
+  const found = (kind: "graphic" | "picture"): boolean => {
+    const outer = open.at(-1);
+    if (!outer) return kind === "graphic";
+    if (kind === "graphic") {
+      if (!outer.inChoice) return true;
+      outer.graphic = true;
+    } else if (!outer.inChoice) {
+      outer.picture = true;
+    }
+    return false;
+  };
+  for (const [, slash, name, rest] of documentXml.matchAll(
+    GRAPHIC_TAG_PATTERN,
+  )) {
+    const closing = slash === "/";
+    if (name === "AlternateContent") {
+      if (rest!.endsWith("/")) continue;
+      if (!closing) {
+        open.push({ inChoice: false, graphic: false, picture: false });
+        continue;
+      }
+      const done = open.pop();
+      if (done?.graphic && !done.picture && found("graphic")) return true;
+      if (done?.picture) found("picture");
+    } else if (name === "Choice" || name === "Fallback") {
+      const current = open.at(-1);
+      if (current && !rest!.endsWith("/")) {
+        current.inChoice = name === "Choice" && !closing;
+      }
+    } else if (!closing) {
+      const isGraphic = name === "graphicData";
+      if (isGraphic && !GRAPHIC_URI_PATTERN.test(rest!)) continue;
+      if (found(isGraphic ? "graphic" : "picture")) return true;
+    }
+  }
+  return open.some((alternate) => alternate.graphic && !alternate.picture);
+}
 
 /**
  * Word numbering, for the converter process (plain JavaScript, no backslashes
@@ -1530,6 +1589,7 @@ async function inspectArchive(
   if (commentsXml !== null && COMMENT_PATTERN.test(commentsXml)) {
     warnings.add("comments");
   }
+  if (losesGraphic(documentXml)) warnings.add("images_dropped");
   if (HIGHLIGHT_PATTERN.test(documentXml)) warnings.add("highlight");
   return { warnings };
 }

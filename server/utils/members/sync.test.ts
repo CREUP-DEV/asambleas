@@ -573,7 +573,7 @@ describe("syncIntranetRoster CEA offices", () => {
       stored({
         id: "m-pres",
         kind: "executive",
-        acronym: "PRES",
+        acronym: "P",
         name: "Presidencia de CREUP",
         source: "manual",
       }),
@@ -596,7 +596,7 @@ describe("syncIntranetRoster CEA offices", () => {
       asociado: [],
       sectorial: [],
       executive: [
-        { id: 100, initials: "PRES", denomination: "Presidencia" },
+        { id: 100, initials: "P", denomination: "Presidencia" },
         {
           id: 102,
           email: "se@creup.example",

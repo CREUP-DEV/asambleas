@@ -459,6 +459,7 @@ export const ME_TO_ACTIONS: readonly AuditAction[] = [
   AUDIT_ACTIONS.USER_ROLE_SYNC,
   AUDIT_ACTIONS.USER_INITIAL_ADMIN,
   AUDIT_ACTIONS.USER_INTRANET_MISSING,
+  AUDIT_ACTIONS.USER_IDENTITY_RETIRED,
 ];
 
 /** Sign-ins and sign-outs, and the loss and return of access (tab `access`). */
@@ -468,6 +469,11 @@ export const ME_ACCESS_ACTIONS: readonly AuditAction[] = [
   AUDIT_ACTIONS.AUTH_SESSION_ENDED,
   AUDIT_ACTIONS.USER_ACCESS_REVOKED,
   AUDIT_ACTIONS.USER_ACCESS_RESTORED,
+  AUDIT_ACTIONS.USER_IDENTITY_CONFLICT,
+  AUDIT_ACTIONS.USER_IDENTITY_RELINKED,
+  AUDIT_ACTIONS.USER_IDENTITY_RELEASED,
+  AUDIT_ACTIONS.USER_IDENTITY_DISMISSED,
+  AUDIT_ACTIONS.USER_SESSIONS_REVOKED,
 ];
 
 /** Changes to a role's permissions, attributed to the accounts holding it. */
@@ -1174,6 +1180,13 @@ export const AUDIT_PAYLOAD_KEYS: Record<AuditAction, readonly string[]> = {
   "user.access_revoked": ["roleName", "memberId", "accessRevokedReason"],
   "user.access_restored": ["accessRevokedReason"],
   "user.intranet_missing": ["roleName"],
+  // Never the address nor either Google id.
+  "user.identity_conflict": [],
+  "user.identity_relinked": [],
+  "user.identity_retired": ["roleName", "memberId", "permissions"],
+  "user.identity_released": [],
+  "user.identity_dismissed": [],
+  "user.sessions_revoked": [],
   // Counts only: which accounts the Intranet missed is never stored here.
   "users.access_recheck_blocked": ["reason", "checked", "notFound"],
   "user.onboarding_seen": [],

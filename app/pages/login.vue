@@ -21,6 +21,7 @@ const redirectPath = computed(
  */
 const SIGN_IN_ERROR_KEYS: Readonly<Record<string, string>> = {
   access_revoked: "auth.signInErrors.accessRevoked",
+  identity_conflict: "auth.signInErrors.identityConflict",
   sign_in_unavailable: "auth.signInErrors.unavailable",
 };
 

@@ -358,6 +358,7 @@
       "title": "No has pogut entrar",
       "accessRevoked": "El teu compte ja no existeix a la Intranet de la CREUP, així que no pots entrar a la plataforma. Si creus que és un error, escriu a la Secretaria.",
       "unavailable": "No s'ha pogut comprovar el teu accés. Torna-ho a provar d'aquí a una estona.",
+      "identityConflict": "Aquesta adreça pertanyia abans a un altre compte. Avisa la Secretaria perquè la revisi.",
       "generic": "No s'ha pogut iniciar la sessió amb Google. Torna-ho a provar."
     }
   },
@@ -2378,7 +2379,27 @@
       "editAction": "Edita",
       "editFor": "Edita {user}",
       "moreActionsFor": "Més accions de {user}",
-      "registeredOn": "Alta: {date}"
+      "registeredOn": "Alta: {date}",
+      "identity": {
+        "title": "{email} ha intentat entrar amb un altre compte de Google",
+        "description": "Aquesta adreça és aquí la de {user}, que entra amb un compte de Google diferent. Ningú nou no hi pot entrar fins que diguis de qui és. Primer intent: {date}.",
+        "cannotRelink": "El compte nou ja és el d'un altre usuari de la plataforma, així que no es pot tornar a vincular.",
+        "relink": "Torna a vincular",
+        "other": "És una altra persona",
+        "otherAction": "Retira el compte anterior",
+        "relinkConfirm": "El compte de Google de {email} es va esborrar i es va tornar a crear? {user} conservarà el rol, el membre i l'historial, i entrarà amb el compte nou. Es tancaran les seves sessions.",
+        "otherConfirm": "{email} és ara d'una altra persona? {user} perdrà l'adreça, el rol, el membre i els permisos extra, i es tancaran les seves sessions. El seu historial es conserva al seu nom. El compte nou començarà de zero quan entri.",
+        "relinked": "{user} ja pot entrar amb el compte nou",
+        "retired": "{email} ja pot entrar com un compte nou",
+        "release": "Allibera l'adreça",
+        "releaseConfirm": "{email} és ara d'un altre compte que ja fa servir la plataforma? {user} deixa lliure l'adreça i conserva el rol, el membre, els permisos i l'historial. Es tancaran les seves sessions, i no rebrà correus fins que torni a entrar amb Google, que li posarà l'adreça actual.",
+        "released": "{email} ja està lliure",
+        "dismiss": "Descarta",
+        "dismissConfirm": "Vols descartar l'avís? No canvia cap compte. Si l'altre compte torna a intentar entrar amb {email}, l'avís apareixerà de nou.",
+        "dismissed": "Avís descartat",
+        "failed": "No s'ha pogut desar la resposta",
+        "loadFailed": "No s'han pogut carregar els avisos de comptes"
+      }
     },
     "roles": {
       "title": "Rols i permisos",
@@ -7699,7 +7720,13 @@
         "access_revoked": "El compte va perdre l'accés perquè ja no existeix a la Intranet",
         "access_restored": "El compte va recuperar l'accés perquè torna a existir a la Intranet",
         "intranet_missing": "La Intranet ja no té el compte, però aquest conserva el seu rol",
-        "onboarding_seen": "Benvinguda vista per primera vegada"
+        "onboarding_seen": "Benvinguda vista per primera vegada",
+        "identity_conflict": "Entrada rebutjada: l'adreça va arribar amb un altre compte de Google",
+        "identity_relinked": "Compte vinculat de nou a la seva adreça",
+        "identity_retired": "Compte retirat: la seva adreça va passar a una altra persona",
+        "identity_released": "Adreça alliberada: ara és d'un altre compte",
+        "identity_dismissed": "Avís d'un altre compte de Google descartat",
+        "sessions_revoked": "Sessions tancades des de la Intranet"
       },
       "permissions": {
         "set": "Permisos d'un rol canviats"

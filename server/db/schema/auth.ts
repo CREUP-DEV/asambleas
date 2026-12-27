@@ -9,6 +9,7 @@ import {
   check,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import { cuid } from "./common";
 import { roles } from "./rbac";
 import { members } from "./member";
 import type { AccessRevokedReason } from "../../../shared/constants/activity";
@@ -69,6 +70,16 @@ export const users = pgTable(
     accessRevokedReason: text(
       "access_revoked_reason",
     ).$type<AccessRevokedReason>(),
+    /**
+     * Sessions opened before this moment are refused
+     * (getAuthUserWithRole): deleting their rows is not enough, since
+     * better-auth's cookie cache keeps them for up to 5 minutes. Null until
+     * the account's sessions are closed for the first time.
+     */
+    sessionsValidFrom: timestamp("sessions_valid_from", {
+      withTimezone: true,
+      mode: "date",
+    }),
     /**
      * The language the account uses the platform in (LOCALE_CODES), which
      * its emails follow: set when it switches language, or the first time it
@@ -163,6 +174,41 @@ export const accounts = pgTable(
       table.providerId,
       table.accountId,
     ),
+    // One Google account per user: its `sub` is who the user is.
+    uniqueIndex("accounts_google_user_unique")
+      .on(table.userId)
+      .where(sql`${table.providerId} = 'google'`),
+  ],
+);
+
+/**
+ * Sign-ins refused because the address belongs here to a user of another
+ * Google account (server/utils/auth/googleIdentity.ts), until somebody says
+ * in Usuarios who it is (identityConflicts.ts). Only open ones: settling a
+ * conflict deletes its row, and `audit_log` keeps who did it.
+ */
+export const identityConflicts = pgTable(
+  "identity_conflicts",
+  {
+    id: text("id").primaryKey().$defaultFn(cuid),
+    /** The user that holds the address. */
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The Google account (`sub`) that tried to sign in with it. */
+    googleSub: text("google_sub").notNull(),
+    /** The address, lowercased. */
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("identity_conflicts_user_sub_unique").on(
+      table.userId,
+      table.googleSub,
+    ),
+    index("idx_identity_conflicts_google_sub").on(table.googleSub),
   ],
 );
 
@@ -251,3 +297,13 @@ export const accountsRelations = relations(accounts, ({ one }) => ({
     references: [users.id],
   }),
 }));
+
+export const identityConflictsRelations = relations(
+  identityConflicts,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [identityConflicts.userId],
+      references: [users.id],
+    }),
+  }),
+);

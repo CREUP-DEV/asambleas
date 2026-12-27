@@ -212,6 +212,20 @@ export function initialAdminEmail(env: Env = process.env): string {
   return (env.INITIAL_ADMIN_EMAIL || "").trim().toLowerCase();
 }
 
+/** `openssl rand -base64 32` gives 44 characters; anything shorter is a mistake. */
+const SESSION_REVOKE_TOKEN_MIN_LENGTH = 32;
+
+/**
+ * SESSION_REVOKE_TOKEN trimmed, the token the Intranet sends to
+ * `POST /api/internal/sessions/revoke`; null when unset, blank or shorter
+ * than 32 characters, which keeps that endpoint closed (503). A secret:
+ * never log it.
+ */
+export function sessionRevokeToken(env: Env = process.env): string | null {
+  const token = env.SESSION_REVOKE_TOKEN?.trim() ?? "";
+  return token.length >= SESSION_REVOKE_TOKEN_MIN_LENGTH ? token : null;
+}
+
 // Storage -----------------------------------------------------------------------
 
 /**

@@ -111,11 +111,14 @@ Authorization: Bearer <token>
 Accept: application/json
 Content-Type: application/json
 
-{"email": "consejo@universidad.example"}
+{"email": "consejo@universidad.example", "google_id": "109876543210987654321"}
 ```
 
 `email`: obligatorio, como mucho 254 caracteres, normalizado con `trim` y
-minúsculas antes de buscar. Cualquier otra clave se ignora.
+minúsculas antes de buscar. `google_id`: opcional, el `sub` de la cuenta de
+Google (de 1 a 64 cifras), que identifica a la cuenta aunque cambie su
+dirección. La plataforma lo manda siempre que lo conoce. Una Intranet que aún
+no lo lea lo ignora, como cualquier otra clave.
 
 Respuesta 200:
 
@@ -151,6 +154,21 @@ acceso; vaciar el tipo de una cuenta tiene el mismo efecto que borrarla. Los
 roles protegidos (`Admin`, `Secretaría`, `Presidencia`, `Moderador`) lo
 conservan, y una cuenta que la Intranet no conoció nunca sigue como estaba.
 
+**El 409.** Con token, `{"error": "identity_conflict"}` exactamente dice que
+la dirección es en la Intranet la de otra cuenta de Google. La plataforma no
+retira, devuelve ni sincroniza nada con esa respuesta (`conflict` en
+`auth.sign_in`), y la revisión diaria no la cuenta ni como cuenta ausente ni
+como fallo. Cualquier otro 409 es un fallo.
+
+### 3.3.1 Cierre de sesiones, de la Intranet a la plataforma
+
+Es la única llamada en sentido contrario. La Intranet pide cerrar todas las
+sesiones de una cuenta de Google con `POST /api/internal/sessions/revoke`,
+por la red interna, `Authorization: Bearer <SESSION_REVOKE_TOKEN>` y
+`{"google_sub": "109876543210987654321"}`. La plataforma responde
+`{"matched": true}`, o `false` si esa cuenta no tiene usuario aquí. Repetirla
+no hace daño. Los errores están en [`api.md`](api.md#internal).
+
 ### 3.4 Listados: `GET usuarios/asociados`, `sectoriales`, `cea` y `cas`
 
 ```json
@@ -184,6 +202,11 @@ conservan, y una cuenta que la Intranet no conoció nunca sigue como estaba.
   `cea`: una cuenta por cargo de la Comisión Ejecutiva Ampliada, que
   sobrevive a quien lo ocupa, salvo la Coordinación del CAS; `cas`: esa
   Coordinación, con las siglas `CAS` y la denominación del comité.
+- Dos cargos de la CEA se reconocen por sus siglas exactas: `SE`, la
+  Secretaría Ejecutiva, que firma el acta de acuerdos y se sienta en la Mesa,
+  y `P`, la Presidencia, que se sienta en la Mesa en una AGE o una AGET
+  (`MESA_OFFICE_ACRONYMS`). Si cambian en la Intranet, hay que cambiarlas
+  también en el código.
 - **Lista completa en una sola respuesta, sin paginación.** La plataforma
   desactiva lo que no venga. Admite hasta 5000 filas.
 - Si unas siglas o un id se repiten, gana la primera fila (asociados antes que

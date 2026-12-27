@@ -23,3 +23,9 @@ export const CONSOLE_TAB_HEADER_NAME = "x-console-tab";
 
 /** Fixed length of an impersonation, from its start; never renewed. */
 export const IMPERSONATION_TTL_MINUTES = 60;
+
+/** Google as better-auth names it (`accounts.provider_id`). */
+export const GOOGLE_PROVIDER_ID = "google";
+
+/** Google's id of an account (`sub`): digits only. */
+export const GOOGLE_SUB_PATTERN = /^[0-9]{1,64}$/;

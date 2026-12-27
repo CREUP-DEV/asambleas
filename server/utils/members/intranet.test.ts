@@ -23,6 +23,8 @@ const {
 const BASE = "https://intranet.example/api/asambleas/v1";
 const ROLE_URL = `${BASE}/user/role`;
 const EMAIL = "cdeub@ue.example";
+const GOOGLE_SUB = "109876543210987654321";
+const IDENTITY = { email: EMAIL, googleSub: GOOGLE_SUB };
 
 function unsetEnv(name: string): void {
   vi.stubEnv(name, undefined);
@@ -240,7 +242,7 @@ describe("lookupIntranetRole", () => {
   it("is unconfigured without a role URL and calls nothing", async () => {
     unsetEnv("NUXT_INTRANET_API_URL");
     const fetchMock = stubFetch(() => Response.json(account));
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "unconfigured",
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -248,12 +250,12 @@ describe("lookupIntranetRole", () => {
 
   it("posts the email with Accept, Content-Type and the token", async () => {
     const fetchMock = stubFetch(() => Response.json(account));
-    await lookupIntranetRole(EMAIL);
+    await lookupIntranetRole(IDENTITY);
     expect(fetchMock).toHaveBeenCalledWith(
       ROLE_URL,
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ email: EMAIL }),
+        body: JSON.stringify({ email: EMAIL, google_id: GOOGLE_SUB }),
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
@@ -265,7 +267,7 @@ describe("lookupIntranetRole", () => {
 
   it("returns the account with its id", async () => {
     stubFetch(() => Response.json({ ...account, extra: "ignored" }));
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "ok",
       account,
     });
@@ -280,7 +282,7 @@ describe("lookupIntranetRole", () => {
         university: "  ",
       }),
     );
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "ok",
       account: {
         id: null,
@@ -297,7 +299,7 @@ describe("lookupIntranetRole", () => {
     stubFetch(() =>
       Response.json({ ...account, university_acronym: "X".repeat(21) }),
     );
-    expect(await lookupIntranetRole(EMAIL)).toMatchObject({
+    expect(await lookupIntranetRole(IDENTITY)).toMatchObject({
       outcome: "ok",
       account: { university_acronym: null },
     });
@@ -305,8 +307,35 @@ describe("lookupIntranetRole", () => {
 
   it("is notFound only for the authenticated 404 not_found body", async () => {
     stubFetch(() => Response.json({ error: "not_found" }, { status: 404 }));
-    expect(await lookupIntranetRole(EMAIL)).toEqual({ outcome: "notFound" });
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({ outcome: "notFound" });
     expect(logWarn).not.toHaveBeenCalled();
+  });
+
+  it.each([null, "", "not-a-google-id"])(
+    "asks by the address alone when the Google id is %j",
+    async (googleSub) => {
+      const fetchMock = stubFetch(() => Response.json(account));
+      await lookupIntranetRole({ email: EMAIL, googleSub });
+      expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(
+        JSON.stringify({ email: EMAIL }),
+      );
+    },
+  );
+
+  it("is a conflict only for the authenticated 409 identity_conflict body", async () => {
+    const conflict = () =>
+      Response.json({ error: "identity_conflict" }, { status: 409 });
+    stubFetch(conflict);
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({ outcome: "conflict" });
+
+    const failed = { outcome: "failed", reason: "status", status: 409 };
+    stubFetch(() => Response.json({ error: "other" }, { status: 409 }));
+    expect(await lookupIntranetRole(IDENTITY)).toEqual(failed);
+    stubFetch(() => new Response("<html></html>", { status: 409 }));
+    expect(await lookupIntranetRole(IDENTITY)).toEqual(failed);
+    unsetEnv("NUXT_INTRANET_API_TOKEN");
+    stubFetch(conflict);
+    expect(await lookupIntranetRole(IDENTITY)).toEqual(failed);
   });
 
   it("sends no token to a role URL on another origin, so it cannot be notFound", async () => {
@@ -314,7 +343,7 @@ describe("lookupIntranetRole", () => {
     const fetchMock = stubFetch(() =>
       Response.json({ error: "not_found" }, { status: 404 }),
     );
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "failed",
       reason: "status",
       status: 404,
@@ -326,7 +355,7 @@ describe("lookupIntranetRole", () => {
   it("fails on a 404 without a token", async () => {
     unsetEnv("NUXT_INTRANET_API_TOKEN");
     stubFetch(() => Response.json({ error: "not_found" }, { status: 404 }));
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "failed",
       reason: "status",
       status: 404,
@@ -358,7 +387,7 @@ describe("lookupIntranetRole", () => {
     ["an empty body", () => new Response(null, { status: 404 })],
   ])("fails on a 404 with %s", async (_label, response) => {
     stubFetch(response);
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "failed",
       reason: "status",
       status: 404,
@@ -371,14 +400,14 @@ describe("lookupIntranetRole", () => {
       Object.defineProperty(response, "redirected", { value: true });
       return response;
     });
-    expect((await lookupIntranetRole(EMAIL)).outcome).toBe("failed");
+    expect((await lookupIntranetRole(IDENTITY)).outcome).toBe("failed");
   });
 
   it.each([401, 403, 422, 429, 500, 503])(
     "fails on status %i",
     async (status) => {
       stubFetch(() => Response.json({ error: "x" }, { status }));
-      expect(await lookupIntranetRole(EMAIL)).toEqual({
+      expect(await lookupIntranetRole(IDENTITY)).toEqual({
         outcome: "failed",
         reason: "status",
         status,
@@ -388,7 +417,7 @@ describe("lookupIntranetRole", () => {
 
   it("fails on invalid JSON or payload", async () => {
     stubFetch(() => new Response("<html></html>", { status: 200 }));
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "failed",
       reason: "invalid_json",
       status: 200,
@@ -402,7 +431,7 @@ describe("lookupIntranetRole", () => {
       [account],
     ]) {
       stubFetch(() => Response.json(payload));
-      expect(await lookupIntranetRole(EMAIL)).toEqual({
+      expect(await lookupIntranetRole(IDENTITY)).toEqual({
         outcome: "failed",
         reason: "invalid_payload",
         status: 200,
@@ -414,7 +443,7 @@ describe("lookupIntranetRole", () => {
     stubFetch(() => {
       throw new TypeError("fetch failed");
     });
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "failed",
       reason: "network",
       status: null,
@@ -422,7 +451,7 @@ describe("lookupIntranetRole", () => {
     stubFetch(() => {
       throw new DOMException("timed out", "TimeoutError");
     });
-    expect(await lookupIntranetRole(EMAIL)).toEqual({
+    expect(await lookupIntranetRole(IDENTITY)).toEqual({
       outcome: "failed",
       reason: "timeout",
       status: null,

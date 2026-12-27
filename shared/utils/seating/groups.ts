@@ -151,14 +151,14 @@ export const MESA_GROUP = {
 
 /**
  * The CEA offices that sit at the Mesa's table, by their Intranet initials:
- * the Secretaría Ejecutiva at an AGO; CREUP's Presidencia and Secretaría at
- * an AGE and an AGET. A person is seated once: there they are not with the
- * CEA.
+ * the Secretaría Ejecutiva (`SE`) at an AGO; CREUP's Presidencia (`P`) and
+ * Secretaría at an AGE and an AGET. A person is seated once: there they are
+ * not with the CEA.
  */
 export const MESA_OFFICE_ACRONYMS: Record<AssemblyType, readonly string[]> = {
   AGO: ["SE"],
-  AGE: ["PRES", "SE"],
-  AGET: ["PRES", "SE"],
+  AGE: ["P", "SE"],
+  AGET: ["P", "SE"],
 };
 
 /**

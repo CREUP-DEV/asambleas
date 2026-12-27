@@ -116,6 +116,20 @@ within 5 s; `error` makes `status` `error` and the answer 503) and
 pool's counts. A degradation of over two minutes is logged as
 `app-jobs.degraded`, once an hour while it lasts, then `app-jobs.recovered`.
 
+## Internal
+
+`POST /api/internal/sessions/revoke` closes every session of a Google
+account. The Intranet calls it, server to server, and web and recuento have
+the same one. No session, no CSRF: `Authorization: Bearer
+<SESSION_REVOKE_TOKEN>`, compared in constant time (`assertServiceToken`,
+the first line of every handler of `/api/internal`), and the proxy blocks the
+section from outside (DEPLOYMENT.md). Body `{ "google_sub": "<digits>" }`;
+answers `{ "matched": boolean }`, whether the account has a user here, with
+`Cache-Control: no-store`. 400 for a malformed body, 401 for another token,
+503 while the variable is unset or has under 32 characters. Repeating it is
+harmless. It records `user.sessions_revoked` and one `auth.session_ended` per
+session.
+
 ## Members and me
 
 | Method | Path                                | Who                       | Notes                                                                                                                                                                                                                                                                        |
@@ -291,11 +305,13 @@ it holds a protected role; see "Access and deleted accounts" in
 [`design.md`](./design.md). A refused sign-in lands on the login page of the
 user's language with `?error=<code>` and the same `redirect` (the client's
 `errorCallbackURL`; `onAPIError.errorURL`, `/login`, is the fallback), with
-`access_revoked` (the account has no access) or
-`sign_in_unavailable` (the access check failed); the login page shows a
+`access_revoked` (the account has no access),
+`identity_conflict` (the address belongs here to a user of another Google
+account) or `sign_in_unavailable` (the access check failed, or Google gave no
+verified address); the login page shows a
 localized message for each and a general one for any other code, and never
 `error_description`. `auth.sign_in` records the lookup outcome in `roleSync`:
-`ok`, `not_found`, `failed` or `unconfigured`. Every request then reads
+`ok`, `not_found`, `conflict`, `failed` or `unconfigured`. Every request then reads
 `access_revoked_at`: an account without access gets 401 on every endpoint,
 `GET /api/auth/session` included, so the client sends it to `/login`. A
 daily re-check (05:30 Europe/Madrid) revokes the accounts with a live
@@ -441,6 +457,29 @@ malformed body returns 400 and keys outside the catalog 422 with
 `user.permissions_set` to the audit log (`before` and `after` lists) and
 returns the user row as `GET /api/admin/users` lists it, whose rows carry
 `extraPermissions: PermissionKey[]` in catalog order.
+
+**Identity conflicts** (`user:manage_roles`). `GET
+/api/admin/identity-conflicts` lists (`IdentityConflictsDto`) the refused
+sign-ins still open: the address, the user that holds it, since when, and
+`canRelink`, false when the new Google account already is another user.
+Never a Google id. `POST /api/admin/identity-conflicts/[id]/resolve` with
+`{ "resolution": "same_account" | "other_account" | "release_address" |
+"dismissed" }` settles one. All but `dismissed` close the user's sessions and
+drop every other notice about it:
+
+- `same_account` links the new Google account to the user
+  (`user.identity_relinked`); 409 when that account already is another user;
+- `other_account` takes the address, the role, the member and the own
+  permissions from the user (`user.identity_retired`); 409 for the last Admin
+  who can sign in;
+- `release_address` takes only the address (`user.identity_released`), for two
+  accounts that are both users here; the user gets its new one at its next
+  sign-in;
+- `dismissed` drops the notice and nothing else (`user.identity_dismissed`);
+  another attempt brings it back;
+- 403 for one's own account (unless an Admin), for an Admin, the Secretaría or
+  the Presidencia when the caller is not an Admin, and when the user holds a
+  permission the caller lacks; 404 when it is already settled.
 
 **Linking accounts to members.** After each successful role lookup, role sync
 links `users.memberId`:
@@ -3510,7 +3549,9 @@ id), `category` (repeated or comma-separated), `from` (inclusive) and `to`
   role sync), grants of the roles it held while it held them (`approximate`
   when the period is inferred), and impersonations of the account.
 - `access`: its sign-ins and sign-outs (with its own IP and user agent),
-  access lost or given back (`user.access_revoked`, `user.access_restored`)
+  access lost or given back (`user.access_revoked`, `user.access_restored`),
+  its Google identity (`user.identity_conflict`, `user.identity_relinked`),
+  its sessions closed by the Intranet (`user.sessions_revoked`)
   and impersonations on it or by it.
 - `member`: other accounts' events for its member, and answers the Mesa
   recorded for it; empty without a member.

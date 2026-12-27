@@ -358,6 +358,7 @@
       "title": "Ezin izan zara sartu",
       "accessRevoked": "Zure kontua jada ez dago CREUPen Intranetean; beraz, ezin zara plataforman sartu. Akatsa dela uste baduzu, idatzi Idazkaritzari.",
       "unavailable": "Ezin izan da zure sarbidea egiaztatu. Saiatu berriro pixka bat barru.",
+      "identityConflict": "Helbide hau lehen beste kontu batena zen. Jakinarazi Idazkaritzari, berrikus dezan.",
       "generic": "Ezin izan da saioa hasi Googlerekin. Saiatu berriro."
     }
   },
@@ -2378,7 +2379,27 @@
       "editAction": "Editatu",
       "editFor": "Editatu {user} erabiltzailea",
       "moreActionsFor": "{user} erabiltzailearen ekintza gehiago",
-      "registeredOn": "Erregistro-data: {date}"
+      "registeredOn": "Erregistro-data: {date}",
+      "identity": {
+        "title": "{email} Googleko beste kontu batekin sartzen saiatu da",
+        "description": "Helbide hori {user} erabiltzailearena da hemen, eta Googleko beste kontu batekin sartzen da. Inor berririk ezin da harekin sartu norena den esan arte. Lehen saiakera: {date}.",
+        "cannotRelink": "Kontu berria plataformako beste erabiltzaile batena da jada; beraz, ezin da berriro lotu.",
+        "relink": "Lotu berriro",
+        "other": "Beste pertsona bat da",
+        "otherAction": "Kendu aurreko kontua",
+        "relinkConfirm": "{email} helbidearen Googleko kontua ezabatu eta berriro sortu da? {user} erabiltzaileak rola, kidea eta historia gordeko ditu, eta kontu berriarekin sartuko da. Haren saioak itxiko dira.",
+        "otherConfirm": "{email} beste pertsona batena da orain? {user} erabiltzaileak helbidea, rola, kidea eta baimen gehigarriak galduko ditu, eta haren saioak itxiko dira. Haren historia bere izenean gordeko da. Kontu berria hutsetik hasiko da sartzean.",
+        "relinked": "{user} kontu berriarekin sar daiteke orain",
+        "retired": "{email} kontu berri gisa sar daiteke orain",
+        "release": "Askatu helbidea",
+        "releaseConfirm": "{email} plataforma jada erabiltzen duen beste kontu batena da orain? {user} erabiltzaileak helbidea libre utziko du, eta rola, kidea, baimenak eta historia gordeko ditu. Haren saioak itxiko dira, eta ez du mezurik jasoko Googlerekin berriro sartu arte; orduan jarriko zaio uneko helbidea.",
+        "released": "{email} libre dago orain",
+        "dismiss": "Baztertu",
+        "dismissConfirm": "Abisua baztertu nahi duzu? Ez da konturik aldatuko. Beste kontua {email} helbidearekin berriro sartzen saiatzen bada, abisua berriro agertuko da.",
+        "dismissed": "Abisua baztertuta",
+        "failed": "Ezin izan da erantzuna gorde",
+        "loadFailed": "Ezin izan dira kontuen abisuak kargatu"
+      }
     },
     "roles": {
       "title": "Rolak eta baimenak",
@@ -7699,7 +7720,13 @@
         "access_revoked": "Kontuak sarbidea galdu du, Intranetean jada ez dagoelako",
         "access_restored": "Kontuak sarbidea berreskuratu du, Intranetean berriro dagoelako",
         "intranet_missing": "Intranetak jada ez du kontua, baina kontuak bere rola gordetzen du",
-        "onboarding_seen": "Ongietorria lehen aldiz ikusita"
+        "onboarding_seen": "Ongietorria lehen aldiz ikusita",
+        "identity_conflict": "Sarrera ukatuta: helbidea Googleko beste kontu batekin iritsi da",
+        "identity_relinked": "Kontua berriro lotuta bere helbideari",
+        "identity_retired": "Kontua kenduta: haren helbidea beste pertsona batena da orain",
+        "identity_released": "Helbidea askatuta: beste kontu batena da orain",
+        "identity_dismissed": "Googleko beste kontu bati buruzko abisua baztertuta",
+        "sessions_revoked": "Saioak Intranetetik itxita"
       },
       "permissions": {
         "set": "Rol baten baimenak aldatuta"

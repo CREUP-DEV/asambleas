@@ -44,7 +44,12 @@ const tx = {
 vi.mock("../../db", () => ({
   db: {
     query: {
-      users: { findFirst: vi.fn(async () => ({ email: freshUser.email })) },
+      users: {
+        findFirst: vi.fn(async () => ({
+          email: freshUser.email,
+          accounts: [],
+        })),
+      },
     },
     transaction: async (run: (inner: typeof tx) => Promise<unknown>) => run(tx),
   },

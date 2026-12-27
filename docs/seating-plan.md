@@ -434,8 +434,8 @@ live preview. "Copiar la sala de otra asamblea" sits there too.
   con…", "Quitar", "No necesita asiento", "Detalles".
 - **"Proponer reparto"**: a ghost preview to apply or discard; it fills only
   empty seats unless "Rehacer todo" is ticked. The Mesa group and the Mesa
-  people (SE at an AGO; PRES and SE at an AGE) at the presiding table; the
-  CEA (Intranet order) in the `cea` zone; the asociados in roll-call order
+  people (SE at an AGO; P, the Presidencia, and SE at an AGE and an AGET) at
+  the presiding table; the CEA (Intranet order) in the `cea` zone; the asociados in roll-call order
   (`compareRollCall`), then sectoriales, then the CAS, then the rest,
   along the delegate runs. Delegations stay together; when space is broken,
   the largest go first and every split is listed.

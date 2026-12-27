@@ -13,7 +13,7 @@ interface SelectMenuItem {
 }
 
 /**
- * "Quién lo presenta: PRES · Presidencia": the field's label, then what the
+ * "Quién lo presenta: P · Presidencia": the field's label, then what the
  * menu shows (the chosen items, or the placeholder when none is chosen).
  * Takes flat or grouped items and single or multiple values.
  */

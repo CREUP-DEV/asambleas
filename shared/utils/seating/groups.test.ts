@@ -115,17 +115,22 @@ describe("colours", () => {
 });
 
 describe("the Mesa", () => {
-  it("seats the SE at an AGO and PRES and SE at an AGE", () => {
+  it("seats the SE at an AGO and P and SE at an AGE", () => {
     const se = group("se", { kind: "cea", acronym: "SE", intranetType: "CEA" });
     const pres = group("pres", {
       kind: "cea",
-      acronym: "PRES",
+      acronym: "P",
       intranetType: "CEA",
     });
     expect(isMesaOffice(se, "AGO")).toBe(true);
     expect(isMesaOffice(pres, "AGO")).toBe(false);
     expect(isMesaOffice(pres, "AGE")).toBe(true);
     expect(isMesaOffice(se, "AGE")).toBe(true);
+    expect(isMesaOffice(pres, "AGET")).toBe(true);
+    // The whole acronym, not what it starts with: P is not VP nor PU.
+    for (const acronym of ["VP", "PU"]) {
+      expect(isMesaOffice({ ...pres, acronym }, "AGE")).toBe(false);
+    }
     expect(MESA_OFFICE_ACRONYMS.AGO).toEqual(["SE"]);
     // Only an office of the CEA.
     expect(
@@ -141,7 +146,7 @@ describe("orderSeatingGroups", () => {
       group("sect-a", { kind: "sectorial", name: "Asociación A" }),
       group("cas", { kind: "cea", acronym: "CAS", intranetType: "CAS" }),
       group("se", { kind: "cea", acronym: "SE", order: 2 }),
-      group("pres", { kind: "cea", acronym: "PRES", order: 1 }),
+      group("pres", { kind: "cea", acronym: "P", order: 1 }),
       group("ub", {
         kind: "asociado",
         name: "CdEUB",

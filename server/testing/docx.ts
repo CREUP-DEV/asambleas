@@ -118,6 +118,25 @@ export const p = (style: string | null, text: string, bold = false) =>
 /** A paragraph holding only an inline picture, embedded as `rIdImg`. */
 export const imageParagraph = `<w:p><w:r><w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><wp:inline><wp:extent cx="9525" cy="9525"/><wp:docPr id="1" name="Imagen 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="image1.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 
+/**
+ * A paragraph holding only a graphic Word does not store as a picture: a
+ * chart (`…/chart`, `…/chartex`) or a SmartArt (`…/diagram`).
+ */
+export const graphicParagraph = (uri: string) =>
+  `<w:p><w:r><w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><wp:inline><wp:extent cx="9525" cy="9525"/><wp:docPr id="2" name="Gráfico 1"/><a:graphic><a:graphicData uri="${uri}"/></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+
+/**
+ * A paragraph with a graphic Word also stores in an older form for readers
+ * that do not know it, as it does with the newer charts. mammoth reads the
+ * fallback.
+ */
+export const alternateParagraph = (choice: string, fallback: string) =>
+  `<w:p xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><w:r><mc:AlternateContent><mc:Choice Requires="cx1">${choice}</mc:Choice>${fallback}</mc:AlternateContent></w:r></w:p>`;
+
+/** The drawing alone of a paragraph such as `imageParagraph`. */
+export const drawingOf = (paragraph: string) =>
+  /<w:drawing.*<\/w:drawing>/s.exec(paragraph)![0];
+
 /** The parts `imageParagraph` needs: the image, its type and relationship. */
 export const imageParts: Record<string, string> = {
   "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

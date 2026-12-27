@@ -358,6 +358,7 @@
       "title": "No has podido entrar",
       "accessRevoked": "Tu cuenta ya no existe en la Intranet de CREUP, así que no puedes entrar en la plataforma. Si crees que es un error, escribe a la Secretaría.",
       "unavailable": "No se ha podido comprobar tu acceso. Inténtalo de nuevo dentro de un rato.",
+      "identityConflict": "Esta dirección pertenecía antes a otra cuenta. Avisa a la Secretaría para que la revise.",
       "generic": "No se ha podido iniciar sesión con Google. Inténtalo de nuevo."
     }
   },
@@ -2378,7 +2379,27 @@
       "editAction": "Editar",
       "editFor": "Editar a {user}",
       "moreActionsFor": "Más acciones de {user}",
-      "registeredOn": "Alta: {date}"
+      "registeredOn": "Alta: {date}",
+      "identity": {
+        "title": "{email} ha intentado entrar con otra cuenta de Google",
+        "description": "Esa dirección es aquí la de {user}, que entra con una cuenta de Google distinta. Nadie nuevo puede entrar con ella hasta que digas de quién es. Primer intento: {date}.",
+        "cannotRelink": "La cuenta nueva ya es la de otro usuario de la plataforma, así que no se puede volver a vincular.",
+        "relink": "Volver a vincular",
+        "other": "Es otra persona",
+        "otherAction": "Retirar la cuenta anterior",
+        "relinkConfirm": "¿La cuenta de Google de {email} se borró y se volvió a crear? {user} conservará su rol, su miembro y su historial, y entrará con la cuenta nueva. Se cerrarán sus sesiones.",
+        "otherConfirm": "¿{email} es ahora de otra persona? {user} perderá la dirección, el rol, el miembro y los permisos extra, y se cerrarán sus sesiones. Su historial se conserva a su nombre. La nueva cuenta empezará de cero al entrar.",
+        "relinked": "{user} ya puede entrar con su cuenta nueva",
+        "retired": "{email} ya puede entrar como una cuenta nueva",
+        "release": "Liberar la dirección",
+        "releaseConfirm": "¿{email} es ahora de otra cuenta que ya usa la plataforma? {user} deja libre la dirección y conserva su rol, su miembro, sus permisos y su historial. Se cerrarán sus sesiones, y no recibirá correos hasta que vuelva a entrar con Google, que le pondrá su dirección actual.",
+        "released": "{email} ya está libre",
+        "dismiss": "Descartar",
+        "dismissConfirm": "¿Descartar el aviso? No cambia ninguna cuenta. Si la otra cuenta vuelve a intentar entrar con {email}, el aviso aparecerá de nuevo.",
+        "dismissed": "Aviso descartado",
+        "failed": "No se ha podido guardar la respuesta",
+        "loadFailed": "No se han podido cargar los avisos de cuentas"
+      }
     },
     "roles": {
       "title": "Roles y permisos",
@@ -7699,7 +7720,13 @@
         "access_revoked": "La cuenta perdió el acceso porque ya no existe en la Intranet",
         "access_restored": "La cuenta recuperó el acceso porque vuelve a existir en la Intranet",
         "intranet_missing": "La Intranet ya no tiene la cuenta, pero conserva su rol",
-        "onboarding_seen": "Bienvenida vista por primera vez"
+        "onboarding_seen": "Bienvenida vista por primera vez",
+        "identity_conflict": "Entrada rechazada: la dirección llegó con otra cuenta de Google",
+        "identity_relinked": "Cuenta vinculada de nuevo a su dirección",
+        "identity_retired": "Cuenta retirada: su dirección pasó a otra persona",
+        "identity_released": "Dirección liberada: ahora es de otra cuenta",
+        "identity_dismissed": "Aviso de otra cuenta de Google descartado",
+        "sessions_revoked": "Sesiones cerradas desde la Intranet"
       },
       "permissions": {
         "set": "Permisos de un rol cambiados"

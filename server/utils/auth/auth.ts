@@ -29,6 +29,7 @@ import {
 } from "./roleSync";
 import type { IntranetRoleLookup } from "../members/intranet";
 import { refreshUserAvatar } from "./avatars";
+import { IDENTITY_ERROR_CODES, validateGoogleIdentity } from "./googleIdentity";
 import { logError, logInfo } from "../core/logger";
 
 // Traceability of the auth layer ----------------------------------------------
@@ -195,7 +196,9 @@ export const SIGN_IN_ERROR_CODES = {
   /** The account lost access: the Intranet deleted it (users.access_revoked_at). */
   accessRevoked: "access_revoked",
   /** The access check itself failed (a database error): nothing was decided. */
-  unavailable: "sign_in_unavailable",
+  unavailable: IDENTITY_ERROR_CODES.unavailable,
+  /** The address belongs here to a user of another Google account (googleIdentity.ts). */
+  identityConflict: IDENTITY_ERROR_CODES.conflict,
 } as const;
 
 /**
@@ -371,6 +374,10 @@ export const auth = betterAuth({
       // personal Gmail can pick the account the Intranet knows instead of
       // being sent back to the same one after signing out.
       prompt: "select_account",
+      // Each sign-in refreshes the name, the photo and the address, so an
+      // account renamed in Google shows its new one. Safe only because
+      // user.validateUserInfo, below, knows an account by its `sub`.
+      overrideUserInfoOnSignIn: true,
     },
   },
   session: {
@@ -401,8 +408,13 @@ export const auth = betterAuth({
   },
   // The after hooks run once better-auth's transaction commits and catch
   // their own errors: a failed sync or audit row never blocks signing in or
-  // out. Only session.create.before refuses a sign-in, for an account
-  // without access (guardSessionCreate).
+  // out. Two gates refuse a sign-in: user.validateUserInfo, before anything
+  // is written, for an address of another Google account, and
+  // session.create.before, for an account without access
+  // (guardSessionCreate).
+  user: {
+    validateUserInfo: validateGoogleIdentity,
+  },
   databaseHooks: {
     user: {
       create: {

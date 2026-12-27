@@ -79,7 +79,7 @@ function expectTimeout(): void {
 describe("what each Intranet call sends", () => {
   it("the role lookup posts JSON with the token", async () => {
     const fetchMock = stubFetch();
-    await lookupIntranetRole("cdeub@ue.example");
+    await lookupIntranetRole({ email: "cdeub@ue.example", googleSub: null });
     const call = onlyCall(fetchMock);
     expect(call.url).toBe(`${BASE}/user/role`);
     expect(call.init).toStrictEqual({
@@ -102,7 +102,7 @@ describe("what each Intranet call sends", () => {
   it("the role lookup on another origin goes without the token", async () => {
     vi.stubEnv("NUXT_ROLE_API_URL", "https://other.example/role");
     const fetchMock = stubFetch();
-    await lookupIntranetRole("cdeub@ue.example");
+    await lookupIntranetRole({ email: "cdeub@ue.example", googleSub: null });
     const call = onlyCall(fetchMock);
     expect(call.url).toBe("https://other.example/role");
     expect(call.init).toStrictEqual({
@@ -119,7 +119,7 @@ describe("what each Intranet call sends", () => {
   it("the role lookup without a token sends no Authorization", async () => {
     vi.stubEnv("NUXT_INTRANET_API_TOKEN", undefined);
     const fetchMock = stubFetch();
-    await lookupIntranetRole("cdeub@ue.example");
+    await lookupIntranetRole({ email: "cdeub@ue.example", googleSub: null });
     expect(onlyCall(fetchMock).init.headers).toStrictEqual({
       Accept: "application/json",
       "Content-Type": "application/json",

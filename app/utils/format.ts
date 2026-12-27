@@ -301,7 +301,7 @@ export function memberHighlight(
   return memberNameRepeatsAcronym(member) ? null : member.name.trim();
 }
 
-/** "PRES · Presidencia", or just "VDT" when the name repeats the acronym. */
+/** "P · Presidencia", or just "VDT" when the name repeats the acronym. */
 export function memberLabel(member: MemberNames): string {
   return memberNameRepeatsAcronym(member)
     ? member.acronym

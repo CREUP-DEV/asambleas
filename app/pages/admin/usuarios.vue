@@ -64,6 +64,9 @@ import { useAdminUserImpersonation } from "~/composables/admin/useAdminUserImper
  * those accounts, and the role filter (`?role=<id>`) only those holding a
  * role; the server filters, since the list is paged.
  *
+ * An address that came with another Google account shows a notice over the
+ * list, with what to answer (AdminIdentityConflicts).
+ *
  * The search runs as the person types (300 ms after the last key): the
  * field shows a spinner while it does, and a search that finds nobody says
  * so, with a button to clear it.
@@ -331,6 +334,11 @@ const { editTarget, editOpen, openEdit } = useAdminUserEdit(
         variant="subtle"
         icon="i-lucide-lock"
         :title="t('admin.impersonationReadOnly')"
+      />
+
+      <AdminIdentityConflicts
+        :disabled="impersonation !== null"
+        :reload="refreshUsers"
       />
 
       <DefineRowActions v-slot="{ user }">

@@ -228,6 +228,7 @@ La tabla única de variables (ARQ-44). El servidor las lee solo en `server/utils
 | `NUXT_INTRANET_API_TOKEN`                                                                                    | con la anterior      | —                                                                                        | Token de la Intranet. Sin él nadie pierde el acceso por la Intranet.                                                                                                                                                                                                                                          |
 | `NUXT_ROLE_API_URL`                                                                                          | no                   | `${NUXT_INTRANET_API_URL}/user/role`                                                     | No la definas (sección 3).                                                                                                                                                                                                                                                                                    |
 | `NUXT_INTRANET_ROSTER_SYNC`                                                                                  | no                   | activa                                                                                   | Interruptor (abajo): apagado, no hay sincronización diaria.                                                                                                                                                                                                                                                   |
+| `SESSION_REVOKE_TOKEN`                                                                                       | no                   | —                                                                                        | Token con el que la Intranet llama a `POST /api/internal/sessions/revoke`. Al menos 32 caracteres (`openssl rand -hex 32`) y distinto en cada aplicación. Sin él, o más corto, el endpoint responde 503.                                                                                                      |
 | `NUXT_SMTP_HOST`, `NUXT_SMTP_FROM_EMAIL`                                                                     | para enviar correo   | —                                                                                        | Sin las dos no sale ningún correo (sección «Correo»).                                                                                                                                                                                                                                                         |
 | `NUXT_SMTP_PORT`                                                                                             | no                   | 465 con `SECURE`, si no 587                                                              | Un valor que no sea un entero positivo usa el de por defecto, sin aviso.                                                                                                                                                                                                                                      |
 | `NUXT_SMTP_SECURE`                                                                                           | no                   | `false`                                                                                  | Interruptor (abajo): encendido, TLS directo.                                                                                                                                                                                                                                                                  |
@@ -386,6 +387,22 @@ cd ~ && docker compose up -d --no-deps asambleas-app
 ```
 
 `restart` conserva las variables viejas.
+
+## Cuentas de Google y cierre de sesiones
+
+La plataforma reconoce cada cuenta por su identificador de Google, no por su dirección. Antes de aplicar la migración `0078_google_identity`, comprueba que ningún usuario tiene dos cuentas de Google vinculadas, porque su índice único fallaría. Esta consulta debe dar 0:
+
+```sql
+SELECT COUNT(*) FROM (
+  SELECT user_id FROM accounts WHERE provider_id = 'google'
+  GROUP BY user_id HAVING COUNT(*) > 1
+) d;
+```
+
+- **Renombrar una cuenta en Google**: nada que hacer. Al entrar se actualizan su dirección y su nombre. Si es la de `INITIAL_ADMIN_EMAIL`, cambia también la variable, y hazlo antes de dar la dirección antigua a otra cuenta: mientras la variable la nombre y no haya otro Admin que pueda entrar, esa otra cuenta se quedaría con el usuario, su rol y su historial.
+- **Borrar una cuenta y volver a crearla, o dar su dirección a otra persona**: la cuenta nueva no puede entrar hasta que alguien responda al aviso de Usuarios, «Volver a vincular» o «Es otra persona». Si se deshace el cambio en Google, el aviso se cierra cuando la cuenta original vuelve a entrar, o con «Descartar». La de `INITIAL_ADMIN_EMAIL` se vincula sola si no hay otro Admin con cuenta de Google que pueda responder y es una cuenta de Workspace (o de Gmail).
+- **Intercambiar las direcciones de dos cuentas, o renombrar una a la dirección de otra que ya usa la plataforma**: «Liberar la dirección» en el aviso. Nadie pierde el rol, el miembro ni los permisos.
+- **`/api/internal/`**: solo para la Intranet, por la red de Docker. El vhost responde 404 desde fuera (`deploy/nginx/asambleas.creup.es.conf`); hay que copiar ese bloque al del VPS.
 
 ## Correo
 

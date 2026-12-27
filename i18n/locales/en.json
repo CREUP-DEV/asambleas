@@ -358,6 +358,7 @@
       "title": "You could not sign in",
       "accessRevoked": "Your account no longer exists on the CREUP Intranet, so you cannot sign in to the platform. If you think this is a mistake, write to the Secretariat.",
       "unavailable": "Your access could not be checked. Please try again in a while.",
+      "identityConflict": "This address used to belong to another account. Tell the Secretariat so that they can check it.",
       "generic": "Signing in with Google did not work. Please try again."
     }
   },
@@ -2378,7 +2379,27 @@
       "editAction": "Edit",
       "editFor": "Edit {user}",
       "moreActionsFor": "More actions for {user}",
-      "registeredOn": "Joined {date}"
+      "registeredOn": "Joined {date}",
+      "identity": {
+        "title": "{email} tried to sign in with another Google account",
+        "description": "Here that address belongs to {user}, who signs in with a different Google account. Nobody new can sign in with it until you say whose it is. First attempt: {date}.",
+        "cannotRelink": "The new account already is another user of the platform, so it cannot be linked again.",
+        "relink": "Link again",
+        "other": "It is somebody else",
+        "otherAction": "Retire the previous account",
+        "relinkConfirm": "Was the Google account of {email} deleted and created again? {user} will keep their role, member and history, and will sign in with the new account. Their sessions will be closed.",
+        "otherConfirm": "Does {email} belong to somebody else now? {user} will lose the address, the role, the member and the extra permissions, and their sessions will be closed. Their history stays under their name. The new account will start from scratch when it signs in.",
+        "relinked": "{user} can now sign in with the new account",
+        "retired": "{email} can now sign in as a new account",
+        "release": "Release the address",
+        "releaseConfirm": "Does {email} now belong to another account that already uses the platform? {user} gives up the address and keeps their role, member, permissions and history. Their sessions will be closed, and they will get no emails until they sign in with Google again, which sets their current address.",
+        "released": "{email} is free now",
+        "dismiss": "Dismiss",
+        "dismissConfirm": "Dismiss the notice? No account changes. If the other account tries to sign in with {email} again, the notice will come back.",
+        "dismissed": "Notice dismissed",
+        "failed": "The answer could not be saved",
+        "loadFailed": "The account notices could not be loaded"
+      }
     },
     "roles": {
       "title": "Roles and permissions",
@@ -7699,7 +7720,13 @@
         "access_revoked": "The account lost access because it no longer exists on the Intranet",
         "access_restored": "The account got access back because it exists on the Intranet again",
         "intranet_missing": "The Intranet no longer has the account, but the account keeps its role",
-        "onboarding_seen": "Welcome seen for the first time"
+        "onboarding_seen": "Welcome seen for the first time",
+        "identity_conflict": "Sign-in refused: the address came with another Google account",
+        "identity_relinked": "Account linked to its address again",
+        "identity_retired": "Account retired: its address went to somebody else",
+        "identity_released": "Address released: it belongs to another account now",
+        "identity_dismissed": "Notice about another Google account dismissed",
+        "sessions_revoked": "Sessions closed from the Intranet"
       },
       "permissions": {
         "set": "Permissions of a role changed"

@@ -102,13 +102,15 @@ export async function requireAuth(event: H3Event) {
 
 /**
  * The signed-in account with its role, whether it lost access
- * (users.access_revoked_at) and the kind of the member it acts for, in one
- * query. The flag and the kind stay out of AuthUserWithRole, so they never
- * reach a DTO. `image` is the stored photo's URL (user_avatars).
+ * (users.access_revoked_at), since when its sessions count
+ * (users.sessions_valid_from) and the kind of the member it acts for, in one
+ * query. None of the three is part of AuthUserWithRole, so they never reach
+ * a DTO. `image` is the stored photo's URL (user_avatars).
  */
 async function loadUserWithRole(userId: string): Promise<{
   user: AuthUserWithRole;
   accessRevoked: boolean;
+  sessionsValidFrom: Date | null;
   memberKind: MemberKind | null;
 } | null> {
   const row = await db.query.users.findFirst({
@@ -125,6 +127,7 @@ async function loadUserWithRole(userId: string): Promise<{
       memberId: true,
       lastRoleSyncAt: true,
       accessRevokedAt: true,
+      sessionsValidFrom: true,
     },
     with: {
       role: { columns: { id: true, name: true } },
@@ -133,10 +136,11 @@ async function loadUserWithRole(userId: string): Promise<{
     },
   });
   if (!row) return null;
-  const { accessRevokedAt, avatar, member, ...user } = row;
+  const { accessRevokedAt, sessionsValidFrom, avatar, member, ...user } = row;
   return {
     user: { ...user, image: avatarUrl(avatar?.file) },
     accessRevoked: accessRevokedAt !== null,
+    sessionsValidFrom,
     memberKind: user.memberId ? (member?.kind ?? null) : null,
   };
 }
@@ -194,7 +198,9 @@ async function loadUserWithRoleShared(
  * Intranet deleted) gets 401 on every request, read from the database each
  * time (or shared with a read of the same account on its way,
  * loadUserWithRoleShared): revoking deletes its sessions, but better-auth's session cookie
- * cache would otherwise keep its other devices signed in for minutes.
+ * cache would otherwise keep its other devices signed in for minutes. So
+ * does a session opened before users.sessions_valid_from, when every
+ * session of the account was closed at once (accountSessions.ts).
  */
 export async function getAuthUserWithRole(
   event: H3Event,
@@ -210,7 +216,11 @@ export async function getAuthUserWithRole(
   if (!loaded) {
     return null;
   }
-  if (loaded.accessRevoked) {
+  const { sessionsValidFrom } = loaded;
+  const sessionClosed =
+    sessionsValidFrom != null &&
+    new Date(session.session.createdAt).getTime() < sessionsValidFrom.getTime();
+  if (loaded.accessRevoked || sessionClosed) {
     throw createError({
       statusCode: 401,
       message: "No autorizado",

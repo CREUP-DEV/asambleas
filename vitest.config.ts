@@ -25,10 +25,16 @@ export default defineConfig(({ mode }) => {
         ? ["server/**/*.db.test.ts"]
         : ["shared/**/*.test.ts", "server/**/*.test.ts", "app/**/*.test.ts"],
       environment: "node",
+      // No test reaches a real service: the .env of development names the
+      // production Intranet (server/testing/networkGuard.ts).
+      setupFiles: ["server/testing/networkGuard.ts"],
       ...(dbTest && {
         env: { DB_TEST: "1" },
         globalSetup: ["server/testing/dbGlobalSetup.ts"],
-        setupFiles: ["server/testing/dbEnv.ts"],
+        setupFiles: [
+          "server/testing/networkGuard.ts",
+          "server/testing/dbEnv.ts",
+        ],
         fileParallelism: false,
       }),
       // A test's timeout catches one that hangs, never a slow one: pnpm verify

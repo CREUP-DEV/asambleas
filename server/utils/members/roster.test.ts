@@ -684,12 +684,12 @@ describe("planRosterSync with the CEA list", () => {
 
   it("adopts a manual office the list names and deactivates one it dropped", () => {
     const plan = planRosterSync(
-      [listed("PRES", 100, "Presidencia"), listed("SE", 101)],
+      [listed("P", 100, "Presidencia"), listed("SE", 101)],
       [
         office({
           id: "m-pres",
-          acronym: "PRES",
-          name: "PRES",
+          acronym: "P",
+          name: "P",
           source: "manual",
         }),
         office({ id: "m-old", acronym: "VOLD", intranetId: 90 }),
@@ -700,7 +700,7 @@ describe("planRosterSync with the CEA list", () => {
       {
         id: "m-pres",
         adopt: true,
-        values: listed("PRES", 100, "Presidencia"),
+        values: listed("P", 100, "Presidencia"),
       },
     ]);
     expect(plan.create.map((entry) => entry.acronym)).toEqual(["SE"]);
@@ -780,14 +780,14 @@ describe("an office's holder", () => {
   it("is kept for the CEA's offices only", () => {
     const roster = normalizeRoster([
       { kind: "asociado", entries: [row("CEUM", "Ruido")] },
-      { kind: "executive", entries: [row("PRES", "Ana Pérez García")] },
+      { kind: "executive", entries: [row("P", "Ana Pérez García")] },
       { kind: "other", entries: [row("CAS", "Luis Gil")] },
     ]);
     expect(
       roster.members.map((member) => [member.acronym, member.holderName]),
     ).toEqual([
       ["CEUM", null],
-      ["PRES", "Ana Pérez García"],
+      ["P", "Ana Pérez García"],
       ["CAS", null],
     ]);
   });
@@ -796,7 +796,7 @@ describe("an office's holder", () => {
     const office = existing({
       id: "m-pres",
       kind: "executive",
-      acronym: "PRES",
+      acronym: "P",
       name: "Presidencia",
       university: null,
       universityAcronym: null,

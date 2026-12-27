@@ -21,6 +21,7 @@ import {
   readSwitch,
   requireDatabaseUrl,
   roleApiUrlSetting,
+  sessionRevokeToken,
   siteOrigin,
   timeZone,
   uploadStorageDir,
@@ -56,6 +57,20 @@ describe("runtime", () => {
     expect(timeZone({ TZ: " " })).toBe("Europe/Madrid");
     expect(timeZone({ TZ: "" })).toBe("Europe/Madrid");
     expect(timeZone({})).toBe("Europe/Madrid");
+  });
+});
+
+describe("sessionRevokeToken", () => {
+  it("is null unless it has at least 32 characters, trimmed", () => {
+    const token = "a".repeat(32);
+    expect(sessionRevokeToken({ SESSION_REVOKE_TOKEN: ` ${token} ` })).toBe(
+      token,
+    );
+    expect(sessionRevokeToken({ SESSION_REVOKE_TOKEN: "a".repeat(31) })).toBe(
+      null,
+    );
+    expect(sessionRevokeToken({ SESSION_REVOKE_TOKEN: " " })).toBeNull();
+    expect(sessionRevokeToken({})).toBeNull();
   });
 });
 

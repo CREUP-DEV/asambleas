@@ -63,6 +63,7 @@ import type {
 import type { SeatAssignment } from "../utils/seating/groups";
 import type { SeatingLayout, SeatingTemplate } from "../utils/seating/layout";
 import type { SeatingAssignmentOp } from "../utils/seating/proposal";
+import type { IdentityResolution } from "../constants/identity";
 import type { PermissionKey } from "../constants/permissions";
 import type { ErrorReason } from "../constants/errorReasons";
 import type {
@@ -4058,6 +4059,33 @@ export interface AdminUsersPageDto {
   items: AdminUserDto[];
   /** Pass as `cursor` for the next page; null on the last one. */
   nextCursor: string | null;
+}
+
+/** An address whose Google account is not the one its user signs in with. */
+export interface IdentityConflictDto {
+  id: string;
+  /** The address both claim. */
+  email: string;
+  /** When the new account first tried to sign in. */
+  createdAt: string;
+  /** The user that holds the address. */
+  user: { id: string; name: string; roleName: string | null };
+  /**
+   * Whether `same_account` is possible: not when the new Google account
+   * already is another user here, which was renamed to this address. Usuarios
+   * offers `release_address` then.
+   */
+  canRelink: boolean;
+}
+
+/** GET /api/admin/identity-conflicts: the open ones, oldest first. */
+export interface IdentityConflictsDto {
+  items: IdentityConflictDto[];
+}
+
+/** POST /api/admin/identity-conflicts/[id]/resolve. */
+export interface IdentityConflictResolveBody {
+  resolution: IdentityResolution;
 }
 
 /**

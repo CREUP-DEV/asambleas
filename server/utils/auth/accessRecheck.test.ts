@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { IntranetRoleLookup } from "../members/intranet";
+import type { IntranetIdentity, IntranetRoleLookup } from "../members/intranet";
 import type { IntranetNotFoundResult } from "./roleSync";
 
 // The daily access re-check with its lookups, revocations and audit row
@@ -39,6 +39,7 @@ const OK: IntranetRoleLookup = {
   },
 };
 const NOT_FOUND: IntranetRoleLookup = { outcome: "notFound" };
+const CONFLICT: IntranetRoleLookup = { outcome: "conflict" };
 const FAILED: IntranetRoleLookup = {
   outcome: "failed",
   reason: "timeout",
@@ -50,11 +51,14 @@ function setup(answers: IntranetRoleLookup[]) {
   const candidates = answers.map((_, index) => ({
     id: `u${index + 1}`,
     email: `u${index + 1}@creup.example`,
+    googleSub: `10${index + 1}`,
   }));
   const byEmail = new Map(
     candidates.map((candidate, index) => [candidate.email, answers[index]!]),
   );
-  const lookup = vi.fn(async (email: string) => byEmail.get(email)!);
+  const lookup = vi.fn(async ({ email }: IntranetIdentity) =>
+    byEmail.get(email)!,
+  );
   const revoke = vi.fn(async (): Promise<IntranetNotFoundResult> => ({
     kind: "revoked",
     sessionsEnded: 1,
@@ -123,6 +127,10 @@ describe("recheckIntranetAccess", () => {
       revoked: 1,
     });
     expect(lookup).toHaveBeenCalledTimes(5);
+    expect(lookup).toHaveBeenNthCalledWith(1, {
+      email: "u1@creup.example",
+      googleSub: "101",
+    });
     expect(sleep).toHaveBeenCalledTimes(4);
     expect(sleep).toHaveBeenCalledWith(500);
     expect(revoke).toHaveBeenCalledTimes(1);
@@ -192,6 +200,21 @@ describe("recheckIntranetAccess", () => {
     expect(lookup).toHaveBeenCalledTimes(
       1 + ACCESS_RECHECK_MAX_CONSECUTIVE_FAILURES,
     );
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it("revokes nobody over a conflict, nor counts it as an answer", async () => {
+    const { deps, revoke } = setup([
+      ...many(ACCESS_RECHECK_MAX_CONSECUTIVE_FAILURES + 1, CONFLICT),
+      OK,
+    ]);
+    await expect(recheckIntranetAccess(deps)).resolves.toEqual({
+      status: "applied",
+      checked: 1,
+      notFound: 0,
+      failed: 0,
+      revoked: 0,
+    });
     expect(revoke).not.toHaveBeenCalled();
   });
 

@@ -8,7 +8,7 @@ import type { ZlibOptions } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { BLOCK_ID_PATTERN } from "../../../shared/constants/content";
-import { DOCX_LIMITS, hasZipSignature } from "./docx";
+import { DOCX_LIMITS, hasZipSignature, losesGraphic } from "./docx";
 import {
   W,
   nextOwner,
@@ -17,6 +17,9 @@ import {
   buildDocx,
   p,
   imageParagraph,
+  graphicParagraph,
+  alternateParagraph,
+  drawingOf,
   imageParts,
   MiB,
   stored,
@@ -146,6 +149,77 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
     expect(result.warnings).toEqual(["images_dropped"]);
   });
 
+  it.each([
+    ["a chart", "http://schemas.openxmlformats.org/drawingml/2006/chart"],
+    [
+      "a chart of the newer kinds",
+      "http://schemas.microsoft.com/office/drawing/2014/chartex",
+    ],
+    ["a SmartArt", "http://schemas.openxmlformats.org/drawingml/2006/diagram"],
+    ["a chart of a strict file", "http://purl.oclc.org/ooxml/drawingml/chart"],
+  ])("warns that %s is lost", async (_label, uri) => {
+    const data = await buildDocx(p(null, "Texto") + graphicParagraph(uri));
+    const result = await convert(data);
+    expect(result.blocks.map((block) => block.text)).toEqual(["Texto"]);
+    expect(result.warnings).toEqual(["images_dropped"]);
+  });
+
+  describe("a graphic with an alternative for older readers", () => {
+    const chart = drawingOf(
+      graphicParagraph(
+        "http://schemas.microsoft.com/office/drawing/2014/chartex",
+      ),
+    );
+    const picture = drawingOf(imageParagraph);
+    const fallback = (content: string) =>
+      `<mc:Fallback>${content}</mc:Fallback>`;
+
+    it("is not lost when the alternative is a picture", () => {
+      expect(losesGraphic(alternateParagraph(chart, fallback(picture)))).toBe(
+        false,
+      );
+      const vml = `<w:pict><v:shape><v:imagedata r:id="rIdImg"/></v:shape></w:pict>`;
+      expect(losesGraphic(alternateParagraph(chart, fallback(vml)))).toBe(
+        false,
+      );
+    });
+
+    it.each([
+      ["no alternative", ""],
+      ["an empty one", "<mc:Fallback/>"],
+      ["only text in it", fallback("<w:t>Gráfico no disponible</w:t>")],
+      ["the chart in it again", fallback(chart)],
+    ])("is lost with %s", (_label, content) => {
+      expect(losesGraphic(alternateParagraph(chart, content))).toBe(true);
+    });
+
+    it("never hides another graphic of the document", () => {
+      const kept = alternateParagraph(chart, fallback(picture));
+      const lost = alternateParagraph(chart, "");
+      expect(losesGraphic(kept + kept)).toBe(false);
+      expect(losesGraphic(kept + lost)).toBe(true);
+      expect(losesGraphic(lost + imageParagraph)).toBe(true);
+      expect(losesGraphic(kept + graphicParagraph("x/chart"))).toBe(true);
+    });
+
+    it("judges a nested alternative by what mammoth reads", () => {
+      const kept = alternateParagraph(chart, fallback(picture));
+      const lost = alternateParagraph(chart, "");
+      expect(losesGraphic(alternateParagraph("", fallback(kept)))).toBe(false);
+      expect(losesGraphic(alternateParagraph("", fallback(lost)))).toBe(true);
+      expect(losesGraphic(alternateParagraph(lost, fallback(kept)))).toBe(
+        false,
+      );
+    });
+
+    it("takes no time on a file of unclosed tags", () => {
+      const started = performance.now();
+      losesGraphic("<mc:AlternateContent>".repeat(200_000));
+      losesGraphic("<a:graphicData ".repeat(200_000));
+      expect(performance.now() - started).toBeLessThan(2_000);
+    });
+  });
+
   describe("with images stored", () => {
     /** Stores every picture as asset `img…`, counting the calls. */
     function storing() {
@@ -194,6 +268,32 @@ describe("convertDocx", { timeout: DOCX_TEST_TIMEOUT }, () => {
       expect(store.stored.map((data) => data.toString())).toEqual([
         "not really a png",
       ]);
+    });
+
+    it("keeps the picture that stands for a newer chart, without a warning", async () => {
+      const store = storing();
+      const chart = drawingOf(
+        graphicParagraph(
+          "http://schemas.microsoft.com/office/drawing/2014/chartex",
+        ),
+      );
+      const data = await buildDocx(
+        p(null, "Texto") +
+          alternateParagraph(
+            chart,
+            `<mc:Fallback>${drawingOf(described)}</mc:Fallback>`,
+          ),
+        imageParts,
+      );
+      const result = await convertWith(data, {
+        owner: nextOwner(),
+        storeImage: store.storeImage,
+      });
+      expect(result.blocks.map((block) => block.type)).toEqual([
+        "paragraph",
+        "image",
+      ]);
+      expect(result.warnings).toEqual([]);
     });
 
     it("lifts a picture out of the paragraph it sits in", async () => {

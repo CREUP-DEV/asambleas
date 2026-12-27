@@ -28,7 +28,7 @@ enters counts), credentials and per-person attendance, minutes.
 
 Amendments and documents are presented by **members** (student councils,
 sectorials, executive offices), not by people. An executive office is a single-person office ("cargo unipersonal", such as
-PRES or SE) of the Comisión Ejecutiva Ampliada: the interface labels its kind
+P or SE) of the Comisión Ejecutiva Ampliada: the interface labels its kind
 "CEA" (and says "cargo de la CEA" in sentences about one office), never an area, and
 the `CEA` role "Comisión Ejecutiva Ampliada (CEA)". Interface and PDF texts
 never say "Comisión Ejecutiva" alone.
@@ -1216,6 +1216,13 @@ apply again on restore.
 - The token only travels to the Intranet it is for: a `NUXT_ROLE_API_URL`
   on another origin than `NUXT_INTRANET_API_URL` is called without it
   (`isRoleLookupAuthenticated`), so it can never revoke anyone.
+- An address that comes with another Google account is refused before
+  anything is written, since CREUP reuses addresses: `identity_conflicts`
+  keeps the open ones (user, new Google id, address) until someone says in
+  Usuarios whether it is the same account created again or somebody else;
+  `audit_log` keeps the answer. `users.sessions_valid_from` refuses the
+  sessions a cookie cache still holds after signing an account out
+  everywhere. The rules are in [`auth-and-roles.md`](auth-and-roles.md).
 - The users page marks such accounts "Sin acceso" with the reason and the
   date, filters them with `/admin/usuarios?access=revoked`, and never offers
   "Acceder como" on them.
@@ -1591,6 +1598,11 @@ from where and, while an Admin impersonates, who really did it.
   role the Intranet no longer has, and `users.access_recheck_blocked`
   (target `users`/`intranet`, counts only, Admins only) when the daily
   re-check refused a mass revocation.
+- Identity: `user.identity_conflict` (source `auth`, no actor, once per
+  Google account refused), `user.identity_relinked`, `user.identity_released`,
+  `user.identity_retired` and `user.identity_dismissed` when someone settles
+  it (the first also by itself for `INITIAL_ADMIN_EMAIL`), and `user.sessions_revoked` (source `intranet`)
+  when the Intranet closes an account's sessions.
 - Admin section: `role.assign`, `user.permissions_set`, `user.member_link`,
   `permissions.set`, with the caller as actor and no row when nothing changed.
 - Members: `member.create`, `member.update`, and for each roster sync one row

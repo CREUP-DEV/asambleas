@@ -1,13 +1,21 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
 import type { Tx as DbTx } from "../../db/types";
-import { auditLog, users, roles, sessions, userAvatars } from "../../db/schema";
+import {
+  accounts,
+  auditLog,
+  users,
+  roles,
+  sessions,
+  userAvatars,
+} from "../../db/schema";
 import {
   AUDIT_ACTIONS,
   type AccessRevokedReason,
   type AuditAction,
 } from "~~/shared/constants/activity";
 import { PROTECTED_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
+import { GOOGLE_PROVIDER_ID } from "~~/shared/constants/security";
 import { initialAdminEmail } from "../core/env";
 import { logInfo, logWarn } from "../core/logger";
 import { recordAudit } from "../domain/audit";
@@ -39,11 +47,18 @@ import { removeAvatarFiles } from "./avatarFiles";
  * - `not_found`: an authenticated lookup said the intranet has no such
  *   account (lookupIntranetRole `notFound`). An account it knew before
  *   loses access (applyIntranetNotFound); one it never knew stays as it is;
+ * - `conflict`: the intranet has the address for another Google account; it
+ *   says nothing of this one, so role, member and access stay as they are;
  * - `failed`: an error, any other non-2xx answer or an invalid payload;
  *   sign-in goes on without the intranet data;
  * - `unconfigured`: no usable role lookup URL.
  */
-export type RoleSyncOutcome = "ok" | "not_found" | "failed" | "unconfigured";
+export type RoleSyncOutcome =
+  | "ok"
+  | "not_found"
+  | "conflict"
+  | "failed"
+  | "unconfigured";
 
 /** The sign-in outcome of a lookup. */
 export function roleSyncOutcome(lookup: IntranetRoleLookup): RoleSyncOutcome {
@@ -52,6 +67,8 @@ export function roleSyncOutcome(lookup: IntranetRoleLookup): RoleSyncOutcome {
       return "ok";
     case "notFound":
       return "not_found";
+    case "conflict":
+      return "conflict";
     case "failed":
       return "failed";
     case "unconfigured":
@@ -68,7 +85,7 @@ function getInitialAdminEmail(): string {
 
 /**
  * Logs what lookupIntranetRole leaves to its caller (`ok`, `notFound`,
- * `unconfigured`; it logs failures itself), with the account's `accountRef`
+ * `conflict`, `unconfigured`; it logs failures itself), with the account's `accountRef`
  * and never its email.
  */
 function logLookup(
@@ -83,6 +100,12 @@ function logLookup(
       logInfo("roleSync", {
         action: "lookup",
         outcome: "not_found",
+        ...account,
+      });
+      return;
+    case "conflict":
+      logWarn("roleSync", {
+        reason: "the intranet has this address for another Google account",
         ...account,
       });
       return;
@@ -621,6 +644,14 @@ export async function restoreIntranetAccess(userId: string): Promise<boolean> {
   });
 }
 
+/** The relation that reads an account's Google `sub` with its user. */
+const WITH_GOOGLE_ACCOUNT = {
+  accounts: {
+    where: eq(accounts.providerId, GOOGLE_PROVIDER_ID),
+    columns: { accountId: true },
+  },
+} as const;
+
 /** What checkSignInAccess decided; `lookup` goes on to syncUserRole. */
 export type SignInAccess =
   | { allowed: true; lookup: IntranetRoleLookup | null }
@@ -635,7 +666,8 @@ export type SignInAccess =
  * - an account the intranet deleted (authenticated `notFound` for an
  *   account it knew) loses access now (applyIntranetNotFound) and is
  *   refused; protected roles and accounts it never knew go on;
- * - any other answer, failures included, never blocks signing in.
+ * - any other answer, conflicts and failures included, never blocks signing
+ *   in.
  * `lookup` is handed to syncUserRole, so the intranet is asked once. Throws
  * only on a database error.
  */
@@ -643,12 +675,16 @@ export async function checkSignInAccess(userId: string): Promise<SignInAccess> {
   const account = await db.query.users.findFirst({
     where: eq(users.id, userId),
     columns: { email: true, accessRevokedAt: true },
+    with: WITH_GOOGLE_ACCOUNT,
   });
   // No account: better-auth cannot create the session either.
   if (!account) return { allowed: true, lookup: null };
 
   const accountRef = emailFingerprint(account.email);
-  const lookup = await lookupIntranetRole(account.email);
+  const lookup = await lookupIntranetRole({
+    email: account.email,
+    googleSub: account.accounts[0]?.accountId ?? null,
+  });
   logLookup(lookup, { userId, accountRef });
 
   if (account.accessRevokedAt) {
@@ -706,6 +742,7 @@ export async function syncUserRole(
   const preview = await db.query.users.findFirst({
     where: eq(users.id, userId),
     columns: { email: true },
+    with: WITH_GOOGLE_ACCOUNT,
   });
 
   if (!preview) {
@@ -716,7 +753,10 @@ export async function syncUserRole(
 
   let lookup = options.lookup;
   if (!lookup) {
-    lookup = await lookupIntranetRole(preview.email);
+    lookup = await lookupIntranetRole({
+      email: preview.email,
+      googleSub: preview.accounts[0]?.accountId ?? null,
+    });
     logLookup(lookup, { userId, accountRef });
     if (lookup.outcome === "notFound") {
       const result = await applyIntranetNotFound(userId, { accountRef });

@@ -7,6 +7,7 @@ import {
   unknownPermissionKeys,
 } from "~~/shared/utils/schemas/permissions";
 import { db } from "../../db";
+import type { Tx } from "../../db/types";
 import {
   members,
   permissions,
@@ -68,6 +69,32 @@ export function assertAccountGrant(
     throw createError({
       statusCode: 403,
       message: ADMIN_GRANT_MESSAGES[violation],
+    });
+  }
+}
+
+/**
+ * 409 when `userId` is the last Admin who can sign in, for a change that
+ * takes the role from it. The Admin accounts that can sign in are locked in
+ * id order: two Admins leaving the role at once cannot both see the other
+ * one still there. An Admin without access does not count.
+ */
+export async function assertAnotherAdmin(
+  tx: Tx,
+  adminRoleId: string,
+  userId: string,
+): Promise<void> {
+  const admins = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.roleId, adminRoleId), isNull(users.accessRevokedAt)))
+    .orderBy(asc(users.id))
+    .for("no key update");
+  if (admins.every((row) => row.id === userId)) {
+    throw createError({
+      statusCode: 409,
+      message:
+        "Tiene que quedar al menos un Admin: da antes el rol Admin a otra persona",
     });
   }
 }
@@ -179,27 +206,7 @@ export async function setUserRole(
 
   await db.transaction(async (tx) => {
     if (leavesAdmin && targetUser.roleId) {
-      // The Admin accounts that can sign in, locked in id order: two Admins
-      // leaving the role at once cannot both see the other one still there.
-      // An Admin without access does not count (it cannot sign in).
-      const admins = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(
-          and(
-            eq(users.roleId, targetUser.roleId),
-            isNull(users.accessRevokedAt),
-          ),
-        )
-        .orderBy(asc(users.id))
-        .for("no key update");
-      if (admins.every((row) => row.id === targetUser.id)) {
-        throw createError({
-          statusCode: 409,
-          message:
-            "Tiene que quedar al menos un Admin: da antes el rol Admin a otra persona",
-        });
-      }
+      await assertAnotherAdmin(tx, targetUser.roleId, userId);
     }
     // Only while the account has access: a revocation that committed since
     // the read above (it locks the row) leaves nothing to update.

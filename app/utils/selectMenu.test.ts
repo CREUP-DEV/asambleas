@@ -2,20 +2,20 @@ import { describe, expect, it } from "vitest";
 import { selectMenuLabel } from "./selectMenu";
 
 const items = [
-  { label: "PRES · Presidencia", value: "pres" },
+  { label: "P · Presidencia", value: "pres" },
   { label: "VDT", value: "vdt" },
 ];
 
 describe("selectMenuLabel", () => {
   it("names the field and the chosen item", () => {
     expect(selectMenuLabel("Quién lo presenta", items, "pres")).toBe(
-      "Quién lo presenta: PRES · Presidencia",
+      "Quién lo presenta: P · Presidencia",
     );
   });
 
   it("joins every chosen item of a multiple menu", () => {
     expect(selectMenuLabel("Autoría", items, ["pres", "vdt"])).toBe(
-      "Autoría: PRES · Presidencia, VDT",
+      "Autoría: P · Presidencia, VDT",
     );
   });
 
@@ -35,10 +35,10 @@ describe("selectMenuLabel", () => {
         { type: "label", label: "Áreas de la CEA", value: "group:executive" },
         { label: "VDT", value: "vdt" },
       ],
-      [{ label: "PRES · Presidencia", value: "pres" }],
+      [{ label: "P · Presidencia", value: "pres" }],
     ];
     expect(selectMenuLabel("Quién lo presenta", grouped, "pres")).toBe(
-      "Quién lo presenta: PRES · Presidencia",
+      "Quién lo presenta: P · Presidencia",
     );
     expect(
       selectMenuLabel("Quién lo presenta", grouped, "group:executive"),
