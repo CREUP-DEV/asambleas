@@ -888,6 +888,13 @@ function amendmentLine(id: string): string {
               @recall="recallRoll"
             />
           </template>
+          <UAlert
+            v-else-if="method === 'roll_call'"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-users-round"
+            :description="t('session.rollCall.errors.headcountRequired')"
+          />
           <div
             v-else-if="!revealPending"
             class="grid grid-cols-2 gap-3 sm:grid-cols-4"

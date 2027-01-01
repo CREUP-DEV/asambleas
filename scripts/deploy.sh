@@ -129,6 +129,12 @@ already_verified() {
   [ "$tree" = "$(tr -d '\r\n' <"$VERIFIED_TREE_FILE")" ]
 }
 
+# A read-only query on the production database, before anything is deployed.
+# ASCII only: it travels %q-quoted through the remote login shell.
+remote_query() {
+  "$SSH_BIN" "$VPS_HOST" "cd $(printf '%q' "$COMPOSE_DIR") && docker compose exec -T $(printf '%q' "$COMPOSE_POSTGRES_SERVICE") psql -X -A -t -v ON_ERROR_STOP=1 -U $(printf '%q' "$DEPLOY_DB_USER") -d $(printf '%q' "$DEPLOY_DB_NAME") -c $(printf '%q' "$1") </dev/null" </dev/null
+}
+
 # The assemblies in session, one "<number> <type>" per line. ASCII only: it
 # travels %q-quoted through the remote login shell, here and in remote_deploy.
 IN_SESSION_QUERY="SELECT number::text || ' ' || type::text FROM assemblies WHERE status = 'in_session' ORDER BY start_date"
@@ -147,9 +153,7 @@ confirm_no_session() {
   if [ "${DEPLOY_ALLOW_IN_SESSION:-}" = 1 ]; then
     ALLOW_IN_SESSION=true
   fi
-  if ! in_session="$(
-    "$SSH_BIN" "$VPS_HOST" "cd $(printf '%q' "$COMPOSE_DIR") && docker compose exec -T $(printf '%q' "$COMPOSE_POSTGRES_SERVICE") psql -X -A -t -v ON_ERROR_STOP=1 -U $(printf '%q' "$DEPLOY_DB_USER") -d $(printf '%q' "$DEPLOY_DB_NAME") -c $(printf '%q' "$IN_SESSION_QUERY") </dev/null" </dev/null
-  )"; then
+  if ! in_session="$(remote_query "$IN_SESSION_QUERY")"; then
     printf 'WARNING: could not check for an assembly in session; going on\n' >&2
     return 0
   fi
@@ -174,6 +178,46 @@ confirm_no_session() {
       exit 1
       ;;
   esac
+}
+
+# Users with more than one Google account linked: accounts_google_user_unique
+# (migration 0078) cannot be created while there is one. Always 0 after it.
+DUPLICATE_GOOGLE_QUERY="SELECT count(*) FROM (SELECT user_id FROM accounts WHERE provider_id = 'google' GROUP BY user_id HAVING count(*) > 1) d"
+
+# Asked before verify and the build: the migration would fail anyway, minutes
+# later. It only reads. A failed query (first deploy, no table yet) only
+# warns: the migrations run in one transaction, so nothing is left half done.
+check_google_accounts() {
+  local duplicates
+  duplicates="$(remote_query "$DUPLICATE_GOOGLE_QUERY" | tr -d '[:space:]')" || duplicates=
+  if ! [[ "$duplicates" =~ ^[0-9]+$ ]]; then
+    printf 'WARNING: could not check for users with two Google accounts; going on\n' >&2
+    return 0
+  fi
+  if [ "$duplicates" -gt 0 ]; then
+    printf 'ERROR: %s user(s) have more than one Google account linked, so migration 0078_google_identity would fail; nothing was deployed. Leave one account each first (DEPLOYMENT.md, «Cuentas de Google y cierre de sesiones»)\n' "$duplicates" >&2
+    exit 1
+  fi
+  printf '    no user has two Google accounts\n'
+}
+
+# /api/internal/ is for the Intranet, over the Docker network: the VPS's vhost,
+# edited by hand, must answer it with NGINX's own 404 and never reach the app.
+# One GET from outside, before the deploy and after it; only a warning, since
+# the endpoint also asks for its token.
+check_internal_closed() {
+  local answer status
+  if ! command -v curl >/dev/null 2>&1 ||
+    ! answer="$(curl -sS --max-time 15 -w '\n%{http_code}' "$BUILD_SITE_URL/api/internal/" </dev/null 2>/dev/null)"; then
+    printf 'WARNING: could not ask %s/api/internal/ from here; check that NGINX answers it with a 404\n' "$BUILD_SITE_URL" >&2
+    return 0
+  fi
+  status="${answer##*$'\n'}"
+  if [ "$status" = 404 ] && grep -qi '<center>nginx' <<<"$answer"; then
+    printf '    /api/internal/ is closed from outside\n'
+    return 0
+  fi
+  printf 'WARNING: %s/api/internal/ answers %s and not with the 404 of NGINX: the vhost of the VPS lacks its "location ^~ /api/internal/" block (deploy/nginx/asambleas.creup.es.conf). Copy it and reload NGINX\n' "$BUILD_SITE_URL" "$status" >&2
 }
 
 # The image is built in the background, its output in BUILD_LOG so the two
@@ -936,6 +980,10 @@ fi
 
 confirm_no_session
 
+log "Preflight checks"
+check_google_accounts
+check_internal_closed
+
 VERIFY=true
 if [ "${DEPLOY_SKIP_VERIFY:-}" = 1 ]; then
   printf 'WARNING: DEPLOY_SKIP_VERIFY=1: lint, format, types, i18n and tests not run\n' >&2
@@ -994,5 +1042,8 @@ fi
 
 log "Deploy to $VPS_HOST:$COMPOSE_DIR (seed: $RUN_SEED)"
 remote_deploy
+
+log "Check /api/internal/ from outside"
+check_internal_closed
 
 printf 'Deploy finished successfully in %s: %s\n' "$(elapsed)" "$IMAGE"

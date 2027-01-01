@@ -138,6 +138,7 @@
       "amendmentWithdrawMainAuthor": "Egile nagusiak bakarrik erretira dezake zuzenketa hau. Eskatu berari, edo eskatu Mahaiari erretiratzeko.",
       "documentVoted": "Dokumentua bozkatuta dago jada: haren testua eta zuzenketak ez dira gehiago aldatzen.",
       "finalVoteAmendmentsOpen": "Zuzenketa batzuk argitaratu edo erabaki gabe daude: Idazkaritzak argitaratu behar ditu, edo Mahaiak erabaki, azken bozketaren aurretik.",
+      "finalVoteMajorityLowered": "Aukeratutako gehiengoa dokumentuarena baino txikiagoa da: azaldu arrazoia oharrean eta erregistratu berriro.",
       "documentNotPublished": "Idazkaritzak dokumentua argitaratu behar du eztabaidatu aurretik.",
       "documentWithdrawn": "Dokumentua erretiratuta dago: ez da eztabaidatzen.",
       "documentNotLate": "Dokumentu hau ez zen epez kanpo iritsi: ez dago aztertzen den ala ez erabaki beharrik.",
@@ -5276,12 +5277,15 @@
       "abstention": "Abstentzioa",
       "votedBy": "{code} kideak bozkatzen du",
       "nameVotedBy": "{code} ({by} kideak bozkatzen du)",
-      "unmarked": "Markatu gabekorik ez | Markatu gabe: 1 (ez du bozkatzen) | Markatu gabe: {count} (ez dute bozkatzen)",
+      "unmarked": "Guztiak markatuta | Markatzeko: 1 | Markatzeko: {count}",
+      "restNotVoting": "Gainerakoek: ez dute bozkatzen",
       "show": "Ikusi botoaren norabidea",
       "newHeadcount": "Bertan daudenen zenbaketa aldatu egin da izen-deian zehar.",
       "recall": "Egin izen-deia zenbaketa berriarekin",
       "errors": {
-        "headcountChanged": "Bertan daudenen zenbaketa aldatu egin da: egin berriro izen-deia zenbaketa berriarekin"
+        "headcountChanged": "Bertan daudenen zenbaketa aldatu egin da: egin berriro izen-deia zenbaketa berriarekin",
+        "headcountRequired": "Erregistratutako bozketarako, botoa duten ordezkaritzekin bat datorren bertaratuen zenbaketa behar da: gorde bat eta egin izen-deia",
+        "incomplete": "Bertan dagoen ordezkaritzaren baten botoa falta da: markatu guztiak, bozkatzen ez dutenak ere bai"
       }
     },
     "blocVote": {

@@ -138,6 +138,7 @@
       "amendmentWithdrawMainAuthor": "Solo el autor principal puede retirar esta enmienda. Pídeselo o pide a la Mesa que la retire.",
       "documentVoted": "El documento ya se ha votado: su texto y sus enmiendas ya no cambian.",
       "finalVoteAmendmentsOpen": "Quedan enmiendas por publicar o por decidir: la Secretaría tiene que publicarlas, o la Mesa decidirlas, antes de la votación final.",
+      "finalVoteMajorityLowered": "La mayoría elegida es inferior a la del documento: explica el motivo en la nota y vuelve a registrarla.",
       "documentNotPublished": "La Secretaría tiene que publicar el documento antes de debatirlo.",
       "documentWithdrawn": "El documento está retirado: no se debate.",
       "documentNotLate": "Este documento no llegó fuera de plazo: no hay que decidir si se trata.",
@@ -5276,12 +5277,15 @@
       "abstention": "Abstención",
       "votedBy": "vota {code}",
       "nameVotedBy": "{code} (vota {by})",
-      "unmarked": "Sin marcar ninguna | Sin marcar: 1 (no vota) | Sin marcar: {count} (no votan)",
+      "unmarked": "Todas marcadas | Falta por marcar: 1 | Faltan por marcar: {count}",
+      "restNotVoting": "Las demás: no votan",
       "show": "Ver el sentido del voto",
       "newHeadcount": "El recuento de presentes ha cambiado durante la lista.",
       "recall": "Pasar lista con el nuevo",
       "errors": {
-        "headcountChanged": "El recuento de presentes ha cambiado: vuelve a pasar lista con el nuevo"
+        "headcountChanged": "El recuento de presentes ha cambiado: vuelve a pasar lista con el nuevo",
+        "headcountRequired": "Para una votación registrada hace falta un recuento de presentes que cuadre con las delegaciones con voto: guarda uno y pasa lista",
+        "incomplete": "Falta el voto de alguna delegación presente: márcalas todas, también las que no votan"
       }
     },
     "blocVote": {

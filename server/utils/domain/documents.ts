@@ -138,6 +138,7 @@ import {
 import {
   DEFAULT_ASSEMBLY_SETTINGS,
   DOCUMENT_KIND_DEFAULTS,
+  isLowerMajority,
   type AssemblySettings,
   type DocumentKind,
   type DocumentStatus,
@@ -220,6 +221,7 @@ import {
   PRESENTERS_MAIN_ONLY_REASON,
   PRESENTER_KIND_REASON,
   FINAL_VOTE_AMENDMENTS_OPEN_REASON,
+  FINAL_VOTE_MAJORITY_LOWERED_REASON,
   SUBMISSION_KIND_REFUSED_REASON,
   VOTE_TIE_REASON,
 } from "~~/shared/constants/errorReasons";
@@ -3842,6 +3844,31 @@ async function restoreFinalVoteLapses(
 }
 
 /**
+ * The majority a final vote is counted under: the one sent, or the
+ * document's. A lower one than the document's needs a note saying why, which
+ * the vote keeps: 422 FINAL_VOTE_MAJORITY_LOWERED_REASON without it. Assent
+ * is counted under none.
+ */
+export function finalVoteMajority(
+  vote: Pick<VoteInput, "method" | "majority" | "note">,
+  required: Majority,
+): Majority {
+  const majority = vote.majority ?? required;
+  if (
+    vote.method !== "assent" &&
+    isLowerMajority(majority, required) &&
+    !vote.note?.trim()
+  ) {
+    fail(
+      422,
+      "La mayoría elegida es inferior a la del documento: explica el motivo en la nota",
+      { reason: FINAL_VOTE_MAJORITY_LOWERED_REASON },
+    );
+  }
+  return majority;
+}
+
+/**
  * The final vote on the whole text (session:moderate).
  *
  * - Whatever the result, no amendment that matters for the text may be
@@ -3860,6 +3887,7 @@ async function restoreFinalVoteLapses(
  *   amendments that cannot be applied no longer answer 409 (user's decision
  *   of 2026-12-09): an approval stores the text without them and lists them
  *   in the version's `unappliedAmendments`; a rejection stores no text.
+ * - A majority lower than the document's needs a note (finalVoteMajority).
  * - The vote is stored and linked as `finalVoteId` whatever its result, which
  *   closes the amendments of the document. When approved, a structured text
  *   gets its `consolidated` version. The live projection shows the vote when
@@ -3919,7 +3947,7 @@ export async function recordFinalVote(
       });
     }
 
-    const majority = vote.majority ?? document.majority;
+    const majority = finalVoteMajority(vote, document.majority);
     const result = evaluateFinalVote(vote, majority, settings);
 
     const rows = await tx

@@ -235,8 +235,8 @@ const rollCallHeadcount = computed(() =>
  * owner's decision of 2026-12-08): the rows to call. The latest until
  * then, after it the pinned one (sessionRollCallHeadcount), so a count
  * taken mid-list never changes the rows. Empty when the form has no
- * headcount with its entries (only the Mesa reads them): then the counts
- * are typed as for any method.
+ * headcount with its entries: then the form asks for one, since the server
+ * never takes a registered vote on typed counts.
  */
 const rollCallList = computed(() =>
   vote.value.method === "roll_call" && rollCallHeadcount.value
@@ -691,6 +691,13 @@ const denominatorText = computed(() =>
           @recall="recallRoll"
         />
       </template>
+      <UAlert
+        v-else-if="vote.method === 'roll_call'"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-users-round"
+        :description="t('session.rollCall.errors.headcountRequired')"
+      />
 
       <div
         v-else

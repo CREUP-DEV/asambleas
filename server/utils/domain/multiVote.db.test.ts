@@ -225,11 +225,13 @@ describeDb("votes on several amendments, on the database", () => {
       ).toEqual(["submitted", "submitted"]);
 
       // A registered bloc vote: the counts come from the ballots.
-      const { resolveRollCallBallots } = await import("./headcounts");
+      const { latestHeadcount, loadRollCallVoters } =
+        await import("./headcounts");
       const { db } = await import("../../db");
-      const voters = await resolveRollCallBallots(db, ctx.assembly.id, []);
-      const ballots = voters.ballots.map((ballot, index) => ({
-        memberId: ballot.memberId,
+      const count = await latestHeadcount(db, ctx.assembly.id);
+      const voters = await loadRollCallVoters(db, count!.id);
+      const ballots = voters.map((voter, index) => ({
+        memberId: voter.memberId,
         choice: index % 3 === 0 ? ("against" as const) : ("in_favor" as const),
       }));
       const again = await fresh(items.map((item) => item.id));
@@ -245,7 +247,7 @@ describeDb("votes on several amendments, on the database", () => {
           vote: {
             method: "roll_call",
             ballots,
-            rollCallHeadcountId: voters.headcountId,
+            rollCallHeadcountId: count!.id,
           },
           project: true,
         },
@@ -253,8 +255,8 @@ describeDb("votes on several amendments, on the database", () => {
       );
       expect(registered.projected).toBe(await hasLiveState());
       const vote = registered.decision.vote!;
-      expect(vote.ballots).toHaveLength(voters.ballots.length);
-      expect(vote.inFavor + vote.against).toBe(voters.ballots.length);
+      expect(vote.ballots).toHaveLength(voters.length);
+      expect(vote.inFavor + vote.against).toBe(voters.length);
       expect(vote.against).toBe(
         ballots.filter((b) => b.choice === "against").length,
       );

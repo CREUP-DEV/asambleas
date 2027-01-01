@@ -138,6 +138,7 @@
       "amendmentWithdrawMainAuthor": "Only the main author can withdraw this amendment. Ask them, or ask the Mesa to withdraw it.",
       "documentVoted": "The document has already been voted on: its text and amendments no longer change.",
       "finalVoteAmendmentsOpen": "Some amendments are still unpublished or undecided: the Secretariat has to publish them, or the Mesa decide them, before the final vote.",
+      "finalVoteMajorityLowered": "The majority chosen is lower than the document's: explain why in the note and record it again.",
       "documentNotPublished": "The Secretariat has to publish the document before it is debated.",
       "documentWithdrawn": "The document has been withdrawn: it is not debated.",
       "documentNotLate": "This document did not arrive late: there is nothing to decide about considering it.",
@@ -5276,12 +5277,15 @@
       "abstention": "Abstention",
       "votedBy": "voted by {code}",
       "nameVotedBy": "{code} (voted by {by})",
-      "unmarked": "None unmarked | Unmarked: 1 (does not vote) | Unmarked: {count} (do not vote)",
+      "unmarked": "All marked | Still to mark: 1 | Still to mark: {count}",
+      "restNotVoting": "The rest: do not vote",
       "show": "See how each delegation voted",
       "newHeadcount": "The headcount changed while the roll was being called.",
       "recall": "Call the roll with the new one",
       "errors": {
-        "headcountChanged": "The headcount has changed: call the roll again with the new one"
+        "headcountChanged": "The headcount has changed: call the roll again with the new one",
+        "headcountRequired": "A roll-call vote needs a headcount that matches the delegations with a vote: save one and call the roll",
+        "incomplete": "The vote of a delegation present is missing: mark them all, including those that do not vote"
       }
     },
     "blocVote": {

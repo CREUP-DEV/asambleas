@@ -3,6 +3,7 @@ import { DEFAULT_ASSEMBLY_SETTINGS } from "~~/shared/constants/domain";
 import {
   HEADCOUNT_TAKEN_REASON,
   ROLL_CALL_HEADCOUNT_CHANGED_REASON,
+  ROLL_CALL_HEADCOUNT_REQUIRED_REASON,
   VOTE_HEADCOUNT_CHANGED_REASON,
 } from "~~/shared/constants/errorReasons";
 import type { HeadcountDto, VoteInput } from "~~/shared/types/api";
@@ -256,6 +257,49 @@ describe("withHeadcount", () => {
     // The page words it from the reason: no `messageKey` comes with it.
     expect((refusal as { data: object }).data).not.toHaveProperty("messageKey");
     expect(db.select).not.toHaveBeenCalled();
+  });
+
+  it("never records a registered vote on typed counts", async () => {
+    const typed: VoteInput = { method: "roll_call", inFavor: 9, against: 1 };
+    // Without a headcount there is nobody to call.
+    await expect(
+      withHeadcount(fakeTx([]).tx, "asm", typed, DEFAULT_ASSEMBLY_SETTINGS),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reason: ROLL_CALL_HEADCOUNT_REQUIRED_REASON },
+    });
+  });
+
+  it("refuses a roll call whose voters are not the count's present", async () => {
+    const reads = [
+      [{ id: "count-2", present: 2 }],
+      [
+        {
+          member: { id: "m1", acronym: "M1", name: "M1", kind: "asociado" },
+          mark: "present",
+          voting: true,
+          delegateMemberId: null,
+        },
+      ],
+    ];
+    const tx = {
+      select: () =>
+        (fakeTx(reads.shift()!).tx as { select: () => unknown }).select(),
+    } as never;
+    await expect(
+      withHeadcount(
+        tx,
+        "asm",
+        {
+          method: "roll_call",
+          ballots: [{ memberId: "m1", choice: "in_favor" }],
+        },
+        DEFAULT_ASSEMBLY_SETTINGS,
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      data: { reason: ROLL_CALL_HEADCOUNT_REQUIRED_REASON },
+    });
   });
 
   it("refuses a vote based on a count that is no longer the latest (CON-3)", async () => {

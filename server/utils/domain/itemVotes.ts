@@ -383,11 +383,11 @@ export async function recordItemVote(
     // A registered vote takes its counts from each delegation's ballot
     // (resolveRollCallBallots, user's decision of 2026-11-21).
     const rollCall =
-      body.vote.method === "roll_call" && (body.vote.ballots?.length ?? 0) > 0
+      body.vote.method === "roll_call"
         ? await resolveRollCallBallots(
             tx,
             assembly.id,
-            body.vote.ballots!,
+            body.vote.ballots ?? [],
             0,
             body.vote.rollCallHeadcountId,
           )

@@ -124,8 +124,14 @@ export function isUnpublishedDocumentStatus(status: string): boolean {
   return (UNPUBLISHED_DOCUMENT_STATUSES as readonly string[]).includes(status);
 }
 
+/** From the lowest to the highest. */
 export const MAJORITIES = ["simple", "absolute", "two_thirds"] as const;
 export type Majority = (typeof MAJORITIES)[number];
+
+/** Whether `majority` asks for fewer votes than `other` (MAJORITIES' order). */
+export function isLowerMajority(majority: Majority, other: Majority): boolean {
+  return MAJORITIES.indexOf(majority) < MAJORITIES.indexOf(other);
+}
 
 /**
  * What happens to an amendment the document's presenter accepts:

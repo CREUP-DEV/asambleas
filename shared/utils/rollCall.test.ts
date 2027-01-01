@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { resolveRollCall, rollCallCounts, rollCallVoters } from "./rollCall";
+import { DEFAULT_ASSEMBLY_SETTINGS } from "../constants/domain";
+import { tallyHeadcount } from "./headcount";
+import {
+  resolveRollCall,
+  rollCallCounts,
+  rollCallVoters,
+  type RollCallChoice,
+} from "./rollCall";
+import { computeVoteOutcome } from "./votes";
 
 const voters = [
   { memberId: "a", acronym: "CEUM", name: "Consejo A", delegate: null },
@@ -13,9 +21,10 @@ const voters = [
 ];
 
 describe("resolveRollCall", () => {
-  it("records every voter in order, «No vota» for those left out", () => {
+  it("records every voter in the headcount's order", () => {
     const result = resolveRollCall(voters, [
       { memberId: "c", choice: "against" },
+      { memberId: "b", choice: "not_voting" },
       { memberId: "a", choice: "in_favor" },
     ]);
     expect("ballots" in result && result.ballots).toEqual([
@@ -27,6 +36,17 @@ describe("resolveRollCall", () => {
         delegate: { id: "b", acronym: "CEUPV" },
       }),
     ]);
+  });
+
+  it("refuses a roll call that leaves a voter out, naming each", () => {
+    expect(
+      resolveRollCall(voters, [{ memberId: "b", choice: "in_favor" }]),
+    ).toEqual({
+      problem: { reason: "missing_ballots", memberIds: ["a", "c"] },
+    });
+    expect(resolveRollCall(voters, [])).toEqual({
+      problem: { reason: "missing_ballots", memberIds: ["a", "b", "c"] },
+    });
   });
 
   it("refuses strangers, repeats and choices the vote does not take", () => {
@@ -116,5 +136,112 @@ describe("rollCallVoters", () => {
       ["CEUM", null],
       ["CEUIB", "CEUM"],
     ]);
+  });
+
+  /** A headcount of asociados: who is in the room, and who delegates in whom. */
+  function headcount(present: string[], delegated: Record<string, string>) {
+    const member = (id: string) => ({
+      id,
+      acronym: id.toUpperCase(),
+      name: id,
+    });
+    const entries = [
+      ...present.map((id) => ({
+        member: member(id),
+        mark: "present" as const,
+        delegate: null,
+        voting: true,
+      })),
+      ...Object.entries(delegated).map(([id, delegate]) => ({
+        member: member(id),
+        mark: "delegated" as const,
+        delegate: member(delegate),
+        voting: true,
+      })),
+    ];
+    const tally = tallyHeadcount(
+      entries.map((entry) => ({
+        memberId: entry.member.id,
+        mark: entry.mark,
+        delegateId: entry.delegate?.id ?? null,
+      })),
+      new Set(["a", "b", "c", "d", "e", "g"]),
+    );
+    return { entries, tally };
+  }
+
+  /** The vote as the server counts it, each voter with its choice. */
+  function outcome(
+    entries: ReturnType<typeof headcount>["entries"],
+    choices: Record<string, RollCallChoice>,
+    majority: "simple" | "absolute",
+  ) {
+    const called = rollCallVoters(entries);
+    const result = resolveRollCall(
+      called,
+      called.map((voter) => ({
+        memberId: voter.memberId,
+        choice: choices[voter.memberId]!,
+      })),
+    );
+    if (!("ballots" in result)) throw new Error(result.problem.reason);
+    const counts = rollCallCounts(result.ballots);
+    return {
+      counts,
+      result: computeVoteOutcome(counts, majority, DEFAULT_ASSEMBLY_SETTINGS)
+        .result,
+    };
+  }
+
+  const choices = {
+    a: "in_favor",
+    b: "in_favor",
+    c: "in_favor",
+    d: "against",
+    e: "against",
+  } as const;
+
+  it("leaves out a delegated vote whose receiver is not in the room", () => {
+    // A delegates in G, who is away: B and C in favour, D and E against.
+    const { entries, tally } = headcount(["b", "c", "d", "e"], { a: "g" });
+    expect(tally.uncounted).toEqual(new Set(["a"]));
+    expect(rollCallVoters(entries).map((voter) => voter.memberId)).toEqual([
+      "b",
+      "c",
+      "d",
+      "e",
+    ]);
+    expect(rollCallVoters(entries)).toHaveLength(tally.present);
+
+    // 2 to 2 is rejected; A's vote made it 3 to 2, approved.
+    for (const majority of ["simple", "absolute"] as const) {
+      const vote = outcome(entries, choices, majority);
+      expect(vote.counts).toMatchObject({ inFavor: 2, against: 2, present: 4 });
+      expect(vote.result).toBe("rejected");
+    }
+    // Its ballot is refused, like any stranger's.
+    expect(
+      resolveRollCall(rollCallVoters(entries), [
+        { memberId: "a", choice: "in_favor" },
+      ]),
+    ).toEqual({ problem: { reason: "unknown_member", memberId: "a" } });
+  });
+
+  it("counts it again once the receiver is back", () => {
+    const { entries, tally } = headcount(["b", "c", "d", "e", "g"], { a: "g" });
+    expect(tally.present).toBe(6);
+    expect(rollCallVoters(entries)).toHaveLength(6);
+    const vote = outcome(entries, { ...choices, g: "not_voting" }, "simple");
+    expect(vote.counts).toMatchObject({ inFavor: 3, against: 2, notCast: 1 });
+    expect(vote.result).toBe("approved");
+  });
+
+  it("does not follow a chain: a receiver that delegated is not in the room", () => {
+    const { entries, tally } = headcount(["b"], { a: "g", g: "b" });
+    expect(rollCallVoters(entries).map((voter) => voter.memberId)).toEqual([
+      "b",
+      "g",
+    ]);
+    expect(rollCallVoters(entries)).toHaveLength(tally.present);
   });
 });

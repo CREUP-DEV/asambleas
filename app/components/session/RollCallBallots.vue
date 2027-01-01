@@ -12,8 +12,10 @@ import type {
  * one says who votes for it), with what it votes. The counts come from
  * these rows. `choices` are what a delegation may vote: in favour, against,
  * abstention and «No vota», or, in a vote between alternatives, each
- * option, abstention and «No vota». A row left unmarked does not vote.
- * «Todas: …» marks every row at once, to correct after. When a newer count
+ * option, abstention and «No vota». Every row needs a mark (the server
+ * refuses a roll call that leaves one out). «Todas: …» marks every row at
+ * once, to correct after, and «Las demás: no votan» those still unmarked.
+ * When a newer count
  * is taken after the first mark (`stale`), one line says so and offers
  * «Pasar lista con el nuevo» (`recall`): the rows stay those of the pinned
  * count until the Mesa takes it.
@@ -91,14 +93,26 @@ function chooseAll(entry: { choice: RollCallChoice; option?: number }): void {
   }));
 }
 
-/** How many rows each choice has, unmarked ones as «No vota». */
+/** «No vota» for the rows still unmarked; the others keep their mark. */
+function restNotVoting(): void {
+  ballots.value = [
+    ...ballots.value,
+    ...props.voters
+      .filter((voter) => !byMember.value.has(voter.memberId))
+      .map((voter) => ({
+        memberId: voter.memberId,
+        choice: "not_voting" as const,
+      })),
+  ];
+}
+
+/** How many rows each choice has; unmarked ones are counted apart. */
 const totals = computed(() =>
   props.choices.map((entry) => {
     const wanted = key(entry.choice, entry.option);
-    const count = props.voters.filter((voter) => {
-      const marked = byMember.value.get(voter.memberId) ?? "not_voting";
-      return marked === wanted;
-    }).length;
+    const count = props.voters.filter(
+      (voter) => byMember.value.get(voter.memberId) === wanted,
+    ).length;
     return { label: entry.label, count };
   }),
 );
@@ -149,6 +163,15 @@ const unmarked = computed(
         :label="entry.label"
         :aria-label="`${t('session.rollCall.all')} ${entry.label}`"
         @click="chooseAll(entry)"
+      />
+      <UButton
+        v-if="unmarked > 0 && unmarked < voters.length"
+        size="sm"
+        color="neutral"
+        variant="outline"
+        class="max-sm:min-h-9"
+        :label="t('session.rollCall.restNotVoting')"
+        @click="restNotVoting"
       />
     </div>
     <ul

@@ -428,6 +428,27 @@ export const ROLL_CALL_MISMATCH_REASON = "roll_call_mismatch";
 export const ROLL_CALL_HEADCOUNT_CHANGED_REASON = "roll_call_headcount_changed";
 
 /**
+ * The 409 of a roll call without a headcount to call: none was taken, nobody
+ * votes at the latest one, or its voters are not as many as its `present`. A
+ * registered vote never stores typed counts.
+ */
+export const ROLL_CALL_HEADCOUNT_REQUIRED_REASON =
+  "roll_call_headcount_required";
+
+/**
+ * The 422 of a roll call that leaves out a delegation of the headcount
+ * (`data.members`, their ids): one that does not vote is sent as
+ * `not_voting`.
+ */
+export const ROLL_CALL_INCOMPLETE_REASON = "roll_call_incomplete";
+
+/**
+ * The 422 of a final vote under a majority lower than the document's with no
+ * note saying why.
+ */
+export const FINAL_VOTE_MAJORITY_LOWERED_REASON = "final_vote_majority_lowered";
+
+/**
  * The 409 of a vote that ends in a tie the request did not say how to
  * settle (the tie rule «repeat», or alternatives with no winner): nothing
  * is stored. `data.undecided` says "tie" or "short" for alternatives. The
@@ -599,6 +620,11 @@ export const ERROR_REASONS = {
   [ROLL_CALL_MISMATCH_REASON]: "common.errors.rollCallMismatch",
   [ROLL_CALL_HEADCOUNT_CHANGED_REASON]:
     "session.rollCall.errors.headcountChanged",
+  [ROLL_CALL_HEADCOUNT_REQUIRED_REASON]:
+    "session.rollCall.errors.headcountRequired",
+  [ROLL_CALL_INCOMPLETE_REASON]: "session.rollCall.errors.incomplete",
+  [FINAL_VOTE_MAJORITY_LOWERED_REASON]:
+    "common.errors.finalVoteMajorityLowered",
   [VOTE_TIE_REASON]: "common.errors.voteTie",
   [ASSEMBLY_NUMBER_TAKEN_REASON]: "common.errors.assemblyNumberTaken",
   [ASSEMBLY_CLOSE_AGREEMENTS_UNVOTED_REASON]:

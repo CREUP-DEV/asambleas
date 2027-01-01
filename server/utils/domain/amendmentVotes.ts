@@ -29,6 +29,7 @@ import type {
   BlocVoteBody,
   BlocVoteDto,
   ApprovalWarnings,
+  VoteInput,
 } from "../../../shared/types/api";
 import type { AmendmentOp } from "../../../shared/types/content";
 import { computeAlternativesOutcome } from "../../../shared/utils/alternativesVote";
@@ -293,11 +294,11 @@ async function alternativesVotePlan(
   // who did not vote from each delegation's ballot (user's decision of
   // 2026-11-21), whatever the body counted.
   const rollCall =
-    body.method === "roll_call" && (body.ballots?.length ?? 0) > 0
+    body.method === "roll_call"
       ? await resolveRollCallBallots(
           tx,
           ctx.assembly.id,
-          body.ballots!,
+          body.ballots ?? [],
           body.options.length,
           body.rollCallHeadcountId,
         )
@@ -317,22 +318,27 @@ async function alternativesVotePlan(
   }
   // The members present come from the roll call, or else from the Mesa's
   // latest headcount.
-  const based = await withHeadcount(
-    tx,
-    ctx.assembly.id,
-    {
-      method: body.method,
-      abstentions: body.abstentions ?? 0,
-      blank: body.blank ?? 0,
-      invalid: body.invalid ?? 0,
-      notCast: body.notCast ?? 0,
-      present: rollCall ? rollCall.counts.present : null,
-      note: body.note ?? null,
-      // The count the form showed (CON-3): checked when it is the base.
-      expectedHeadcountId: body.expectedHeadcountId,
-    },
-    ctx.settings,
-  );
+  const counted: VoteInput = {
+    method: body.method,
+    abstentions: body.abstentions ?? 0,
+    blank: body.blank ?? 0,
+    invalid: body.invalid ?? 0,
+    notCast: body.notCast ?? 0,
+    present: null,
+    note: body.note ?? null,
+  };
+  const based = rollCall
+    ? {
+        vote: { ...counted, present: rollCall.counts.present },
+        headcountId: rollCall.headcountId,
+      }
+    : await withHeadcount(
+        tx,
+        ctx.assembly.id,
+        // The count the form showed (CON-3): checked when it is the base.
+        { ...counted, expectedHeadcountId: body.expectedHeadcountId },
+        ctx.settings,
+      );
   const present = based.vote.present ?? null;
   // Absolute in a reform of the Estatutos or a regulation (RRI art. 65.5).
   const majority = amendmentVoteMajority(ctx.document.kind);

@@ -40,6 +40,8 @@ import { HEADCOUNT_GUEST_ROLES, SYSTEM_ROLES } from "~~/shared/constants/roles";
 import {
   HEADCOUNT_TAKEN_REASON,
   ROLL_CALL_HEADCOUNT_CHANGED_REASON,
+  ROLL_CALL_HEADCOUNT_REQUIRED_REASON,
+  ROLL_CALL_INCOMPLETE_REASON,
   ROLL_CALL_MISMATCH_REASON,
   VOTE_HEADCOUNT_CHANGED_REASON,
 } from "~~/shared/constants/errorReasons";
@@ -62,6 +64,7 @@ import {
   rollCallCounts,
   rollCallVoters,
   type RollCallCounts,
+  type RollCallVoter,
   type VoteBallot,
   type VoteBallotInput,
 } from "~~/shared/utils/rollCall";
@@ -1084,11 +1087,12 @@ export async function withHeadcount(
   ballots?: VoteBallot[];
 }> {
   if (vote.method === "assent") return { vote, headcountId: null };
-  if (vote.method === "roll_call" && (vote.ballots?.length ?? 0) > 0) {
+  // Never on typed counts: without ballots it is refused as incomplete.
+  if (vote.method === "roll_call") {
     const resolved = await resolveRollCallBallots(
       executor,
       assemblyId,
-      vote.ballots!,
+      vote.ballots ?? [],
       0,
       vote.rollCallHeadcountId,
     );
@@ -1120,12 +1124,57 @@ export function withRollCallCounts(
 }
 
 /**
+ * The voters of a headcount (rollCallVoters), in the roll call's order, read
+ * with the transaction that records the vote.
+ */
+export async function loadRollCallVoters(
+  executor: Executor,
+  headcountId: string,
+): Promise<RollCallVoter[]> {
+  const entries = await executor
+    .select({
+      member: MEMBER_COLUMNS,
+      mark: headcountEntries.mark,
+      voting: headcountEntries.voting,
+      delegateMemberId: headcountEntries.delegateMemberId,
+    })
+    .from(headcountEntries)
+    .innerJoin(members, eq(members.id, headcountEntries.memberId))
+    .where(eq(headcountEntries.headcountId, headcountId));
+  const delegateIds = entries
+    .map((entry) => entry.delegateMemberId)
+    .filter((id): id is string => id !== null);
+  const delegates = new Map(
+    (delegateIds.length > 0
+      ? await executor
+          .select({ id: members.id, acronym: members.acronym })
+          .from(members)
+          .where(inArray(members.id, delegateIds))
+      : []
+    ).map((row) => [row.id, row]),
+  );
+  return rollCallVoters(
+    [...entries]
+      .sort((a, b) => compareRollCall(a.member, b.member))
+      .map((entry) => ({
+        member: entry.member,
+        mark: entry.mark,
+        voting: entry.voting,
+        delegate: entry.delegateMemberId
+          ? (delegates.get(entry.delegateMemberId) ?? null)
+          : null,
+      })),
+  );
+}
+
+/**
  * The ballots of a registered vote checked against the latest headcount
- * (user's decision of 2026-11-21): its voters (the entries with a vote,
- * those delegated voted by their delegate) in the roll call's order, each
- * with the ballot sent or «No vota»; 409 without a headcount, 422 for a
- * ballot of someone who is not a voter, a repeated one, or a choice the vote
- * does not take (`optionCount` for a vote between alternatives).
+ * (user's decision of 2026-11-21): its voters (loadRollCallVoters) in the
+ * roll call's order, each with the ballot sent. 409 without a headcount to
+ * call, or when its voters are not as many as its `present`; 422 for a voter
+ * left out, a ballot of someone who is not a voter, a repeated one, or a
+ * choice the vote does not take (`optionCount` for a vote between
+ * alternatives).
  */
 export async function resolveRollCallBallots(
   executor: Executor,
@@ -1143,6 +1192,7 @@ export async function resolveRollCallBallots(
     fail(
       409,
       "Para registrar el voto de cada delegación hace falta un recuento de presentes",
+      { reason: ROLL_CALL_HEADCOUNT_REQUIRED_REASON },
     );
   }
   // A headcount taken while the roll was called changes who votes: the
@@ -1155,42 +1205,23 @@ export async function resolveRollCallBallots(
       { reason: ROLL_CALL_HEADCOUNT_CHANGED_REASON },
     );
   }
-  const entries = await executor
-    .select({
-      member: MEMBER_COLUMNS,
-      mark: headcountEntries.mark,
-      voting: headcountEntries.voting,
-      delegateMemberId: headcountEntries.delegateMemberId,
-    })
-    .from(headcountEntries)
-    .innerJoin(members, eq(members.id, headcountEntries.memberId))
-    .where(eq(headcountEntries.headcountId, latest.id));
-  const delegateIds = entries
-    .map((entry) => entry.delegateMemberId)
-    .filter((id): id is string => id !== null);
-  const delegates = new Map(
-    (delegateIds.length > 0
-      ? await executor
-          .select({ id: members.id, acronym: members.acronym })
-          .from(members)
-          .where(inArray(members.id, delegateIds))
-      : []
-    ).map((row) => [row.id, row]),
-  );
-  const voters = rollCallVoters(
-    [...entries]
-      .sort((a, b) => compareRollCall(a.member, b.member))
-      .map((entry) => ({
-        member: entry.member,
-        mark: entry.mark,
-        voting: entry.voting,
-        delegate: entry.delegateMemberId
-          ? (delegates.get(entry.delegateMemberId) ?? null)
-          : null,
-      })),
-  );
+  const voters = await loadRollCallVoters(executor, latest.id);
+  // `present` is the base of the majorities: the roll never changes it.
+  if (voters.length === 0 || voters.length !== latest.present) {
+    fail(
+      409,
+      "El último recuento de presentes no cuadra con las delegaciones con voto: guarda uno nuevo y vuelve a pasar lista",
+      { reason: ROLL_CALL_HEADCOUNT_REQUIRED_REASON },
+    );
+  }
   const result = resolveRollCall(voters, ballots, optionCount);
   if ("problem" in result) {
+    if (result.problem.reason === "missing_ballots") {
+      fail(422, "Falta el voto de alguna delegación presente", {
+        reason: ROLL_CALL_INCOMPLETE_REASON,
+        members: result.problem.memberIds,
+      });
+    }
     fail(
       422,
       result.problem.reason === "unknown_member"

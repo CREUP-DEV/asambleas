@@ -138,6 +138,7 @@
       "amendmentWithdrawMainAuthor": "Só o autor principal pode retirar esta emenda. Pídello ou pide á Mesa que a retire.",
       "documentVoted": "O documento xa se votou: o seu texto e as súas emendas xa non cambian.",
       "finalVoteAmendmentsOpen": "Quedan emendas por publicar ou por decidir: a Secretaría ten que publicalas, ou a Mesa decidilas, antes da votación final.",
+      "finalVoteMajorityLowered": "A maioría elixida é inferior á do documento: explica o motivo na nota e volve rexistrala.",
       "documentNotPublished": "A Secretaría ten que publicar o documento antes de debatelo.",
       "documentWithdrawn": "O documento está retirado: non se debate.",
       "documentNotLate": "Este documento non chegou fóra de prazo: non hai que decidir se se trata.",
@@ -5276,12 +5277,15 @@
       "abstention": "Abstención",
       "votedBy": "vota {code}",
       "nameVotedBy": "{code} (vota {by})",
-      "unmarked": "Sen marcar ningunha | Sen marcar: 1 (non vota) | Sen marcar: {count} (non votan)",
+      "unmarked": "Todas marcadas | Falta por marcar: 1 | Faltan por marcar: {count}",
+      "restNotVoting": "As demais: non votan",
       "show": "Ver o sentido do voto",
       "newHeadcount": "O reconto de presentes cambiou durante a lista.",
       "recall": "Pasar lista co novo",
       "errors": {
-        "headcountChanged": "O reconto de presentes cambiou: volve pasar lista co novo"
+        "headcountChanged": "O reconto de presentes cambiou: volve pasar lista co novo",
+        "headcountRequired": "Para unha votación rexistrada fai falta un reconto de presentes que cadre coas delegacións con voto: garda un e pasa lista",
+        "incomplete": "Falta o voto dalgunha delegación presente: márcaas todas, tamén as que non votan"
       }
     },
     "blocVote": {

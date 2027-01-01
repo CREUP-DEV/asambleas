@@ -2147,9 +2147,10 @@ export interface VoteInput {
    * A registered vote (`roll_call`): what each delegation at the headcount
    * the roll is called from votes (the latest one when the Mesa marked the
    * first ballot). The server rebuilds the voters from the latest count,
-   * refuses a stranger or a repeat (422) and takes the counts and `present`
-   * from the ballots, whatever the body says; a voter left out does not
-   * vote. Never with another method.
+   * refuses a stranger, a repeat or a voter left out (422: one that does not
+   * vote is sent as `not_voting`) and takes the counts and `present` from
+   * the ballots, whatever the body says. Required with that method, never
+   * with another.
    */
   ballots?: VoteBallotInput[];
   /**
@@ -2166,6 +2167,7 @@ export interface VoteInput {
    * earlier release), nothing is checked; never with assent or ballots.
    */
   expectedHeadcountId?: string | null;
+  /** In a final vote, one lower than the document's needs a `note` (422). */
   majority?: Majority;
   note?: string | null;
   /**

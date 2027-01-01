@@ -138,6 +138,7 @@
       "amendmentWithdrawMainAuthor": "Només l'autor principal pot retirar esta esmena. Demana-li-ho o demana a la Mesa que la retire.",
       "documentVoted": "El document ja s'ha votat: el text i les esmenes ja no canvien.",
       "finalVoteAmendmentsOpen": "Queden esmenes per publicar o per decidir: la Secretaria les ha de publicar, o la Mesa decidir-les, abans de la votació final.",
+      "finalVoteMajorityLowered": "La majoria triada és inferior a la del document: explica'n el motiu en la nota i torna-la a registrar.",
       "documentNotPublished": "La Secretaria ha de publicar el document abans de debatre'l.",
       "documentWithdrawn": "El document està retirat: no es debat.",
       "documentNotLate": "Este document no va arribar fora de termini: no cal decidir si es tracta.",
@@ -5276,12 +5277,15 @@
       "abstention": "Abstenció",
       "votedBy": "vota {code}",
       "nameVotedBy": "{code} (vota {by})",
-      "unmarked": "No n'hi ha cap sense marcar | Sense marcar: 1 (no vota) | Sense marcar: {count} (no voten)",
+      "unmarked": "Totes marcades | Falta per marcar: 1 | Falten per marcar: {count}",
+      "restNotVoting": "Les altres: no voten",
       "show": "Vore el sentit del vot",
       "newHeadcount": "El recompte de presents ha canviat durant la llista.",
       "recall": "Passa llista amb el nou",
       "errors": {
-        "headcountChanged": "El recompte de presents ha canviat: torna a passar llista amb el nou"
+        "headcountChanged": "El recompte de presents ha canviat: torna a passar llista amb el nou",
+        "headcountRequired": "Per a una votació registrada cal un recompte de presents que quadre amb les delegacions amb vot: guarda'n un i passa llista",
+        "incomplete": "Falta el vot d'alguna delegació present: marca-les totes, també les que no voten"
       }
     },
     "blocVote": {

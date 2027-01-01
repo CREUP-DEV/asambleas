@@ -45,6 +45,7 @@ const {
   recordFinalVote,
   requireNotOthersAutoItem,
   finalVoteConsolidation,
+  finalVoteMajority,
   toDocumentSummaryDto,
   toVersionDto,
 } = await import("./documents");
@@ -663,6 +664,42 @@ describe("finalVoteConsolidation", () => {
     expect(
       finalVoteConsolidation(outcome, "approved", true).pending.length,
     ).toBeGreaterThan(0);
+  });
+});
+
+describe("finalVoteMajority", () => {
+  it("counts under the document's majority, or a higher one", () => {
+    const vote = { method: "show_of_hands" as const };
+    expect(finalVoteMajority(vote, "two_thirds")).toBe("two_thirds");
+    expect(finalVoteMajority({ ...vote, majority: "absolute" }, "simple")).toBe(
+      "absolute",
+    );
+  });
+
+  it("lowers it only with a note that says why", () => {
+    const vote = {
+      method: "show_of_hands" as const,
+      majority: "simple" as const,
+    };
+    for (const note of [undefined, null, "  "]) {
+      expect(() => finalVoteMajority({ ...vote, note }, "two_thirds")).toThrow(
+        expect.objectContaining({
+          statusCode: 422,
+          data: expect.objectContaining({
+            reason: "final_vote_majority_lowered",
+          }),
+        }),
+      );
+    }
+    expect(
+      finalVoteMajority({ ...vote, note: "Acuerdo de la Mesa" }, "two_thirds"),
+    ).toBe("simple");
+  });
+
+  it("asks nothing of an assent, which is not counted", () => {
+    expect(
+      finalVoteMajority({ method: "assent", majority: "simple" }, "absolute"),
+    ).toBe("simple");
   });
 });
 
