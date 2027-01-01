@@ -83,7 +83,11 @@ if (!guarded[KEY]) {
   Socket.prototype.connect = function (this: Socket, ...args: unknown[]) {
     const host = targetHost(args);
     if (host === null || isAllowedHost(host)) return connect.apply(this, args);
-    return this.destroy(refuse(host));
+    // Defer destroy so tls.connect can finish setServername before the handle
+    // is cleared on Node 24, without ever opening the underlying socket.
+    const error = refuse(host);
+    process.nextTick(() => this.destroy(error));
+    return this;
   } as typeof Socket.prototype.connect;
 
   afterEach(() => {
